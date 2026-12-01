@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from custom_components.haghs.const import DOMAIN
 from custom_components.haghs.sensor import HaghsSensor
 from script import gen_docs
-from script.docs_attributes import ATTRIBUTES
+from script.docs_attributes import ATTRIBUTES, INT_OR_NULL
 from tests.factories import make_coordinator, patch_disk, patch_psi
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,7 +25,7 @@ TYPES = {
     "dict": (dict,),
     "string": (str,),
     "str/null": (str, type(None)),
-    "int/null": (int, type(None)),
+    INT_OR_NULL: (int, type(None)),
 }
 TEST_COUNT = re.compile(r"\b\d[\d,.]*\s+tests?\b", re.IGNORECASE)
 
