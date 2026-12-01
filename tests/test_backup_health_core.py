@@ -266,7 +266,8 @@ async def test_cycle_result_attributes_flags_and_lines(
     result = coordinator._build_result(_HardwareResult(), app)
 
     assert (result["backup_source"], result["backup_status"]) == ("core", status)
-    assert (result["rec_backup_stale"], result["rec_backup_unverified"]) == flags
+    rec_flags = (result["rec_backup_stale"], result["rec_backup_unverified"])
+    assert rec_flags == flags
     texts = (REC_BACKUP_STALE, REC_BACKUP_NO_SCHEDULE, REC_BACKUP_UNKNOWN)
     backup_lines = [text for text in result["recommendations"].splitlines() if text in texts]
     assert backup_lines == ([line] if line else [])
