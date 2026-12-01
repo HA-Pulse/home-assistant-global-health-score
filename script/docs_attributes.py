@@ -11,6 +11,8 @@ code (string.Template syntax):
 
 from __future__ import annotations
 
+INT_OR_NULL = "int/null"
+
 # attribute: (type, description); the table keeps the order the sensor publishes the attributes in.
 ATTRIBUTES: dict[str, tuple[str, str]] = {
     "hardware_score": (
@@ -116,11 +118,11 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
         "Time of the last successful automatic backup of the built-in integration (ISO 8601), `null` without one; $unrecorded",
     ),
     "backup_age_hours": (
-        "int/null",
+        INT_OR_NULL,
         "Hours since `backup_last_success`, `null` without one; $unrecorded",
     ),
     "backup_max_age_hours": (
-        "int/null",
+        INT_OR_NULL,
         "Age above which an automatic backup counts as stale while a schedule is set (192 hours, 8 days); `null` without the built-in integration's sensors",
     ),
     "db_size_mb": (
@@ -136,7 +138,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
         "Where CPU and RAM come from: `psi`, `sensors` (both measured, at least one by a selected sensor), `partial` (one not measured), `none` (neither measured; no PSI and no sensor selected). Not measured values are left out of the hardware score. `null` while the hardware pillar has no measurement (first failed update, hardware fallback).",
     ),
     "recorder_keep_days": (
-        "int/null",
+        INT_OR_NULL,
         "Days the recorder keeps history (`purge_keep_days`, Home Assistant's default is 10); null without a recorder",
     ),
     "recorder_filter_active": (
