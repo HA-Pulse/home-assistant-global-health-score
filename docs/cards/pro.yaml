@@ -39,7 +39,7 @@ cards:
       {% if conditional %} 🏖️ Conditional ignore labels are active; some entities are hidden from the score. {% endif %}
       {% endif %}
   - type: markdown
-    title: 🛡️ Advisor
+    title: Advisor
     content: >
       {% set e = 'sensor.system_ha_global_health_score' %} {% set rec = state_attr(e, 'recommendations') | default('', true) %}
 
@@ -50,7 +50,7 @@ cards:
       {% else %} ✅ Nothing beyond the cards below.
       {% endif %} {% endif %}
   - type: markdown
-    title: 🔧 Repairs & Integrations
+    title: Repairs & Integrations
     content: >
       {% set e = 'sensor.system_ha_global_health_score' %} {% set r_count = state_attr(e, 'repair_count') | int(0) %} {% set r_list = state_attr(e, 'repairs') | default([], true) %} {% set i_count = state_attr(e, 'integration_unhealthy_count') | int(0) %} {% set i_list = state_attr(e, 'integration_unhealthy_entries') | default([], true) %} {% set _rep = '/config/repairs' %} {% set _int = '/config/integrations' %}
 
@@ -64,7 +64,7 @@ cards:
 
       {% if i_count == 0 %} ✅ All integrations loaded normally {% else %} 🧩 {{ i_count }} integration entry(ies) failed to set up, [→ Open Integrations]({{ _int }}){% if i_list %}<ul>{% for i in i_list %}<li><a href="{{ _int }}/integration/{{ i.split(': ')[0] }}">{{ i }}</a></li>{% endfor %}</ul>{% endif %}{% if i_count > i_list | length and i_list | length > 0 %}<i>(showing first {{ i_list | length }}, {{ i_count - i_list | length }} more hidden)</i>{% endif %} {% endif %} {% endif %}
   - type: markdown
-    title: 📦 Updates & Maintenance
+    title: Updates & Maintenance
     content: >
       {% set e = 'sensor.system_ha_global_health_score' %}
 
@@ -111,7 +111,7 @@ cards:
       **Metric source**: {% if cpu_ram in ['none', 'partial'] %}📊 No PSI and {{ 'no CPU/RAM sensor' if cpu_ram == 'none' else 'one CPU/RAM sensor' }} selected: hardware score uses the measured components{% elif psi %}🟢 PSI active (CPU + RAM + Disk, I/O when the kernel provides it){% else %}⚙️ Classic sensors (CPU + RAM + Disk); I/O pressure counts when the kernel provides it{% endif %}
       {% endif %}
   - type: markdown
-    title: ⏱️ Stale Reporting
+    title: Stale Reporting
     content: >
       {% set e = 'sensor.system_ha_global_health_score' %} {% set w_list =
       state_attr(e, 'stale_watch_entities') | default([], true) %} {% set w_count
@@ -135,7 +135,7 @@ cards:
       {% endif %}
       {% endif %}
   - type: markdown
-    title: 🧟 Zombie Entities
+    title: Zombie Entities
     content: >
       {% set e = 'sensor.system_ha_global_health_score' %} {% set z_raw =
       state_attr(e, 'zombie_entities') | default([], true) %} {% set z_count =
