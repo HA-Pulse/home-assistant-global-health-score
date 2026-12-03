@@ -39,18 +39,18 @@ cards:
       {% if conditional %} 🏖️ Conditional ignore labels are active; some entities are hidden from the score. {% endif %}
       {% endif %}
   - type: markdown
-    title: 🛡️ Advisor
+    title: Advisor
     content: >
       {% set e = 'sensor.system_ha_global_health_score' %} {% set rec = state_attr(e, 'recommendations') | default('', true) %}
 
-      {% if states(e) in ['unavailable', 'unknown'] %} ⚠️ Health Advisor sensor is offline ({{ states(e) }}). {% else %}{# Hide recommendation lines that another card already shows with a deep link. #}{% set ns_rec = namespace(kept=[]) %}{% for line in (rec.splitlines() if rec is string else []) %}{% set s = line.strip() %}{% if s and not s.startswith(('📦', '🧟', '🔌', '🗂️', '🛠️', '🧩', '🚨')) %}{% set ns_rec.kept = ns_rec.kept + [s] %}{% endif %}{% endfor %}
+      {% if states(e) in ['unavailable', 'unknown'] %} ⚠️ Health Advisor sensor is offline ({{ states(e) }}). {% else %}{# Hide recommendation lines that another card already shows with a deep link. #}{% set ns_rec = namespace(kept=[]) %}{% for line in (rec.splitlines() if rec is string else []) %}{% set s = line.strip() %}{% if s and not s.startswith(('📦', '🧟', '🔌', '🗂️', '🛠️', '🧩', '🚨', '💾')) %}{% set ns_rec.kept = ns_rec.kept + [s] %}{% endif %}{% endfor %}
 
       {% if rec is string and '✅' in rec %} ✅ System healthy. No recommendations.
       {% elif ns_rec.kept %} {{ ns_rec.kept | join('\n') }}
       {% else %} ✅ Nothing beyond the cards below.
       {% endif %} {% endif %}
   - type: markdown
-    title: 🔧 Repairs & Integrations
+    title: Repairs & Integrations
     content: >
       {% set e = 'sensor.system_ha_global_health_score' %} {% set r_count = state_attr(e, 'repair_count') | int(0) %} {% set r_list = state_attr(e, 'repairs') | default([], true) %} {% set i_count = state_attr(e, 'integration_unhealthy_count') | int(0) %} {% set i_list = state_attr(e, 'integration_unhealthy_entries') | default([], true) %} {% set _rep = '/config/repairs' %} {% set _int = '/config/integrations' %}
 
@@ -64,7 +64,7 @@ cards:
 
       {% if i_count == 0 %} ✅ All integrations loaded normally {% else %} 🧩 {{ i_count }} integration entry(ies) failed to set up, [→ Open Integrations]({{ _int }}){% if i_list %}<ul>{% for i in i_list %}<li><a href="{{ _int }}/integration/{{ i.split(': ')[0] }}">{{ i }}</a></li>{% endfor %}</ul>{% endif %}{% if i_count > i_list | length and i_list | length > 0 %}<i>(showing first {{ i_list | length }}, {{ i_count - i_list | length }} more hidden)</i>{% endif %} {% endif %} {% endif %}
   - type: markdown
-    title: 📦 Updates & Maintenance
+    title: Updates & Maintenance
     content: >
       {% set e = 'sensor.system_ha_global_health_score' %}
 
@@ -78,6 +78,7 @@ cards:
       state_attr(e, 'psi_available') | default(false, true) %} {% set cpu_ram =
       state_attr(e, 'cpu_ram_source') %} {% set
       backup_stale = state_attr(e, 'rec_backup_stale') | default(false, true) %}
+      {% set backup_unset = state_attr(e, 'rec_backup_unverified') | default(false, true) %}
       {% set _upd = '/config/updates' %} {% set _bak = '/config/backup' %}
 
       {% if updates | length > 0 %}{{ updates | length }} update(s) pending:
@@ -86,6 +87,7 @@ cards:
       {% else %} ✅ All updates installed {% endif %}
 
       {% if backup_stale %}<br>🚨 Backup is stale, [→ Open Backups]({{ _bak }}){% endif %}
+      {% if backup_unset %}<br>💾 {{ 'No automatic backup schedule' if state_attr(e, 'backup_status') == 'not_configured' else 'No successful automatic backup reported' }}, [→ Open Backups]({{ _bak }}){% endif %}
 
       <hr>
 
@@ -109,7 +111,7 @@ cards:
       **Metric source**: {% if cpu_ram in ['none', 'partial'] %}📊 No PSI and {{ 'no CPU/RAM sensor' if cpu_ram == 'none' else 'one CPU/RAM sensor' }} selected: hardware score uses the measured components{% elif psi %}🟢 PSI active (CPU + RAM + Disk, I/O when the kernel provides it){% else %}⚙️ Classic sensors (CPU + RAM + Disk); I/O pressure counts when the kernel provides it{% endif %}
       {% endif %}
   - type: markdown
-    title: ⏱️ Stale Reporting
+    title: Stale Reporting
     content: >
       {% set e = 'sensor.system_ha_global_health_score' %} {% set w_list =
       state_attr(e, 'stale_watch_entities') | default([], true) %} {% set w_count
@@ -133,7 +135,7 @@ cards:
       {% endif %}
       {% endif %}
   - type: markdown
-    title: 🧟 Zombie Entities
+    title: Zombie Entities
     content: >
       {% set e = 'sensor.system_ha_global_health_score' %} {% set z_raw =
       state_attr(e, 'zombie_entities') | default([], true) %} {% set z_count =

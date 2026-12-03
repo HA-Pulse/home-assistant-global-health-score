@@ -11,6 +11,8 @@ code (string.Template syntax):
 
 from __future__ import annotations
 
+INT_OR_NULL = "int/null"
+
 # attribute: (type, description); the table keeps the order the sensor publishes the attributes in.
 ATTRIBUTES: dict[str, tuple[str, str]] = {
     "hardware_score": (
@@ -64,7 +66,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "zombie_count_per_reason": (
         "dict",
-        'Zombies per reason, keys in ranking order, only reasons that occur (e.g. {"integration_not_loaded": 3, "unavailable": 40}); always reflects the full count regardless of the list cap, the sum equals `zombie_count`; informational, no score impact',
+        'Zombies per reason, keys in ranking order, only reasons that occur (e.g. {"integration_not_loaded": 3, "unavailable": 40}); always reflects the full count regardless of the list cap, the sum equals `zombie_count` (both reason attributes stay empty if the reason check fails); informational, no score impact',
     ),
     "zombie_reasons": (
         "dict",
@@ -93,7 +95,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "empty_device_count": (
         "int",
-        "Number of devices without any entity (disabled entities included), not disabled, not a service, no other device linked through them (hubs), no child devices, not a composite device, every config entry loaded; informational, no score impact",
+        "Number of devices without any entity (disabled entities included), not disabled, not a service, not a hub (no other device linked through it), not the parent of child devices, not a composite device nor one split from it, no ignore label on it or its area, at least one config entry and every one loaded; child devices themselves (HA 2026.11+) are counted unless they or their parent are disabled, they have no config entry or one is missing or not loaded, or an ignore label applies (child, parent, effective area); informational, no score impact",
     ),
     "empty_devices": (
         "list",
@@ -102,6 +104,26 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     "empty_device_ids": (
         "list",
         "Device ids of the listed empty devices, same ${EMPTY_DEVICE_LIST_CAP} entries and order as `empty_devices` (for links to each device page); $unrecorded",
+    ),
+    "backup_source": (
+        "string",
+        "Where Backup Health comes from: `addon` (`binary_sensor.backups_stale` of the Google Drive Backup add-on), `core` (the automatic backups of Home Assistant's built-in backup integration, found in the entity registry), `both` or `none`",
+    ),
+    "backup_status": (
+        "string",
+        "`ok`, `stale` (costs 30 points once, whichever source reports it), `not_configured` (no automatic backup scheduled), `unknown` (no successful automatic backup known yet, the backup sensors are unavailable, or the last success lies in the future after a clock change) or `no_source` (no usable source: no working add-on, and the built-in backup sensors missing, disabled or ignored); a working add-on counts as `ok` without a schedule; `not_configured` and `unknown` only add a recommendation, no deduction; `unavailable` while the application pillar uses its neutral fallback; the 15-minute start delay of the recommendation does not change this status",
+    ),
+    "backup_last_success": (
+        "str/null",
+        "Time of the last successful automatic backup of the built-in integration (ISO 8601), `null` without one; $unrecorded",
+    ),
+    "backup_age_hours": (
+        INT_OR_NULL,
+        "Hours since `backup_last_success`, `null` without one; $unrecorded",
+    ),
+    "backup_max_age_hours": (
+        INT_OR_NULL,
+        "Age above which an automatic backup counts as stale while a schedule is set (192 hours, 8 days); `null` without the built-in integration's sensors",
     ),
     "db_size_mb": (
         "float",
@@ -116,7 +138,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
         "Where CPU and RAM come from: `psi`, `sensors` (both measured, at least one by a selected sensor), `partial` (one not measured), `none` (neither measured; no PSI and no sensor selected). Not measured values are left out of the hardware score. `null` while the hardware pillar has no measurement (first failed update, hardware fallback).",
     ),
     "recorder_keep_days": (
-        "int/null",
+        INT_OR_NULL,
         "Days the recorder keeps history (`purge_keep_days`, Home Assistant's default is 10); null without a recorder",
     ),
     "recorder_filter_active": (
@@ -149,7 +171,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "pending_updates": (
         "list",
-        'Names of pending updates (e.g., `["ESPHome 2024.2"]`). Listed immediately; only counted toward the score after HAGHS has seen that version pending for ${UPDATE_GRACE_DAYS} days (also across restarts); $unrecorded (`rec_updates_pending` stays in the history)',
+        'Names of pending updates (e.g., `["Home Assistant Core Update"]` with the Supervisor, on Home Assistant OS or Supervised). Listed immediately; only counted toward the score after HAGHS has seen that version pending for ${UPDATE_GRACE_DAYS} days (also across restarts); $unrecorded (`rec_updates_pending` stays in the history)',
     ),
     "recommendations": (
         "string",
@@ -173,7 +195,10 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     "rec_disk_low": ("bool", "Disk free space is below the storage-type threshold"),
     "rec_db_over_limit": ("bool", "Database size exceeds the dynamic limit"),
     "rec_power_unstable": ("bool", "RPi under-voltage detected"),
-    "rec_backup_stale": ("bool", "`binary_sensor.backups_stale` is on"),
+    "rec_backup_stale": (
+        "bool",
+        "`binary_sensor.backups_stale` is on, or a schedule is set and the last successful automatic backup is older than `backup_max_age_hours` (`backup_status` is `stale`)",
+    ),
     "rec_updates_pending": (
         "bool",
         "At least one non-ignored update entity has had the same offered version pending for ${UPDATE_GRACE_DAYS} days as seen by HAGHS (also across restarts)",
@@ -213,6 +238,10 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
         "bool",
         "No PSI and no sensor selected for CPU and/or RAM: the value is not measured and left out of the hardware score (`cpu_ram_source` is `partial` or `none`)",
     ),
+    "rec_backup_unverified": (
+        "bool",
+        "Backups cannot be checked: no automatic backup schedule, or no successful automatic backup known (`backup_status` is `not_configured` or `unknown`), and no working add-on; recommendation only, no deduction; not set in the first 15 minutes after a start",
+    ),
 }
 
 # Recommendation flag: the `common` keys of strings.json whose template the coordinator renders for it.
@@ -237,5 +266,6 @@ RECOMMENDATION_TEXTS: dict[str, tuple[str, ...]] = {
     "rec_pillar_fallback": ("rec_pillar_fallback",),
     "rec_update_failed": ("rec_update_failed",),
     "rec_cpu_ram_unmeasured": ("rec_cpu_ram_unmeasured",),
+    "rec_backup_unverified": ("rec_backup_no_schedule", "rec_backup_unknown"),
 }
 ALL_CLEAR_TEXT = "rec_all_clear"

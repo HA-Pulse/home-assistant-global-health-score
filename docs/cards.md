@@ -12,7 +12,7 @@ Below are two ready-to-use card configurations:
 
 Both configurations are wired to the entity ID `sensor.system_ha_global_health_score`. If your sensor has a different ID (the ID comes from the sensor name "System: HA - Global Health Score"; it differs when you renamed the entity or another entity already had that ID), replace it everywhere it appears: the `entity:` line of the gauge card and the `{% set e = ... %}` line at the top of each markdown card.
 
-On older Home Assistant versions (tested: 2024.10) a link to a single entity opens the Entities page, but not that entity's more-info dialog; on the newer versions checked in a browser before each release (2026.9 to 2026.11) it opens the dialog directly. All other card links behaved the same on all checked versions.
+A link to a single entity opens its more-info dialog directly on Home Assistant 2026.9 to 2026.12 (checked in a browser before each release). On 2026.6, the oldest supported version, the same link opens the entity list without the dialog; 2026.7 and 2026.8 were not checked. All other card links behaved the same on all checked versions.
 
 ### HAGHS Lite v1.4 (Quick Check)
 
@@ -26,7 +26,7 @@ Configuration: [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant
 
 A comprehensive dashboard with full score breakdown, grouped zombies, database monitoring, recorder health, and deep-links.
 
-<img width="328" height="1058" alt="HAGHS Pro v1.4 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-pro.png" />
+<img width="328" height="1165" alt="HAGHS Pro v1.4 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-pro.png" />
 
 Configuration: [docs/cards/pro.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/pro.yaml)
 
@@ -41,6 +41,7 @@ Configuration: [docs/cards/pro.yaml](https://github.com/HA-Pulse/home-assistant-
 | Advisor recommendations (CPU, RAM, I/O, ...) | Inline | Dedicated card |
 | Pending updates (by name) | Count + link | Full list + deep-link |
 | Stale backup | Status line + link | Status line + link |
+| No automatic backup schedule, or no successful automatic backup reported | Status line + link | Status line + link |
 | Zombie details | Count by reason + link | Grouped by domain, reason and "for" per entity, breakdown by reason and integration |
 | Stale reporting (watched and passive) | Advisor line (watched only) | Watched list with a link per entity, passive list expandable |
 | Repairs & unhealthy integrations | Count + link | Count + list + deep-link per integration |

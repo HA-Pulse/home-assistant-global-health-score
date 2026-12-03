@@ -8,15 +8,17 @@ import logging
 import math
 import os
 import re
+import shutil
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import psutil
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import (
     EVENT_HOMEASSISTANT_STARTED,
+    STATE_OFF,
     STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
@@ -33,12 +35,20 @@ from homeassistant.helpers import (
     issue_registry as ir,
 )
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.recorder import get_instance as get_recorder_instance
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    BACKUP_ADDON_ENTITY,
+    BACKUP_LAST_SUCCESS_KEY,
+    BACKUP_MAX_AGE_HOURS,
+    BACKUP_NEXT_KEY,
+    BACKUP_PENALTY,
+    BACKUP_PLATFORM,
+    BACKUP_STARTUP_GRACE_MINUTES,
     CONF_BATTERY_GRACE_MINUTES,
     CONF_CONDITIONAL_IGNORE_ENTITY,
     CONF_CONDITIONAL_IGNORE_LABELS,
@@ -61,6 +71,7 @@ from .const import (
     DATA_BOOT_TIME,
     DATA_UPDATE_FIRST_SEEN,
     DATA_UPDATE_FIRST_SEEN_LOADED,
+    DATA_UPDATE_FIRST_SEEN_SAVE_BLOCKED,
     DATA_UPDATE_FIRST_SEEN_STORE,
     DATA_UPDATE_SEEN_VERSION,
     DEAD_DEVICE_LIST_CAP,
@@ -82,15 +93,23 @@ from .const import (
     STALE_PENALTY_CAP,
     STALE_PENALTY_PER_ENTITY,
     UNREGISTERED_LIST_CAP,
-    UPDATE_FIRST_SEEN_STORE_KEY,
+    UPDATE_FIRST_SEEN_NO_BACKUP_KEY,
     UPDATE_FIRST_SEEN_STORE_VERSION,
     UPDATE_GRACE_DAYS,
     ZOMBIE_LIST_CAP,
     ZOMBIE_REASONS,
     IssueIds,
+    entry_issue_id,
+    entry_store_key,
 )
 
+if TYPE_CHECKING:  # type only; not needed at runtime
+    from homeassistant.core import EventStateChangedData
+
 _LOGGER = logging.getLogger(__name__)
+
+# Failure-streak name of the CPU/RAM repair sync in ``_failed_informational`` (#217).
+REPAIR_SYNC = "repair sync"
 
 PLATFORMS: list[str] = ["sensor"]
 
@@ -221,6 +240,7 @@ class _ApplicationResult:
     pending_updates: list[str] = field(default_factory=list)
     config_bonus: int = 0
     p_backup: int = 0
+    backup: _BackupResult = field(default_factory=lambda: _BackupResult())
     p_core_lag: int = 0
     p_zombie: int = 0
     integration_unhealthy_count: int = 0
@@ -234,6 +254,21 @@ class _ApplicationResult:
     empty_device_count: int = 0
     empty_device_list: list[str] = field(default_factory=list)
     empty_device_ids: list[str] = field(default_factory=list)
+
+
+@dataclass
+class _BackupResult:
+    """Backup Health (#218): penalty, where the signal comes from and why."""
+
+    p_backup: int = 0
+    source: str = "none"  # addon / core / both / none
+    # ok / stale / not_configured / unknown / no_source; "unavailable" only in the neutral
+    # fallback of a failed application calculation
+    status: str = "unavailable"
+    last_success: str | None = None  # ISO 8601, built-in integration only
+    age_hours: int | None = None
+    max_age_hours: int | None = None
+    unverified: bool = False  # no schedule, or no successful automatic backup known
 
 
 class _DeviceList(tuple):
@@ -286,18 +321,91 @@ def _device_config_entry_ids(device: dr.DeviceEntry) -> set[str]:
 def _parent_device_ids(dev_reg: dr.DeviceRegistry, devices: list[dr.DeviceEntry]) -> set[str]:
     """Ids of devices other devices hang off: ``via_device_id`` targets and parents of child devices.
 
-    Child devices (HA 2026.9+) live in ``dev_reg.child_devices`` with ``parent_device_id``; older
-    versions have no such collection, then only ``via_device_id`` counts, as before.
+    Child devices (HA 2026.11+) live in ``dev_reg.child_devices`` with ``parent_device_id``; older
+    versions have no such collection, then only ``via_device_id`` counts, as before. A child device has
+    no ``via_device_id``: HA logs a deprecation warning when an integration reads it (#214), so it is
+    never read on children.
+    """
+    parents = {vid for d in devices if (vid := getattr(d, "via_device_id", None))}
+    parents |= {
+        pid for c in _child_device_entries(dev_reg) if (pid := getattr(c, "parent_device_id", None))
+    }
+    return parents
+
+
+def _child_device_entries(dev_reg: dr.DeviceRegistry) -> list[Any]:
+    """Child devices (HA 2026.11+, ``dev_reg.child_devices``); an empty list on older versions.
+
+    Like ``devices`` in older versions, the collection may yield ids: they are resolved here.
     """
     children = []
     for item in getattr(dev_reg, "child_devices", ()) or ():
-        # Like ``devices`` in older versions, a collection may yield ids: resolve them.
         child = dev_reg.async_get(item) if isinstance(item, str) else item
         if child is not None:
             children.append(child)
-    parents = {d.via_device_id for d in devices + children if getattr(d, "via_device_id", None)}
-    parents |= {c.parent_device_id for c in children if getattr(c, "parent_device_id", None)}
-    return parents
+    return children
+
+
+def _parent_of(dev_reg: dr.DeviceRegistry, device: Any) -> Any:
+    """The parent device of a child device (#219), ``None`` for a main device or older HA versions."""
+    parent_id = getattr(device, "parent_device_id", None)
+    return dev_reg.async_get(parent_id) if parent_id else None
+
+
+async def async_report_unreadable_first_seen_store(
+    hass: HomeAssistant, entry_id: str, store_path: str, err: Exception
+) -> bool:
+    """Keep a copy of an unreadable first-seen store, warn once and raise the entry's repair.
+
+    Returns whether a copy was kept; without one the caller must never overwrite the file.
+    HAGHS's own repairs do not count in the score, and a failing repair never stops the caller
+    (#217).
+    """
+    backup = f"{store_path}.unreadable.{dt_util.utcnow().strftime('%Y%m%dT%H%M%SZ')}"
+    try:
+        await hass.async_add_executor_job(shutil.copy2, store_path, backup)
+    except OSError as copy_err:
+        # One traceback shows both: the copy error, with the load error as its context.
+        if copy_err.__context__ is None:
+            copy_err.__context__ = err
+        _LOGGER.warning(
+            "HAGHS: Stored update first-seen times unreadable and no copy could be kept (%s);"
+            " pending updates start a new 7-day window and saving is paused for this run (%s)",
+            copy_err,
+            store_path,
+            exc_info=copy_err,
+        )
+        kept = False
+        translation_key = UPDATE_FIRST_SEEN_NO_BACKUP_KEY
+        placeholders = {"store_path": store_path}
+    else:
+        _LOGGER.warning(
+            "HAGHS: Stored update first-seen times unreadable; pending updates start a new"
+            " 7-day window; copy kept at %s",
+            backup,
+            exc_info=err,
+        )
+        kept = True
+        translation_key = IssueIds.UPDATE_FIRST_SEEN_UNREADABLE
+        placeholders = {"backup_path": backup}
+    try:
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            entry_issue_id(IssueIds.UPDATE_FIRST_SEEN_UNREADABLE, entry_id),
+            is_fixable=True,
+            is_persistent=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=translation_key,
+            translation_placeholders=placeholders,
+        )
+    except Exception:
+        # The repair is a notice only: its failure must not stop the update cycle (#217).
+        _LOGGER.warning(
+            "HAGHS: Could not raise the repair for the unreadable update first-seen times",
+            exc_info=True,
+        )
+    return kept
 
 
 def _is_composite(device: dr.DeviceEntry) -> bool:
@@ -415,19 +523,22 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         hass_data = hass.data.setdefault(DOMAIN, {})
         self._boot_time = hass_data.setdefault(DATA_BOOT_TIME, dt_util.utcnow())
 
-        # First-seen timestamps for pending update entities (#26). Shared in
-        # hass.data across reloads and config entries, and kept in a Store so
-        # the grace window also survives Home Assistant restarts (loaded once
-        # per run before the first update, saved when an entry changes).
+        # First-seen timestamps for pending update entities (#26). Kept per
+        # HAGHS config entry (#217) in hass.data, so they survive reloads of the
+        # entry, and in the entry's own Store, so the grace window also
+        # survives Home Assistant restarts (loaded once per run before the
+        # first update, saved when an entry changes).
         self._update_first_seen: dict[str, datetime] = hass_data.setdefault(
             DATA_UPDATE_FIRST_SEEN, {}
-        )
+        ).setdefault(entry.entry_id, {})
         self._update_seen_version: dict[str, str | None] = hass_data.setdefault(
             DATA_UPDATE_SEEN_VERSION, {}
-        )
+        ).setdefault(entry.entry_id, {})
         self._first_seen_store: Store[dict[str, dict[str, str | None]]] = hass_data.setdefault(
-            DATA_UPDATE_FIRST_SEEN_STORE,
-            Store(hass, UPDATE_FIRST_SEEN_STORE_VERSION, UPDATE_FIRST_SEEN_STORE_KEY),
+            DATA_UPDATE_FIRST_SEEN_STORE, {}
+        ).setdefault(
+            entry.entry_id,
+            Store(hass, UPDATE_FIRST_SEEN_STORE_VERSION, entry_store_key(entry.entry_id)),
         )
 
         # Track unregistered entities (no entity-registry entry) so we warn
@@ -475,7 +586,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return lambda: None
 
         @callback
-        def _changed(_event: Event) -> None:
+        def _changed(_event: Event[EventStateChangedData]) -> None:
             self.hass.async_create_task(self.async_request_refresh())
 
         return async_track_state_change_event(self.hass, [self._conditional_entity], _changed)
@@ -498,7 +609,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
              takes precedence over the other checks.
           2. Glob patterns on entity_id (no registry lookup required)
           3. Any of the configured ignore labels on the entity's registry entry
-          4. Any of the configured ignore labels on the entity's device
+          4. Any of the configured ignore labels on the entity's device, or on
+             that device's parent when it is a child device (#219)
           5. Any of the configured ignore labels on the effective entity area
 
         Note: ``hidden_by`` is intentionally not treated as ignore. Hidden
@@ -532,6 +644,12 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if device_entry:
                 device_labels = device_entry.labels or set()
                 if any(label in device_labels for label in self.ignore_labels):
+                    return True
+                # A label on the parent covers its child devices too (#219).
+                parent = _parent_of(dev_reg, device_entry)
+                if parent is not None and any(
+                    label in (parent.labels or set()) for label in self.ignore_labels
+                ):
                     return True
 
         # Use HA's own inheritance rules where available. Older supported
@@ -651,6 +769,11 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "empty_device_count": app.empty_device_count,
             "empty_devices": app.empty_device_list,
             "empty_device_ids": app.empty_device_ids,
+            "backup_source": app.backup.source,
+            "backup_status": app.backup.status,
+            "backup_last_success": app.backup.last_success,
+            "backup_age_hours": app.backup.age_hours,
+            "backup_max_age_hours": app.backup.max_age_hours,
             "db_size_mb": round(app.db_mb, 1),
             "psi_available": hw.psi_available,
             "cpu_ram_source": hw.cpu_ram_source,
@@ -738,6 +861,11 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "empty_device_count": app.empty_device_count,
             "empty_devices": app.empty_device_list,
             "empty_device_ids": app.empty_device_ids,
+            "backup_source": app.backup.source,
+            "backup_status": app.backup.status,
+            "backup_last_success": app.backup.last_success,
+            "backup_age_hours": app.backup.age_hours,
+            "backup_max_age_hours": app.backup.max_age_hours,
             "db_size_mb": round(app.db_mb, 1),
             "psi_available": hw.psi_available,
             "cpu_ram_source": hw.cpu_ram_source,
@@ -926,7 +1054,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The average of the measured components: CPU and RAM when measured, I/O when PSI provides it, Disk
         # always. With everything measured that is (CPU + RAM + I/O + Disk) / 4, without I/O / 3.
         # Power penalty is applied as a flat deduction (not averaged)
-        components = [score_cpu] if cpu_measured else []
+        components: list[float] = [score_cpu] if cpu_measured else []
         components += [score_ram] if ram_measured else []
         components += [score_io] if psi.io is not None else []
         components.append(score_disk)
@@ -1098,8 +1226,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # C. MAINTENANCE — DB size auto-detected (blocking I/O → executor)
         db_mb, p_db, db_limit_mb = await self._async_calc_maintenance()
 
-        # D. UPDATES
-        p_backup, update_count, p_updates, p_core_lag, pending_updates = self._calc_updates()
+        # D. UPDATES and BACKUP HEALTH (#218)
+        backup = self._calc_backup()
+        p_backup, update_count, p_updates, p_core_lag, pending_updates = self._calc_updates(backup)
 
         # E. CONFIG AUDIT — bonus for good recorder configuration
         config_bonus = self._calc_config_audit()
@@ -1158,6 +1287,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             pending_updates=pending_updates,
             config_bonus=config_bonus,
             p_backup=p_backup,
+            backup=backup,
             p_core_lag=p_core_lag,
             p_zombie=p_zombie,
             integration_unhealthy_count=integration_unhealthy_count,
@@ -1514,7 +1644,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         config entries is loaded (a failing or loading integration may not
         have created its entities yet). Devices with an ignore label on the
         device or on its area are skipped; entity-id patterns cannot apply
-        because there is no entity. Startup is deferred like the zombie check,
+        because there is no entity. Child devices (HA 2026.11+) are checked by
+        the same facts; a child of a disabled parent is skipped, and ignore
+        labels on the parent or on the child's effective area (its own, else
+        the parent's) apply (#219). Startup is deferred like the zombie check,
         plus one zombie grace period after the boot. Informational only.
 
         Returns (empty_list_capped, empty_count) with device display names, and
@@ -1541,26 +1674,61 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 or _is_composite(device)
             ):
                 continue
-            entry_ids = _device_config_entry_ids(device)
-            if not entry_ids:
-                continue
-            entries = [self.hass.config_entries.async_get_entry(entry_id) for entry_id in entry_ids]
-            if any(
-                entry is None or entry.state is not ConfigEntryState.LOADED for entry in entries
+            if self._has_no_entity_and_counts(
+                device, ent_reg, area_reg, ignore, set(device.labels or ()), device.area_id
+            ):
+                found.append((device.name_by_user or device.name or device.id, device.id))
+
+        # Child devices (HA 2026.11+, #219): the same facts, read without the fields a child
+        # does not have (``entry_type``, ``via_device_id``, composite markers; see #214). A
+        # child of a disabled parent is skipped; the parent's labels and area count for it.
+        effective_area = getattr(dr, "async_get_effective_area_id", None)
+        for child in _child_device_entries(dev_reg):
+            parent = _parent_of(dev_reg, child)
+            if child.disabled_by is not None or (
+                parent is not None and parent.disabled_by is not None
             ):
                 continue
-            if er.async_entries_for_device(ent_reg, device.id, include_disabled_entities=True):
-                continue
-            if ignore:
-                if ignore & set(device.labels or ()):
-                    continue
-                area = area_reg.async_get_area(device.area_id) if device.area_id else None
-                if area is not None and ignore & set(area.labels or ()):
-                    continue
-            found.append((device.name_by_user or device.name or device.id, device.id))
+            labels = set(child.labels or ()) | set(parent.labels if parent is not None else ())
+            if effective_area is not None:
+                area_id = effective_area(self.hass, child)
+            else:
+                area_id = child.area_id or (parent.area_id if parent is not None else None)
+            if self._has_no_entity_and_counts(child, ent_reg, area_reg, ignore, labels, area_id):
+                found.append((child.name_by_user or child.name or child.id, child.id))
 
         found.sort()
         return _DeviceList(found[:EMPTY_DEVICE_LIST_CAP], len(found))
+
+    def _has_no_entity_and_counts(
+        self,
+        device: Any,
+        ent_reg: er.EntityRegistry,
+        area_reg: ar.AreaRegistry,
+        ignore: set[str],
+        labels: set[str],
+        area_id: str | None,
+    ) -> bool:
+        """Empty-device facts shared by main and child devices (#93, #219).
+
+        Every config entry exists and is loaded, the device has no entity (disabled ones
+        included) and neither ``labels`` nor the labels of ``area_id`` carry an ignore label.
+        """
+        entry_ids = _device_config_entry_ids(device)
+        if not entry_ids:
+            return False
+        entries = [self.hass.config_entries.async_get_entry(entry_id) for entry_id in entry_ids]
+        if any(entry is None or entry.state is not ConfigEntryState.LOADED for entry in entries):
+            return False
+        if er.async_entries_for_device(ent_reg, device.id, include_disabled_entities=True):
+            return False
+        if ignore:
+            if ignore & labels:
+                return False
+            area = area_reg.async_get_area(area_id) if area_id else None
+            if area is not None and ignore & set(area.labels or ()):
+                return False
+        return True
 
     def _unhealthy_entries(self) -> Iterator[ConfigEntry]:
         """Yield the config entries in an unhealthy state that are not ignored."""
@@ -1666,12 +1834,12 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         start their window now. Without a store (first start after updating
         HAGHS) every pending update starts now.
         """
-        # One shared load per run: every coordinator (several config entries)
-        # awaits the same task before its first update calculation.
-        hass_data = self.hass.data[DOMAIN]
-        task = hass_data.get(DATA_UPDATE_FIRST_SEEN_LOADED)
+        # One load per entry and run (#217): reloads of the entry await the
+        # same task before their first update calculation.
+        tasks = self.hass.data[DOMAIN].setdefault(DATA_UPDATE_FIRST_SEEN_LOADED, {})
+        task = tasks.get(self._entry_id)
         if task is None:
-            task = hass_data[DATA_UPDATE_FIRST_SEEN_LOADED] = self.hass.async_create_task(
+            task = tasks[self._entry_id] = self.hass.async_create_task(
                 self._async_merge_update_first_seen(), "haghs update first-seen load"
             )
         await asyncio.shield(task)
@@ -1680,10 +1848,12 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Read the store once and merge it into the shared first-seen dicts."""
         try:
             stored = await self._first_seen_store.async_load()
-        except Exception:
-            _LOGGER.debug(
-                "HAGHS: Stored update first-seen times unreadable; starting now", exc_info=True
-            )
+        except Exception as err:
+            # Any store failure (I/O, a store from a newer HAGHS, a broken
+            # envelope) must not break the update cycle (#103). It must not stay
+            # silent either: copy the file before anything can overwrite it,
+            # warn once (this runs once per Home Assistant run) and raise a repair.
+            await self._async_report_unreadable_first_seen_store(err)
             return
         if stored is None:
             return
@@ -1711,6 +1881,16 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "HAGHS: Skipped invalid stored update first-seen data (%s entries)", skipped
             )
 
+    async def _async_report_unreadable_first_seen_store(self, err: Exception) -> None:
+        """Report the entry's unreadable store; without a copy, saving stays paused for this run."""
+        kept = await async_report_unreadable_first_seen_store(
+            self.hass, self._entry_id, self._first_seen_store.path, err
+        )
+        if not kept:
+            self.hass.data[DOMAIN].setdefault(DATA_UPDATE_FIRST_SEEN_SAVE_BLOCKED, set()).add(
+                self._entry_id
+            )
+
     def _first_seen_data(self) -> dict[str, dict[str, str | None]]:
         """The first-seen times as stored (ISO 8601, UTC) with their offered version."""
         return {
@@ -1721,8 +1901,98 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for entity_id, seen in self._update_first_seen.items()
         }
 
-    def _calc_updates(self) -> tuple[int, int, int, int, list[str]]:
-        """Calculate backup, update and core-lag penalties.
+    def _calc_backup(self) -> _BackupResult:
+        """Backup Health from the add-on and the built-in backup integration (#218).
+
+        The add-on's ``binary_sensor.backups_stale`` counts while it is ``on`` or ``off``.
+        The built-in integration's sensors (last success, next scheduled run) are found in
+        the entity registry by platform and unique id; the check runs only when both are
+        readable, so disabling or ignoring either (ignore label or pattern) switches it
+        off. While a schedule is set, an automatic backup is stale when the last
+        successful one is older than 8 days (Deniz, 2026-11-11; the public sensors carry
+        no schedule interval). No schedule, or no successful automatic backup known: a
+        recommendation only, no deduction, not in the first 15 minutes after a start.
+        Stale from either source costs the points once.
+        """
+        ent_reg = er.async_get(self.hass)
+        now = dt_util.utcnow()
+
+        def read(entity_id: str | None) -> State | None:
+            if entity_id is None or self._is_ignored(entity_id, ent_reg.async_get(entity_id)):
+                return None
+            return self.hass.states.get(entity_id)
+
+        def as_time(state: State | None) -> datetime | None:
+            if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+                return None
+            value = dt_util.parse_datetime(state.state)
+            if value is None or value.tzinfo is None:
+                return None
+            return value
+
+        def core(key: str) -> State | None:
+            return read(ent_reg.async_get_entity_id("sensor", BACKUP_PLATFORM, key))
+
+        addon = read(BACKUP_ADDON_ENTITY)
+        addon_present = addon is not None and addon.state in (STATE_ON, STATE_OFF)
+        addon_stale = addon_present and addon is not None and addon.state == STATE_ON
+
+        success_state = core(BACKUP_LAST_SUCCESS_KEY)
+        next_state = core(BACKUP_NEXT_KEY)
+        core_present = success_state is not None and next_state is not None
+        last_success = as_time(success_state) if core_present else None
+        if last_success is not None and last_success > now + timedelta(minutes=5):
+            last_success = None  # a time in the future (clock moved back) is not trusted
+        # Whole hours, the same value as the attribute, so stale means age_hours > max_age_hours.
+        age_hours = (
+            max(0, int((now - last_success).total_seconds() // 3600))
+            if last_success is not None
+            else None
+        )
+
+        core_status: str | None = None
+        if core_present and next_state is not None:
+            if next_state.state == STATE_UNKNOWN:
+                core_status = "not_configured"  # HA's schedule is "never"
+            elif last_success is None or as_time(next_state) is None:
+                # Unavailable, or no successful automatic backup yet: never a deduction from a
+                # sensor that cannot say whether a schedule is set (Deniz, 2026-11-11).
+                core_status = "unknown"
+            elif age_hours is not None and age_hours > BACKUP_MAX_AGE_HOURS:
+                core_status = "stale"
+            else:
+                core_status = "ok"
+
+        source = {
+            (True, True): "both",
+            (True, False): "addon",
+            (False, True): "core",
+            (False, False): "none",
+        }[(addon_present, core_present)]
+        if addon_stale or core_status == "stale":
+            status = "stale"
+        elif core_status == "ok" or addon_present:
+            status = "ok"  # a working add-on covers an instance without automatic backups
+        else:
+            status = core_status or "no_source"
+        starting = (now - self._boot_time).total_seconds() < BACKUP_STARTUP_GRACE_MINUTES * 60
+        return _BackupResult(
+            p_backup=BACKUP_PENALTY if status == "stale" else 0,
+            source=source,
+            status=status,
+            last_success=last_success.isoformat() if last_success is not None else None,
+            age_hours=age_hours,
+            max_age_hours=BACKUP_MAX_AGE_HOURS if core_present else None,
+            unverified=status in ("not_configured", "unknown") and not starting,
+        )
+
+    def _calc_updates(
+        self, backup: _BackupResult | None = None
+    ) -> tuple[int, int, int, int, list[str]]:
+        """Calculate update and core-lag penalties; the backup penalty comes from ``backup``.
+
+        ``backup`` is this cycle's ``_calc_backup()`` result (computed once per cycle);
+        without it the backup check runs here.
 
         Returns (p_backup, update_count, p_updates, p_core_lag, pending_updates).
         Update entities with the ignore label or matching an ignore pattern
@@ -1730,8 +2000,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         pending_updates immediately but only contribute to update_count after
         UPDATE_GRACE_DAYS (#26). Core lag threshold: >= 3 months behind.
         """
-        backup_state = self.hass.states.get("binary_sensor.backups_stale")
-        p_backup = 30 if (backup_state and backup_state.state == "on") else 0
+        p_backup = (backup if backup is not None else self._calc_backup()).p_backup
 
         ent_reg = er.async_get(self.hass)
         now = dt_util.utcnow()
@@ -1787,7 +2056,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             del self._update_first_seen[stale_id]
             self._update_seen_version.pop(stale_id, None)
             changed = True
-        if changed:
+        if changed and self._entry_id not in self.hass.data[DOMAIN].get(
+            DATA_UPDATE_FIRST_SEEN_SAVE_BLOCKED, set()
+        ):
             self._first_seen_store.async_delay_save(self._first_seen_data, FIRST_SEEN_SAVE_DELAY)
 
         p_core_lag = 0
@@ -1868,15 +2139,16 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     # ------------------------------------------------------------------
 
     def _read_recorder_info(self) -> _RecorderInfo:
-        """Read recorder configuration from hass.data.
+        """Read recorder configuration through Home Assistant's recorder helper (#236).
 
         Safe access — returns empty _RecorderInfo if recorder is not loaded
         or not available (e.g. external database without recorder component).
         """
         try:
-            recorder = self.hass.data.get("recorder_instance")
-            if recorder is None:
-                _LOGGER.debug("HAGHS: Recorder instance not found in hass.data")
+            try:
+                recorder = get_recorder_instance(self.hass)
+            except KeyError:
+                _LOGGER.debug("HAGHS: Recorder not set up; config audit without recorder data")
                 return _RecorderInfo()
 
             keep_days = getattr(recorder, "keep_days", None)
@@ -1998,6 +2270,14 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             advice.append(self._rec("rec_power_unstable"))
         if app.p_backup > 0:
             advice.append(self._rec("rec_backup_stale"))
+        if app.backup.unverified:
+            advice.append(
+                self._rec(
+                    "rec_backup_no_schedule"
+                    if app.backup.status == "not_configured"
+                    else "rec_backup_unknown"
+                )
+            )
         if app.update_count > 0:
             advice.append(self._rec("rec_updates_pending").format(count=app.update_count))
         if app.p_zombie > 0:
@@ -2065,29 +2345,51 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "rec_pillar_fallback": bool(getattr(self, "_pillar_fallbacks", set())),
             "rec_update_failed": False,
             "rec_cpu_ram_unmeasured": self._cpu_ram_unmeasured(hw),
+            "rec_backup_unverified": app.backup.unverified,
         }
 
     def _sync_cpu_ram_issue(self, hw: _HardwareResult) -> None:
-        """Keep the non-blocking repair in step with the measured state; touch it only on a change (#123)."""
+        """Keep the non-blocking repair in step with the measured state; touch it only on a change (#123).
+
+        Each HAGHS entry has its own repair (#217). A failing issue registry must not stop the
+        update cycle: one WARNING per failure streak, and the remembered state changes only after
+        a successful sync, so the next cycle tries again.
+        """
         if "hardware" in self._pillar_fallbacks:
             return
         missing = self._cpu_ram_unmeasured(hw)
         if missing == self._cpu_ram_issue:
+            # Nothing to sync: a failure streak is over, so the next failure warns again.
+            self._failed_informational.discard(REPAIR_SYNC)
             return
+        issue_id = entry_issue_id(IssueIds.FALLBACK_MISSING, self._entry_id)
+        try:
+            if missing:
+                ir.async_create_issue(
+                    self.hass,
+                    DOMAIN,
+                    issue_id,
+                    data={"entry_id": self._entry_id},
+                    is_fixable=True,
+                    is_persistent=False,
+                    severity=ir.IssueSeverity.WARNING,
+                    translation_key=IssueIds.FALLBACK_MISSING,
+                )
+            else:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        except Exception:
+            if REPAIR_SYNC not in self._failed_informational:
+                self._failed_informational.add(REPAIR_SYNC)
+                _LOGGER.warning(
+                    "HAGHS: Could not update its CPU/RAM repair; the score is not affected and"
+                    " the next update tries again",
+                    exc_info=True,
+                )
+            else:
+                _LOGGER.debug("HAGHS: CPU/RAM repair update still failing", exc_info=True)
+            return
+        self._failed_informational.discard(REPAIR_SYNC)
         self._cpu_ram_issue = missing
-        if missing:
-            ir.async_create_issue(
-                self.hass,
-                DOMAIN,
-                IssueIds.FALLBACK_MISSING,
-                data={"entry_id": self._entry_id},
-                is_fixable=True,
-                is_persistent=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key=IssueIds.FALLBACK_MISSING,
-            )
-        else:
-            ir.async_delete_issue(self.hass, DOMAIN, IssueIds.FALLBACK_MISSING)
 
     def _cpu_ram_unmeasured(self, hw: _HardwareResult) -> bool:
         """CPU or RAM left out of a measured hardware pillar (not for the neutral fallback)."""

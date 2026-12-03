@@ -4,6 +4,8 @@
 
 Every attribute of `sensor.system_ha_global_health_score` with type and meaning. The README lists only the most used ones.
 
+The state is the score in % with `state_class: measurement`, so Home Assistant keeps long-term statistics (mean, minimum, maximum) for it since HAGHS 2.5.0; earlier history is not back-filled. You can show them in a statistics graph card beyond the recorder history.
+
 ## Sensor Attributes
 
 HAGHS exposes the following attributes for use in dashboard cards, automations, and templates:
@@ -24,7 +26,7 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `zombie_count_per_domain` | dict | Per-domain zombie breakdown (e.g. {"sensor": 3, "switch": 1}); always reflects the full count regardless of the list cap |
 | `zombie_count_per_integration` | dict | Zombies per integration, keyed by the entity's integration (e.g. {"matter": 12, "mqtt": 40}); always reflects the full count regardless of the list cap; informational, no score impact |
 | `zombie_since` | dict | Since when each listed zombie is unavailable/unknown (ISO timestamps, same 100 entries and order as `zombie_entities`); counted at the earliest from the first HAGHS start in the current Home Assistant run (usually the last restart), because an earlier time is not reliably known; current only, excluded from recorder history; informational, no score impact |
-| `zombie_count_per_reason` | dict | Zombies per reason, keys in ranking order, only reasons that occur (e.g. {"integration_not_loaded": 3, "unavailable": 40}); always reflects the full count regardless of the list cap, the sum equals `zombie_count`; informational, no score impact |
+| `zombie_count_per_reason` | dict | Zombies per reason, keys in ranking order, only reasons that occur (e.g. {"integration_not_loaded": 3, "unavailable": 40}); always reflects the full count regardless of the list cap, the sum equals `zombie_count` (both reason attributes stay empty if the reason check fails); informational, no score impact |
 | `zombie_reasons` | dict | Reason per listed zombie (same 100 entries and order as `zombie_entities`), from Home Assistant facts only, first match in this order: `config_entry_missing` (the config entry the entity belonged to no longer exists; **the only strong hint of an orphaned entity**), `integration_not_loaded` (the entry exists but is not loaded; fix the integration, not a reason to delete), `not_provided` (HA only restored the stored state because no running integration provides the entity; not a reason to delete without checking), `unavailable` (the integration runs and reports the entity as unavailable/unknown, often temporary; not a reason to delete); current only, excluded from recorder history |
 | `unregistered_count` | int | Number of entities without an entity-registry entry that are `unavailable`/`unknown` past the grace period in the monitored domains (informational only, does not affect the score) |
 | `unregistered_entities` | list | Entity IDs of unregistered entities (capped at 100); current only, excluded from recorder history (`unregistered_count` stays in the history) |
@@ -32,9 +34,14 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `dead_device_count` | int | Number of devices whose monitored entities in `ZOMBIE_DOMAINS` are all unavailable past their respective grace periods; unknown does not count as an outage (informational, does not affect the score) |
 | `dead_devices` | list | Device names (capped at 100); current only, excluded from recorder history (`dead_device_count` stays in the history) |
 | `dead_device_ids` | list | Device ids of the listed dead devices, same 100 entries and order as `dead_devices` (for links to each device page); current only, excluded from recorder history |
-| `empty_device_count` | int | Number of devices without any entity (disabled entities included), not disabled, not a service, no other device linked through them (hubs), no child devices, not a composite device, every config entry loaded; informational, no score impact |
+| `empty_device_count` | int | Number of devices without any entity (disabled entities included), not disabled, not a service, not a hub (no other device linked through it), not the parent of child devices, not a composite device nor one split from it, no ignore label on it or its area, at least one config entry and every one loaded; child devices themselves (HA 2026.11+) are counted unless they or their parent are disabled, they have no config entry or one is missing or not loaded, or an ignore label applies (child, parent, effective area); informational, no score impact |
 | `empty_devices` | list | Names of those devices, sorted, capped at 100; current only, excluded from recorder history (`empty_device_count` stays in the history) |
 | `empty_device_ids` | list | Device ids of the listed empty devices, same 100 entries and order as `empty_devices` (for links to each device page); current only, excluded from recorder history |
+| `backup_source` | string | Where Backup Health comes from: `addon` (`binary_sensor.backups_stale` of the Google Drive Backup add-on), `core` (the automatic backups of Home Assistant's built-in backup integration, found in the entity registry), `both` or `none` |
+| `backup_status` | string | `ok`, `stale` (costs 30 points once, whichever source reports it), `not_configured` (no automatic backup scheduled), `unknown` (no successful automatic backup known yet, the backup sensors are unavailable, or the last success lies in the future after a clock change) or `no_source` (no usable source: no working add-on, and the built-in backup sensors missing, disabled or ignored); a working add-on counts as `ok` without a schedule; `not_configured` and `unknown` only add a recommendation, no deduction; `unavailable` while the application pillar uses its neutral fallback; the 15-minute start delay of the recommendation does not change this status |
+| `backup_last_success` | str/null | Time of the last successful automatic backup of the built-in integration (ISO 8601), `null` without one; current only, excluded from recorder history |
+| `backup_age_hours` | int/null | Hours since `backup_last_success`, `null` without one; current only, excluded from recorder history |
+| `backup_max_age_hours` | int/null | Age above which an automatic backup counts as stale while a schedule is set (192 hours, 8 days); `null` without the built-in integration's sensors |
 | `db_size_mb` | float | Current database size in MB (auto-detected for SQLite, or from external DB sensor if configured) |
 | `psi_available` | bool | `True` when PSI provides both CPU and memory data. I/O PSI is read independently and may still be present when this is `False`. Disk is always read via `psutil`, never PSI. |
 | `cpu_ram_source` | str/null | Where CPU and RAM come from: `psi`, `sensors` (both measured, at least one by a selected sensor), `partial` (one not measured), `none` (neither measured; no PSI and no sensor selected). Not measured values are left out of the hardware score. `null` while the hardware pillar has no measurement (first failed update, hardware fallback). |
@@ -46,7 +53,7 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `config_audit_bonus` | int | Earned Config-Audit bonus points (0–10) |
 | `repair_count` | int | Number of open repair issues counted toward the score (own domain and dismissed issues excluded) |
 | `repairs` | list | `domain/issue_id` entries of the counted repair issues (capped at 50); current only, excluded from recorder history (`repair_count` stays in the history) |
-| `pending_updates` | list | Names of pending updates (e.g., `["ESPHome 2024.2"]`). Listed immediately; only counted toward the score after HAGHS has seen that version pending for 7 days (also across restarts); current only, excluded from recorder history (`rec_updates_pending` stays in the history) |
+| `pending_updates` | list | Names of pending updates (e.g., `["Home Assistant Core Update"]` with the Supervisor, on Home Assistant OS or Supervised). Listed immediately; only counted toward the score after HAGHS has seen that version pending for 7 days (also across restarts); current only, excluded from recorder history (`rec_updates_pending` stays in the history) |
 | `recommendations` | string | Advisor recommendations (CPU, RAM, I/O, disk, DB, power, updates, zombies, dead and empty devices, stale reporting, backup, core lag, integration health, config audit, repairs, calculation warnings) |
 | `pillar_fallback_count` | int | Number of pillar calculations that failed or timed out during the current refresh attempt |
 | `pillar_fallbacks` | list | Affected pillars in stable order: `hardware`, then `application`; an empty list means no observed pillar failure in this attempt |
@@ -57,7 +64,7 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `rec_disk_low` | bool | Disk free space is below the storage-type threshold |
 | `rec_db_over_limit` | bool | Database size exceeds the dynamic limit |
 | `rec_power_unstable` | bool | RPi under-voltage detected |
-| `rec_backup_stale` | bool | `binary_sensor.backups_stale` is on |
+| `rec_backup_stale` | bool | `binary_sensor.backups_stale` is on, or a schedule is set and the last successful automatic backup is older than `backup_max_age_hours` (`backup_status` is `stale`) |
 | `rec_updates_pending` | bool | At least one non-ignored update entity has had the same offered version pending for 7 days as seen by HAGHS (also across restarts) |
 | `rec_zombie` | bool | At least one zombie entity is reported |
 | `rec_core_lag` | bool | HA Core is ≥ 3 months behind the latest release |
@@ -70,9 +77,10 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `rec_pillar_fallback` | bool | At least one pillar calculation failed or timed out during the current refresh attempt |
 | `rec_update_failed` | bool | The current update attempt failed outside a guarded pillar calculation |
 | `rec_cpu_ram_unmeasured` | bool | No PSI and no sensor selected for CPU and/or RAM: the value is not measured and left out of the hardware score (`cpu_ram_source` is `partial` or `none`) |
+| `rec_backup_unverified` | bool | Backups cannot be checked: no automatic backup schedule, or no successful automatic backup known (`backup_status` is `not_configured` or `unknown`), and no working add-on; recommendation only, no deduction; not set in the first 15 minutes after a start |
 <!-- END GENERATED: attributes -->
 
-**Calculation failures:** Neutral fallback values are not successful measurements. If a pillar fails or times out, `pillar_fallbacks` names the affected pillar and `recommendations` includes a warning instead of an all-clear message. Both dashboard examples display that recommendation. If the outer update cycle fails, `update_cycle_failed` is set and the existing numeric result is retained, or neutral values are returned on the first update. A successful refresh clears the failure indicators. Failure indicators do not change the score.
+**Calculation failures:** Neutral fallback values are not successful measurements. If a pillar fails or times out, `pillar_fallbacks` names the affected pillar and `recommendations` includes a warning instead of an all-clear message. Both dashboard cards show the failure as a status line; the Pro card also shows the recommendation in its Advisor section. If the outer update cycle fails, `update_cycle_failed` is set and the existing numeric result is retained, or neutral values are returned on the first update. A successful refresh clears the failure indicators. Failure indicators do not change the score.
 
 ## Recommendation texts
 
@@ -100,5 +108,6 @@ Each `rec_*` flag adds one line to `recommendations` while it is set; with no fl
 | `rec_pillar_fallback` | `⚠️ Calculation: {pillars} failed or timed out; neutral fallback values are not measurements.` |
 | `rec_update_failed` | `⚠️ Calculation: The update cycle failed; previous results or neutral initial values are shown.` |
 | `rec_cpu_ram_unmeasured` | `📊 Hardware: CPU and/or RAM are not measured (no PSI, no sensor selected); the hardware score uses the other components.` |
+| `rec_backup_unverified` | `💾 Backups: No automatic backup schedule is set up in Home Assistant.`<br>`💾 Backups: Home Assistant reports no successful automatic backup (none yet, or the backup sensors are unavailable).` |
 | (none set) | `✅ System optimized` |
 <!-- END GENERATED: recommendations -->

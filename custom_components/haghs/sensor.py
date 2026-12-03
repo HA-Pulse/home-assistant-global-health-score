@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -24,7 +24,9 @@ async def async_setup_entry(
     async_add_entities([HaghsSensor(coordinator, entry)])
 
 
-class HaghsSensor(CoordinatorEntity[HaghsDataUpdateCoordinator], SensorEntity):
+# HA declares available, native_value and extra_state_attributes as cached properties through its metaclass;
+# overriding them with @property is the documented integration pattern, so pyright's override check is a false alarm.
+class HaghsSensor(CoordinatorEntity[HaghsDataUpdateCoordinator], SensorEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
     """Representation of the HAGHS Sensor."""
 
     # Capped lists and per-entity maps stay out of recorder history: together they can exceed
@@ -45,6 +47,8 @@ class HaghsSensor(CoordinatorEntity[HaghsDataUpdateCoordinator], SensorEntity):
             "integration_unhealthy_entries",
             "empty_devices",
             "empty_device_ids",
+            "backup_last_success",
+            "backup_age_hours",
         }
     )
 
@@ -59,16 +63,18 @@ class HaghsSensor(CoordinatorEntity[HaghsDataUpdateCoordinator], SensorEntity):
         self._attr_unique_id = f"{entry.entry_id}_score"
         self._attr_icon = "mdi:shield-check"
         self._attr_native_unit_of_measurement = "%"
+        # Long-term statistics (mean, min, max) beyond the recorder history.
+        self._attr_state_class = SensorStateClass.MEASUREMENT
 
     @property
-    def native_value(self) -> int | None:
+    def native_value(self) -> int | None:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Return the current health score."""
         if self.coordinator.data is None:
             return None
         return self.coordinator.data["global_score"]
 
     @property
-    def extra_state_attributes(self) -> dict[str, Any] | None:
+    def extra_state_attributes(self) -> dict[str, Any] | None:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Return detailed score breakdown as attributes."""
         if self.coordinator.data is None:
             return None
@@ -98,6 +104,11 @@ class HaghsSensor(CoordinatorEntity[HaghsDataUpdateCoordinator], SensorEntity):
             "empty_device_count": data["empty_device_count"],
             "empty_devices": data["empty_devices"],
             "empty_device_ids": data["empty_device_ids"],
+            "backup_source": data["backup_source"],
+            "backup_status": data["backup_status"],
+            "backup_last_success": data["backup_last_success"],
+            "backup_age_hours": data["backup_age_hours"],
+            "backup_max_age_hours": data["backup_max_age_hours"],
             "db_size_mb": data["db_size_mb"],
             "psi_available": data["psi_available"],
             "cpu_ram_source": data["cpu_ram_source"],

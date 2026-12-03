@@ -72,7 +72,12 @@ async def test_existing_dashboard_failure_visibility(
         assert "System healthy. No recommendations." in rendered
         assert "Calculation:" not in rendered
     else:
-        assert "Calculation:" in rendered
+        # The calculation recommendation ("⚠️ Calculation: …"): Pro in its advisor card; Lite (since v2.5)
+        # hides it because the status line below already shows the same notice.
+        assert rendered.count("Calculation:") == (
+            coord.data["recommendations"].count("Calculation:") if card_name == "Pro" else 0
+        )
+        assert "Calculation:" in coord.data["recommendations"]
         assert "System healthy" not in rendered
         assert "Nothing beyond the cards below" not in rendered
         if scenario in ("hardware", "both"):

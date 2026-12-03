@@ -23,12 +23,18 @@ from custom_components.haghs.const import (
     ZOMBIE_REASONS,
 )
 from custom_components.haghs.sensor import HaghsSensor
-from tests.factories import make_coordinator, patch_disk, patch_psi
+from tests.factories import (
+    BACKUP_WITHOUT_SOURCE,
+    device_entries,
+    make_coordinator,
+    patch_disk,
+    patch_psi,
+)
 
 NEW_KEYS = {"zombie_count_per_reason", "zombie_reasons"}
 # Added after #154-d by later plans (#134, #93, conditional ignore labels, #123 CPU/RAM source);
 # compared exactly below.
-ADDED_LATER = {
+ADDED_LATER = set(BACKUP_WITHOUT_SOURCE) | {
     "integration_unhealthy_entries",
     "empty_device_count",
     "empty_devices",
@@ -166,13 +172,14 @@ async def test_score_and_existing_attributes_are_unchanged(
     assert set(result) == set(DEV_RESULTS[extra]) | NEW_KEYS | ADDED_LATER
     added = NEW_KEYS | ADDED_LATER
     assert {key: value for key, value in result.items() if key not in added} == _expected(extra)
+    assert {key: result[key] for key in BACKUP_WITHOUT_SOURCE} == BACKUP_WITHOUT_SOURCE
     # The SETUP_ERROR and SETUP_RETRY entries; NOT_LOADED and LOADED entries are not counted.
     assert result["integration_unhealthy_entries"] == ["brokenint: brokenint", "retryint: retryint"]
     assert (result["empty_device_count"], result["empty_devices"]) == (0, [])
     assert result["rec_empty_devices"] is False
     assert result["conditional_ignore_active"] is False
     assert (result["cpu_ram_source"], result["rec_cpu_ram_unmeasured"]) == ("psi", False)
-    by_name = {device.name: device.id for device in dr.async_get(hass).devices}
+    by_name = {device.name: device.id for device in device_entries(dr.async_get(hass))}
     assert result["dead_device_ids"] == [by_name[name] for name in result["dead_devices"]]
     assert result["empty_device_ids"] == []
     assert list(result["zombie_since"]) == result["zombie_entities"]

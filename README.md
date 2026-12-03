@@ -96,7 +96,7 @@ Measures "maintenance debt". Every missing point prints a recommendation line an
 | Repairs | −5 each, at most −10, caps at 99 | Open repairs of other integrations; Home Assistant's "Ignore" takes one out. |
 | Watched entities | −5 each, at most −10, caps at 99 | Opt-in: entities labelled directly with a stale watch label that have not reported for longer than the stale threshold (default 24 h). |
 | Database | −10, or −30 | Above `1000 MB + 2.5 MB × entities`, or above 2.5 times that limit. |
-| Backup | −30 | Stale backup: `binary_sensor.backups_stale` of the Google Drive Backup add-on is on. Without the add-on no backup check. |
+| Backup | −30 | Stale backup: a scheduled automatic backup older than 8 days, or the Google Drive Backup add-on's `binary_sensor.backups_stale` on; 30 points once. |
 | Config audit | up to +10 | Recorder keeps at most 10 days (+5); user-set entity filter (+5). |
 | Dead and empty devices | none | Informational: devices whose monitored entities are all unavailable, or that have no entity. |
 
@@ -108,14 +108,14 @@ Measures "maintenance debt". Every missing point prints a recommendation line an
 
 > **Short version.** Every option, the integration-entry exclusion and the external database setup are in [docs/configuration.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md).
 
-HAGHS is installed via the **Marketplace** (Home Assistant 2026.11 and later) or **HACS** (up to 2026.10) and configured via the **UI**.
+HAGHS needs Home Assistant 2026.6 or newer. It is installed via the **Marketplace** (Home Assistant 2026.11 and later) or **HACS** (2026.6 to 2026.10) and configured via the **UI**.
 
 ### 1. Prerequisites
 
 Where the Linux kernel provides PSI, nothing is needed. Otherwise add the built-in [**System Monitor**](https://www.home-assistant.io/integrations/systemmonitor/) integration and enable its processor and memory usage entities (disabled by default). Database size and disk usage are detected automatically.
 
 ### 2. Installation & Setup
-1.  **Home Assistant 2026.11 and later:** open **Settings > Marketplace**, search for **HAGHS** and select **Install**; the setup opens right away, no restart needed (continue with step 3). **Up to 2026.10:** download **HAGHS** in **HACS** and **Restart Home Assistant**.
+1.  **Home Assistant 2026.11 and later:** open **Settings > Marketplace**, search for **HAGHS** and select **Install**; the setup opens right away, no restart needed (continue with step 3). **2026.6 to 2026.10:** download **HAGHS** in **HACS** and **Restart Home Assistant**.
 2.  Go to **Settings > Devices & Services > Integrations > Add Integration** and search for **HAGHS**.
 3.  Follow the setup mask: CPU and RAM sensors (only used without PSI), storage type, ignore labels and patterns, optionally a database size sensor for an external database.
 
@@ -183,7 +183,7 @@ HAGHS provides all data as sensor attributes; two ready-to-use dashboard cards s
 
 **HAGHS Pro v1.4 (Command Center):** a comprehensive dashboard with full score breakdown, grouped zombies, database monitoring, recorder health, and deep-links. Configuration: [docs/cards/pro.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/pro.yaml).
 
-<img width="328" height="1058" alt="HAGHS Pro v1.4 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-pro.png" />
+<img width="328" height="1165" alt="HAGHS Pro v1.4 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-pro.png" />
 
 [All card details →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md)
 
@@ -216,7 +216,7 @@ No. All data collection is strictly local. No outbound network traffic is ever i
 
 > **Short version.** A summary of every release is in [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-Every change in detail: [v2.5.0_CHANGELOG.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/v2.5.0_CHANGELOG.md) (active changelog), [v2.4.0_CHANGELOG.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/v2.4.0_CHANGELOG.md) and [v2.3_CHANGELOG.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/v2.3_CHANGELOG.md) (all changes up to v2.3.0).
+Every change in detail: [CHANGELOG.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/CHANGELOG.md).
 
 [All release summaries →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md)
 

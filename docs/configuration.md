@@ -6,11 +6,11 @@ Setup, every option, external databases, ignore labels, dynamic exclusions, patt
 
 ## Configuration
 
-HAGHS is installed via the **Marketplace** (Home Assistant 2026.11 and later) or **HACS** (up to 2026.10) and configured via the **UI**.
+HAGHS needs Home Assistant 2026.6 or newer. It is installed via the **Marketplace** (Home Assistant 2026.11 and later) or **HACS** (2026.6 to 2026.10) and configured via the **UI**.
 
 ### 1. Prerequisites
 
-Install the built-in [**System Monitor**](https://www.home-assistant.io/integrations/systemmonitor/) integration via **Settings > Devices & Services > Add Integration** and search for "System Monitor". This is a **native HA integration**, it is not in the Marketplace or HACS.
+Where the Linux kernel provides PSI, nothing is needed. Otherwise install the built-in [**System Monitor**](https://www.home-assistant.io/integrations/systemmonitor/) integration via **Settings > Devices & Services > Add Integration** and search for "System Monitor". This is a **native HA integration**, it is not in the Marketplace or HACS.
 
 After adding it, navigate to its entity list and **manually enable** the processor and memory usage entities (they are disabled by default), for example:
 * `sensor.system_monitor_processor_use` (Percentage %)
@@ -22,8 +22,8 @@ After adding it, navigate to its entity list and **manually enable** the process
 **That's it.** Database size and disk usage are detected automatically. No `configuration.yaml` changes needed.
 
 ### 2. Installation & Setup
-1.  **Home Assistant 2026.11 and later:** open **Settings > Marketplace**, search for **HAGHS** and select **Install**; the setup opens right away, no restart needed (continue with step 3). **Up to 2026.10:** download **HAGHS** in **HACS** and **Restart Home Assistant**.
-> **Note on manual installation:** Each release attaches a pre-built `haghs.zip` asset (see the GitHub Releases page) that can be downloaded manually and dropped into `<config>/custom_components/haghs/`. The Marketplace and HACS install straight from the repository content.
+1.  **Home Assistant 2026.11 and later:** open **Settings > Marketplace**, search for **HAGHS** and select **Install**; the setup opens right away, no restart needed (continue with step 3). **2026.6 to 2026.10:** download **HAGHS** in **HACS** and **Restart Home Assistant**.
+> **Note on manual installation:** Each release attaches a pre-built `haghs.zip` asset (see the GitHub Releases page) that can be downloaded manually and extracted into `<config>/custom_components/` (it contains the `haghs` folder). The Marketplace and HACS install straight from the repository content.
 2.  Go to **Settings > Devices & Services > Integrations > Add Integration** and search for **HAGHS**.
 3.  Follow the setup mask:
     * Select your **CPU** and **RAM** sensors (smart PSI fallback - only used if PSI data is not available on your host).
@@ -35,7 +35,7 @@ After adding it, navigate to its entity list and **manually enable** the process
 #### Updates and beta versions
 - **Updates:** new HAGHS versions appear under **Settings > Updates**. An update needs a restart of Home Assistant; on 2026.11 and later a repair reminds you and can restart for you. Installations made with HACS move to the Marketplace automatically when you update Home Assistant to 2026.11 and keep receiving updates.
 - **Beta versions on Home Assistant 2026.11 and later:** go to **Settings > Devices & Services > Marketplace**, open the HAGHS device, enable the **Pre-release** entity (disabled by default) and turn it on. The Marketplace checks for new versions every 6 hours.
-- **Beta versions up to 2026.10 (HACS):** open HAGHS in HACS, use the three-dot menu, **Redownload**, turn on **Show beta versions**, pick the version and restart Home Assistant.
+- **Beta versions on 2026.6 to 2026.10 (HACS):** open HAGHS in HACS, use the three-dot menu, **Redownload**, turn on **Show beta versions**, pick the version and restart Home Assistant.
 
 ### 3. Options Flow (Runtime Settings)
 After setup, go to **Settings > Devices & Services > Integrations > HAGHS > Configure** to adjust the fields below (the table is generated from the options form; "none" means the field has no default, the form shows your current values).
@@ -46,16 +46,16 @@ After setup, go to **Settings > Devices & Services > Integrations > HAGHS > Conf
 | **CPU usage sensor** | none | – | Smart fallback only. HAGHS uses high-precision Linux PSI (Pressure Stall Information) values from your host system by default to calculate the score. This manual sensor is only used if your system does not provide PSI data (e.g. Windows, older Docker setups, or non-Linux hosts). Without PSI, an empty field is not measured and is left out of the hardware score; HAGHS still sets up. Select the sensor that reports CPU usage in percent (e.g. 'Processor Use'). |
 | **RAM usage sensor** | none | – | Smart fallback only. HAGHS uses high-precision Linux PSI (Pressure Stall Information) values from your host system by default to calculate the score. This manual sensor is only used if your system does not provide PSI data (e.g. Windows, older Docker setups, or non-Linux hosts). Without PSI, an empty field is not measured and is left out of the hardware score; HAGHS still sets up. Select the sensor that reports memory usage in percent (e.g. 'Memory usage'). |
 | **Storage type** | `sd-card` | `sd-card`, `ssd`, `emmc` | Choose the type of storage your HA instance runs on. SD card is the safe default for Raspberry Pi setups. SSD uses percentage-based thresholds instead of absolute free space. |
-| **Ignore labels** | none | – | Select one or more labels from your Home Assistant labels. Entities and devices carrying any of these labels are excluded from zombie detection and update penalties. Toggle exclusions dynamically from an automation with the 'homeassistant.add_label_to_entity' and 'homeassistant.remove_label_from_entity' service actions provided by the Spook custom integration (Home Assistant itself has no label service), e.g. switch a 'vacation' label on while you are away. Create the labels first under Settings → Labels if they do not exist yet. |
-| **Ignore entity-id patterns** | none | – | Optional list of glob patterns matched against the entity_id (one per line). Entities whose id matches any pattern are excluded from zombie detection, the unregistered listing and update penalties. Use this for entities without a unique ID, which cannot carry a label (e.g. 'sensor.docker_*'). Wildcards * and ? are supported. |
+| **Ignore labels** | none | – | Select one or more labels from your Home Assistant labels. Entities, devices and areas carrying any of these labels are excluded from zombie detection, update penalties (Core 3 or more months behind the latest release still counts unless the Core update entity is disabled), stale reporting, the empty device check and Backup Health, and a dead device is hidden once all of its monitored entities are ignored; a label on a parent device also covers its child devices. Toggle exclusions dynamically from an automation with the 'homeassistant.add_label_to_entity' and 'homeassistant.remove_label_from_entity' service actions provided by the Spook custom integration (Home Assistant itself has no label service), e.g. switch a 'vacation' label on while you are away. Create the labels first under Settings → Labels if they do not exist yet. |
+| **Ignore entity-id patterns** | none | – | Optional list of glob patterns matched against the entity_id (one per line). Entities whose id matches any pattern are excluded from zombie detection, the unregistered listing, update penalties (Core 3 or more months behind the latest release still counts unless the Core update entity is disabled), stale reporting and Backup Health (the only way to switch off the add-on's binary_sensor.backups_stale), and a dead device is hidden once all of its monitored entities are ignored. Use this for entities without a unique ID, which cannot carry a label (e.g. 'sensor.docker_*'). Wildcards * and ? are supported. |
 | **Database size sensor (optional)** | none | – | Only needed for external databases (MariaDB, PostgreSQL). Leave empty to use the built-in SQLite auto-detection. The sensor must report database size in MB (e.g. 'sensor.mariadb_size'). |
 | **Stale threshold (hours)** | `24` | 1–8760 h | Time since the last state report, not the last value change. Whole hours from 1 to 8760; default: 24. Passive findings cover sensor and binary_sensor only and do not affect the score. |
 | **Stale watch labels** | none | – | Opt entities in to stale scoring using labels applied directly to entities in any domain. Device and area labels do not opt in. Ignore rules take priority. Each overdue watched entity costs 5 application points, capped at 10 before the configuration bonus; application score is at most 99 while any are overdue. Leave empty to disable stale scoring. |
-| **Conditional ignore labels** | none | – | Extra ignore labels that apply only while the helper below is on, e.g. a 'vacation' label during a vacation mode. They exclude entities and devices exactly like the ignore labels above. Leave empty to disable. |
+| **Conditional ignore labels** | none | – | Extra ignore labels that apply only while the helper below is on, e.g. a 'vacation' label during a vacation mode. They exclude entities, devices and areas exactly like the ignore labels above. Leave empty to disable. |
 | **Active while (helper)** | none | – | An input_boolean, switch or binary_sensor. While it is 'on', the conditional ignore labels apply; 'off', unavailable, unknown or a deleted helper means they do not. Switch it from an automation with a normal Home Assistant action (e.g. input_boolean.turn_on), no Spook needed. HAGHS updates right after the helper changes. |
 | **Update interval** | `60` | 10–3600 s | How often HAGHS recalculates the health score, in seconds. Lower values mean faster updates but slightly more CPU usage. Default: 60 seconds. |
 | **Zombie grace period (minutes)** | `5` | 1–240 min | How long an entity must stay in 'unavailable' or 'unknown' before HAGHS counts it as a zombie. Allowed range: 1 to 240 minutes. Lower values make detection more aggressive (more false positives from briefly-offline devices). Higher values mask short outages but let real failures linger. Default: 5 minutes. |
-| **Battery-class grace period (minutes)** | `60` | 1–240 min | Extended grace period specifically for entities with 'device_class: battery'. Zigbee and Homematic radios routinely take longer than the regular window to re-poll battery devices, so flagging them as zombies after only 5 minutes produces false positives. Allowed range: 1 to 240 minutes. If you set this lower than the regular grace, it effectively disables the extension. Default: 60 minutes. |
+| **Battery-class grace period (minutes)** | `60` | 1–240 min | Extended grace period specifically for entities with 'device_class: battery'. Zigbee and Homematic radios routinely take longer than the regular window to re-poll battery devices, so flagging them as zombies after only the regular grace period (default 5 minutes) produces false positives. Allowed range: 1 to 240 minutes. If you set this lower than the regular grace, battery-class entities count as zombies sooner than other entities. Default: 60 minutes. |
 | **Exclude integration entries from Integration Health** | none | – | Select individual integration entries to exclude from the Integration Health count, penalty and recommendation. Each entry is identified by its title, domain and entry ID. Leave empty to include all entries. This does not exclude entities or devices from zombie detection, and does not ignore Repairs. Device and entity ignore labels do not exclude integration entries. |
 <!-- END GENERATED: options -->
 
@@ -131,9 +131,9 @@ To use ignore labels:
 2.  The `haghs_ignore` label is created automatically during setup. Create additional labels if needed (e.g. `vacation`, `guest_mode`).
 3.  Open **Settings > Devices & Services > HAGHS > Configure** and add every label you want HAGHS to honour to the **Ignore labels** field. The field accepts a list, so all listed labels are evaluated.
 4.  Assign any of those labels to any **Area**, **Device**, **Entity**, or **Update Entity**.
-    * **Pro Tip:** Assigning a label to a **Device** automatically whitelists **all underlying entities** belonging to that specific device.
+    * **Pro Tip:** Assigning a label to a **Device** automatically whitelists **all underlying entities** belonging to that specific device. On a parent device (Home Assistant 2026.11+) the label also covers the entities of its child devices, for example every socket of a power strip.
     * **Area Tip:** An ignore label on an area excludes entities whose effective Home Assistant area is that area. An entity's own area takes precedence over its device's area; entities without their own area inherit the effective device area. Existing entity and device ignore labels remain independent exclusion rules. Area and label changes take effect on the next regular evaluation.
-    * **Update Tip:** Labelled update entities are excluded from the update count and penalty.
+    * **Update Tip:** Labelled update entities are excluded from the update count and penalty. Core lag (Home Assistant Core 3 or more months behind) still counts; it is read from the Core update entity even when that entity carries an ignore label (disabling that entity turns the Core lag check off).
     * **Note on `hidden_by`:** Hiding an entity from auto-generated dashboards does **not** exclude it from HAGHS. To exclude a hidden entity, disable it or apply an ignore label.
 
 ### Dynamic exclusions via automation
@@ -152,10 +152,10 @@ whether the labels currently apply.
 ```yaml
 # Vacation mode on: the conditional ignore labels apply
 - alias: HAGHS vacation start
-  trigger:
-    - platform: time
+  triggers:
+    - trigger: time
       at: "08:00:00"
-  action:
+  actions:
     - action: input_boolean.turn_on
       target:
         entity_id: input_boolean.vacation_mode
@@ -170,10 +170,10 @@ assign/remove it from automations:
 # Toggle the `vacation` label on a group of entities (requires Spook)
 # (use homeassistant.remove_label_from_entity with the same data when vacation ends)
 - alias: HAGHS vacation start
-  trigger:
-    - platform: time
+  triggers:
+    - trigger: time
       at: "08:00:00"
-  action:
+  actions:
     - action: homeassistant.add_label_to_entity
       data:
         label_id: vacation
@@ -192,12 +192,12 @@ HAGHS picks up the change automatically on its next refresh; no reload needed.
 
 Some integrations create entities without a unique ID. These exist only in the state machine, have no entity-registry entry, and therefore cannot carry a label. When such an entity is `unavailable` or `unknown` past the grace period in a monitored domain, it is reported as *unregistered* (informational only, no score impact, see [Sensor Attributes](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/attributes.md)) and never counted as zombies.
 
-Open **Settings > Devices & Services > HAGHS > Configure** and fill the **Ignore entity-id patterns** field with one glob pattern per line. Matching entities are excluded from zombie detection, the unregistered listing and update penalties.
+Open **Settings > Devices & Services > HAGHS > Configure** and fill the **Ignore entity-id patterns** field with one glob pattern per line. Matching entities are excluded from zombie detection, the unregistered listing, update penalties (Core 3 or more months behind the latest release still counts unless the Core update entity is disabled), stale reporting and Backup Health (an ignore pattern is the only way to switch off the add-on's `binary_sensor.backups_stale`), and a dead device is hidden once all of its monitored entities are ignored.
 
 Examples:
 - `sensor.docker_*` - every Docker monitor sensor
 - `sensor.torque_*` - every Torque OBD sensor
-- `binary_sensor.test_?` - `binary_sensor.test_1` through `binary_sensor.test_9`
+- `binary_sensor.test_?` - `binary_sensor.test_` followed by exactly one character (e.g. `binary_sensor.test_1`)
 
 Wildcards `*` and `?` are supported (standard glob syntax). A malformed pattern does not raise an error; it simply matches literally (e.g. an unclosed `[`), so a single typo never disables the rest of the list.
 

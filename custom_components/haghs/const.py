@@ -86,16 +86,24 @@ DEAD_DEVICE_LIST_CAP = 100
 EMPTY_DEVICE_LIST_CAP = 100
 
 # Internal hass.data key holding the per-entity first-seen timestamps for
-# pending updates (#26). Only updates that have been available longer than
+# pending updates (#26), one dict per HAGHS config entry (#217). Only updates that have been available longer than
 # UPDATE_GRACE_DAYS contribute to the update_count penalty; this avoids
 # punishing normal user behaviour (most updates land within a few days).
 DATA_UPDATE_FIRST_SEEN = "_update_first_seen"
 # The same timestamps in .storage, so the grace window survives Home Assistant
 # restarts (doc audit v2.4.0b4): restarting at least weekly used to restart it.
+# One store per HAGHS config entry (#217): "<key>.<entry_id>". The shared store of
+# HAGHS 2.4 is copied once, when an existing entry migrates to config version 3.5.
 UPDATE_FIRST_SEEN_STORE_KEY = "haghs.update_first_seen"
+UPDATE_FIRST_SEEN_LEGACY_STORE_KEY = UPDATE_FIRST_SEEN_STORE_KEY
 UPDATE_FIRST_SEEN_STORE_VERSION = 1
 DATA_UPDATE_FIRST_SEEN_STORE = "_update_first_seen_store"
 DATA_UPDATE_FIRST_SEEN_LOADED = "_update_first_seen_loaded"
+# Set when the store could not be read and no copy could be kept: saving is
+# paused for this run so the unreadable file is never overwritten.
+DATA_UPDATE_FIRST_SEEN_SAVE_BLOCKED = "_update_first_seen_save_blocked"
+# Translation key of the repair for a store that could not be copied.
+UPDATE_FIRST_SEEN_NO_BACKUP_KEY = "update_first_seen_unreadable_no_backup"
 # The latest_version each first-seen time belongs to: a newer offered version
 # is a new update and starts its own grace window.
 DATA_UPDATE_SEEN_VERSION = "_update_seen_version"
@@ -125,6 +133,13 @@ REC_DB_OVER_LIMIT = (
     "\U0001f5c4\ufe0f Database: DB ({db_gb:.1f} GB) exceeds dynamic limit ({limit_gb:.1f} GB)."
 )
 REC_BACKUP_STALE = "\U0001f6a8 Security: Stale backup detected!"
+REC_BACKUP_NO_SCHEDULE = (
+    "\U0001f4be Backups: No automatic backup schedule is set up in Home Assistant."
+)
+REC_BACKUP_UNKNOWN = (
+    "\U0001f4be Backups: Home Assistant reports no successful automatic backup "
+    "(none yet, or the backup sensors are unavailable)."
+)
 REC_UPDATES_PENDING = "\U0001f4e6 Maintenance: {count} update(s) pending."
 REC_ZOMBIES = (
     "\U0001f9df Hygiene: {count} zombie(s) detected. "
@@ -171,6 +186,8 @@ REC_TEMPLATES: dict[str, str] = {
     "rec_update_failed": "⚠️ Calculation: The update cycle failed; previous results or neutral initial values are shown.",
     "rec_all_clear": REC_ALL_CLEAR,
     "rec_backup_stale": REC_BACKUP_STALE,
+    "rec_backup_no_schedule": REC_BACKUP_NO_SCHEDULE,
+    "rec_backup_unknown": REC_BACKUP_UNKNOWN,
     "rec_config_audit": REC_CONFIG_AUDIT,
     "rec_core_lag": REC_CORE_LAG,
     "rec_cpu_load_classic": REC_CPU_LOAD_CLASSIC,
@@ -238,7 +255,25 @@ REC_FLAG_KEYS: tuple[str, ...] = (
     "rec_pillar_fallback",
     "rec_update_failed",
     "rec_cpu_ram_unmeasured",
+    "rec_backup_unverified",
 )
+
+# ---------------------------------------------------------------------------
+# Backup Health (#218): the Google Drive Backup add-on's stale sensor, and the
+# built-in backup integration's sensors, found in the entity registry by their
+# unique ids (the entity ids are translated and can be renamed).
+# ---------------------------------------------------------------------------
+BACKUP_PENALTY = 30
+BACKUP_ADDON_ENTITY = "binary_sensor.backups_stale"
+BACKUP_PLATFORM = "backup"
+BACKUP_LAST_SUCCESS_KEY = "last_successful_automatic_backup"
+BACKUP_NEXT_KEY = "next_scheduled_automatic_backup"
+# While a schedule is set, an automatic backup older than 8 days is stale (Deniz,
+# 2026-11-11: with 7 days a weekly backup would flap). The public sensors carry no
+# schedule interval.
+BACKUP_MAX_AGE_HOURS = 8 * 24
+# The backup sensors may still be loading right after a start: no recommendation then.
+BACKUP_STARTUP_GRACE_MINUTES = 15
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -253,12 +288,23 @@ class VersionInformation:
 
 
 class IssueIds(StrEnum):
-    """Issue ids."""
+    """Issue ids; also the translation keys. The repairs carry the entry id, see ``entry_issue_id``."""
 
     FALLBACK_MISSING = "fallback_missing"
+    UPDATE_FIRST_SEEN_UNREADABLE = "update_first_seen_unreadable"
+
+
+def entry_issue_id(issue: IssueIds, entry_id: str) -> str:
+    """The repair id of one HAGHS config entry, so several entries keep separate repairs (#217)."""
+    return f"{issue}_{entry_id}"
+
+
+def entry_store_key(entry_id: str) -> str:
+    """The first-seen store key of one HAGHS config entry (#217)."""
+    return f"{UPDATE_FIRST_SEEN_STORE_KEY}.{entry_id}"
 
 
 # Current config entry version. Bumped whenever entry.data/options need
 # migration. Keep this in const.py so both config_flow and the migration
 # logic in __init__.py reference the same source of truth.
-_CONFIG_VERSION = VersionInformation(major=3, minor=4)
+_CONFIG_VERSION = VersionInformation(major=3, minor=5)
