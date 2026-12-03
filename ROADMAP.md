@@ -220,6 +220,17 @@ Every entry below belongs to an issue in the milestone of its version; the
 [milestones](https://github.com/HA-Pulse/home-assistant-global-health-score/milestones)
 show the live state between releases.
 
+### v2.6
+
+- **Backup Health when no backup is detected (#254)**: an instance without any
+  detected backup gets a repair at once and loses 30 points after 14 days,
+  unless an external backup sensor or a confirmation covers backups made
+  outside Home Assistant; separately, the start-up wait after a restart drops
+  from 15 to 5 minutes.
+- **Core lag and ignore labels (#256)**: open question, to be decided for
+  v2.6: whether an ignore label or pattern on the Core update entity also
+  switches off the Core lag deduction.
+
 ### v3.0
 
 - **Module framework (#139)**: new health dimensions arrive as removable
