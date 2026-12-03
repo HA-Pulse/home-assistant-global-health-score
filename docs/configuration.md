@@ -192,7 +192,7 @@ HAGHS picks up the change automatically on its next refresh; no reload needed.
 
 Some integrations create entities without a unique ID. These exist only in the state machine, have no entity-registry entry, and therefore cannot carry a label. When such an entity is `unavailable` or `unknown` past the grace period in a monitored domain, it is reported as *unregistered* (informational only, no score impact, see [Sensor Attributes](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/attributes.md)) and never counted as zombies.
 
-Open **Settings > Devices & Services > HAGHS > Configure** and fill the **Ignore entity-id patterns** field with one glob pattern per line. Matching entities are excluded from zombie detection, the unregistered listing, update penalties, stale reporting and Backup Health (an ignore pattern is the only way to switch off the add-on's `binary_sensor.backups_stale`), and a dead device is hidden once all of its monitored entities are ignored.
+Open **Settings > Devices & Services > HAGHS > Configure** and fill the **Ignore entity-id patterns** field with one glob pattern per line. Matching entities are excluded from zombie detection, the unregistered listing, update penalties (Core 3 or more months behind the latest release still counts unless the Core update entity is disabled), stale reporting and Backup Health (an ignore pattern is the only way to switch off the add-on's `binary_sensor.backups_stale`), and a dead device is hidden once all of its monitored entities are ignored.
 
 Examples:
 - `sensor.docker_*` - every Docker monitor sensor
