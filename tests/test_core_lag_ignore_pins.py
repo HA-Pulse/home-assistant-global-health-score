@@ -71,12 +71,15 @@ async def test_core_lag_counts_with_an_ignore_pattern_on_the_core_update_entity(
 
 async def test_core_lag_off_when_the_core_update_entity_is_disabled(hass: HomeAssistant) -> None:
     entry = _core_entry(hass)
+    coord = make_coordinator(hass)
+    _core_lagging(hass)
+    assert coord._calc_updates()[3] == 20  # lagging while enabled
+
     er.async_get(hass).async_update_entity(
         entry.entity_id, disabled_by=er.RegistryEntryDisabler.USER
     )
-    coord = make_coordinator(hass)
-    # A disabled entity has no state in Home Assistant.
-    assert hass.states.get(CORE_UPDATE) is None
+    # Home Assistant removes the state of a disabled entity.
+    hass.states.async_remove(CORE_UPDATE)
 
     _p_backup, update_count, p_updates, p_core_lag, pending = coord._calc_updates()
 

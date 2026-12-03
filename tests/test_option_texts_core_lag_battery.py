@@ -31,7 +31,7 @@ CORE_LAG_NOTE = {
 BATTERY_SENTENCE = {
     "strings": "If you set this lower than the regular grace, battery-class entities count as zombies sooner than other entities.",
     "en": "If you set this lower than the regular grace, battery-class entities count as zombies sooner than other entities.",
-    "de": "Liegt der Wert unter der normalen Wartezeit, gelten Batterie-Entitäten früher als Zombie als andere Entitäten.",
+    "de": "Liegt der Wert unter der normalen Wartezeit, werden Batterie-Entitäten früher als andere Entitäten zum Zombie.",
     "pt-BR": "Se você definir um valor inferior ao período de tolerância normal, as entidades de bateria contam como zumbis mais cedo do que as outras entidades.",
     "ja": "通常の猶予期間より小さい値にすると、バッテリーのエンティティは他のエンティティよりも早くゾンビと判定されます。",
 }
