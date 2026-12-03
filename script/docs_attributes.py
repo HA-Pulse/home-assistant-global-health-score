@@ -171,7 +171,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "pending_updates": (
         "list",
-        'Names of pending updates (e.g., `["Home Assistant Core Update"]`). Listed immediately; only counted toward the score after HAGHS has seen that version pending for ${UPDATE_GRACE_DAYS} days (also across restarts); $unrecorded (`rec_updates_pending` stays in the history)',
+        'Names of pending updates (e.g., `["Home Assistant Core Update"]` on Home Assistant OS). Listed immediately; only counted toward the score after HAGHS has seen that version pending for ${UPDATE_GRACE_DAYS} days (also across restarts); $unrecorded (`rec_updates_pending` stays in the history)',
     ),
     "recommendations": (
         "string",
