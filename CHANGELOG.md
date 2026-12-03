@@ -3,6 +3,15 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
+## Unreleased
+
+### Roadmap: v2.6 issues
+
+The roadmap lists the two issues of the v2.6 milestone: Backup Health when no
+backup is detected (#254) and the question whether ignore rules on the Core
+update entity switch off Core lag (#256). Documentation only. Files changed:
+`ROADMAP.md`, `CHANGELOG.md`.
+
 ## v2.5.0 - 2026-12-03
 
 All changes on the `dev` branch after the v2.4.2 release.
