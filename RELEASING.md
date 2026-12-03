@@ -27,7 +27,8 @@ Everything else runs without further confirmation.
 - Cut `release/vX.Y.Z` from the latest `dev`.
 - Bump `version` in `custom_components/haghs/manifest.json` to `X.Y.Z`.
 - Finish the changelog for this version: the `Unreleased` section at the
-  top of `CHANGELOG.md` becomes `vX.Y.Z - <date>`.
+  top of `CHANGELOG.md` becomes `vX.Y.Z - <date>` (if no change added the
+  section since the last release, create it first).
 - Move the finished entries in `ROADMAP.md` from "Planned" to "Completed in
   vX.Y". The milestone `vX.Y.Z` is closed with the stable release (section "4. Stable release").
 - Open a PR into `dev`. CI (Ruff, Pytest, Hassfest, HACS validation) must

@@ -20,6 +20,15 @@ changed" lists. New entries go into an `Unreleased` section at the top of
 `README.md`, `ROADMAP.md`, `CONTRIBUTING.md`, `RELEASING.md`,
 `docs/changelog.md`, `docs/faq.md`, `docs/cards.md`.
 
+### Card links on Home Assistant 2026.6; beta steps for HACS
+
+`docs/cards.md` names what the browser check before each release found: from
+Home Assistant 2026.9 a link to a single entity opens its more-info dialog; on
+2026.6, the oldest supported version, the same link opens the entity list
+without the dialog; 2026.7 and 2026.8 were not checked. The beta steps in
+`RELEASING.md` name HACS for Home Assistant 2026.6 to 2026.10. No behavior
+change. Files changed: `docs/cards.md`, `RELEASING.md`.
+
 ### Japanese wording (#252)
 
 Five Japanese texts read more naturally and use the same terms as the rest of
@@ -381,7 +390,7 @@ English as the fallback. No code or score change. Files changed:
 `custom_components/haghs/translations/ja.json`, `docs/scoring.md`,
 `v2.5.0_CHANGELOG.md`.
 
-## v2.5.0 - 2026-12-03 (documentation only)
+## Documentation between v2.4.2 and v2.5.0 (published on main before the release)
 
 ### Roadmap: three more v2.5 issues
 
@@ -941,7 +950,7 @@ Files changed: `custom_components/haghs/translations/pt-BR.json`,
 #### Brazilian Portuguese translation (#138)
 
 Brazilian Portuguese support was contributed by **Ciro Mota (@ciro-mota)** in
-##138, making the integration available to Brazilian Portuguese users. This
+#138, making the integration available to Brazilian Portuguese users. This
 entry documents that original contribution; its branch and translation file
 are not changed or copied by this follow-up. Missing keys continue to use the
 existing English fallback. Translation file in #138:
