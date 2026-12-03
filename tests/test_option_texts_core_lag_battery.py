@@ -29,11 +29,11 @@ CORE_LAG_NOTE = {
     "ja": "アップデートの減点\uff08Core が最新リリースより 3 か月以上遅れている場合の減点は、Core のアップデートエンティティを無効にしない限り残ります\uff09、",
 }
 BATTERY_SENTENCE = {
-    "strings": "If you set this lower than the regular grace, battery-class entities count as zombies even sooner than other entities.",
-    "en": "If you set this lower than the regular grace, battery-class entities count as zombies even sooner than other entities.",
-    "de": "Liegt der Wert unter der normalen Wartezeit, gelten Batterie-Entitäten sogar früher als Zombie als andere Entitäten.",
-    "pt-BR": "Se você definir um valor inferior ao período de tolerância normal, as entidades de bateria contam como zumbis ainda mais cedo do que as outras entidades.",
-    "ja": "通常の猶予期間より小さい値にすると、バッテリーのエンティティは他のエンティティよりもさらに早くゾンビと判定されます。",
+    "strings": "If you set this lower than the regular grace, battery-class entities count as zombies sooner than other entities.",
+    "en": "If you set this lower than the regular grace, battery-class entities count as zombies sooner than other entities.",
+    "de": "Liegt der Wert unter der normalen Wartezeit, gelten Batterie-Entitäten früher als Zombie als andere Entitäten.",
+    "pt-BR": "Se você definir um valor inferior ao período de tolerância normal, as entidades de bateria contam como zumbis mais cedo do que as outras entidades.",
+    "ja": "通常の猶予期間より小さい値にすると、バッテリーのエンティティは他のエンティティよりも早くゾンビと判定されます。",
 }
 OLD_BATTERY = {
     "strings": "effectively disables the extension",
@@ -68,3 +68,11 @@ def test_battery_grace_text_says_sooner_not_disabled(name: str) -> None:
     text = _load(name)["options"]["step"]["init"]["data_description"]["battery_grace_minutes"]
     assert text.count(BATTERY_SENTENCE[name]) == 1
     assert OLD_BATTERY[name] not in text
+
+
+def test_configuration_pattern_section_names_the_core_lag_exception() -> None:
+    """The hand-written pattern section (outside the generated table) keeps the Core lag note."""
+    doc = (ROOT.parents[1] / "docs" / "configuration.md").read_text(encoding="utf-8")
+    hand_written = doc.split("<!-- END GENERATED: options -->", 1)[1]
+    note = "update penalties (Core 3 or more months behind the latest release still counts unless the Core update entity is disabled)"
+    assert hand_written.count(note) == 1
