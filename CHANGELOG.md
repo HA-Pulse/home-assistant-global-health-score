@@ -11,8 +11,9 @@ All changes on the `dev` branch after the v2.4.2 release.
 
 All changes now live in one file, `CHANGELOG.md` in the repository root, newest
 release first. It holds the entries of the former `v2.5.0_CHANGELOG.md`,
-`v2.4.0_CHANGELOG.md` and `v2.3_CHANGELOG.md` word for word; the three files
-are removed. Older entries keep the file names of their time in their "Files
+`v2.4.0_CHANGELOG.md` and `v2.3_CHANGELOG.md` with their text unchanged (the
+file titles and intro lines became version headings, and the headings below
+them moved one level down); the three files are removed. Older entries keep the file names of their time in their "Files
 changed" lists. New entries go into an `Unreleased` section at the top of
 `CHANGELOG.md`. The version is 2.5.0. No behavior change. Files changed:
 `CHANGELOG.md` (new), `v2.5.0_CHANGELOG.md`, `v2.4.0_CHANGELOG.md`,

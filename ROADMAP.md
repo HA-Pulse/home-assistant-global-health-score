@@ -9,7 +9,7 @@ refreshed whenever a release lands.
 ## Completed in v2.5
 
 All work below is released in v2.5.0 and described in detail in
-[`CHANGELOG.md`](./CHANGELOG.md#v250---2026-12-03).
+[`CHANGELOG.md`](./CHANGELOG.md).
 
 ### Features
 
