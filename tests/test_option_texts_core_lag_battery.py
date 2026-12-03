@@ -22,11 +22,11 @@ FILES = {
     "ja": ROOT / "translations" / "ja.json",
 }
 CORE_LAG_NOTE = {
-    "strings": "update penalties (a Core version 3 or more months old still counts),",
-    "en": "update penalties (a Core version 3 or more months old still counts),",
-    "de": "bei Update-Abzügen (eine Core-Version, die 3 oder mehr Monate alt ist, zählt weiter),",
-    "pt-BR": "das penalidades por atualizações pendentes (uma versão do Home Assistant Core com 3 meses ou mais continua contando),",
-    "ja": "アップデートの減点\uff08Core のバージョンが 3 か月以上前のものである場合の減点は残ります\uff09、",
+    "strings": "update penalties (Core 3 or more months behind the latest release still counts unless the Core update entity is disabled),",
+    "en": "update penalties (Core 3 or more months behind the latest release still counts unless the Core update entity is disabled),",
+    "de": "bei Update-Abzügen (ein Core, der 3 oder mehr Monate hinter der neuesten Version liegt, zählt weiter, außer die Core-Update-Entität ist deaktiviert),",
+    "pt-BR": "das penalidades por atualizações pendentes (um Home Assistant Core 3 ou mais meses atrás da versão mais recente continua contando, a menos que a entidade de atualização do Core esteja desativada),",
+    "ja": "アップデートの減点\uff08Core が最新リリースより 3 か月以上遅れている場合の減点は、Core のアップデートエンティティを無効にしない限り残ります\uff09、",
 }
 BATTERY_SENTENCE = {
     "strings": "If you set this lower than the regular grace, battery-class entities count as zombies even sooner than other entities.",

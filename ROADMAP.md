@@ -112,8 +112,8 @@ All work below is released in v2.3.0 and described in detail in
 - **Configurable zombie + battery grace periods**: Two new Options
   Flow fields: `zombie_grace_minutes` (1-240, default 5) and
   `battery_grace_minutes` (1-240, default 60). Both periods are
-  independent (battery grace can be set below the general grace, this
-  intentionally disables the extension). Replaces the previous
+  independent (battery grace can be set below the general grace; battery-class
+  entities then count as zombies sooner). Replaces the previous
   hard-coded `ZOMBIE_GRACE_SECONDS` / `BATTERY_GRACE_SECONDS`
   constants.
 
