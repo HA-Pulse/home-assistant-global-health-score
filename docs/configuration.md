@@ -35,7 +35,7 @@ After adding it, navigate to its entity list and **manually enable** the process
 #### Updates and beta versions
 - **Updates:** new HAGHS versions appear under **Settings > Updates**. An update needs a restart of Home Assistant; on 2026.11 and later a repair reminds you and can restart for you. Installations made with HACS move to the Marketplace automatically when you update Home Assistant to 2026.11 and keep receiving updates.
 - **Beta versions on Home Assistant 2026.11 and later:** go to **Settings > Devices & Services > Marketplace**, open the HAGHS device, enable the **Pre-release** entity (disabled by default) and turn it on. The Marketplace checks for new versions every 6 hours.
-- **Beta versions up to 2026.10 (HACS):** open HAGHS in HACS, use the three-dot menu, **Redownload**, turn on **Show beta versions**, pick the version and restart Home Assistant.
+- **Beta versions on 2026.6 to 2026.10 (HACS):** open HAGHS in HACS, use the three-dot menu, **Redownload**, turn on **Show beta versions**, pick the version and restart Home Assistant.
 
 ### 3. Options Flow (Runtime Settings)
 After setup, go to **Settings > Devices & Services > Integrations > HAGHS > Configure** to adjust the fields below (the table is generated from the options form; "none" means the field has no default, the form shows your current values).
