@@ -23,9 +23,9 @@ changed" lists. New entries go into an `Unreleased` section at the top of
 
 ### Card links on Home Assistant 2026.6; beta steps for HACS
 
-`docs/cards.md` names what the browser check before each release found: from
-Home Assistant 2026.9 a link to a single entity opens its more-info dialog; on
-2026.6, the oldest supported version, the same link opens the entity list
+`docs/cards.md` names what the browser check before each release found: on
+Home Assistant 2026.9 to 2026.12 a link to a single entity opens its more-info
+dialog; on 2026.6, the oldest supported version, the same link opens the entity list
 without the dialog; 2026.7 and 2026.8 were not checked. The beta steps in
 `RELEASING.md` name HACS for Home Assistant 2026.6 to 2026.10. No behavior
 change. Files changed: `docs/cards.md`, `RELEASING.md`.
@@ -2396,6 +2396,3 @@ follow. Coverage:
 Closes the third phase of #54. Phase 1 (infrastructure) and phase 2
 (migration tests) landed in earlier commits.
 
----
-
-*Last updated: 2026-09-29*

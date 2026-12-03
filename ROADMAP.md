@@ -19,7 +19,7 @@ All work below is released in v2.5.0 and described in detail in
 - **Full support for child devices (#219)**: dead and empty device checks cover
   child devices with their own entities, and ignore labels on a parent apply
   to its child devices.
-- **Japanese translation (#224)**: the setup, options, repairs and
+- **Japanese translation (#224, #252)**: the setup, options, repairs and
   recommendation texts are available in Japanese.
 - **Long-term statistics for the score (#248)**: the score sensor has
   `state_class: measurement`, so Home Assistant keeps its statistics beyond the

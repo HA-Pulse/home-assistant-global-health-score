@@ -80,8 +80,8 @@ to every pull request (feature, fix or docs) and are checked by
   a block is out of date, an attribute has no row or a row names an attribute
   the sensor no longer publishes.
 - **No test counts** in the README, `ROADMAP.md` or `docs/`: a count goes out
-  of date with every pull request. Changelog files may keep the counts of
-  their time.
+  of date with every pull request. Older changelog entries may keep the
+  counts of their time.
 
 ## Changelog
 
