@@ -80,13 +80,14 @@ to every pull request (feature, fix or docs) and are checked by
   a block is out of date, an attribute has no row or a row names an attribute
   the sensor no longer publishes.
 - **No test counts** in the README, `ROADMAP.md` or `docs/`: a count goes out
-  of date with every pull request. Changelog files may keep the counts of
-  their time.
+  of date with every pull request. Older changelog entries may keep the
+  counts of their time.
 
 ## Changelog
 
 - Every change that lands on `dev` must include a matching entry in
-  the newest `vX.Y.Z_CHANGELOG.md` at the repo root.
+  the `Unreleased` section at the top of `CHANGELOG.md` at the repo root
+  (add the section if the last release closed it).
 - The entry should describe the *why*, list files touched, and flag any
   behavior change users might notice.
 - Silent behavior changes (constant removal, default changes, etc.) must be
