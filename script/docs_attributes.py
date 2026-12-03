@@ -95,7 +95,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "empty_device_count": (
         "int",
-        "Number of devices without any entity (disabled entities included), not disabled, not a service, not a hub (no other device linked through it), not the parent of child devices, not a composite device, at least one config entry and every one loaded; child devices themselves (HA 2026.11+) are counted unless they or their parent are disabled, they have no config entry or one is missing or not loaded, or an ignore label applies (child, parent, effective area); informational, no score impact",
+        "Number of devices without any entity (disabled entities included), not disabled, not a service, not a hub (no other device linked through it), not the parent of child devices, not a composite device nor one split from it, no ignore label on it or its area, at least one config entry and every one loaded; child devices themselves (HA 2026.11+) are counted unless they or their parent are disabled, they have no config entry or one is missing or not loaded, or an ignore label applies (child, parent, effective area); informational, no score impact",
     ),
     "empty_devices": (
         "list",
@@ -171,7 +171,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "pending_updates": (
         "list",
-        'Names of pending updates (e.g., `["ESPHome 2024.2"]`). Listed immediately; only counted toward the score after HAGHS has seen that version pending for ${UPDATE_GRACE_DAYS} days (also across restarts); $unrecorded (`rec_updates_pending` stays in the history)',
+        'Names of pending updates (e.g., `["Home Assistant Core Update"]` with the Supervisor, on Home Assistant OS or Supervised). Listed immediately; only counted toward the score after HAGHS has seen that version pending for ${UPDATE_GRACE_DAYS} days (also across restarts); $unrecorded (`rec_updates_pending` stays in the history)',
     ),
     "recommendations": (
         "string",
