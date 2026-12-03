@@ -10,7 +10,7 @@ HAGHS needs Home Assistant 2026.6 or newer. It is installed via the **Marketplac
 
 ### 1. Prerequisites
 
-Install the built-in [**System Monitor**](https://www.home-assistant.io/integrations/systemmonitor/) integration via **Settings > Devices & Services > Add Integration** and search for "System Monitor". This is a **native HA integration**, it is not in the Marketplace or HACS.
+Where the Linux kernel provides PSI, nothing is needed. Otherwise install the built-in [**System Monitor**](https://www.home-assistant.io/integrations/systemmonitor/) integration via **Settings > Devices & Services > Add Integration** and search for "System Monitor". This is a **native HA integration**, it is not in the Marketplace or HACS.
 
 After adding it, navigate to its entity list and **manually enable** the processor and memory usage entities (they are disabled by default), for example:
 * `sensor.system_monitor_processor_use` (Percentage %)
@@ -22,8 +22,8 @@ After adding it, navigate to its entity list and **manually enable** the process
 **That's it.** Database size and disk usage are detected automatically. No `configuration.yaml` changes needed.
 
 ### 2. Installation & Setup
-1.  **Home Assistant 2026.11 and later:** open **Settings > Marketplace**, search for **HAGHS** and select **Install**; the setup opens right away, no restart needed (continue with step 3). **Up to 2026.10:** download **HAGHS** in **HACS** and **Restart Home Assistant**.
-> **Note on manual installation:** Each release attaches a pre-built `haghs.zip` asset (see the GitHub Releases page) that can be downloaded manually and dropped into `<config>/custom_components/haghs/`. The Marketplace and HACS install straight from the repository content.
+1.  **Home Assistant 2026.11 and later:** open **Settings > Marketplace**, search for **HAGHS** and select **Install**; the setup opens right away, no restart needed (continue with step 3). **2026.6 to 2026.10:** download **HAGHS** in **HACS** and **Restart Home Assistant**.
+> **Note on manual installation:** Each release attaches a pre-built `haghs.zip` asset (see the GitHub Releases page) that can be downloaded manually and extracted into `<config>/custom_components/` (it contains the `haghs` folder). The Marketplace and HACS install straight from the repository content.
 2.  Go to **Settings > Devices & Services > Integrations > Add Integration** and search for **HAGHS**.
 3.  Follow the setup mask:
     * Select your **CPU** and **RAM** sensors (smart PSI fallback - only used if PSI data is not available on your host).
@@ -133,7 +133,7 @@ To use ignore labels:
 4.  Assign any of those labels to any **Area**, **Device**, **Entity**, or **Update Entity**.
     * **Pro Tip:** Assigning a label to a **Device** automatically whitelists **all underlying entities** belonging to that specific device. On a parent device (Home Assistant 2026.11+) the label also covers the entities of its child devices, for example every socket of a power strip.
     * **Area Tip:** An ignore label on an area excludes entities whose effective Home Assistant area is that area. An entity's own area takes precedence over its device's area; entities without their own area inherit the effective device area. Existing entity and device ignore labels remain independent exclusion rules. Area and label changes take effect on the next regular evaluation.
-    * **Update Tip:** Labelled update entities are excluded from the update count and penalty.
+    * **Update Tip:** Labelled update entities are excluded from the update count and penalty. Core lag (Home Assistant Core 3 or more months behind) still counts; it is read from the Core update entity even when that entity carries an ignore label.
     * **Note on `hidden_by`:** Hiding an entity from auto-generated dashboards does **not** exclude it from HAGHS. To exclude a hidden entity, disable it or apply an ignore label.
 
 ### Dynamic exclusions via automation
@@ -152,10 +152,10 @@ whether the labels currently apply.
 ```yaml
 # Vacation mode on: the conditional ignore labels apply
 - alias: HAGHS vacation start
-  trigger:
-    - platform: time
+  triggers:
+    - trigger: time
       at: "08:00:00"
-  action:
+  actions:
     - action: input_boolean.turn_on
       target:
         entity_id: input_boolean.vacation_mode
@@ -170,10 +170,10 @@ assign/remove it from automations:
 # Toggle the `vacation` label on a group of entities (requires Spook)
 # (use homeassistant.remove_label_from_entity with the same data when vacation ends)
 - alias: HAGHS vacation start
-  trigger:
-    - platform: time
+  triggers:
+    - trigger: time
       at: "08:00:00"
-  action:
+  actions:
     - action: homeassistant.add_label_to_entity
       data:
         label_id: vacation

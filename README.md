@@ -108,14 +108,14 @@ Measures "maintenance debt". Every missing point prints a recommendation line an
 
 > **Short version.** Every option, the integration-entry exclusion and the external database setup are in [docs/configuration.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md).
 
-HAGHS is installed via the **Marketplace** (Home Assistant 2026.11 and later) or **HACS** (up to 2026.10) and configured via the **UI**.
+HAGHS needs Home Assistant 2026.6 or newer. It is installed via the **Marketplace** (Home Assistant 2026.11 and later) or **HACS** (2026.6 to 2026.10) and configured via the **UI**.
 
 ### 1. Prerequisites
 
 Where the Linux kernel provides PSI, nothing is needed. Otherwise add the built-in [**System Monitor**](https://www.home-assistant.io/integrations/systemmonitor/) integration and enable its processor and memory usage entities (disabled by default). Database size and disk usage are detected automatically.
 
 ### 2. Installation & Setup
-1.  **Home Assistant 2026.11 and later:** open **Settings > Marketplace**, search for **HAGHS** and select **Install**; the setup opens right away, no restart needed (continue with step 3). **Up to 2026.10:** download **HAGHS** in **HACS** and **Restart Home Assistant**.
+1.  **Home Assistant 2026.11 and later:** open **Settings > Marketplace**, search for **HAGHS** and select **Install**; the setup opens right away, no restart needed (continue with step 3). **2026.6 to 2026.10:** download **HAGHS** in **HACS** and **Restart Home Assistant**.
 2.  Go to **Settings > Devices & Services > Integrations > Add Integration** and search for **HAGHS**.
 3.  Follow the setup mask: CPU and RAM sensors (only used without PSI), storage type, ignore labels and patterns, optionally a database size sensor for an external database.
 
