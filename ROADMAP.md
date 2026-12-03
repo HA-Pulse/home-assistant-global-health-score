@@ -223,10 +223,10 @@ show the live state between releases.
 ### v2.6
 
 - **Backup Health when no backup is detected (#254)**: an instance without any
-  detected backup loses 30 points after a 14-day grace period with a repair,
+  detected backup gets a repair at once and loses 30 points after 14 days,
   unless an external backup sensor or a confirmation covers backups made
-  outside Home Assistant, and the start-up wait after a restart drops to 5
-  minutes.
+  outside Home Assistant; separately, the start-up wait after a restart drops
+  from 15 to 5 minutes.
 - **Core lag and ignore labels (#256)**: open question, to be decided for
   v2.6: whether an ignore label or pattern on the Core update entity also
   switches off the Core lag deduction.
