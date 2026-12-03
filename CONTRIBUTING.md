@@ -86,7 +86,8 @@ to every pull request (feature, fix or docs) and are checked by
 ## Changelog
 
 - Every change that lands on `dev` must include a matching entry in
-  the newest `vX.Y.Z_CHANGELOG.md` at the repo root.
+  the `Unreleased` section at the top of `CHANGELOG.md` at the repo root
+  (add the section if the last release closed it).
 - The entry should describe the *why*, list files touched, and flag any
   behavior change users might notice.
 - Silent behavior changes (constant removal, default changes, etc.) must be

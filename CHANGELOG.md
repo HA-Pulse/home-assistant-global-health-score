@@ -1,0 +1,2391 @@
+# HAGHS Changelog
+
+Every change per release, newest first. A short summary per release with upgrade notes:
+[docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
+
+## v2.5.0 - 2026-12-03
+
+All changes on the `dev` branch after the v2.4.2 release.
+
+### One changelog file
+
+All changes now live in one file, `CHANGELOG.md` in the repository root, newest
+release first. It holds the entries of the former `v2.5.0_CHANGELOG.md`,
+`v2.4.0_CHANGELOG.md` and `v2.3_CHANGELOG.md` word for word; the three files
+are removed. Older entries keep the file names of their time in their "Files
+changed" lists. New entries go into an `Unreleased` section at the top of
+`CHANGELOG.md`. The version is 2.5.0. No behavior change. Files changed:
+`CHANGELOG.md` (new), `v2.5.0_CHANGELOG.md`, `v2.4.0_CHANGELOG.md`,
+`v2.3_CHANGELOG.md` (removed), `custom_components/haghs/manifest.json`,
+`README.md`, `ROADMAP.md`, `CONTRIBUTING.md`, `RELEASING.md`,
+`docs/changelog.md`, `docs/faq.md`, `docs/cards.md`.
+
+### Japanese wording (#252)
+
+Five Japanese texts read more naturally and use the same terms as the rest of
+`ja.json`: 未報告判定 for stale reporting, バックアップヘルス for Backup Health,
+the menu path in quotes, and a clearer backup notice when no successful
+automatic backup is known. Keys and placeholders are unchanged. Thanks to
+@rogervokma-stack. Files changed: `custom_components/haghs/translations/ja.json`.
+
+### Option texts: Core lag and the battery grace period
+
+The ignore labels and ignore patterns texts (setup and options) and the
+battery grace text now describe what HAGHS does, in every language. Ignore
+labels and patterns remove update entities from the update penalty, but Core
+lag (Core 3 or more months behind the latest release) still counts, because
+HAGHS reads it from the Core update entity without the ignore check; only
+disabling that entity switches it off. The texts, the FAQ and the
+configuration page now say so, and tests pin this behaviour (issue #256 asks
+whether it should change). A battery grace period below the regular grace
+makes battery-class entities count as zombies sooner than other entities; the
+option text and the roadmap no longer say it switches the extension off, and
+the text names the regular grace period instead of a fixed 5 minutes. Text
+only, no behavior change. Files changed:
+`custom_components/haghs/strings.json`, `translations/en.json`, `de.json`,
+`pt-BR.json`, `ja.json`, `docs/configuration.md` (generated table and the
+pattern section), `docs/faq.md`, `ROADMAP.md`,
+`tests/test_option_texts_core_lag_battery.py`,
+`tests/test_core_lag_ignore_pins.py`, `v2.5.0_CHANGELOG.md`.
+
+### Documentation audit before v2.5.0
+
+A complete check of the README and every docs page against the code found
+outdated or wrong statements; they are corrected. The manual installation
+extracts `haghs.zip` into `<config>/custom_components/` (the zip contains the
+`haghs` folder; the old text said to drop it into `custom_components/haghs/`).
+The README and the setup steps name the minimum Home Assistant 2026.6 and HACS
+for 2026.6 to 2026.10. The penalty tier tables have no gaps between tiers.
+Core lag counts even when the Core update entity carries an ignore label
+(disabling the entity turns it off), and the docs now say so. Dead and empty
+devices name all ignore rules that apply (device, parent device, effective
+area; composite and split devices are skipped). The pending-updates example
+shows a real update entity name. The calculation-failure note matches the
+cards since the Lite fix. System Monitor is needed only without PSI. The
+automation examples use the current `triggers:`/`actions:` syntax. No behavior
+change. Files changed: `README.md`, `docs/scoring.md`,
+`docs/configuration.md`, `docs/attributes.md`, `script/docs_attributes.py`,
+`v2.5.0_CHANGELOG.md`.
+
+### Pro card section titles without emoji
+
+The Pro card's section titles are plain text now: "Advisor", "Repairs &
+Integrations", "Updates & Maintenance", "Stale Reporting" and "Zombie
+Entities" lost their leading emoji ("Score Breakdown" had none). The emojis on
+the smaller lines inside the sections stay. To update, copy the new
+`docs/cards/pro.yaml` into your dashboard; the header still reads "HAGHS Pro
+v1.4". The Pro screenshot shows the new titles. Files changed:
+`docs/cards/pro.yaml`, `docs/images/dashboard-pro.png`, `docs/cards.md`,
+`README.md` (image height), `tests/test_pro_card_titles.py`,
+`v2.5.0_CHANGELOG.md`.
+
+### Lite card no longer repeats its status notices in the advisor list
+
+The Lite card showed three notices twice: "CPU/RAM not measured" (📊) and a
+failed pillar or a failed update cycle (⚠️) appeared as a status line under
+the scores and again as a recommendation in the advisor list. The status lines
+stay where they are, so these warnings remain directly under the scores; the
+advisor list now hides the matching recommendation. The status lines are in
+English like the rest of the Lite card; the translated wording of these three
+notices is still in the sensor's `recommendations` attribute and on the Pro
+card. Other recommendations, such as low disk space or under-voltage, still
+show; after a failed update cycle only the ⚠️ lines are hidden. The "Metric
+source" line keeps naming the CPU/RAM source. The filter relies on HAGHS'
+order of the recommendations (the failed-pillar notice comes last); a test
+pins that order. The Pro card is unchanged. To update, copy the new
+`docs/cards/lite.yaml` into your dashboard; the header still reads
+"HAGHS Lite v1.4". Files changed: `docs/cards/lite.yaml`,
+`tests/test_cpu_ram_source_cards.py`, `tests/test_pillar_fallback_cards.py`,
+`tests/test_lite_card_no_duplicate_notices.py`, `v2.5.0_CHANGELOG.md`.
+
+### Clearer wording for child devices; documentation audit before v2.5.0
+
+Two sentences about child devices (#219) said too little or could be misread:
+`docs/scoring.md` (Empty Devices) now says that for a child device the
+ignore labels of its parent and of its effective area (its own, otherwise the
+parent's) apply, and the `empty_device_count` row in `docs/attributes.md`
+says that parents of child devices are skipped while the child devices
+themselves are counted. Both now name the facts checked for a child device
+(disabled, parent disabled, own config entries present and loaded);
+`docs/faq.md` adds the area rule, and a code comment and a test docstring
+name Home Assistant 2026.11 instead of 2026.9.
+
+Documentation audit before v2.5.0 (wording only, no behavior change):
+- The setup and options texts for **Ignore labels** and **Ignore entity-id
+  patterns** now list everything they exclude (zombies, updates, stale
+  reporting, empty devices, Backup Health; a dead device once all of its
+  monitored entities are ignored; labels also on areas and parent devices; a
+  pattern is the only way to switch off the add-on's
+  `binary_sensor.backups_stale`), in all translations; the **Conditional
+  ignore labels** text names areas too; the setup text no longer speaks of
+  "the two fields below" (only the storage type is required). The Empty
+  Devices texts say that a device needs at least one config entry, all
+  loaded.
+- `docs/configuration.md` names the minimum Home Assistant 2026.6 and that
+  `?` matches exactly one character; `docs/faq.md` names config entry
+  versions 3.0–3.4 as migrated; two attribute rows are more precise
+  (`zombie_count_per_reason` when the reason check fails, `backup_status`
+  `no_source`); `ROADMAP.md` lists the Japanese translation (#224) and the
+  score statistics (#248) under v2.5; two notes in this changelog are
+  corrected (the per-entry store copy path, the superseded backup note).
+
+Files changed: `custom_components/haghs/coordinator.py` (comment only),
+`custom_components/haghs/strings.json`, `translations/en.json`, `de.json`,
+`pt-BR.json`, `ja.json`, `docs/scoring.md`, `docs/faq.md`,
+`docs/configuration.md`, `docs/attributes.md`, `script/docs_attributes.py`,
+`ROADMAP.md`, `tests/test_recommendations_i18n.py` (the pinned setup text),
+`tests/test_empty_devices_child_parents.py` (docstring only),
+`v2.5.0_CHANGELOG.md`.
+
+### Backup Health from Home Assistant's built-in backups (#218)
+
+Behavior change. Backup Health now also reads the automatic backups of Home
+Assistant's built-in backup integration, not only the Google Drive Backup
+add-on's `binary_sensor.backups_stale`. HAGHS finds the integration's sensors
+in the entity registry, so translated or renamed entity ids still work.
+
+- **Stale after 8 days.** While a schedule is set, an automatic backup is
+  stale when the last successful one is older than 8 days
+  (`backup_max_age_hours`). Example: a weekly backup that fails once is stale
+  from day 9 until the next successful run. Home Assistant's backup sensors do
+  not expose the schedule's interval, so daily schedules use the same 8 days,
+  and a schedule turned back on after a long pause counts the old backup until
+  its first run.
+- **30 points once.** A stale backup from either source costs 30 points once,
+  also when both report it. A failed automatic backup still raises Home
+  Assistant's own repair, which counts under Repairs.
+- **No deduction without a schedule.** Without scheduled automatic backups,
+  while no successful one is known, or while the backup sensors are
+  unavailable, HAGHS only adds a recommendation ("💾 Backups: No automatic
+  backup schedule is set up in Home Assistant." or "💾 Backups: Home Assistant
+  reports no successful automatic backup (none yet, or the backup sensors are
+  unavailable).") and the flag `rec_backup_unverified`; the
+  Lite and Pro cards show it with a link to the backup settings. With a
+  working add-on, and in the first 15 minutes after a start, this hint is left
+  out. HAGHS reads two backup sensors (last success, next scheduled run); if
+  one is disabled or ignored, the check is off. If you back up
+  another way, an ignore label (or pattern) on the Backup device or one of
+  its sensors switches it off. The add-on's sensor has no entity registry
+  entry, so only an ignore pattern (for example `binary_sensor.backups_stale`)
+  switches it off; before, it was always read.
+- **Who loses points after the update:** anyone whose scheduled automatic
+  backups in Home Assistant are overdue as described above (30 points), also
+  with the add-on installed; ignore the Backup device to switch that off.
+- **New attributes:** `backup_source` (`addon`, `core`, `both`, `none`),
+  `backup_status` (`ok`, `stale`, `not_configured`, `unknown`, `no_source`;
+  `unavailable` in the calculation fallback),
+  `backup_last_success`, `backup_age_hours` (both not in the recorder
+  history) and `backup_max_age_hours`.
+
+Two new texts in all translations (en, de, pt-BR, ja). Files changed:
+`custom_components/haghs/const.py`, `coordinator.py`, `sensor.py`,
+`strings.json`, `translations/en.json`, `de.json`, `pt-BR.json`, `ja.json`,
+`docs/cards/lite.yaml`, `docs/cards/pro.yaml`, `docs/cards.md`, `README.md`,
+`docs/scoring.md`, `docs/attributes.md`, `script/docs_attributes.py`,
+`tests/factories.py`, `tests/test_backup_health_core.py`,
+`tests/test_backup_health_cards.py`, `tests/test_cpu_ram_source_unchanged.py`,
+`tests/test_zombie_reasons.py`, `tests/test_zombie_since.py`,
+`tests/test_recorder_attribute_size.py`, `tests/test_score_state_class.py`,
+`tests/test_update_grace_restart_pins.py`, `v2.5.0_CHANGELOG.md`.
+
+### Long-term statistics for the score
+
+Behavior change. The score sensor `sensor.system_ha_global_health_score` now
+has `state_class: measurement`, so Home Assistant keeps long-term statistics
+(mean, minimum and maximum per 5 minutes and per hour) for it, beyond the
+recorder history. Example: a statistics graph card can show the score over
+the last months; before, the history ended after the recorder's keep days
+(10 by default). The statistics start with the update; older values are not
+back-filled. The entity shows `state_class: measurement` among its state
+attributes. No change to the score, the unit or any HAGHS attribute. Files
+changed: `custom_components/haghs/sensor.py`, `docs/attributes.md`,
+`tests/test_score_state_class.py`, `v2.5.0_CHANGELOG.md`.
+
+### HAGHS's own repairs never stop the update; several entries keep separate state (#217)
+
+- **A failing repair no longer stops the update.** HAGHS keeps its "CPU and
+  RAM are not measured" repair in step in every update. If Home Assistant's
+  issue registry fails there, HAGHS now logs one warning per failure streak,
+  calculates score and attributes as usual and tries again in the next
+  update; before, the whole update failed and the last result stayed. The
+  same applies to the repair about unreadable stored update times.
+- **Several HAGHS entries no longer interfere.** Each entry has its own
+  repairs (`fallback_missing_<entry id>`, `update_first_seen_unreadable_<entry
+  id>`) and its own record of when pending updates were first seen (stored as
+  `haghs.update_first_seen.<entry id>`). Before, one entry could remove the
+  other entry's repair, and an ignore label in one entry restarted the 7-day
+  update grace of the other.
+- **Updating keeps every running 7-day window.** When an existing entry is
+  updated (config entry version 3.5), HAGHS copies the shared store of HAGHS
+  2.4 into the entry's own store once; the old file stays untouched, and
+  entries added later start empty. If the old file cannot be read, HAGHS
+  warns and raises its "could not read its stored update times" repair. An
+  old shared CPU/RAM repair is replaced by the entry's own. Removing a HAGHS
+  entry removes its repairs.
+
+No change to scores, attributes or repair texts. Files changed:
+`custom_components/haghs/__init__.py`, `const.py`, `coordinator.py`,
+`repairs.py`, `tests/factories.py`, `tests/test_repair_sync_guarded.py`,
+`tests/test_entries_separate_state.py`, `tests/test_repairs_pillar.py`,
+`tests/test_repair_optional_sensors.py`, `tests/test_setup_fallback.py`,
+`tests/test_cpu_ram_source_update.py`, `tests/test_update_first_seen_unreadable.py`,
+`tests/test_update_grace_restart.py`, `tests/test_update_grace_restart_pins.py`,
+`tests/test_updates.py`, `tests/test_child_devices_ignore.py`,
+`v2.5.0_CHANGELOG.md`.
+
+### Full support for child devices (#219)
+
+Home Assistant 2026.11 can split a device into child devices, one per part
+(for example each socket of a power strip). HAGHS now treats them as devices
+of their own:
+
+- **Empty child devices are reported.** A child device without any entity is
+  listed in `empty_devices` / `empty_device_ids` and counted in
+  `empty_device_count`, under the same rules as other devices (not disabled,
+  config entry loaded, not ignored); a child of a disabled parent is skipped.
+  The parent itself is still never reported. Informational, no score impact.
+- **Dead child devices** were already reported by their own name; tests now
+  cover it.
+- **Behavior change: an ignore label on a parent device covers its child
+  devices.** Entities on the child devices are excluded from zombie
+  detection, update penalties, stale watch labels and the dead and empty
+  device checks, exactly like entities on the labeled device itself. Example:
+  a power strip labeled `haghs_ignore` with a socket child device whose switch
+  has been unavailable for an hour: before, the switch counted as a zombie and
+  could cost points; now it is ignored, so the score can rise. Labels on the
+  parent's area already applied to child entities through Home Assistant's
+  area inheritance.
+
+Home Assistant 2026.6 to 2026.10 has no child devices; nothing changes there.
+Files changed: `custom_components/haghs/coordinator.py`,
+`tests/test_child_devices_empty.py`, `tests/test_child_devices_ignore.py`,
+`tests/test_empty_devices_child_parents.py`, `docs/scoring.md`,
+`docs/attributes.md`, `script/docs_attributes.py`, `docs/faq.md`,
+`docs/configuration.md`, `v2.5.0_CHANGELOG.md`.
+
+### No warning about child devices' `via_device_id` (#214)
+
+Since Home Assistant 2026.11, HAGHS logged "accesses ChildDeviceEntry.via_device_id,
+which does not exist on child devices" once after every restart; the access would
+stop working in Home Assistant 2027.9.0. The empty-device check now reads child
+devices only through their `parent_device_id`, as Home Assistant intends; a child
+device never has a via device, so the result is unchanged. No change to scores or
+attributes. Files changed: `custom_components/haghs/coordinator.py`,
+`tests/test_child_device_via_warning.py`,
+`tests/test_empty_devices_child_parents.py`, `v2.5.0_CHANGELOG.md`.
+
+### Code cleanup from SonarCloud findings
+
+The config and options flow build their form with `_flow_schema()`, which
+takes no PSI parameter any more: since 2.4 the form is the same with and
+without PSI, and the flow step decides whether System Monitor's sensors are
+suggested. The docstring now says so. One test patches the PSI read with
+`return_value` instead of a lambda, and two code comments no longer name
+Home Assistant 2024.10. No behavior change. Files changed:
+`custom_components/haghs/config_flow.py`, `coordinator.py`, `repairs.py`,
+`tests/test_cpu_ram_source_update.py`, `v2.5.0_CHANGELOG.md`.
+
+Two more findings from the Backup Health change: the attribute table's
+source names the type `int/null` once as a constant instead of three times,
+and one Backup Health test puts its actual tuple into a named value before
+comparing it. The order of that comparison was already right; SonarCloud read
+the tuple on the left as the expected value. The generated docs and every test
+assertion stay the same; the docs test keeps its own `int/null` spelling, so it
+still checks the published type name. Files changed:
+`script/docs_attributes.py`, `tests/test_backup_health_core.py`,
+`v2.5.0_CHANGELOG.md`.
+
+### Minimum Home Assistant 2026.6.0, tested in CI (#237)
+
+Behavior change for installation and updates. HAGHS now needs Home Assistant
+2026.6.0 or newer (`hacs.json`; before: 2024.10.0). Installations on an older
+Home Assistant stay on HAGHS 2.4.2: HACS does not offer this version there, and
+the installed version keeps working. The test suite now runs on the current
+Home Assistant and on 2026.6.0 (`requirements_test_min.txt`, used by a separate
+CI job); tests that need child devices (Home Assistant 2026.11) are skipped on
+2026.6 with that reason. No change to scores or attributes. Files changed:
+`hacs.json`, `requirements_test_min.txt`, `docs/cards.md`, `tests/conftest.py`,
+`tests/factories.py`, `tests/test_min_ha_version.py`, `tests/test_empty_devices.py`,
+`tests/test_empty_devices_child_parents.py`, `tests/test_recorder_attribute_size.py`,
+`tests/test_repairs_fix_flow.py`, `tests/test_update_first_seen_unreadable.py`,
+`tests/test_zombie_reasons.py`, `tests/test_zombie_reasons_recorder.py`,
+`tests/test_zombie_since.py`, `v2.5.0_CHANGELOG.md`.
+
+### psutil declared in the manifest (#238)
+
+`manifest.json` lists `psutil>=5.9.0` as a requirement. HAGHS uses psutil for
+disk usage; Home Assistant already installs psutil, so nothing is installed or
+changed. Only a lower bound is given, never an exact version, so the psutil
+version Home Assistant's own integrations use stays as it is. Files changed:
+`custom_components/haghs/manifest.json`, `tests/test_manifest_requirements.py`,
+`v2.5.0_CHANGELOG.md`.
+
+### Recorder read through Home Assistant's helper (#236)
+
+The config audit reads the recorder settings (keep days, entity filter)
+through `homeassistant.helpers.recorder.get_instance()` instead of an internal
+`hass.data` key. Without a recorder the audit behaves as before (no recorder
+bonus) and logs one debug line. No change to scores or attributes. Files
+changed: `custom_components/haghs/coordinator.py`,
+`tests/test_recorder_get_instance.py`, `v2.5.0_CHANGELOG.md`.
+
+### Repair confirmation never fails; type findings cleared
+
+A HAGHS repair whose id this version does not know (for example one left by
+another HAGHS version) can now always be confirmed and removed; before, opening
+it failed. The "CPU and RAM are not measured" repair without stored entry data
+now ends with "The HAGHS configuration entry no longer exists." instead of an
+error. Type hints in the integration code are corrected so pyright (with the
+project settings) reports no errors; six checks that do not fit Home Assistant's
+types are ignored line by line with the rule name and a reason. No change to
+scores, attributes or options. Files changed: `custom_components/haghs/repairs.py`,
+`coordinator.py`, `config_flow.py`, `sensor.py`, `tests/test_repairs_fix_flow.py`,
+`v2.5.0_CHANGELOG.md`.
+
+### Developer tooling: pyright settings
+
+`pyproject.toml` gets a `[tool.pyright]` section (Python 3.12 as Ruff's
+target, `standard` checking, the local `.venv` for Home Assistant), so editors
+and language servers that use pyright check `custom_components/` with the
+project's settings (`tests/` is left out for now). No behavior change and no
+new CI check; type hints are still checked in review. Files changed: `pyproject.toml`,
+`v2.5.0_CHANGELOG.md`.
+
+### An unreadable update-times store stays visible
+
+Behavior change. If HAGHS cannot read the stored times when it first saw each
+pending update (for example a file it has no permission to read, or a file
+written by a newer HAGHS version after a downgrade), it no longer only writes
+a debug line. It keeps a copy of the file next to it
+(`.storage/haghs.update_first_seen.<entry id>.unreadable.<UTC time>` since #217;
+for the shared HAGHS 2.4 store during the update
+`.storage/haghs.update_first_seen.unreadable.<UTC time>`), logs one warning
+with the traceback, and raises a HAGHS repair "HAGHS could not read its stored
+update times" that names the copy; confirming the repair removes it. As
+before, pending updates then count from that moment, so for up to 7 days they
+do not lower the score. If no copy can be kept, the repair says so and HAGHS
+does not save the file in that Home Assistant run, so it is never overwritten;
+the warning then names why the copy failed, with the traceback of the copy
+error and of the read error. The repair is HAGHS's own and does not count in the score. A file with broken
+JSON is still handled by Home Assistant itself (it keeps a `.corrupt` copy and
+raises its own repair). Files changed: `custom_components/haghs/const.py`,
+`coordinator.py`, `repairs.py`, `strings.json`, `translations/en.json`,
+`de.json`, `pt-BR.json`, `docs/faq.md`, `tests/test_update_grace_restart.py`,
+`tests/test_update_first_seen_unreadable.py`, `v2.5.0_CHANGELOG.md`.
+
+### Japanese translation (#224)
+
+`translations/ja.json` translates every string of `translations/en.json` into
+Japanese, with the same keys and placeholders as English. Other languages keep
+English as the fallback. No code or score change. Files changed:
+`custom_components/haghs/translations/ja.json`, `docs/scoring.md`,
+`v2.5.0_CHANGELOG.md`.
+
+## v2.5.0 - 2026-12-03 (documentation only)
+
+### Roadmap: three more v2.5 issues
+
+`ROADMAP.md` lists #236 (recorder through Home Assistant's helper), #237
+(minimum Home Assistant 2026.6.0, tested in CI) and #238 (psutil declared in
+the manifest) under "Planned" > v2.5. No behavior change. Files changed:
+`ROADMAP.md`, `v2.5.0_CHANGELOG.md`.
+
+### Guidelines aligned with code and CI
+
+`DEVELOPMENT_GUIDELINES.md` describes what code and CI do: type hints are
+checked in review, not by CI; blocking file and system calls run through
+`hass.async_add_executor_job` instead of async I/O libraries; the German and
+Brazilian Portuguese translations must contain every key; a new
+compatibility rule names the minimum Home Assistant version from `hacs.json`
+and the Python target from `pyproject.toml`; error handling describes
+`_safe_calc`, `pillar_fallback_count` and the kept last result (#103);
+testing names the CI coverage limits (90 % for the integration, 80 % for
+`coordinator.py`). `HAGHS_PHILOSOPHY.md` states that correctness beats
+simplicity when in doubt. No behavior change. Files changed:
+`DEVELOPMENT_GUIDELINES.md`, `HAGHS_PHILOSOPHY.md`, `v2.5.0_CHANGELOG.md`.
+
+### PR template matches CONTRIBUTING and CI
+
+The checklist names all three translation files, both Ruff commands, the
+coverage limits and the docs update, and says that `Fixes #` closes the
+issue with the release. No behavior change. Files changed:
+`.github/pull_request_template.md`, `v2.5.0_CHANGELOG.md`.
+
+### README names the active changelog
+
+The README's changelog line names `v2.5.0_CHANGELOG.md` as the active
+changelog, followed by `v2.4.0_CHANGELOG.md` and `v2.3_CHANGELOG.md`. No
+behavior change. Files changed: `README.md`, `v2.5.0_CHANGELOG.md`.
+
+### CONTRIBUTING and changelog aligned with the repo and CI
+
+The documentation-only entries since v2.4.2 move from `v2.4.0_CHANGELOG.md`
+to this file; new changelog files are named `vX.Y.Z_CHANGELOG.md`, and
+CONTRIBUTING points to the newest one. CONTRIBUTING now states what CI and
+tests check: `ruff check .` and `ruff format --check .`, 90 % coverage for
+the integration and 80 % for `coordinator.py` (both commands under "Run
+locally"), Python 3.14, the German and Brazilian Portuguese translation
+rules, type hints checked in review, and SonarCloud as informational. No
+behavior change. Files changed: `CONTRIBUTING.md`, `docs/changelog.md`,
+`v2.4.0_CHANGELOG.md`, `v2.5.0_CHANGELOG.md`.
+
+### Release badge color
+
+The release badge at the top of the README uses the same color as the
+website badge (`10B981` instead of `green`). No behavior change. Files
+changed: `README.md`, `v2.4.0_CHANGELOG.md`.
+
+### Roadmap: v2.5 issues
+
+`ROADMAP.md` lists the v2.5 issues #217 (repair sync), #218 (Backup Health
+from the built-in backup integration) and #219 (child devices) under
+"Planned". No behavior change. Files changed: `ROADMAP.md`,
+`v2.4.0_CHANGELOG.md`.
+
+### Roadmap shows what is decided
+
+`ROADMAP.md` lists under "Planned" what is committed for the next versions
+(v2.5: #214; v3.0: #139, #140, #141) and links to the milestones, which show
+the live state between releases. The repairs severity idea moves to "Not
+scheduled yet". `CLAUDE.md`, `RELEASING.md` and `CONTRIBUTING.md` describe
+how the roadmap is kept current and how documentation changes reach `main`.
+No behavior change. Files changed: `ROADMAP.md`, `CLAUDE.md`,
+`RELEASING.md`, `CONTRIBUTING.md`, `v2.4.0_CHANGELOG.md`.
+
+### Unused issue-labeling command removed
+
+`.claude/commands/label-issue.md` called a labeling script that was removed
+together with the issue triage workflow, so the command no longer worked and
+nothing referenced it. It is deleted. No behavior change. Files changed:
+`.claude/commands/label-issue.md` (deleted), `v2.4.0_CHANGELOG.md`.
+
+### FAQ: finding and removing empty devices
+
+New FAQ entry "How do I find and remove empty devices?": a template that lists
+`empty_devices` with links from `empty_device_ids`, the Pro card, deleting
+through the device page (only where the integration supports it) or in the
+integration, and the `haghs_ignore` label to keep a device. No behavior change.
+Files changed: `docs/faq.md`, `v2.4.0_CHANGELOG.md`.
+
+### Website link in the README
+
+A "Website - hapulse.dev" badge follows the Buy Me a Coffee badge, and the
+Abstract ends with "More at hapulse.dev", both linking to https://hapulse.dev.
+No behavior change. Files changed: `README.md`, `v2.4.0_CHANGELOG.md`.
+
+### Installs badge explained in the FAQ
+
+Problem: the "Tracked Installs" badge showed only Home Assistant's opt-in
+analytics without saying so. Fix: the badge reads "Installs (opt-in
+analytics)" and links to the new FAQ entry "How many people use HAGHS?",
+which names the source and Home Assistant's own estimate of how many
+installations are not counted. Every FAQ question is now a heading, so each
+answer has its own link; one question loses its em dash. No behavior change.
+Files changed: `README.md`, `docs/faq.md`, `v2.4.0_CHANGELOG.md`.
+
+### Backup source named
+
+Problem: the docs did not say where the backup deduction comes from. Fix:
+`docs/scoring.md` and the README scoring table name
+`binary_sensor.backups_stale` of the Google Drive Backup add-on; without it
+there was no backup check (superseded in this release by Backup Health from
+Home Assistant's built-in backups, #218, above). No behavior change. Files changed: `README.md`,
+`docs/scoring.md`, `v2.4.0_CHANGELOG.md`.
+
+### Local Claude Code settings ignored
+
+`.claude/settings.local.json` is added to `.gitignore`, so local tool
+settings are never committed. No behavior change. Files changed:
+`.gitignore`, `v2.4.0_CHANGELOG.md`.
+
+## v2.4.2 (documentation and test tooling only, 2026-11-10)
+
+### CONTRIBUTING without em dashes
+
+The nine em dashes in `CONTRIBUTING.md` are replaced by a colon, a semicolon
+or a full stop, as #136 did for the user-facing texts. Wording otherwise
+unchanged. Files changed: `CONTRIBUTING.md`, `v2.4.0_CHANGELOG.md`.
+
+### README badge "Marketplace | HACS – Default"
+
+The "HACS Default" badge at the top of the README names both ways now
+("Marketplace | HACS – Default") and links to the installation steps in the
+README instead of the HACS project. Files changed: `README.md`,
+`v2.4.0_CHANGELOG.md`.
+
+### Use the Core-maintained Home Assistant test harness (#192, #200)
+
+Replace `pytest-homeassistant-custom-component` with `pytest-homeassistant`
+to follow the test fixtures maintained with Home Assistant Core. Update
+`requirements_test.txt`, the pytest settings in `pyproject.toml`, and helper
+imports under `tests/`. The shared fixture in `tests/conftest.py` provides an
+existing temporary config directory for file-based checks. This changes
+development dependencies only; integration
+behavior and the supported Python version remain unchanged.
+Contributed by @balloob (#192), merged via #200. The tests now run against Home Assistant
+2026.11.0, which `pytest-homeassistant` pins.
+
+**Files changed:** `requirements_test.txt`, `pyproject.toml`,
+`tests/conftest.py`, the helper imports in 30 files under `tests/`,
+`v2.4.0_CHANGELOG.md`.
+
+## v2.4.1 (documentation only, 2026-11-10)
+
+### Shorter README, word budget
+
+**Problem:** Since Home Assistant 2026.11 the Marketplace shows the README of
+the installed or latest released version on the repository page. With 4 095
+words, the scoring details, the attribute table and 17 FAQ entries made it
+hard to read there.
+
+**Change:** The README keeps a short version of each section (about 1 700
+words): Pillar 1 as a summary, Pillar 2 as a table, the five most asked
+questions and one short sentence per attribute. The full text moved word for
+word to the new pages `docs/scoring.md` (both pillars) and `docs/faq.md` (all
+questions); `docs/attributes.md` and `docs/configuration.md` already carried
+the rest. New rule in `CONTRIBUTING.md`, checked by
+`tests/test_docs_layout.py`: at most 2 000 words, no paragraph, list item or
+table cell over 80 words, README attribute rows with name and type of the full
+row and one sentence of at most 20 words. No integration code or behavior
+change.
+
+**Files changed:**
+- `README.md`, `docs/scoring.md` (new), `docs/faq.md` (new)
+- `CONTRIBUTING.md`, `tests/test_docs_layout.py`, `tests/data/readme_sections.json`
+- `v2.4.0_CHANGELOG.md`
+
+## v2.4.0 - 2026-11-10
+
+All changes on the `dev` branch after the v2.3.0 release. The fixes
+previously collected in the v2.3.1 changelog are included here; v2.3.1 was
+never released separately.
+
+### Behavior changes
+
+- **The 7-day update grace survives Home Assistant restarts:** Previously the
+  time HAGHS first saw a pending update lived only in memory, so the 7 days
+  started again after every restart, and an installation restarted at least
+  weekly never got the update penalty or `rec_updates_pending`. Now the first
+  sighting of each pending update is kept in `.storage/haghs.update_first_seen`
+  together with the offered version (`latest_version`): the 7 days count across
+  restarts and reloads, and a newer offered version starts its own 7 days.
+  Entries of installed, ignored or vanished updates are removed in the next
+  cycle; an update entity that is not ready yet after a restart (registered
+  but without a state, unavailable or unknown) keeps its stored time; it is written only when an
+  entry changes. On the first start after updating HAGHS there is no stored
+  time yet, so "now" is the first sighting for every pending update: no
+  immediate penalty, the first 7 days count from the update. Invalid stored
+  entries are skipped (one DEBUG line). Score effect: unchanged for
+  installations that restart less often than weekly; installations restarted
+  more often get 5 points per update pending for at least 7 days (capped at
+  35 together with the core lag) and the recommendation, as documented.
+  Files changed: `custom_components/haghs/const.py`,
+  `custom_components/haghs/coordinator.py`, `README.md`, `docs/attributes.md`,
+  `docs/changelog.md`, `tests/test_update_grace_restart.py` and
+  `tests/test_update_grace_restart_pins.py` with `tests/data/update_grace_dev.json`
+  (new).
+- **Config-Audit purge bonus only for a short recorder retention:** Previously
+  the +5 for "purge days configured" was given whenever the recorder reported a
+  retention, and Home Assistant always does (`purge_keep_days` defaults to 10),
+  so every installation earned it and the purge half of `rec_config_audit`
+  could never appear. Now the +5 is given when the recorder keeps at most 10
+  days (Home Assistant's default); a longer retention earns no purge bonus and
+  the Config-Audit line says "recorder keeps more than 10 days". The filter +5
+  is unchanged: it needs a user-set include/exclude, Home Assistant sets no
+  filter without one (checked with a real recorder). Score effect, examples
+  with one update pending past the grace period and the hardware pillar at 100:
+  - default installation (10 days, no filter): bonus 5, application 100,
+    global 100, unchanged;
+  - long retention (30 days, no filter): bonus 5 → 0, application 100 → 95,
+    global 100 → 97;
+  - own filter (10 days and an exclude): bonus 10, unchanged; with 30 days the
+    bonus drops 10 → 5, which this example still absorbs (application 100).
+  The bonus only offsets penalties, so a system without penalties stays at 100
+  either way. `recorder_keep_days` is the effective retention, never null while
+  the recorder runs. The recommendation text changed in all three languages;
+  both dashboard cards show the purge tip also above 10 days.
+  Files changed: `custom_components/haghs/const.py`,
+  `custom_components/haghs/coordinator.py`, `custom_components/haghs/strings.json`,
+  `custom_components/haghs/translations/en.json`, `de.json`, `pt-BR.json`,
+  `docs/cards/lite.yaml`, `docs/cards/pro.yaml`, `README.md`, `docs/attributes.md`,
+  `docs/changelog.md`, `tests/test_config_audit_keep_days.py` and
+  `tests/test_config_audit_keep_days_cards.py` (new), the
+  recommendation text in `tests/test_zombie_since.py` and in the pins
+  `tests/data/cpu_ram_source_dev.json`, `tests/data/zombie_reasons_dev_0.json`,
+  `tests/data/zombie_reasons_dev_105.json`,
+  `tests/data/recorder_attribute_size_dev.json`.
+- **Entity lists no longer in recorder history:** on large instances the score
+  sensor's recorded attributes could exceed Home Assistant's 16 KB recorder
+  limit (measured: 100 zombies, dead devices and unregistered entities with
+  80-character ids give 26 KB). Above the limit Home Assistant stores no
+  attributes at all for that state and logs a warning, so the history of the
+  pillars, counts and flags was lost too. `zombie_entities`,
+  `unregistered_entities`, `dead_devices`, `repairs` and `pending_updates` are
+  now excluded from recorder history, like `stale_candidates`. Their current
+  values, names and shapes are unchanged, so cards and automations keep
+  working. The counts, breakdowns, pillars and `rec_*` flags stay in the
+  history. A test keeps every list or dict attribute either excluded or on a
+  short, reasoned list of small ones.
+  Files changed: `custom_components/haghs/sensor.py`,
+  `tests/test_recorder_attribute_size.py`,
+  `tests/data/recorder_attribute_size_dev.json`, `README.md` and
+  `v2.4.0_CHANGELOG.md`.
+
+- **Area ignore labels (discussion #96):** configured ignore labels now also
+  exclude entities in their effective Home Assistant area from zombie,
+  dead-device, update and stale checks. An entity's own area takes precedence
+  over its inherited device area. Direct entity/device labels and entity-ID
+  patterns remain independent exclusion rules. Area and label changes apply
+  on the next regular evaluation, with no new option or migration. Area labels
+  do not opt entities into stale monitoring or exclude integration entries
+  from Integration Health. Existing selected labels on areas now take effect
+  and can change scores by excluding those entities.
+  Files changed: `custom_components/haghs/coordinator.py`,
+  `tests/test_ignore_paths.py`, `tests/test_zombies.py`,
+  `tests/test_dead_devices.py`, `tests/test_updates.py`,
+  `tests/test_stale_entities.py`, `README.md` and `v2.4.0_CHANGELOG.md`.
+
+- **Opt-in stale reporting (discussion #79):** passive candidates use only
+  `state.last_reported` for sensor and binary_sensor entities, with a default
+  threshold of 24 hours configurable from 1 to 8760 whole hours. Scores are
+  unchanged without watch labels. Direct entity watch labels opt in entities
+  in any domain; device and area labels do not opt in. Each overdue watched
+  entity costs 5 application points, capped at 10 before the configuration
+  bonus, with a 99 application-score ceiling while any watch finding remains.
+  Ignore rules, disabled entities, own-platform entities and unknown or
+  unavailable states are excluded. Both sorted entity-ID lists are capped
+  at 100 and excluded from recorder history; counts remain complete and
+  recorded. New recommendation and flag explain the raw penalty. Old reports
+  are not proof of device failure; restarts can reset report timestamps, and
+  historical downtime is not reconstructed. Threshold, opt-in and persistence
+  checks use unit tests, not artificially aged live entities. This describes
+  development behavior, not a stable release.
+  Files changed: `custom_components/haghs/const.py`,
+  `custom_components/haghs/config_flow.py`,
+  `custom_components/haghs/coordinator.py`, `custom_components/haghs/sensor.py`,
+  `custom_components/haghs/strings.json`,
+  `custom_components/haghs/translations/en.json`, `tests/test_stale_entities.py`,
+  `tests/test_options_flow.py`, `tests/test_application_components.py`,
+  `tests/test_coordinator_resilience.py`, `tests/test_pillar_fallback_visibility.py`,
+  `tests/test_recommendations_i18n.py`, `tests/test_score_explainability.py`,
+  `README.md`, `ROADMAP.md` and `v2.4.0_CHANGELOG.md`.
+
+- **Calculation failures are visible (#135):** failed or timed-out main pillars
+  now expose `pillar_fallback_count`, `pillar_fallbacks` (hardware, then
+  application) and `rec_pillar_fallback`, with a translated warning instead of
+  an all-clear. Neutral fallback data is not treated as a measured missing
+  Config-Audit bonus; recommendations for the successful pillar remain intact.
+  An outer update failure retains the numeric result in a new dictionary and
+  sets `update_cycle_failed` and `rec_update_failed`. The first failed update
+  keeps the existing neutral numbers, but warns instead of reporting health.
+  Successful refreshes clear the indicators. Cancellation still propagates.
+  Score formulas, weights, rounding, penalties, caps and numeric fallback values
+  are unchanged. Both unchanged dashboard examples display the new warnings.
+  Files changed: `custom_components/haghs/coordinator.py`,
+  `custom_components/haghs/sensor.py`, `custom_components/haghs/const.py`,
+  `custom_components/haghs/strings.json`,
+  `custom_components/haghs/translations/en.json`,
+  `tests/test_pillar_fallback_visibility.py`,
+  `tests/test_coordinator_resilience.py`, `tests/test_recommendations_i18n.py`,
+  `tests/test_pillar_fallback_cards.py`, `README.md`, `v2.4.0_CHANGELOG.md`.
+
+- **Dead-device false positives removed (#143):** a device is now reported only
+  when all monitored entities in `ZOMBIE_DOMAINS` are `unavailable` beyond their
+  respective grace periods. `unknown` does not count as an outage. Domains
+  outside `ZOMBIE_DOMAINS` are excluded in both detection passes, and devices
+  without monitored entities are not flagged. Previously, all entity domains
+  were considered and `unknown` counted as an outage, causing false device
+  warnings for idle entities. Existing ignore rules and grace periods remain
+  unchanged. This device warning stays informational: entity-level zombie
+  detection and scoring are unchanged. The recommendation and README now
+  describe monitored entities explicitly.
+  Files changed: `custom_components/haghs/coordinator.py`,
+  `custom_components/haghs/const.py`, `custom_components/haghs/strings.json`,
+  `custom_components/haghs/translations/en.json`, `tests/test_dead_devices.py`,
+  `README.md` and `v2.4.0_CHANGELOG.md`.
+- **No PSI and no CPU/RAM sensors: not measured instead of 0 % (#123):** without
+  PSI, a CPU or RAM field without a selected sensor is now left out of the
+  hardware pillar, which averages only the measured components (CPU, RAM, I/O
+  when present, Disk). v2.3.0 counted the missing value as 0 % load, so it
+  never lowered the hardware score. Example: SSD with 8 % free (disk 80), no
+  I/O, both fields empty: v2.3.0 (100 + 100 + 80) / 3 = 93, now 80. With PSI
+  or with both sensors selected nothing changes. The entry always sets up
+  (the earlier betas blocked the setup with a CRITICAL repair, which an update
+  from v2.3.0 would have turned into "Action required"). New attribute
+  `cpu_ram_source` (`psi`, `sensors`, `partial`, `none`), flag
+  `rec_cpu_ram_unmeasured` and a recommendation line; the `fallback_missing`
+  repair is now a non-blocking WARNING whose form suggests System Monitor's
+  processor and memory sensors when HAGHS finds exactly those entities. HAGHS
+  never writes them into the options by itself. Without PSI the setup and
+  options forms also suggest those System Monitor sensors when HAGHS finds them;
+  nothing is saved unless the user submits. CPU and RAM are optional in the
+  setup and options flow, also without PSI.
+  The repair form asks only for what is missing: both sensor fields are
+  optional and an empty field keeps its current setting; the form text says so
+  in all three languages (`repairs.py`, `strings.json`, `translations/*.json`,
+  `tests/test_repair_optional_sensors.py`).
+  Files changed: `custom_components/haghs/__init__.py`,
+  `custom_components/haghs/coordinator.py`, `custom_components/haghs/const.py`,
+  `custom_components/haghs/config_flow.py`, `custom_components/haghs/repairs.py`,
+  `custom_components/haghs/sensor.py`, `custom_components/haghs/strings.json`,
+  `custom_components/haghs/translations/*.json`, `tests/test_cpu_ram_source_*.py`,
+  `tests/data/cpu_ram_source_dev.json`, `tests/test_setup_fallback.py`,
+  `tests/test_zombie_reasons.py`, `tests/test_zombie_since.py`,
+  `tests/test_recorder_attribute_size.py`, `README.md` and `v2.4.0_CHANGELOG.md`.
+- **Repairs now affect the application score (#97):** every open repair costs
+  5 points, capped at 10, and the application score is hard-capped at 99 while
+  any repair is open. Repairs raised by HAGHS itself are excluded.
+- **Unregistered entities are informational only (#98):** entities without an
+  entity-registry entry no longer count as zombies, no longer lower the score
+  and are reported separately (`unregistered_count`, `unregistered_entities`).
+  Application Scores can increase after upgrading; details in the Bug Fixes
+  section.
+- **Zombie grace default unchanged:** the default was already 5 minutes in
+  v2.3.0. This release does not shorten it or change existing custom values.
+  This corrects the earlier release-note claim of a change from 15 minutes;
+  detection timing and scores are unchanged by this documentation correction.
+
+### Features
+
+#### Device ids for the dashboard card links
+
+The dashboard cards can only link a dead or empty device to its own device page
+when they know the device id; `dead_devices` and `empty_devices` carry display
+names, which can repeat, and a template cannot map a name back to its device.
+Two new attributes, `dead_device_ids` and `empty_device_ids`, carry the id of
+the device at the same position as its name, capped together with the names
+(100); the counts stay complete. Both are excluded from recorder history like
+the name lists. When a device check fails, its id list stays empty together
+with its names. Names, their order, the score and every existing attribute are
+unchanged.
+
+**Files changed:**
+- `custom_components/haghs/coordinator.py` - device checks return the ids next to the names, result keys
+- `custom_components/haghs/sensor.py` - new attributes, excluded from the recorder
+- `tests/test_device_ids_for_cards.py` - ids at the name's position, duplicate names, cap, update result and sensor, recorder, neutral result and fallback
+- `tests/test_informational_isolation.py` - a failed device check also empties its id list
+- `tests/test_zombie_since.py`, `tests/test_zombie_reasons.py`, `tests/test_recorder_attribute_size.py` - the new keys next to the pinned dev results, compared exactly
+- `README.md` - two attribute rows
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### Conditional ignore labels for a vacation mode
+
+Ignore labels could only be switched from an automation with the label actions
+of the Spook custom integration, and a beta tester asked for a way to switch a
+whole label like Watchman does. Two new options, empty by default, add
+**conditional ignore labels** and a helper (`input_boolean`, `switch` or
+`binary_sensor`). While the helper is `on`, these labels act as ignore labels
+for zombies, dead and empty devices, updates and stale checks, including device
+and area labels. `off`, `unavailable`, `unknown` or a deleted or renamed helper
+leaves them out, without an error or a warning. HAGHS refreshes right after the
+helper changes, without a reload. The configuration stays in the options
+dialog (set both fields or neither), and the new attribute
+`conditional_ignore_active` shows whether the labels apply. Not configured:
+score and every existing attribute are unchanged.
+
+**Files changed:**
+- `custom_components/haghs/const.py` - option keys, helper domains
+- `custom_components/haghs/config_flow.py` - two optional fields, validation
+- `custom_components/haghs/coordinator.py` - effective labels per cycle, helper listener, attribute
+- `custom_components/haghs/__init__.py` - listener removed on unload
+- `custom_components/haghs/sensor.py` - new attribute
+- `custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json` - field names, descriptions, error
+- `tests/test_conditional_ignore.py` - options validation and domains, every helper state, base labels, device and area labels, deleted and renamed helper without warning, refresh on change, unload and reload without a second listener
+- `tests/test_zombie_since.py`, `tests/test_zombie_reasons.py`, `tests/test_recorder_attribute_size.py` - the new key next to the pinned dev results, compared exactly
+- `README.md` - options, Core-only example next to the Spook example, attribute row, FAQ
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### Empty devices are reported (#93)
+
+Devices without any entity are typical leftovers after removing or re-pairing a
+device ("registry cruft", #93). HAGHS now reports them, using Home Assistant
+facts only: no entity in the entity registry (disabled entities included), the
+device is not disabled and not a service entry, no other device is connected
+through it (`via_device_id`, so hubs and bridges are skipped), and its config
+entry is loaded. Ignore labels on the device or its area mute it, and nothing is
+reported before the zombie grace period has passed after a restart. New
+attributes `empty_device_count` and `empty_devices` (names, sorted, capped at
+100, excluded from recorder history), flag `rec_empty_devices` and the
+recommendation `🗂️ Devices: {count} device(s) without any entity.` (also in
+pt-BR and German). Both dashboard cards show the count, the Pro card lists the
+names. Informational only: score, penalties and every existing attribute are
+unchanged. Duplicate detection by `_2` / `_3` suffixes (the first idea in #93)
+is not part of this: it would be a rule based on names. The device registry is
+read without the access patterns Home Assistant deprecated (`devices` as a
+mapping, removed in 2027.9; `DeviceEntry.config_entries`, removed in 2027.10),
+so no deprecation warning appears in the log; a test forbids them in the code,
+except one marked fallback for Home Assistant versions without
+`config_entry_id`.
+
+**Files changed:**
+- `custom_components/haghs/const.py` - `EMPTY_DEVICE_LIST_CAP`, `REC_EMPTY_DEVICES`, flag key
+- `custom_components/haghs/coordinator.py` - `_calc_empty_devices()`, config entries across HA versions, result keys, recommendation, flag
+- `custom_components/haghs/sensor.py` - new attributes, `empty_devices` excluded from the recorder
+- `custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json` - recommendation text
+- `tests/test_empty_devices.py` - every rule, hubs, services, disabled devices, entry states, deferral, ignore labels, cap, score unchanged
+- `tests/test_device_registry_iteration.py`, `tests/test_deprecated_registry_access.py` - no deprecation record, both registry shapes, forbidden access patterns
+- `tests/test_zombie_since.py`, `tests/test_zombie_reasons.py`, `tests/test_recorder_attribute_size.py` - the new keys next to the pinned dev results, compared exactly
+- `README.md` - Application pillar bullet, attribute and flag rows, both dashboard cards
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### German translation
+
+`translations/de.json` translates the config flow, the options, the repair
+flow and every recommendation text into German, with the same keys and
+placeholders as English. Other languages keep English as the fallback. No code
+or score change.
+
+**Files changed:**
+- `custom_components/haghs/translations/de.json` - new
+- `tests/test_de_translations.py` - complete schema and placeholders, every recommendation translated, resolved German text, emoji prefixes the cards rely on
+- `README.md` - translation note, changelog highlight
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### Unhealthy integration entries are listed (#134)
+
+`integration_unhealthy_count` said how many config entries are stuck in
+`SETUP_ERROR`, `SETUP_RETRY` or `FAILED_UNLOAD`, but not which ones. The new
+attribute `integration_unhealthy_entries` lists exactly the counted entries as
+`domain: title` (the domain alone cannot tell two entries of the same
+integration apart; an entry without a title is listed by its domain), sorted
+and capped at 50, while the count stays complete. Entries excluded in the
+options are neither counted nor listed. The list is excluded from recorder
+history. The Pro card "Repairs & Integrations" lists the entries, each linking
+to its integration page. Informational only: score, penalty, count, flag,
+recommendation text and every existing attribute are unchanged (pinned by the
+existing tests).
+
+**Files changed:**
+- `custom_components/haghs/const.py` - `INTEGRATION_UNHEALTHY_LIST_CAP`
+- `custom_components/haghs/coordinator.py` - one filter for count and list, sorted capped labels
+- `custom_components/haghs/sensor.py` - new attribute, excluded from the recorder
+- `tests/test_integration_unhealthy_entries.py` - listed states, same integration twice, empty title, ignored entry, cap, consistency with count and score
+- `tests/test_zombie_since.py`, `tests/test_zombie_reasons.py`, `tests/test_recorder_attribute_size.py` - the new key next to the pinned dev results, compared exactly
+- `README.md` - attribute table row, Pro card list
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### Why each zombie is reported (#154)
+
+Two new sensor attributes give every zombie one reason, taken only from facts
+Home Assistant itself keeps, first match in a fixed order:
+`config_entry_missing` (the entity's config entry no longer exists),
+`integration_not_loaded` (the entry exists but is not loaded), `not_provided`
+(HA only restored the stored state because no running integration provides
+the entity) and `unavailable` (the integration runs and reports the entity as
+unavailable/unknown). `zombie_count_per_reason` holds the full counts in that
+order; `zombie_reasons` names the reason per entry of `zombie_entities` (same
+100 entries) and is excluded from recorder history. Only
+`config_entry_missing` is a strong hint of an orphaned entity; the other
+reasons are no reason to delete. Informational only: score, penalties, flags,
+recommendations and every existing attribute are unchanged (pinned by a test).
+
+**Files changed:**
+- `custom_components/haghs/const.py` - `ZOMBIE_REASONS` in ranking order
+- `custom_components/haghs/coordinator.py` - reason per zombie, counts and capped map
+- `custom_components/haghs/sensor.py` - new attributes, `zombie_reasons` excluded from the recorder
+- `tests/test_zombie_reasons.py` - every reason, ranking, cap, empty cases, unchanged score and attributes
+- `tests/test_zombie_reasons_recorder.py` - no recorder size warning with more than 100 zombies
+- `tests/data/zombie_reasons_dev_*.json` - pinned dev results
+- `tests/test_zombies.py`, `tests/test_zombie_since.py` - tuple unpacking and the keys added after #154-c
+- `README.md` - attribute table rows, FAQ sentence
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### Since when each zombie is unavailable (#154)
+
+New sensor attribute `zombie_since`: for every entity in `zombie_entities`
+(same 100 entries, same order) the time since which it is `unavailable` or
+`unknown`. It uses the same baseline as the grace period, so after an HA
+restart the time is counted from the restart. The attribute is excluded from
+recorder history and is informational only: score, penalties, flags, options
+and every existing attribute are unchanged (pinned by a test).
+
+**Files changed:**
+- `custom_components/haghs/coordinator.py` - shared grace baseline, `zombie_since` per listed zombie
+- `custom_components/haghs/sensor.py` - new attribute, excluded from the recorder
+- `tests/test_zombie_since.py` - values, order, cap, empty cases, unchanged score and attributes
+- `tests/test_zombies.py` - tuple unpacking for the additional element
+- `README.md` - attribute table row
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### Zombies grouped by integration (#154)
+
+New sensor attribute `zombie_count_per_integration`: the number of zombie
+entities per integration, keyed by the integration that registered each
+entity (for example `{"matter": 12, "mqtt": 40}`). Like
+`zombie_count_per_domain` it always carries the full counts, also when
+`zombie_entities` is capped at 100, and its values add up to `zombie_count`.
+Informational only: scores, penalties, recommendations, options and existing
+attributes are unchanged. The neutral fallback result reports `{}`.
+
+**Files changed:**
+- `custom_components/haghs/coordinator.py` - count per registry platform in
+  `_calc_zombies`, new field and result key (also in the neutral result)
+- `custom_components/haghs/sensor.py` - new state attribute
+- `tests/test_zombies_per_integration.py`, `tests/test_zombies.py` - new tests,
+  adjusted tuple unpacking
+- `README.md` - attribute table row
+
+#### Brazilian Portuguese translation completeness
+
+Complete the existing pt-BR translation with the current calculation warnings,
+pillar names, stale-reporting options and recommendation, validation error,
+and integration-entry exclusion option. These texts previously used the
+English fallback. Schema, value-type and format-placeholder regression tests
+keep pt-BR aligned with the English reference. Runtime logic, option defaults,
+scores and sensor attributes are unchanged. The original contribution in #138
+remains credited below; these additions are a separate follow-up.
+
+Files changed: `custom_components/haghs/translations/pt-BR.json`,
+`tests/test_pt_br_translations.py` and `v2.4.0_CHANGELOG.md`.
+
+#### Brazilian Portuguese translation (#138)
+
+Brazilian Portuguese support was contributed by **Ciro Mota (@ciro-mota)** in
+##138, making the integration available to Brazilian Portuguese users. This
+entry documents that original contribution; its branch and translation file
+are not changed or copied by this follow-up. Missing keys continue to use the
+existing English fallback. Translation file in #138:
+`custom_components/haghs/translations/pt-BR.json`. This documentation follow-up
+changes only `v2.4.0_CHANGELOG.md` for that contribution; the #135 calculation
+visibility fix is separate work, not attributed to Ciro.
+
+* **Exclude individual integration entries from Integration Health.** The new options multi-select excludes only the selected entry IDs from the unhealthy count, penalty, recommendation and flag. The selection is empty by default, can be cleared permanently and does not affect zombie detection or Repairs.
+
+  Entries are identified by title, domain and full entry ID, including failed
+  entries without devices or entities. Other entries from the same integration
+  remain included. The existing error states, five-point penalty per entry and
+  fifteen-point cap remain unchanged. Empty selections override older values
+  and persist after restart; removed IDs are ignored. Entity/device ignore
+  labels, zombie/device detection, update checks and Repairs remain separate.
+
+  Files changed: `custom_components/haghs/const.py`,
+  `custom_components/haghs/config_flow.py`, `custom_components/haghs/coordinator.py`,
+  `custom_components/haghs/strings.json`, `custom_components/haghs/translations/en.json`,
+  `tests/test_options_flow.py`, `tests/test_application_components.py`,
+  `tests/test_score_explainability.py`, `README.md` and `v2.4.0_CHANGELOG.md`.
+
+#### Dead devices are flagged (#120)
+
+**Change:** A device whose monitored entities in `ZOMBIE_DOMAINS` are **all**
+`unavailable` beyond their respective grace windows is reported. `unknown` does
+not count as an outage: `dead_device_count`, `dead_devices` (device names,
+capped at 100) and the `rec_dead_devices` flag. New recommendation template:
+`🔌 Devices: {count} device(s) with all monitored entities unavailable past the grace period.`
+
+**No score change:** the marker is informational. The entity-level zombie points
+stay authoritative, so the same entities are not penalised twice.
+
+**Exclusions:** `ignore_labels` and `ignore_patterns` mute devices exactly like for
+zombies (device label, entity labels, entity-id patterns). Devices without entities
+are not part of this feature (that is the "empty devices" idea from #93, out of
+scope).
+
+**Files changed:**
+- `custom_components/haghs/const.py` - `REC_DEAD_DEVICES`, `REC_TEMPLATES` entry,
+  `DEAD_DEVICE_LIST_CAP`, `rec_dead_devices` flag key
+- `custom_components/haghs/coordinator.py` - `_past_grace()` (shared grace helper),
+  `_calc_dead_devices()`, new result attributes and flag
+- `custom_components/haghs/sensor.py` - `dead_device_count`, `dead_devices`
+  attributes
+- `custom_components/haghs/strings.json` and
+  `custom_components/haghs/translations/en.json` - `rec_dead_devices` (1:1)
+- `tests/test_dead_devices.py` (new) - detection, grace, exclusions, no double
+  counting, cap, startup deferral
+- `README.md` - Dead Devices bullet and attribute table
+
+#### Recommendation texts are translatable (#114)
+
+**Change:** The 18 recommendation templates (`REC_*` in `const.py`) are resolved at
+runtime for the configured HA language via Home Assistant's translation system
+(category `common` in `strings.json` / `translations/en.json`). English is the
+fallback, then the `const.py` default, so a missing key can never produce an empty
+recommendation.
+
+**No behavior change:** for English users the rendered strings stay byte-identical
+(guarded by a test that mirrors `translations/en.json` against `const.py`). No score
+change.
+
+**Deviation from the issue:** the issue proposed a custom translation category.
+hassfest rejects custom top-level categories (`extra keys not allowed`), so the
+templates live in the schema-valid `common` category.
+
+**Files changed:**
+- `custom_components/haghs/const.py` - `REC_TEMPLATES` mapping, comment updates
+- `custom_components/haghs/coordinator.py` - `_async_load_rec_translations()`,
+  `_rec()`, the recommendations builder, both result paths
+- `custom_components/haghs/strings.json` and
+  `custom_components/haghs/translations/en.json` - `common` category (1:1)
+- `tests/test_recommendations_i18n.py` (new) - mirror test, fallback chain,
+  override, error path, update cycle
+- `README.md` - the recommendation texts are translatable
+
+#### Repairs now affect the application score (#97)
+
+**Change:** Open repair issues from HA's issue registry cost **5 points each**,
+capped at **10 points**. While any repair is open, the application score is
+**hard-capped at 99**, so the Config-Audit bonus can never mask a broken
+integration. Counted are only issues that are active, not dismissed via HA's
+native "Ignore" action and owned by another integration; repairs raised by
+HAGHS itself are excluded (they describe the integration's own prerequisites).
+
+**Score change:** this affects existing installations. An instance with open
+repair issues scores lower than before, by design. The new attributes are
+`repair_count` and `repairs` (`domain/issue_id` list), the new flag is
+`rec_repairs`.
+
+**Opt-out:** HA's native "Ignore" action on a repair (Settings > Repairs)
+removes it from the count. No new HAGHS option is needed.
+
+**Known overlap:** a broken backend often raises a repair issue *and* leaves
+its config entry unhealthy, so one root cause can cost up to 25 points
+together (15 for integration health, 10 for repairs). The caps keep that
+double signal bounded.
+
+**Files changed:**
+- `custom_components/haghs/const.py` - `REPAIR_PENALTY_PER_ISSUE`,
+  `REPAIR_PENALTY_CAP`, `REPAIR_LIST_CAP`, `REC_REPAIRS`, new flag key
+- `custom_components/haghs/coordinator.py` - `_calc_repairs()`, the new
+  `_ApplicationResult` fields, the new formula term, the extended hard cap,
+  the recommendation branch and the flag
+- `custom_components/haghs/sensor.py` - two new state attributes
+- `tests/test_repairs_pillar.py` (new) - counting, caps, dismissal, own
+  domain, score effect and the failure path
+- `tests/test_score_explainability.py` - the invariant now covers repairs too
+- `README.md` - pillar list, attribute table, flag table
+
+### Bug Fixes
+
+#### Empty devices: parents of child devices and composite devices are never reported
+
+**Problem:** Since Home Assistant 2026.9 an integration can register child devices
+(`async_get_or_create_child`). They live in a separate collection of the device
+registry and point to their parent with `parent_device_id`, not `via_device_id`.
+HAGHS recognised parents only through `via_device_id`, so a parent whose entities
+sit on its child devices had no entity of its own and was listed in
+`empty_devices`: a false report. Devices merged into or split from a composite
+device (HA 2026.10+) have an entity layout in flux right after the split.
+
+**Change:** A device is never reported as empty when another device points to it
+via `via_device_id` (now also from child devices), when it has child devices, or
+when it is a composite or split-composite device (`composite_device_id`,
+`has_composite_identifiers`, `is_composite_device`). The attributes are read with
+neutral defaults, so Home Assistant versions without child devices (e.g. 2024.10)
+behave exactly as before. Child devices themselves are still not checked; full
+child-device support follows separately. One report fewer rather than a wrong
+one. Informational only, no score change.
+
+**Files changed:**
+- `custom_components/haghs/coordinator.py` (`_calc_empty_devices`, new helpers
+  `_parent_device_ids`, `_is_composite`)
+- `tests/test_empty_devices_child_parents.py` (new)
+- `README.md`, `script/docs_attributes.py` with `docs/attributes.md` (generated),
+  `docs/changelog.md`
+
+#### Release asset is uploaded once per release (#188)
+
+The release workflow ran twice for every published release (`published` and `created`), so two runs uploaded `haghs.zip` at the same time and one could fail with "Not Found" (v2.4.0b4). It now runs on `published` only, one run per tag at a time. No change to the integration.
+
+**Files changed:**
+- `.github/workflows/release.yaml` - trigger `published` only, one run per tag (`concurrency`)
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### Informational checks can no longer take the score down
+
+Dead devices, empty devices and zombie reasons carry no points, but an error in
+one of them made the whole application pillar fall back to its neutral value,
+so the score jumped to 100 and the real deductions disappeared. Now each of
+these checks runs on its own: on an error only its own attributes stay empty
+(`dead_device_count`/`dead_devices`, `empty_device_count`/`empty_devices`,
+`zombie_reasons`/`zombie_count_per_reason`), and pillars, score, zombie
+count, penalties and every other attribute are calculated as usual. The error
+is logged once as a WARNING with its traceback; while it keeps failing, later
+cycles log at debug level, and after a successful cycle a new error warns
+again.
+
+Since the German translation (#163), installations whose Home Assistant
+language is German show the recommendation texts in German. Automations that
+compare a recommendation with an exact English string need the German text on
+such installations.
+
+**Files changed:**
+- `custom_components/haghs/coordinator.py` - isolated informational checks, warn once per failure streak
+- `tests/test_informational_isolation.py` - failing `async_get_entry`, failing dead-device check, failing zombie reason: score and every other value unchanged, warnings counted
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### Integration Health names config entries, not integrations
+
+The Integration Health count is the number of config entries in `SETUP_ERROR`,
+`SETUP_RETRY` or `FAILED_UNLOAD`, so one integration with two failing entries
+counts 2, while the integrations page shows one integration. A beta tester saw 4
+reported against 3 integrations. The recommendation now says
+`🧩 Integrations: {count} integration entry(ies) failed to set up.` instead of
+`... {count} integration(s) failed to set up.`, the pt-BR text names
+"entrada(s) de integração", and both dashboard cards and the
+`rec_integration_health` attribute row say "integration entry/entries". Count,
+penalty, flag and score are unchanged.
+
+**Files changed:**
+- `custom_components/haghs/const.py`, `custom_components/haghs/strings.json`,
+  `custom_components/haghs/translations/en.json`,
+  `custom_components/haghs/translations/pt-BR.json` - recommendation text
+- `tests/test_integration_entries_wording.py` - English recommendation and both translations
+- `tests/test_zombie_reasons.py` - the pinned dev result with exactly this line reworded
+- `README.md` - Lite and Pro card status lines, `rec_integration_health` row
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### User-facing punctuation aligned (#136)
+
+**Change:** Replaced the em dash in the power warning with a colon and in
+ the setup description with a comma. The English translation mirrors
+`strings.json`, and the power warning fallback uses the same wording.
+
+**No behavior change:** punctuation only, no scoring or configuration changes.
+
+**Files changed:**
+- `custom_components/haghs/strings.json` and
+  `custom_components/haghs/translations/en.json`: power warning and setup text
+- `custom_components/haghs/const.py`: matching power warning fallback
+- `tests/test_recommendations_i18n.py`: exact wording, mirror and punctuation
+  regression assertions
+
+#### Options and recommendation texts corrected
+
+**Problem:** Three user-facing texts had drifted from the code: the zombie
+grace option description still named 15 minutes as the default (actual
+default: 5), the ignore-pattern description did not mention that pattern
+matches are also excluded from the unregistered listing, and the core-lag
+recommendation said ">3 months" while the check triggers at 3 months or more.
+
+**Fix:** `strings.json` and `translations/en.json` now match the code (both
+files mirrored 1:1), and the `rec_core_lag` template uses the same threshold
+wording in the translations and in the `const.py` fallback. The unused
+`ATTR_NONE` constant was removed.
+
+**No behavior change:** text-only, no score effect.
+
+**Files changed:**
+- `custom_components/haghs/strings.json` and
+  `custom_components/haghs/translations/en.json` - wording fixes (1:1)
+- `custom_components/haghs/const.py` - `REC_CORE_LAG` wording, unused
+  `ATTR_NONE` removed
+
+#### Every missing score point is now explained (#92)
+
+**Problem:** Two point sources were invisible: the Config-Audit bonus (+10 for
+recorder purge days / entity filter) and the Integration Health penalty (5 pts
+per unhealthy integration). A score well below 100 could therefore have no
+explanation in the `recommendations` attribute at all, and no `rec_*` flag
+pointed at the missing points.
+
+**Fix:** Both sources now produce a recommendation line and a `rec_*` flag, and
+two new attributes expose the raw numbers: `integration_unhealthy_count`
+(number of config entries in SETUP_ERROR / SETUP_RETRY / FAILED_UNLOAD) and
+`config_audit_bonus` (earned bonus points, 0-10). The new flags are
+`rec_integration_health` and `rec_config_audit`, the latter meaning "bonus
+points are missing", not "your configuration is bad". A new test
+(`tests/test_score_explainability.py`) turns this into an invariant: no missing
+point without a text and a flag.
+
+**No score change:** the formula is untouched, every instance keeps the same
+score values for a given state. Only the explanation grows.
+
+**Files changed:**
+- `custom_components/haghs/const.py` - `REC_INTEGRATION_HEALTH`,
+  `REC_CONFIG_AUDIT`, `CONFIG_AUDIT_MAX_BONUS`, two new flag keys
+- `custom_components/haghs/coordinator.py` - `_count_unhealthy_integrations()`,
+  the new `_ApplicationResult` field, two recommendation branches, two flags,
+  two result keys in both `_build_result` and `_neutral_result`
+- `custom_components/haghs/sensor.py` - two new state attributes
+- `tests/test_score_explainability.py` (new) - the invariant test
+- `tests/test_recommendations.py`, `tests/test_recommendation_branches.py` -
+  the all-clear cases now assume the fully earned bonus
+- `README.md` - attribute table, flag table and pillar notes
+
+#### Coordinator can no longer be killed by an unguarded sub-component (#103)
+
+**Problem:** `_build_recommendations` and `_build_rec_flags` ran outside the
+`_safe_calc` safety net. An exception in either of them propagated out of
+`_async_update_data`, which can interrupt the Home Assistant Core
+`DataUpdateCoordinator` refresh cycle. The sensor then silently stops
+updating until a manual integration reload (reported: interval not
+applied, updates stalled for hours with no log entries).
+
+**Fix:** `_async_update_data` is now a total safety-net wrapper. Any
+exception is logged with a full traceback; the last valid result is
+returned so the sensor never loses its value, with a neutral fallback for
+the very first update. The previous logic moved to
+`_async_update_data_inner`, and the result-dict assembly was extracted
+into `_build_result`. The `_neutral_result` fallback builds its dict
+inline and never calls the potentially failing sub-components.
+
+**Files changed:**
+- `custom_components/haghs/coordinator.py` - total safety net around the
+  update cycle, `_build_result` / `_neutral_result` helpers
+- `tests/test_coordinator_resilience.py` - three regression tests (red
+  before the fix): no-raise on recommendations/rec-flags failure, last
+  result kept on failure
+
+#### Label service names in the docs and UI text corrected (#99)
+
+**Problem:** The README automation example, the `ignore_labels` field
+descriptions in `strings.json` / `translations/en.json` and the `_is_ignored`
+docstring in `coordinator.py` referenced the services `label.assign` and
+`label.remove`. Those names do not exist in Home Assistant, so users could not
+build a working automation from the documented example (reported on HA
+2026.7.4).
+
+**Fix:** All references now use the actual service names,
+`homeassistant.add_label_to_entity` and
+`homeassistant.remove_label_from_entity`. Texts and a docstring only; no
+behavior change.
+
+**Files changed:**
+- `README.md` - service names in the automation example (comment and call) and
+  in the v2.3.0 highlight entry
+- `custom_components/haghs/strings.json` + `translations/en.json` -
+  `ignore_labels` data description (setup and options)
+- `custom_components/haghs/coordinator.py` - `_is_ignored` docstring
+- `ROADMAP.md` - multi-label ignore entry in the v2.3 completed list
+
+**Follow-up correction:** The texts above described
+`homeassistant.add_label_to_entity` and `homeassistant.remove_label_from_entity`
+as native Home Assistant services. Home Assistant has no label service actions;
+these services are provided by the Spook custom integration. Without Spook the
+call still fails with "service does not exist", as in the original report. The
+README example also nested `target: entity_id` inside `data`, which Spook's
+schema rejects. All places now name Spook as the provider, the example passes
+`label_id` and `entity_id` directly in `data` (using `action:`), and the README
+mentions Spook's device variants. Without Spook, labels are toggled in the UI.
+Texts and a docstring only; no behavior change.
+
+**Files changed (follow-up):**
+- `README.md` - dynamic exclusions section (wording, example, device variant) and
+  the v2.3.0 highlight entry
+- `custom_components/haghs/strings.json` + `translations/en.json` +
+  `translations/pt-BR.json` - `ignore_labels` data description (setup and options)
+- `custom_components/haghs/coordinator.py` - `_is_ignored` docstring
+- `ROADMAP.md` - multi-label ignore entry
+
+#### Entities without an entity-registry entry no longer count as zombies (#98)
+
+**Problem:** HAGHS classified entities that exist in the state machine but
+have no entity-registry entry (YAML-defined templates, Utility Meter,
+Riemann Sum integrators, ...) as zombie entities and let them reduce the
+Application Score. Those entities are fully operational; a missing registry
+entry is a characteristic of how they were created, not an operational
+problem. They were also indistinguishable from real zombies in the
+`zombie_entities` attribute (surfaced with a `[unregistered]` prefix) and
+could not be ignored via labels, because labels require a registry entry.
+
+**Fix:** Unregistered entities are now classified separately and are
+informational only. They no longer contribute to `zombie_count`, the ratio
+penalty or the hard-cap at 99; the detection itself (grace periods, ignore
+labels/patterns, domain filter) is unchanged.
+
+**Behavior change (visible):**
+- New state attributes: `unregistered_count`, `unregistered_entities`
+  (capped at 100) and `unregistered_count_per_domain`. They never affect
+  the score.
+- `zombie_count`, `zombie_entities` and `zombie_count_per_domain` no longer
+  include unregistered entities, and the `[unregistered]` prefix marker is
+  gone (constant `ATTR_UNREGISTERED_PREFIX` removed).
+- Application Scores can **increase** on instances where such entities were
+  previously counted as zombies. The once-per-entity log message now states
+  explicitly that unregistered entities do not affect the score.
+
+**Files changed:**
+- `custom_components/haghs/coordinator.py` - `_calc_zombies` returns
+  zombies and unregistered entities separately; new `_ApplicationResult`
+  fields and result-dict keys
+- `custom_components/haghs/const.py` - `ATTR_UNREGISTERED_PREFIX` removed,
+  `UNREGISTERED_LIST_CAP` added
+- `custom_components/haghs/sensor.py` - three new `unregistered_*` state
+  attributes
+- `README.md` - zombie pillar description, sensor attribute table and the
+  zombie dashboard card example
+- `tests/test_zombies.py` - helpers now create registered zombies; the
+  unregistered classification is covered by new/rewritten tests
+- `tests/test_application.py` - new test proving unregistered entities
+  cannot cap the application score
+
+### Documentation
+
+#### Corrections from the stable documentation audit
+
+**Problem:** The documentation audit before v2.4.0 checked 139 statements in
+the README and docs/ against the code. Seven were imprecise or wrong in edge
+cases: after a failed update cycle the `rec_*` flags keep their last values
+while `recommendations` shows only the failure warning; `zombie_since` counts
+from the first HAGHS start in the current Home Assistant run, not from the
+restart; the classic metric line on the cards claimed 3 components although
+I/O pressure counts whenever the kernel provides it; the cards' failure line
+said "previous results" also before the first result; the example RAM sensor
+name was outdated; the entity ID note on the cards page named a device slug the
+sensor does not have.
+
+**Change:** The texts now match the code. Both cards: "Classic sensors (CPU +
+RAM + Disk); I/O pressure counts when the kernel provides it" and "The last update cycle
+failed; previous results or neutral initial values are shown." (the wording of
+`rec_update_failed`). The sensor help text names System Monitor's "Memory
+usage" (English and German). The README PSI FAQ adds I/O pressure to the
+components without PSI. Card version stays v1.4. No score, attribute or
+recommendation change.
+
+**Files changed:**
+- `README.md`, `docs/attributes.md`, `docs/cards.md`, `docs/configuration.md`
+  (generated options block), `script/docs_attributes.py`
+- `docs/cards/lite.yaml`, `docs/cards/pro.yaml`
+- `custom_components/haghs/strings.json`, `translations/en.json`, `translations/de.json`
+- `tests/test_cards_psi_components.py` (renamed test, exact new line),
+  `tests/test_pillar_fallback_cards.py` (exact new sentence)
+- `v2.4.0_CHANGELOG.md`
+
+#### Installation through the Home Assistant Marketplace
+
+**Problem:** Since Home Assistant 2026.11, HACS is built in as the
+Marketplace (Settings > Marketplace), and a separate HACS installation is no
+longer possible on that version. The installation steps and the beta opt-in
+described only HACS.
+
+**Change:** The README and `docs/configuration.md` describe both ways: the
+Marketplace on 2026.11 and later (install without a restart, the setup opens
+right away) and HACS up to 2026.10. A new subsection "Updates and beta
+versions" in `docs/configuration.md` explains updates (restart needed) and the
+pre-release opt-in for both ways. `RELEASING.md` asks beta announcements to
+explain both ways, `CONTRIBUTING.md` and `tests/README.md` name the
+Marketplace. The repository passes the Marketplace's validation rules as is
+(`hacs.json` in the root, files under `custom_components/haghs/`, domain and
+manifest version, brand images in `custom_components/haghs/brand/`). No
+integration code or behavior change.
+
+**Files changed:**
+- `README.md`, `docs/configuration.md`
+- `RELEASING.md`, `CONTRIBUTING.md`, `tests/README.md`
+- `v2.4.0_CHANGELOG.md`
+
+#### Attribute, recommendation and options tables generated from the code
+
+**Problem:** The attribute table in `docs/attributes.md` and the option list
+in `docs/configuration.md` were written by hand. After #176 five places still
+described earlier behavior, and caps, defaults and ranges could drift from the
+code without any test failing. A hand-written test count in `ROADMAP.md` and
+`docs/changelog.md` went out of date with every pull request.
+
+**Change:** New `script/gen_docs.py` writes three marked blocks from the code:
+the full attribute table (published keys from the sensor, the recorder note
+from `_unrecorded_attributes`, caps and defaults from `const.py`, wording in
+`script/docs_attributes.py`), a new "Recommendation texts" table with every
+`rec_*` flag and its English text from `strings.json`, and the options table
+(label, default, range and description from the options form and
+`strings.json`; it replaces the hand-written option list).
+`python script/gen_docs.py --check` and `tests/test_docs_generated.py` fail when
+a block is out of date, an attribute has no row, a row names an attribute the
+sensor no longer publishes, or a documented type does not match a real update.
+The test counts are removed from `ROADMAP.md` and `docs/changelog.md`, and a
+test keeps new ones out of the README, `ROADMAP.md` and `docs/`.
+`CONTRIBUTING.md` describes the rule. The attribute table now lists the
+attributes in the order the sensor publishes them (`rec_stale` moves to the
+other `rec_*` flags). No integration code or behavior change.
+
+**Files changed:**
+- `script/gen_docs.py`, `script/docs_attributes.py` (new)
+- `tests/test_docs_generated.py` (new)
+- `docs/attributes.md`, `docs/configuration.md`, `docs/changelog.md`,
+  `ROADMAP.md`, `README.md`, `CONTRIBUTING.md`
+
+#### Documentation check for v2.4.0b4
+
+After #176 four places still described the earlier beta behavior of #123
+(setup stops until both sensors are configured). The README FAQ "Why did my
+score change after upgrading to v2.4?", the release summary in
+`docs/changelog.md`, `ROADMAP.md` and the manual smoke-test guide now say that
+a missing CPU or RAM value is left out of the hardware score and that HAGHS
+keeps running with a non-blocking repair. The test count is 663 and the
+shorter README (#179) is listed. No behavior change.
+
+A full audit of README and docs/ against the code (543 statements, checked one by
+one) found 79 that were wrong, tied to an old version or not provable; 74 are
+corrected, the four recorder-bonus statements wait for their code fix and the
+tagline is out of scope. Among them: the 7-day update grace starts again after every Home
+Assistant restart; without a database sensor a leftover `home-assistant_v2.db` is
+still measured; without PSI the hardware score averages 1 to 3 components; the
+Config-Audit bonus can offset a small penalty; unregistered entities are only
+reported when unavailable or unknown past the grace period; a malformed ignore
+pattern matches literally. The database penalty (10/30 points) and the 10-second
+pillar time limit are documented. The version-specific upgrade FAQs moved to the
+release summaries as upgrade notes; the README keeps one version-neutral FAQ.
+External facts link to their source (System Monitor, SQL, Spook, kernel PSI docs);
+claims without evidence were removed.
+
+**Files changed:**
+- `README.md` - FAQ, pillar texts and attribute rows after the audit
+- `docs/changelog.md` - #123 behavior change, test count, #179, upgrade notes, v2.4.0 unreleased
+- `ROADMAP.md` - #123 wording, test count, #179
+- `tests/README.md` - repair flow step
+- `docs/configuration.md`, `docs/attributes.md`, `docs/cards.md` - audit corrections
+- `docs/cards/pro.yaml` - the recorder line names the retention ("Recorder keeps N days of history")
+- `tests/test_cards_recorder_line.py` - the recorder line with and without a recorder
+- `v2.4.0_CHANGELOG.md` - this entry
+
+A second audit on the release candidate (124 statements changed since v2.4.0b3)
+found eight more: the test count, the Lite card linking only the device
+overview, three cells of the Lite vs. Pro table, "replace it in two places"
+for the entity id, an unsourced "(usually HAOS and Supervised)" and the Pro
+card's recorder line, which could never say "no purge configured" because Home
+Assistant always sets a retention. All are corrected.
+
+#### Shorter README, details under docs/
+
+The README had grown to 973 lines, and HACS shows all of it. It now keeps the
+overview, the score model, a short version of setup, labels, attributes and
+cards, and the FAQ (325 lines). The details moved unchanged to `docs/`: every
+option, the external database setup, ignore labels, automations, pattern-based
+ignore and stale reporting (`docs/configuration.md`), the full attribute table
+(`docs/attributes.md`), the card instructions and the Lite vs. Pro table
+(`docs/cards.md`), both card configurations (`docs/cards/lite.yaml`,
+`docs/cards/pro.yaml`) and the release summaries (`docs/changelog.md`). Every
+shortened section says so under its heading and links the full page at the top
+and the bottom; every page links back to the README. All links are full GitHub
+URLs, because HACS shows the README outside GitHub. A test keeps the README at
+400 lines or fewer and checks the notices and every repository link;
+CONTRIBUTING.md has the rule for future changes.
+
+**Files changed:**
+- `README.md` - shortened; table of contents with a "Detailed documentation" block
+- `docs/configuration.md`, `docs/attributes.md`, `docs/cards.md`, `docs/changelog.md` - new pages with the moved sections
+- `docs/cards/lite.yaml`, `docs/cards/pro.yaml` - the card configurations, unchanged
+- `CONTRIBUTING.md` - new section "Documentation" with the README rule
+- `tests/README.md` - points to the configuration page for the automation examples
+- `tests/test_docs_layout.py`, `tests/data/readme_sections.json` - README budget, notices, back links, every repository link
+- `tests/test_cards_v14_rendering.py`, `tests/test_pillar_fallback_cards.py` - read the cards from `docs/cards/`
+- `tests/test_cpu_ram_source_cards.py`, `tests/test_cpu_ram_source_cards_line.py` - docstrings
+
+#### Dashboard cards v1.4
+
+Beta testers could see why a zombie is reported only in the attributes.
+Both README cards now show what HAGHS reports and link everything a user can
+act on to the matching Home Assistant page. **Pro**: each zombie shows its
+reason and how long it has been unavailable, the group shows the counts by
+reason and by integration and the hint that a zombie is an availability
+signal, not a deletion list (only *config entry missing* is a strong hint of an
+orphaned entity); dead and empty devices link to their own device page (through
+`dead_device_ids` / `empty_device_ids`), unregistered entities to their
+more-info dialog; a new *Stale Reporting* card lists watched overdue entities
+and passive candidates with a link each; the score breakdown shows status lines
+when a pillar used its fallback, the update cycle failed or the conditional
+ignore labels are active; a stale backup links to the backups page. **Lite**:
+zombies by reason, the same calculation status lines and the backup link. The
+recorder tips link to the recorder documentation, because Home Assistant has no
+settings page for the recorder. The status lines read the attributes, so they
+work in every Home Assistant language. On older HAGHS versions the cards
+render without the new parts and never show an all-clear for a check that
+version does not run; the Stale Reporting card then says that it needs
+v2.4.0. The Lite vs. Pro table is updated.
+
+The cards were clicked through on Home Assistant 2024.10.4, 2026.9.3, 2026.10.4 and
+2026.11.0b0. On 2024.10 an entity link opens the Entities page but not the more-info
+dialog; the README says so next to the cards. All other links behave the same.
+
+Every list on both cards is a real list with one entry per line: zombies (on
+the Pro card in two lines, name and device, then entity id, state, reason and
+"for"), unregistered entities, dead and empty devices, watched and passive stale
+entities, repairs, unhealthy entries, pending updates and the recorder tips.
+Inside the expandable groups the entries used to run together in one paragraph.
+Files: `docs/cards/lite.yaml`, `docs/cards/pro.yaml`,
+`tests/test_cards_readable_lists.py` (new).
+
+With PSI the metric-source line says "PSI active (CPU + RAM + Disk, I/O when the
+kernel provides it)" without a component count: `psi_available` covers CPU and
+memory only, so the cards cannot tell whether I/O PSI is there (it said "4
+components" also without I/O). Files: `docs/cards/lite.yaml`, `docs/cards/pro.yaml`,
+`docs/cards.md`, `tests/test_cards_psi_components.py` (new), the constant in
+`tests/test_cpu_ram_source_cards_line.py`.
+
+Both cards also read `cpu_ram_source` (#123): without PSI and without a selected
+CPU or RAM sensor they show "CPU/RAM not measured" (or "partly measured") below
+the pillar scores, and the metric source names it instead of "Classic sensors".
+
+**Files changed:**
+- `README.md` - both card configurations, image alt texts, Lite vs. Pro table
+- `docs/images/dashboard-lite.png`, `docs/images/dashboard-pro.png` - new screenshots
+- `tests/test_cards_v14_rendering.py` - reason and "for" per zombie, hint, device links, stale lists, status lines, backup link, older attribute sets, every link in a known Home Assistant route
+- `tests/test_pillar_fallback_cards.py` - reads the v1.4 cards; the new status lines appear for every failure scenario
+- `tests/test_cpu_ram_source_cards_line.py` - the CPU/RAM status line and metric source on both cards for every `cpu_ram_source` value and a missing attribute
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### ROADMAP and README updated for v2.4.0b3
+
+`ROADMAP.md` lists the dashboard cards v1.4 and the device ids for their
+links (#172) and the current test count (550). The README changelog section
+names the device ids and the current test count.
+
+**Files changed:**
+- `ROADMAP.md`
+- `README.md` - changelog section
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### ROADMAP updated for v2.4.0b2
+
+`ROADMAP.md` lists everything completed in v2.4 (features, fixes,
+infrastructure, current test count) and no longer shows stale reporting as a
+planned item; it ships in v2.4.
+
+**Files changed:**
+- `ROADMAP.md`
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### Facts corrected before v2.4.0b2
+
+A documentation check against the code before the second beta corrected:
+the FAQ no longer claims the zombie grace default changed from 15 to 5
+minutes; the Integration Health penalty is per config entry; update penalties
+start after 7 days; the options list names both stale options; the
+`recommendations` and `rec_core_lag` rows; the Lite vs. Pro table lists empty
+devices; the README changelog section names empty devices, conditional ignore
+labels, the German translation (#163) and the recent fixes; the smoke-test
+guide names Spook for the label actions and the current coverage; CONTRIBUTING
+describes the CI triggers exactly.
+
+**Files changed:**
+- `README.md`, `tests/README.md`, `CONTRIBUTING.md`
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### README changelog section matches dev
+
+The README's v2.4.0 changelog section now lists the changes since v2.4.0b1
+(#134, #154, recorder exclusion, stale monitoring, area ignore labels,
+calculation failures, Brazilian Portuguese, punctuation, dashboard cards) and
+corrects three statements: dead devices count only monitored entities that are
+`unavailable` (`unknown` does not count, #143); the zombie grace default was
+already 5 minutes in v2.3.0 and was not shortened from 15; the test count is
+current.
+
+**Files changed:**
+- `README.md` - v2.4.0 changelog section
+- `v2.4.0_CHANGELOG.md` - this entry
+
+#### Zombies are an availability signal, not a deletion list (#154)
+
+A zombie only means that an entity has been `unavailable` or `unknown` for
+longer than the grace period; it does not prove that the entity is orphaned,
+unused or safe to delete. The zombie recommendation now ends with "Check
+before deleting: unavailable is not the same as unused." (English and
+Brazilian Portuguese), and the README says the same in the zombie section, the
+attribute table (the list is capped at 100, `zombie_count` carries the full
+total) and a new FAQ entry. Automations should keep using the `rec_zombie`
+flag rather than the recommendation text.
+
+**Files changed:**
+- `custom_components/haghs/const.py`, `strings.json`, `translations/en.json`,
+  `translations/pt-BR.json` - recommendation text
+- `tests/test_recommendations_i18n.py` - the new wording in every language file
+- `README.md` - zombie section, attribute table, FAQ
+- `v2.4.0_CHANGELOG.md` - this entry
+
+No score, attribute, flag or option change.
+
+#### CLAUDE.md reduced to repository facts
+
+`CLAUDE.md` now only lists facts and workflow rules that apply to every
+developer and coding agent: where code and tests live, what CI checks, the
+local-only runtime, translation files, the branch and PR model, and which
+documents the owner maintains. Assistant-specific instructions and the rule
+to ask before modifying any Python file were removed.
+
+**Files changed:**
+- `CLAUDE.md` - shortened to repository facts
+- `v2.4.0_CHANGELOG.md` - this entry
+
+Documentation only; no code or behavior change.
+
+#### Pro card: link each zombie entity to its more-info page
+
+The Zombie Entities block in the Pro dashboard example now wraps each entity
+name in an HTML link inside the domain `<details>` list. The target is built
+in the Jinja variable `_info` from the existing `/config/entities` path
+(`_ent`) plus `more-info-entity-id`. Entity IDs stay in `<code>`.
+
+**Files changed:**
+- `README.md` - Pro card zombie details block
+
+Documentation only; no code or behavior change.
+
+#### Manual smoke-test guide added to the test suite docs (#85)
+
+`tests/README.md` now documents a manual smoke test for live instances:
+prerequisites plus a step-by-step checklist (setup, score consistency,
+update cycle, zombie detection, ignore labels, repair flow, reload, logs)
+with the expected result for each step. This closes the last remaining
+acceptance criterion of #85.
+
+**Files changed:**
+- `tests/README.md` - new "Manual smoke test" section with checklist and
+  verification log
+
+Documentation only; no code or behavior change.
+
+### Tests
+
+#### Per-pillar coverage for the hardware and application pillars (#107)
+
+**Problem:** `coordinator.py` was at 69 % and several scoring paths had no
+test at all: the disk tiers, the classic CPU/RAM fallback with its clamps,
+the integration-health cap, both database size paths, the recorder bonus, the
+core-update lag and every `rec_*` flag branch. A future threshold edit could
+then change scores without a single test failing.
+
+**Change:** The suite grows from 103 to 211 tests and `coordinator.py`
+reaches 100 % statement and branch coverage; the package total moves from
+66 % to 87 %. No production code changed.
+
+**Files changed:**
+- `tests/factories.py` (new) - shared factories `make_coordinator`,
+  `patch_psi` and `patch_disk` for the pillar tests
+- `tests/test_hardware_tiers.py` (new) - tier boundaries of all five penalty
+  helpers, PSI file parsing, `_get_float`
+- `tests/test_hardware_disk.py` (new) - sd-card / emmc and SSD threshold
+  cases
+- `tests/test_hardware_assembly.py` (new) - PSI vs classic fallback, three vs
+  four component average, sensor value clamps
+- `tests/test_application_components.py` (new) - integration health, database
+  sizes (external sensor and local sqlite), recorder bonus, core lag
+- `tests/test_recommendation_branches.py` (new) - every recommendation text
+  and `rec_*` flag branch
+- `tests/test_ignore_paths.py` (new) - label, device and disabled-entity
+  ignore paths plus the safety-net fallbacks
+- `tests/README.md` - layout and coverage sections updated
+
+## v2.3.0 - 2026-05-25 and earlier
+
+All changes up to v2.3.0.
+
+### New Features
+
+#### Power Supply Status Detection (#21)
+
+Auto-detect under-voltage conditions on Raspberry Pi devices. When `binary_sensor.rpi_power_status` reports a problem, a flat 20-point penalty is applied to the hardware score. No user configuration required — the check is skipped automatically on non-RPi hardware.
+
+**Files changed:**
+- `custom_components/haghs/coordinator.py` — Added power supply check in `_async_calc_hardware()`, extended `_HardwareResult` with `p_power`, added recommendation in `_build_recommendations()` *(originally landed in `__init__.py`; relocated by the PR #49 refactor in the same release)*
+- `custom_components/haghs/const.py` — Added `REC_POWER_UNSTABLE` recommendation template
+
+#### Config flow refactor + RepairsFlow for missing fallback sensors (#49)
+
+Builds on the `LabelSelector` change (#30) and reshapes setup so that CPU and
+RAM sensors are only required when Linux PSI data is unavailable. When PSI is
+available the user no longer has to pick percentage sensors at all; HAGHS uses
+the host's stall-time data directly.
+
+**What changed:**
+- `coordinator.py` — extracted `HaghsDataUpdateCoordinator` from `__init__.py`
+  into its own module. No scoring logic changes.
+- `config_flow.py` — `_schema_with_psi()` builds the schema with optional
+  CPU/RAM when PSI is available, required otherwise. Schema definitions
+  (`FALLBACK_SENSORS_SCHEMA`, `_BASE_SCHEMA`, `_EXTRA_OPTIONS_SCHEMA`)
+  deduplicated between setup and options flow. Switched to
+  `add_suggested_values_to_schema()` and `UnitOfTime.SECONDS`.
+- `repairs.py` (new) — `MissingFallbackSensorRepairFlow` lets users supply
+  CPU/RAM sensors through the Repairs UI if PSI becomes unavailable post-setup
+  (e.g. after a Docker host change), without uninstalling/reinstalling.
+- `__init__.py` — gates setup on PSI-or-fallbacks. If both are missing,
+  raises `ConfigEntryError(translation_key="fallback_missing")` and creates a
+  fixable repair issue. Adds `async_migrate_entry` to migrate legacy text
+  ignore-label values to label IDs.
+- `const.py` — added `VersionInformation` (frozen dataclass for ordered
+  version comparison) and `IssueIds` (StrEnum of issue identifiers).
+- `strings.json` / `translations/en.json` — added `fallback_missing` issue
+  and exception, plus the repair-flow `confirm` step.
+
+**Bumps:** `VERSION = 3`, `MINOR_VERSION = 2`.
+
+**Migration:** `_migrate_ignore_label_value` rewrites legacy text labels to
+label IDs and is idempotent — already-migrated entries are detected via
+`label_registry.async_get_label(label_value)` and skipped, so future
+`_CONFIG_VERSION` bumps cannot re-run the conversion and create duplicate
+labels.
+
+**Co-authored-by:** [@gustavakerstrom](https://github.com/gustavakerstrom)
+
+#### Pattern-based ignore for entities without unique IDs (#64)
+
+**Problem:** Integrations such as `monitor_docker` and the legacy `torque`
+sensor create entities without a unique ID. Those entities exist only in
+the state machine, have no entity-registry entry, and therefore cannot
+carry a label. Users had no way to exclude them from zombie detection or
+pending-update penalties.
+
+**Fix:** A new optional `ignore_patterns` field accepts a list of glob
+patterns matched against `entity_id` (e.g. `sensor.docker_*`). Patterns
+are compiled once during coordinator init via `fnmatch.translate`;
+invalid patterns are skipped with a `WARNING` so a single typo does not
+disable the rest. The matching is centralised in a new `_is_ignored()`
+helper that consolidates the three exclusion sources in a documented
+order: pattern match → label on entity → label on device.
+
+**Behaviour change:** `_calc_updates()` previously honoured only the
+ignore label on the entity itself. It now also respects device-level
+labels and the new patterns via the shared `_is_ignored()` helper, so
+the exclusion behaviour is consistent across the zombie and update
+pillars.
+
+**Migration:** `_CONFIG_VERSION` bumped to (3, 3). The migration is a
+no-op for v3.2 entries beyond the version stamp; `async_migrate_entry`
+now early-returns when the entry is already at the current version, so
+re-running it is safe.
+
+**Files changed:**
+- `custom_components/haghs/const.py` — `CONF_IGNORE_PATTERNS`,
+  `_CONFIG_VERSION` (moved from `config_flow.py`, bumped to 3.3)
+- `custom_components/haghs/config_flow.py` — `TextSelector(multiple=True)`
+  in the schema; imports `_CONFIG_VERSION` from `const`
+- `custom_components/haghs/coordinator.py` — `_compile_patterns()`,
+  `_is_ignored()`, ignore patterns wired into `_calc_zombies` and
+  `_calc_updates`
+- `custom_components/haghs/__init__.py` — `async_migrate_entry` bumps to
+  `_CONFIG_VERSION` and early-returns at current version
+- `custom_components/haghs/strings.json` + `translations/en.json` —
+  field label and description for `ignore_patterns`
+- `tests/test_zombies.py` — `_compile_patterns` unit tests plus
+  pattern-match cases for `_calc_zombies` (including combined label +
+  pattern)
+- `tests/test_migration.py` — updated to assert against the dynamic
+  `_CONFIG_VERSION` and a new "already at current version" no-op case
+
+#### Boolean recommendation flags as state attributes
+
+**Problem:** Dashboard cards and external integrations had to parse the
+`recommendations` string to react to individual advisor states. That made
+templates brittle and version-sensitive every time the wording changed
+(see the PSI-aware recommendation text section below).
+
+**Fix:** The sensor now exposes ten boolean attributes alongside the
+existing `recommendations` string. Each flag mirrors one trigger
+condition of `_build_recommendations`:
+
+```
+rec_cpu_load
+rec_ram_pressure
+rec_io_pressure
+rec_disk_low
+rec_db_over_limit
+rec_power_unstable
+rec_backup_stale
+rec_updates_pending
+rec_zombie
+rec_core_lag
+```
+
+Cards can check `state_attr(sensor.system_ha_global_health_score,
+'rec_zombie')` directly. The key set is exported as `REC_FLAG_KEYS` in
+`const.py` so tests and external consumers have a single source of
+truth; the sensor forwards them via a comprehension. No existing
+attribute was renamed or removed — the change is purely additive.
+
+**Files changed:**
+- `custom_components/haghs/const.py` — `REC_FLAG_KEYS` tuple
+- `custom_components/haghs/coordinator.py` — `_is_disk_low_sd`,
+  `_is_disk_low_ssd` helpers (extracted from `_build_recommendations`),
+  new `_build_rec_flags` method, flags merged into `_async_update_data`
+  return dict
+- `custom_components/haghs/sensor.py` — forwards every `REC_FLAG_KEYS`
+  entry into `extra_state_attributes`
+- `tests/test_recommendations.py` — all flags False on empty result,
+  key set matches `REC_FLAG_KEYS`, hardware and application penalties
+  flip the right flags, SD-card / SSD / plenty-of-space cases for the
+  combined `rec_disk_low`
+
+#### PSI-aware recommendation text for CPU and RAM
+
+**Problem:** Two community reports flagged that `"CPU load is impacting
+score (6.5%)"` was being read as 6.5 % CPU utilization, when in fact the
+value is the PSI stall-time percentage. Users who saw 38 % in System
+Monitor and 6.5 % in the HAGHS Advisor concluded the integration was
+reacting to the wrong value. The same ambiguity exists for the RAM
+recommendation.
+
+**Fix:** `REC_CPU_LOAD` and `REC_RAM_PRESSURE` have been split into two
+variants each:
+- `REC_CPU_LOAD_PSI` — "PSI CPU stall time is impacting score (X%)"
+- `REC_CPU_LOAD_CLASSIC` — "CPU utilization is impacting score (X%)"
+- `REC_RAM_PRESSURE_PSI` / `REC_RAM_PRESSURE_CLASSIC` analogously.
+
+The hardware pillar now tracks `cpu_used_psi` and `ram_used_psi` on
+`_HardwareResult` per metric, so the variant is chosen on a per-metric
+basis (CPU could be PSI while RAM is classic in mixed setups). The IO
+recommendation is unchanged because IO has no classic fallback in HAGHS.
+
+**User-facing text drift:** Existing recommendation text changes. The
+attribute name `recommendations` is unchanged, no scoring change, no
+config-flow change. Dashboards parsing the text literally should update
+to the new wording or — better — switch to the new boolean recommendation
+flag attributes introduced in this release.
+
+**Files changed:**
+- `custom_components/haghs/const.py` — four new templates, old
+  `REC_CPU_LOAD` / `REC_RAM_PRESSURE` removed
+- `custom_components/haghs/coordinator.py` — `_HardwareResult` gains
+  `cpu_used_psi` and `ram_used_psi`, set from `psi.cpu is not None` and
+  `psi.memory is not None`; `_build_recommendations` picks the right
+  variant
+- `tests/test_recommendations.py` — new, with PSI vs classic for CPU
+  and RAM, IO smoke test, mixed PSI/classic in the same run, and empty
+  advice for an all-clear result
+
+#### Configurable zombie + battery grace periods
+
+**Problem:** The grace windows that decide *when* an `unavailable` /
+`unknown` entity becomes a zombie were hardcoded — 15 minutes for the
+general case, 60 minutes for `device_class: battery`. Users with a fast
+home network and short outages want a tighter window; users with
+sleeping tablets, seasonal devices, or quirky integrations want a more
+lenient one. Either way, there was no way to tune it without forking the
+code.
+
+**Fix:** Both windows are now user-configurable in the Options Flow,
+not the initial setup (they are runtime knobs, not setup prerequisites).
+Two new `NumberSelector` fields:
+
+- **Zombie grace period** (`zombie_grace_minutes`, default **15**,
+  range **1–240**) — the general window for all zombie-domain entities.
+- **Battery-class grace period** (`battery_grace_minutes`, default
+  **60**, range **1–240**) — the separate window used only when an
+  entity carries `device_class: battery` (Zigbee / Homematic radios
+  routinely take longer to re-poll those devices).
+
+Both knobs are independent (Option C from the design discussion):
+setting `battery_grace_minutes` lower than `zombie_grace_minutes`
+effectively turns the battery extension off, which is supported on
+purpose.
+
+**Backward compatibility:** No `_CONFIG_VERSION` bump. The new fields
+are optional with documented defaults that match the previous
+hardcoded values, so existing config entries behave identically until
+the user opens the Options Flow and changes them.
+
+**Files changed:**
+- `custom_components/haghs/const.py` — `CONF_ZOMBIE_GRACE_MINUTES`,
+  `CONF_BATTERY_GRACE_MINUTES`, `DEFAULT_ZOMBIE_GRACE_MINUTES = 15`,
+  `DEFAULT_BATTERY_GRACE_MINUTES = 60`; removed the old
+  `ZOMBIE_GRACE_SECONDS` / `BATTERY_GRACE_SECONDS` constants
+- `custom_components/haghs/config_flow.py` — two `NumberSelector`
+  entries in `_EXTRA_OPTIONS_SCHEMA` with `UnitOfTime.MINUTES`
+- `custom_components/haghs/coordinator.py` — reads the values once at
+  init into `self._zombie_grace_seconds` and `self._battery_grace_seconds`
+  (minutes * 60), uses them in `_calc_zombies` instead of the constants
+- `custom_components/haghs/strings.json` + `translations/en.json` —
+  field labels and detailed descriptions that explain the trade-off
+  and call out the battery defaults explicitly
+- `README.md` — *Options Flow (Runtime Settings)* section lists the
+  new fields with their defaults and ranges
+- `tests/test_zombies.py` — five new tests covering: shorter custom
+  zombie grace catches a zombie earlier; longer custom zombie grace
+  hides one; custom battery grace applies only to `device_class:
+  battery`; default constants match the documented values; battery
+  grace can be set below zombie grace without raising.
+
+#### ZOMBIE_DOMAINS expanded to 22 device domains + per-domain breakdown
+
+**Problem (community report):** A user noticed that after upgrading
+Zigbee2MQTT (2.9.2 → 2.10.1) several Hue lights went `unknown`, but
+HAGHS never flagged them. Root cause: `ZOMBIE_DOMAINS` was a short
+nine-domain whitelist (`sensor`, `binary_sensor`, `switch`, `light`,
+`fan`, `climate`, `media_player`, `vacuum`, `camera`). Entities in
+`cover`, `lock`, `select`, `number`, `valve`, … were silently skipped.
+
+**Fix:** `ZOMBIE_DOMAINS` now covers 22 device-class domains, sorted
+alphabetically with a comment documenting the selection rule:
+
+`alarm_control_panel`, `binary_sensor`, `camera`, `climate`, `cover`,
+`device_tracker`, `fan`, `humidifier`, `lawn_mower`, `light`, `lock`,
+`media_player`, `number`, `remote`, `select`, `sensor`, `siren`,
+`switch`, `text`, `vacuum`, `valve`, `water_heater`.
+
+**Deliberately excluded:** `button` and `event`. Both default to
+`unknown` (a button that has never been pressed reports `unknown`),
+so including them would false-positive every freshly installed
+button. Helpers (`input_*`, `counter`, `timer`), logic entities
+(`automation`, `script`, `scene`), HA-internal domains (`person`,
+`zone`, `group`, `sun`) and cloud-heavy domains (`weather`,
+`calendar`) are excluded for the same kind of reason — their
+`unavailable` / `unknown` is not a hardware-health signal.
+
+**New attribute `zombie_count_per_domain`:** A small `dict[str, int]`
+that always reflects the **full** zombie count grouped by domain,
+even when the `zombie_entities` list itself is truncated. Dashboards
+can render a per-domain breakdown to identify which integration is
+producing the outage (e.g. `{"sensor": 12, "light": 8, "cover": 4}`).
+
+**Listing cap raised:** `zombie_entities` cap raised from 20 to 100
+entries via the new `ZOMBIE_LIST_CAP` constant. The HA state machine
+caps each attribute payload at 16 KB; 100 entity ids with the
+`[unregistered] ` prefix accounted for stay well below that. The
+`zombie_count` and the new per-domain dict always carry the full
+totals, the cap only applies to the listing.
+
+**Score drift:** Users with entities in the newly covered domains
+that have been `unavailable` / `unknown` past the grace window now
+see their score reflect that. Documented per the
+backward-compatibility rule in `HAGHS_PHILOSOPHY.md`. Adding an
+ignore label, an ignore pattern, or disabling the entity restores
+the previous score immediately.
+
+**Files changed:**
+- `custom_components/haghs/const.py` — `ZOMBIE_LIST_CAP = 100`
+- `custom_components/haghs/coordinator.py` — `ZOMBIE_DOMAINS` rewritten
+  to 22 entries with a selection-rule comment; `_calc_zombies` now
+  also returns a `zombie_per_domain` dict and uses the new constant
+  for capping; `_ApplicationResult` carries the new field; data dict
+  in `_async_update_data` exposes `zombie_count_per_domain`
+- `custom_components/haghs/sensor.py` — forwards
+  `zombie_count_per_domain` into `extra_state_attributes`
+- `tests/test_zombies.py` — existing tuple unpacks updated to the
+  new 4-tuple; four new tests covering newly included domains,
+  `button.unknown` regression guard, list-cap behaviour with
+  truthful count, and per-domain accuracy with mixed grace status
+
+#### Multiple ignore labels + dynamic toggling via HA-native services
+
+**Problem (community feedback):** HAGHS' ignore mechanism accepted only
+*one* label. Users with multiple exclusion contexts — e.g. a permanent
+`haghs_ignore` set plus a temporary `urlaub` (vacation) set — had to
+constantly re-tag entities back and forth. Watchman exposes a list and
+a dedicated service, which the reporter pointed at as the desired UX.
+
+**Fix:** The single `CONF_IGNORE_LABEL` field is replaced with the
+plural `CONF_IGNORE_LABELS` and rendered as a multi-select
+`LabelSelector(multiple=True)` in both Setup and Options flow. The
+shared `_is_ignored()` helper now matches entity/device labels against
+any configured label, so a single match excludes.
+
+**Dynamic toggling without a HAGHS-specific service:** Instead of
+adding a `haghs.set_ignore_labels` action, HAGHS relies on Home
+Assistant's existing `homeassistant.add_label_to_entity` and `homeassistant.remove_label_from_entity` service actions. List
+the toggle labels (e.g. `vacation`) in the HAGHS *Ignore labels*
+field, then assign/remove the label from entities or devices from any
+automation. HAGHS picks up the change on its next refresh, no reload
+required. README documents the full pattern with a vacation example.
+
+**Migration:** `_CONFIG_VERSION` bumped to (3, 4). A new
+`_migrate_label_to_labels()` migration step runs for entries at
+`<= (3, 3)` and converts the legacy single value into the new list,
+removing the deprecated key. The step is idempotent and order-aware
+relative to the existing label-name → label-id rewrite from (3, 2):
+entries coming from 2.x are first slugified, then promoted to the
+list. `CONF_IGNORE_LABEL` remains defined in `const.py` for the
+migration code only.
+
+**Files changed:**
+- `custom_components/haghs/const.py` — `CONF_IGNORE_LABELS` added,
+  `CONF_IGNORE_LABEL` marked deprecated, `_CONFIG_VERSION` to (3, 4)
+- `custom_components/haghs/config_flow.py` — schema uses
+  `LabelSelector(multiple=True)` keyed by `CONF_IGNORE_LABELS`
+- `custom_components/haghs/coordinator.py` — `self.ignore_labels:
+  list[str]` and multi-match in `_is_ignored()`
+- `custom_components/haghs/__init__.py` — `async_migrate_entry` runs
+  the new (3, 3) → (3, 4) step; `_migrate_label_to_labels()` helper
+- `custom_components/haghs/strings.json` + `translations/en.json` —
+  plural field label and descriptions that point at
+  `homeassistant.add_label_to_entity` /
+  `homeassistant.remove_label_from_entity` for dynamic use
+- `README.md` — Label Configuration section rewritten with a working
+  automation example
+- `tests/test_migration.py` — new 3.3 → 3.4 migration test, existing
+  integration tests adjusted to assert on `CONF_IGNORE_LABELS`, four
+  new unit tests for `_migrate_label_to_labels`
+- `tests/test_zombies.py` — `test_label_and_pattern_combined`
+  switched to the plural key; two new tests for multi-label matching
+  and the empty-list no-op case
+
+#### 7-day update grace period (#26)
+
+**Problem:** `update_count` deducted 5 points per pending update entity as
+soon as the entity went `on`. Users who normally install updates within
+a few days saw their score drop and recover repeatedly, which is noise
+rather than a real health signal.
+
+**Fix:** `_calc_updates()` now records a first-seen timestamp per pending
+update entity in `hass.data[DOMAIN][DATA_UPDATE_FIRST_SEEN]` and only
+counts an entity toward the penalty after it has been pending for at
+least `UPDATE_GRACE_DAYS = 7`. Entities still appear in `pending_updates`
+immediately so users see what is queued; the `p_core_lag` penalty for
+HA Core lagging ≥ 3 minor versions is unchanged. Installed updates are
+pruned from the tracking dict on the next refresh.
+
+**Persistence note:** The tracking dict lives in `hass.data` (in-memory).
+On HA restart all timestamps reset, which intentionally re-grants the
+grace period — preferable to writing yet another small storage file.
+
+**Files changed:**
+- `custom_components/haghs/const.py` — `DATA_UPDATE_FIRST_SEEN`,
+  `UPDATE_GRACE_DAYS`
+- `custom_components/haghs/coordinator.py` — `_update_first_seen` dict
+  on the coordinator, age check + pruning in `_calc_updates()`
+- `tests/test_updates.py` — new file covering fresh / mid-grace / past-
+  grace updates, mixed-age set, pruning, reload persistence, ignore
+  pattern integration, and backup-pillar sanity
+
+### Bug Fixes
+
+#### Registry-race guard now actually defers during HA startup
+
+**Problem (discovered via the v2.3 test bootstrap):** The registry-race
+guard in `HaghsDataUpdateCoordinator.__init__` used `hass.is_running`
+to decide whether the entity registry was loaded. Home Assistant Core
+defines `is_running` as `state in (CoreState.starting, CoreState.running)`,
+so during the `starting` phase the guard saw `True`, skipped registering
+the `EVENT_HOMEASSISTANT_STARTED` listener, and `_calc_zombies` ran the
+full detection path before the entity registry (with ignore labels) was
+loaded from storage. The defer-during-startup behaviour described in
+the docstring and intended in #13 therefore never engaged within the
+narrow startup window where it matters.
+
+**Fix:** Replace `hass.is_running` with `hass.state == CoreState.running`.
+The guard now correctly evaluates to `False` while HA is `starting`,
+the listener is registered, detection is deferred, and `_async_registries_ready`
+fires on `EVENT_HOMEASSISTANT_STARTED` to enable detection cleanly.
+
+Surfaced by `tests/test_zombies.py::test_zombies_skipped_during_startup`
+and `test_zombies_detected_after_started_event`, both of which assert
+`coordinator._registries_ready is False` during `CoreState.starting`.
+
+#### Optional fields no longer revert after HA restart
+
+**Problem (community feedback):** A user reported that clearing the
+`db_sensor` field in the Options dialog "worked" only until the next
+Home Assistant restart, after which the originally (mis-)configured
+sensor reappeared. Investigation showed the same latent bug for every
+clearable optional field: `db_sensor`, `cpu_sensor`, `ram_sensor`,
+`ignore_labels`, and `ignore_patterns`.
+
+**Root cause:** `vol.Optional(KEY)` schema entries without a `default`
+produce a `user_input` dict that simply omits the key when the user
+leaves the field empty. The options handler passed `user_input` straight
+through to `async_create_entry`, so the omitted key never reached
+`entry.options`. The coordinator merges runtime config as
+`{**entry.data, **entry.options}` (`coordinator.py:218`), which means
+the original value from `entry.data` came back to life on the next
+boot — exactly what the user had tried to clear.
+
+**Fix:** A new `_normalize_optional()` helper in `config_flow.py`
+walks a tuple of nullable-optional keys before
+`async_create_entry` and forces every missing or falsy value to an
+explicit `None` (scalars) or `[]` (label / pattern lists). The
+normalization runs in both the initial config flow and the options
+flow, so the data format is consistent end-to-end.
+
+**Migration / user action:** No schema migration needed — the fix is
+forward-compatible. Users who are stuck on a wrong value just need to
+open the integration's *Configure* page once, leave the field empty,
+and click *Submit*. That writes an explicit `None` / `[]` into
+`entry.options`, which then correctly overrides `entry.data` on every
+restart.
+
+**Files changed:**
+- `custom_components/haghs/config_flow.py` — new
+  `_NULLABLE_OPTIONAL_KEYS` tuple, `_normalize_optional()` helper,
+  applied in `async_step_user` and `async_step_init`
+- `tests/test_options_flow.py` — new file: five regression tests
+  covering db, ignore labels, ignore patterns, CPU/RAM fallbacks
+  under PSI, and a positive case verifying that non-empty
+  submissions are not normalized away
+
+#### Registry-disabled entities are silently ignored
+
+**Problem (community feedback):** Disabling an entity in
+*Settings > Devices & Services > Entity > Disable entity* is the clearest
+"I don't want this entity active" signal Home Assistant provides, but
+HAGHS still flagged the entity as a zombie (or counted a disabled update
+toward the penalty) as long as the state machine kept the last
+`unavailable` / `unknown` value around. Users had to additionally apply
+the `haghs_ignore` label, which the reporter rightly called cumbersome.
+
+**Fix:** The shared `_is_ignored()` helper now early-returns `True` when
+`entity_entry.disabled_by` is not `None`, regardless of the source
+(`USER`, `INTEGRATION`, `CONFIG_ENTRY`, `DEVICE`, `HASS`). Because the
+helper is the single chokepoint for both `_calc_zombies` and
+`_calc_updates`, disabled entities now drop out of both pillars at once.
+
+`hidden_by` is intentionally **not** treated as ignore — hidden entities
+are still functional and a user may want HAGHS to keep watching them. To
+exclude a hidden entity, disable it instead or apply the ignore label.
+
+**Score drift:** Users with disabled entities that previously appeared
+in `zombie_entities` or `pending_updates` will see their score rise.
+Per the backward-compatibility rule in `HAGHS_PHILOSOPHY.md`, documented
+here; no scoring formula change.
+
+**Files changed:**
+- `custom_components/haghs/coordinator.py` — `_is_ignored()` gets a new
+  cheapest-first `disabled_by` check ahead of patterns + labels
+- `tests/test_zombies.py` — disabled entity not counted as zombie;
+  regression test that `hidden_by=USER` is still tracked
+- `tests/test_updates.py` — disabled update entity excluded from
+  `update_count`, `pending_updates` and the first-seen tracker
+
+#### Extended zombie grace for battery-class entities (#62)
+
+**Problem:** Zigbee/Homematic battery devices routinely take longer than
+15 minutes to re-poll after the coordinator restarts, so the standard
+zombie grace window flagged perfectly-healthy battery sensors as zombies
+every time the radio came back.
+
+**Fix:** `_calc_zombies()` now picks the grace window based on
+`state.attributes.device_class`: 60 minutes for `battery`, the existing
+15 minutes for everything else. Reading the device class from the state
+attributes works for both registered and unregistered entities, so the
+fix covers unregistered ghost zombies (#61) too.
+
+**Files changed:**
+- `custom_components/haghs/const.py` — `ZOMBIE_GRACE_SECONDS = 900`,
+  `BATTERY_GRACE_SECONDS = 3600`
+- `custom_components/haghs/coordinator.py` — per-entity grace selection
+  in `_calc_zombies()`
+- `tests/test_zombies.py` — battery 30 min skipped, battery 61 min
+  counted, non-battery 30 min still counted (regression for the
+  standard window)
+
+#### Hard cap: app score never reaches 100 while zombies exist (#61)
+
+**Problem:** The recorder config bonus (+10) could fully negate a small
+ratio-based zombie penalty on large instances, returning `app_score = 100`
+even when zombies were actively reported in the `zombie_entities`
+attribute. This violates the transparency rule in `HAGHS_PHILOSOPHY.md`:
+a perfect score must reflect zero detected issues. Example from #61:
+3 zombies / 300 entities -> `p_zombie = 7`, with bonus `100 - 7 + 10`
+clamps to 100.
+
+**Fix:** After the existing `min(100, ...)` clamp in
+`_async_calc_application()`, an additional `if zombie_count > 0:
+app_final = min(99, app_final)` enforces the cap. Lower scores are
+untouched; only the boundary case where the calculation lands at 100 is
+pulled back to 99 when zombies are present.
+
+**Score drift:** Users with both detected zombies and a config bonus
+that previously pushed them to 100 will now see 99. Adding an ignore
+label (or pattern, #64) for entities they intentionally keep brings
+them back to 100. Documented per the backward-compatibility rule.
+
+**Files changed:**
+- `custom_components/haghs/coordinator.py` — `_async_calc_application()`
+  hard-cap line after the existing clamp
+- `tests/test_application.py` — new file with three cases: cap triggers
+  when a single zombie meets a full bonus, score 100 still possible
+  without zombies, cap does not inflate naturally low scores
+
+#### Surface unregistered "ghost" zombies in the attribute (#61)
+
+**Problem:** Entities that exist in HA's state machine but have no entry in
+the entity registry were correctly counted as zombies but were invisible
+through the HA UI, so users could not identify or resolve them. The
+`zombie_entities` attribute gave no hint that these entities were
+unregistered.
+
+**Fix:** Such entities are now prepended with `[unregistered] ` in the
+`zombie_entities` attribute, and a `WARNING` log entry is emitted once per
+entity id per coordinator instance so the entity id is searchable in
+*Settings > System > Logs*. Scoring is unchanged: ghost zombies count the
+same as registered zombies for `zombie_count` and `p_zombie`.
+
+**Files changed:**
+- `custom_components/haghs/const.py` — `ATTR_UNREGISTERED_PREFIX`
+- `custom_components/haghs/coordinator.py` — `_logged_ghost_entities`,
+  ghost branch in `_calc_zombies`
+- `tests/test_zombies.py` — registered vs unregistered formatting,
+  log-once-per-id, distinct ghosts each warned
+
+#### Defer zombie detection until HA finishes startup (#62)
+
+**Problem:** A user reported that battery sensors reappeared in the
+`zombie_entities` attribute after a full system restart even though the
+`haghs_ignore` label was correctly assigned. Likely cause: HAGHS evaluated
+zombies on its first refresh while the entity registry was still being
+restored from storage, so `entity_entry.labels` was empty for the affected
+entities and the ignore-label check found no match.
+
+**Fix:** The coordinator now exposes a `_registries_ready` flag that is
+`True` if `hass.is_running` at construction time. When the flag is `False`
+the coordinator subscribes to `EVENT_HOMEASSISTANT_STARTED` once and flips
+the flag from a `@callback`. `_calc_zombies()` returns an empty result
+while the flag is `False` and logs at debug level. This complements the
+restart-grace fix above: restart-grace handles the recorder-restored
+`last_changed`, the registry-race guard handles the labels.
+
+**Files changed:**
+- `custom_components/haghs/coordinator.py` — `_registries_ready` flag,
+  `_async_registries_ready` listener, early-return in `_calc_zombies`
+- `tests/test_zombies.py` — startup-skip, post-`EVENT_HOMEASSISTANT_STARTED`
+  resumption, and immediate-readiness when HA is already running
+
+#### Zombie grace period after HA restart (#27)
+
+**Problem:** After a HA restart, states are restored from the recorder along
+with their historical `last_changed` timestamps. An entity that was
+`unavailable` for 2 hours before shutdown ends up with `last_changed = "2 h
+ago"` immediately on boot, so the existing 15-minute grace period was bypassed
+and the entity counted as a zombie right after every restart.
+
+**Fix:** `_calc_zombies()` now uses `max(state.last_changed, boot_time)` as
+the baseline for the grace check. The boot-time anchor is captured the first
+time the coordinator initialises in a HA process and stored in `hass.data`,
+so it survives integration reloads. Within ~15 minutes of boot, restored
+zombies are ignored; afterwards the regular ratio penalty applies again.
+
+**Files changed:**
+- `custom_components/haghs/const.py` — `DATA_BOOT_TIME` key
+- `custom_components/haghs/coordinator.py` — boot-time capture in `__init__`,
+  `effective_seen` baseline in `_calc_zombies()`
+- `tests/test_zombies.py` — new restart-grace cases plus a regression test
+  that the boot baseline is shared across coordinator reloads
+
+#### Zombie penalty denominator now counts only ZOMBIE_DOMAINS (#9)
+
+**Problem:** `p_zombie` was computed as `zombie_count / total_states`, where
+`total_states` came from `hass.states.async_all()` and therefore included
+domains that can never be zombies (`automation`, `script`, `person`, `zone`,
+`input_boolean`, …). Instances with many automations and few sensor entities
+were artificially under-penalised compared to pure-sensor setups for the same
+number of zombies.
+
+**Fix:** The denominator is now restricted to entities in `ZOMBIE_DOMAINS`,
+counted in the same loop as zombie detection so there is no extra pass over
+the state machine.
+
+**Score drift:** Users with mostly sensor entities see roughly the same score.
+Users with large numbers of automations or scripts may see a higher zombie
+penalty that more accurately reflects the share of unhealthy sensor-class
+entities. Score 100 remains only achievable with zero zombies thanks to the
+hard cap from #61 (separate entry above).
+
+**Files changed:**
+- `custom_components/haghs/coordinator.py` — `_calc_zombies()`
+- `tests/test_zombies.py` — new, covering the new denominator semantics and
+  confirming the grace period is unaffected
+
+#### Ignore Label: TextSelector replaced with LabelSelector (#30)
+
+**Problem:** Custom ignore labels with special characters (e.g. `X:Warning:Ignore`) or different casing failed silently. The `TextSelector` stored the user-typed label *name*, but Home Assistant's entity/device registry uses slugified *label IDs* internally. A label named `X:Warning:Ignore` gets the ID `x_warning_ignore`, causing the comparison to always fail.
+
+**Fix:** Replaced `TextSelector` with `LabelSelector` in both ConfigFlow and OptionsFlow. The `LabelSelector` stores the correct label ID directly, making the existing comparison logic work for any label — including those with special characters, colons, or mixed casing.
+
+**Files changed:**
+- `custom_components/haghs/config_flow.py` — TextSelector → LabelSelector, VERSION 2 → 3
+- `custom_components/haghs/strings.json` — Updated ignore_label description
+- `custom_components/haghs/translations/en.json` — Updated ignore_label description
+
+**Migration:** Existing users with custom ignore labels need to re-select their label once in HAGHS options after updating. Users with the default `haghs_ignore` are not affected.
+
+### Repository / Workflow
+
+#### Contributor guidelines and PR template
+
+Added a top-level `CONTRIBUTING.md` and `.github/pull_request_template.md` to
+codify the branching, language, changelog, async-first, I18n, typing and
+review rules derived from `HAGHS_PHILOSOPHY.md` and
+`DEVELOPMENT_GUIDELINES.md`. Contributors now get a single entry point and an
+automatic PR checklist. No integration behavior changed.
+
+**Files changed:**
+- `CONTRIBUTING.md` — new
+- `.github/pull_request_template.md` — new
+
+### Documentation
+
+#### External database: SQL sensor walkthrough (#63)
+
+Rewrote the *External Database* section with a complete, no-YAML setup guide
+for monitoring MariaDB or PostgreSQL via the SQL integration. Includes
+connection string template, the exact size query, column mapping, and the
+required Advanced Options (Unit of Measurement `MB`, Device Class `Data size`,
+State Class `Measurement`).
+
+**Files changed:**
+- `README.md` — *External Database* section
+
+#### Setup paths corrected to "Devices & Services" (#66)
+
+Aligned all setup-path references with the current Home Assistant menu
+structure (`Settings > Devices & Services > …`). Replaces the legacy
+`Settings > Integrations > …` wording in the installation, options-flow,
+external-database and FAQ sections.
+
+**Files changed:**
+- `README.md` — installation, System Monitor prerequisite, External Database,
+  FAQ sections
+
+#### UI Integration: clarified card YAML usage (#65)
+
+Issue #65 was closed as *wontfix* — the YAML samples in the README are
+card-level configuration and must be added via *Add Card → Manual* on a
+dashboard, not pasted into the raw dashboard editor (which expects a full
+`views:` structure).
+
+#### Lite card: render recommendations again (follow-up to #65)
+
+The HAGHS Lite card had an empty truthy branch in the recommendations
+block, so the card always fell through to the all-clear message even
+when the `recommendations` attribute carried active warnings. The Pro
+card already prints the value via `{{ rec }}` in the same shape; the
+Lite card now matches that.
+
+**Files changed:** `README.md` — HAGHS Lite YAML block.
+
+#### Config-audit tips in both cards (#67)
+
+A new "💡 Tips to improve your score" block appears in both the Lite
+and Pro cards when `recorder_keep_days` is unset or
+`recorder_filter_active` is false, listing which Config Audit bonus
+points are not yet earned (+5 pts each). Users below 100 points with
+no active advisor warnings now have an actionable explanation. No
+integration code change — both attributes were already exposed.
+
+**Files changed:** `README.md` — HAGHS Lite + HAGHS Pro YAML.
+
+#### Documentation for v2.3 features
+
+Added README coverage for the new v2.3 surface area:
+- Label Configuration section gained a *Pattern-Based Ignore* subsection
+  documenting `ignore_patterns` (#64) with glob examples and the
+  invalid-pattern WARNING behaviour.
+- Sensor Attributes table gained the ten `rec_*` boolean flags so
+  dashboard authors can find them in one place.
+- `psi_available` description in the Sensor Attributes table rewritten
+  to match `_PsiData.available` semantics: True only when both CPU and
+  memory PSI are present. Clarifies that I/O PSI is read independently
+  and that Disk is always `psutil`-based, never PSI.
+
+**Files changed:** `README.md` — Label Configuration + Sensor Attributes
+sections.
+
+#### `sensor.py` imports `HaghsDataUpdateCoordinator` from `.coordinator`
+
+Replaces `from . import HaghsDataUpdateCoordinator` with a direct import
+from the `coordinator` module. Removes the implicit re-export path
+through `__init__.py` and matches the recommendation R1 from the PR #49
+review thread. No runtime behaviour change.
+
+**Files changed:** `custom_components/haghs/sensor.py`.
+
+### Tests
+
+#### Pilot pillar suite: power supply (#54 phase 3)
+
+First per-pillar test file landed: `tests/test_hardware_power.py` is
+the golden-input/output template that future pillar suites should
+follow. Coverage:
+
+- `p_power == 0` when the `binary_sensor.rpi_power_status` entity does
+  not exist (non-RPi hardware path).
+- `p_power == 20` when the entity reports `on` (under-voltage).
+- `p_power == 0` for the `off`, `unavailable` and `unknown` states.
+- `hardware_score <= 80` whenever `p_power == 20`, asserting the
+  penalty is wired into the hardware-pillar averaging.
+- `REC_POWER_UNSTABLE` appears in the advice list when power is
+  flagged, and the `rec_power_unstable` boolean attribute mirrors
+  that state.
+
+Closes the third phase of #54. Phase 1 (infrastructure) and phase 2
+(migration tests) landed in earlier commits.
+
+---
+
+*Last updated: 2026-09-29*

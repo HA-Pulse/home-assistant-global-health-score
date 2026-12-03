@@ -2,9 +2,25 @@
 
 # Release summaries
 
-A short summary per release. Every change in detail: [v2.5.0_CHANGELOG.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/v2.5.0_CHANGELOG.md), [v2.4.0_CHANGELOG.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/v2.4.0_CHANGELOG.md) and [v2.3_CHANGELOG.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/v2.3_CHANGELOG.md).
+A short summary per release. Every change in detail: [CHANGELOG.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/CHANGELOG.md).
 
 ## Changelog
+
+### [v2.5.0] - 2026-12-03
+
+**Highlights**
+
+* **Backup Health reads Home Assistant's own automatic backups (#218).** Besides the Google Drive Backup add-on, HAGHS checks the built-in backup integration: while a schedule is set, a last successful automatic backup older than 8 days counts as stale (30 points once). New attributes `backup_source`, `backup_status`, `backup_last_success`, `backup_age_hours`, `backup_max_age_hours` and the flag `rec_backup_unverified`.
+* **Child devices (#219).** Empty child devices are reported like other devices, and an ignore label on a parent device covers its child devices.
+* **Long-term statistics for the score (#248).** The score sensor has `state_class: measurement`.
+* **Japanese translation (#224, #252).**
+* **Dashboard cards.** The Lite card no longer repeats a status notice in the advisor list; the Pro card's section titles have no emoji.
+
+**Bug fixes:** HAGHS's own repairs never stop the update, and several HAGHS entries keep separate state (#217); no warning about child devices' `via_device_id` (#214); an unreadable store of update times stays visible; the option texts for ignore rules and the battery grace period describe what HAGHS does (Core lag still counts for an ignored Core update entity).
+
+**Infrastructure:** minimum Home Assistant 2026.6.0, tested in CI (#237); the recorder is read through Home Assistant's helper (#236); psutil declared in the manifest (#238). All changes are now in one [CHANGELOG.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/CHANGELOG.md); the documentation was checked completely against the code before this release.
+
+**Upgrade notes:** Home Assistant 2026.6.0 or newer is required; older installations stay on HAGHS 2.4.2. If Home Assistant's automatic backups are scheduled and the last successful one is older than 8 days, the score drops by 30 points; without a schedule, or while no successful backup is known, HAGHS only adds a recommendation, and with a working Google Drive Backup add-on nothing changes. An ignore label on a parent device now also excludes its child devices, which can raise the score. The score keeps long-term statistics from the update on (older values are not back-filled). To get the card changes, copy the new card YAML into your dashboard.
 
 ### [v2.4.2] - 2026-11-10
 
@@ -102,7 +118,7 @@ Documentation only, no integration change. The README is much shorter (about 1 7
 
 * External database walkthrough (no-YAML SQL-sensor setup, MariaDB query).
 * Pattern-Based Ignore documentation.
-* Full long-form story in `v2.3_CHANGELOG.md`.
+* Full long-form story in [CHANGELOG.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/CHANGELOG.md#v230---2026-05-25-and-earlier).
 
 **Minimum Home Assistant version raised** to 2024.10.0 (for `IssueSeverity` and the modern `LabelSelector`).
 

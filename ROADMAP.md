@@ -1,15 +1,54 @@
 # HAGHS Roadmap
 
 This document outlines completed, planned, and declined features for the
-Home Assistant Global Health Score. It lives next to the active changelog
-file and is refreshed whenever a release lands.
+Home Assistant Global Health Score. It lives next to `CHANGELOG.md` and is
+refreshed whenever a release lands.
+
+---
+
+## Completed in v2.5
+
+All work below is released in v2.5.0 and described in detail in
+[`CHANGELOG.md`](./CHANGELOG.md#v250---2026-12-03).
+
+### Features
+
+- **Backup Health from the built-in backup integration (#218)**: backups are
+  checked without the Google Drive Backup add-on, through Home Assistant's own
+  automatic backups.
+- **Full support for child devices (#219)**: dead and empty device checks cover
+  child devices with their own entities, and ignore labels on a parent apply
+  to its child devices.
+- **Japanese translation (#224)**: the setup, options, repairs and
+  recommendation texts are available in Japanese.
+- **Long-term statistics for the score (#248)**: the score sensor has
+  `state_class: measurement`, so Home Assistant keeps its statistics beyond the
+  recorder history.
+
+### Bug fixes
+
+- **Repair sync without stopping the update cycle (#217)**: an error while
+  syncing HAGHS's own repair no longer stops the score from updating, and
+  several HAGHS entries keep separate state.
+- **Child devices read without deprecated access (#214)**: HAGHS no longer
+  triggers Home Assistant's warning after each restart, before that access
+  stops working in Home Assistant 2027.9.
+
+### Infrastructure
+
+- **Recorder read through Home Assistant's helper (#236)**: the config audit
+  uses Home Assistant's public recorder API instead of an internal data key.
+- **Minimum Home Assistant 2026.6.0, tested in CI (#237)**: the minimum version
+  is the one CI checks; older Home Assistant installations stay on HAGHS 2.4.2.
+- **psutil declared in the manifest (#238)**: the dependency is visible, with a
+  lower bound only, so Home Assistant's own psutil version never changes.
 
 ---
 
 ## Completed in v2.4
 
 All work below is released in v2.4.0 and described in detail in
-[`v2.4.0_CHANGELOG.md`](./v2.4.0_CHANGELOG.md).
+[`CHANGELOG.md`](./CHANGELOG.md#v240---2026-11-10).
 
 ### Features
 
@@ -65,7 +104,7 @@ All work below is released in v2.4.0 and described in detail in
 ## Completed in v2.3
 
 All work below is released in v2.3.0 and described in detail in
-[`v2.3_CHANGELOG.md`](./v2.3_CHANGELOG.md).
+[`CHANGELOG.md`](./CHANGELOG.md#v230---2026-05-25-and-earlier).
 
 ### Features
 
@@ -180,32 +219,6 @@ All work below is released in v2.3.0 and described in detail in
 Every entry below belongs to an issue in the milestone of its version; the
 [milestones](https://github.com/HA-Pulse/home-assistant-global-health-score/milestones)
 show the live state between releases.
-
-### v2.5
-
-- **Repair sync without stopping the update cycle (#217)**: an error while
-  syncing HAGHS's own repair no longer stops the score from updating, and
-  several HAGHS entries keep separate state.
-- **Backup Health from the built-in backup integration (#218)**: backups are
-  checked without the Google Drive Backup add-on, through Home Assistant's own
-  automatic backups.
-- **Full support for child devices (#219)**: dead and empty device checks cover
-  child devices with their own entities, and ignore labels on a parent apply
-  to its child devices.
-- **Child devices read without deprecated access (#214)**: HAGHS no longer
-  triggers Home Assistant's warning after each restart, before that access
-  stops working in Home Assistant 2027.9.
-- **Recorder read through Home Assistant's helper (#236)**: the config audit
-  uses Home Assistant's public recorder API instead of an internal data key.
-- **Minimum Home Assistant 2026.6.0, tested in CI (#237)**: the minimum version
-  is the one CI checks; older Home Assistant installations stay on HAGHS 2.4.2.
-- **psutil declared in the manifest (#238)**: the dependency is visible, with a
-  lower bound only, so Home Assistant's own psutil version never changes.
-- **Japanese translation (#224)**: the setup, options, repairs and
-  recommendation texts are available in Japanese.
-- **Long-term statistics for the score (#248)**: the score sensor has
-  `state_class: measurement`, so Home Assistant keeps its statistics beyond the
-  recorder history.
 
 ### v3.0
 

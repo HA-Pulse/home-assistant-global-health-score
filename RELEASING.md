@@ -26,8 +26,8 @@ Everything else runs without further confirmation.
 
 - Cut `release/vX.Y.Z` from the latest `dev`.
 - Bump `version` in `custom_components/haghs/manifest.json` to `X.Y.Z`.
-- Finish the active changelog for this version (rename the file when the
-  version number changes).
+- Finish the changelog for this version: the `Unreleased` section at the
+  top of `CHANGELOG.md` becomes `vX.Y.Z - <date>`.
 - Move the finished entries in `ROADMAP.md` from "Planned" to "Completed in
   vX.Y". The milestone `vX.Y.Z` is closed with the stable release (section "4. Stable release").
 - Open a PR into `dev`. CI (Ruff, Pytest, Hassfest, HACS validation) must
@@ -51,7 +51,7 @@ Everything else runs without further confirmation.
     Devices & Services > Marketplace**, the HAGHS device, enable the
     **Pre-release** entity (disabled by default) and turn it on. The
     Marketplace checks for new versions every 6 hours.
-  - Up to 2026.10 (HACS): HAGHS in HACS, three-dot menu, **Redownload**,
+  - 2026.6 to 2026.10 (HACS): HAGHS in HACS, three-dot menu, **Redownload**,
     **Show beta versions**, pick the version, restart Home Assistant.
 
 ## 4. Stable release
