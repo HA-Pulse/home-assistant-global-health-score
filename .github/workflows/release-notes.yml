@@ -2,7 +2,7 @@ name: Augment Release Notes
 
 on:
   release:
-    types: [published, edited, created]
+    types: [published, created]
   workflow_dispatch:
     inputs:
       tag:
