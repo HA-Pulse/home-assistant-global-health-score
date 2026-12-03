@@ -222,13 +222,14 @@ show the live state between releases.
 
 ### v2.6
 
-- **Backup Health when no backup is detected (#254)**: instances without any
-  detected backup are scored fairly, with a grace period and a repair before
-  any deduction, and with an external backup sensor or a confirmation for
-  backups made outside Home Assistant.
-- **Core lag and ignore labels (#256)**: an open question whether an ignore
-  label or pattern on the Core update entity should also switch off the Core
-  lag deduction, so a deliberately held-back Core costs no points.
+- **Backup Health when no backup is detected (#254)**: an instance without any
+  detected backup loses 30 points after a 14-day grace period with a repair,
+  unless an external backup sensor or a confirmation covers backups made
+  outside Home Assistant, and the start-up wait after a restart drops to 5
+  minutes.
+- **Core lag and ignore labels (#256)**: open question, to be decided for
+  v2.6: whether an ignore label or pattern on the Core update entity also
+  switches off the Core lag deduction.
 
 ### v3.0
 
