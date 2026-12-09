@@ -13,7 +13,8 @@ from pathlib import Path
 from homeassistant.util import dt as dt_util
 
 from tests.factories import (
-    BACKUP_WITHOUT_SOURCE,
+    BACKUP_CONFIRMED_ELSEWHERE,
+    BACKUP_CONFIRMED_OPTIONS,
     deduction,
     make_coordinator,
     patch_disk,
@@ -28,13 +29,15 @@ async def test_cycle_without_restart_matches_dev(hass, freezer) -> None:
     hass.states.async_set("update.fresh", "on", {"friendly_name": "Fresh", "latest_version": "1.1"})
     hass.states.async_set("update.old", "on", {"friendly_name": "Old"})
     hass.states.async_set("update.done", "off", {"friendly_name": "Done"})
-    coordinator = make_coordinator(hass)
+    coordinator = make_coordinator(hass, options=BACKUP_CONFIRMED_OPTIONS)
     coordinator._update_first_seen["update.old"] = dt_util.utcnow() - timedelta(days=8)
     with patch_psi(cpu=1.0, memory=1.0, io=1.0), patch_disk():
         await coordinator.async_refresh()
     result = json.loads(json.dumps(coordinator.data, default=str, sort_keys=True))
     # Backup Health keys added later (#218): exact values, everything else equals the dev capture.
-    assert {key: result.pop(key) for key in BACKUP_WITHOUT_SOURCE} == BACKUP_WITHOUT_SOURCE
+    assert {
+        key: result.pop(key) for key in BACKUP_CONFIRMED_ELSEWHERE
+    } == BACKUP_CONFIRMED_ELSEWHERE
     # score_deductions added later: the one update pending for 8 days costs the 5 points of the pinned 95.
     assert result.pop("score_deductions") == [deduction("updates", "application", -5, 1)]
     assert result == PINNED

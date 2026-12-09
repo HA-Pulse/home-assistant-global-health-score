@@ -9,6 +9,7 @@
     "rec_backup_stale": "🚨 Security: Stale backup detected!",
     "rec_backup_no_schedule": "💾 Backups: No automatic backup schedule is set up in Home Assistant.",
     "rec_backup_unknown": "💾 Backups: Home Assistant reports no successful automatic backup (none yet, or the backup sensors are unavailable).",
+    "rec_backup_missing": "💾 Backups: Backup source silent since {date}; {points} points from {due}. Set up automatic backups in Home Assistant, or confirm backups made elsewhere in the HAGHS options (external backup sensor, or the switch for backups outside Home Assistant).",
     "rec_config_audit": "🔧 Config-Audit: {missing} bonus point(s) not earned (recorder keeps more than 10 days / no entity filter).",
     "rec_core_lag": "👴 Legacy: Core version is ≥3 months old.",
     "rec_cpu_load_classic": "⚡ Optimization: CPU utilization is impacting score ({cpu_pct:.1f}%).",
@@ -55,6 +56,7 @@
     "panel_source_zombies": "Zombies",
     "panel_source_integrations": "Integrations",
     "panel_source_backup": "Backup",
+    "panel_source_backup_missing": "No backup",
     "panel_source_updates": "Updates",
     "panel_source_core_lag": "Core lag",
     "panel_source_database": "Database",
@@ -74,6 +76,7 @@
     "panel_row_integrations_one": "1 integration entry failed to set up",
     "panel_row_integrations_other": "{count} integration entries failed to set up",
     "panel_row_backup": "No recent automatic backup",
+    "panel_row_backup_missing": "Backup source silent since {date}",
     "panel_row_updates_one": "1 update pending",
     "panel_row_updates_other": "{count} updates pending",
     "panel_row_core_lag": "Core is 3 or more months behind",
@@ -92,6 +95,7 @@
     "panel_sub_zombies": "Unavailable is not the same as unused · Settings › Entities",
     "panel_sub_integrations": "Settings › Devices & services",
     "panel_sub_backup": "Settings › System › Backups",
+    "panel_sub_backup_missing": "Confirm external backups in the HAGHS options",
     "panel_sub_updates": "Settings › Updates",
     "panel_sub_core_lag": "Settings › Updates",
     "panel_sub_database": "How the limit is set",
@@ -110,7 +114,8 @@
     "panel_note_unregistered_one": "1 entity without a unique ID",
     "panel_note_unregistered_other": "{count} entities without a unique ID",
     "panel_note_cpu_ram_unmeasured": "CPU and/or RAM are not measured",
-    "panel_note_backup_unverified": "Backups cannot be checked"
+    "panel_note_backup_unverified": "Backups cannot be checked",
+    "panel_note_backup_missing": "Backup source silent since {date} · points from {due}"
   },
   "config": {
     "step": {
@@ -180,12 +185,18 @@
           }
         }
       }
+    },
+    "backup_missing": {
+      "title": "No backup detected",
+      "description": "HAGHS has seen no working backup since {since}: no automatic backup schedule in Home Assistant, no backup reported by the Google Drive Backup add-on or an external backup sensor, or the backup source is silent. From {date} this costs {points} application points. Set up automatic backups under Settings → System → Backups, or in the HAGHS options select a sensor that reports your external backups, or confirm that backups are made outside Home Assistant. This repair goes away by itself once a working backup is seen."
     }
   },
   "options": {
     "error": {
       "invalid_stale_threshold": "Enter a whole number of hours from 1 to 8760.",
-      "conditional_ignore_incomplete": "Set both the conditional ignore labels and the helper, or leave both empty."
+      "conditional_ignore_incomplete": "Set both the conditional ignore labels and the helper, or leave both empty.",
+      "invalid_backup_max_age": "Enter a whole number of days from 1 to 60.",
+      "invalid_backup_sensor": "Select a timestamp sensor or a date-and-time helper (input_datetime)."
     },
     "step": {
       "init": {
@@ -206,6 +217,9 @@
           "zombie_grace_minutes": "Zombie grace period (minutes)",
           "ignored_integration_entries": "Exclude integration entries from Integration Health",
           "battery_grace_minutes": "Battery-class grace period (minutes)",
+          "backup_external_sensor": "External backup sensor",
+          "backup_external_max_age_days": "Maximum age of the external backup (days)",
+          "backup_outside_ha": "Backups are made outside Home Assistant and cannot be checked",
           "show_panel_in_sidebar": "Show HAGHS in the sidebar"
         },
         "data_description": {
@@ -223,6 +237,9 @@
           "zombie_grace_minutes": "How long an entity must stay in 'unavailable' or 'unknown' before HAGHS counts it as a zombie. Allowed range: 1 to 240 minutes. Lower values make detection more aggressive (more false positives from briefly-offline devices). Higher values mask short outages but let real failures linger. Default: 5 minutes.",
           "ignored_integration_entries": "Select individual integration entries to exclude from the Integration Health count, penalty and recommendation. Each entry is identified by its title, domain and entry ID. Leave empty to include all entries. This does not exclude entities or devices from zombie detection, and does not ignore Repairs. Device and entity ignore labels do not exclude integration entries.",
           "battery_grace_minutes": "Extended grace period specifically for entities with 'device_class: battery'. Zigbee and Homematic radios routinely take longer than the regular window to re-poll battery devices, so flagging them as zombies after only the regular grace period (default 5 minutes) produces false positives. Allowed range: 1 to 240 minutes. If you set this lower than the regular grace, battery-class entities count as zombies sooner than other entities. Default: 60 minutes.",
+          "backup_external_sensor": "For backups made outside Home Assistant (for example Proxmox or a NAS): a timestamp sensor or a date-and-time helper (input_datetime) with the time of the last successful backup. HAGHS checks it like its own backup sources: older than the maximum age below costs 30 application points, once for all sources. An unavailable sensor never counts as stale; if it stays silent, the 14 days of \"no backup detected\" run. HAGHS reads it locally and never guesses backups by entity names.",
+          "backup_external_max_age_days": "How old the last backup from the external sensor may be. Whole days from 1 to 60; default: 8.",
+          "backup_outside_ha": "Switch on when your backups run outside Home Assistant and nothing in Home Assistant reports them. As long as no source reports ok or stale, HAGHS then shows the backup status as confirmed by you and deducts nothing, a deduction already due included. Otherwise, without a working backup, the 30 points count 14 days after the last working backup HAGHS saw; a repair shows once no backup has been seen for 5 minutes. A stale backup that Home Assistant or the external sensor reports still counts.",
           "show_panel_in_sidebar": "Shows the HAGHS panel (score, both pillars and what moves the score) as an item in the sidebar for administrators. Switched off, the panel stays reachable through the link at the top of this form."
         }
       }

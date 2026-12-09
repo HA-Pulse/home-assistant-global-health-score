@@ -26,6 +26,14 @@ CONF_BATTERY_GRACE_MINUTES = "battery_grace_minutes"
 CONF_SHOW_PANEL_IN_SIDEBAR = "show_panel_in_sidebar"
 CONF_STALE_THRESHOLD_HOURS = "stale_threshold_hours"
 CONF_STALE_WATCH_LABELS = "stale_watch_labels"
+# Backup Health v2.6 (#254): a sensor that reports the last backup made outside Home Assistant, its maximum age,
+# and a switch for backups that cannot be checked from Home Assistant at all.
+CONF_BACKUP_EXTERNAL_SENSOR = "backup_external_sensor"
+CONF_BACKUP_EXTERNAL_MAX_AGE_DAYS = "backup_external_max_age_days"
+CONF_BACKUP_OUTSIDE_HA = "backup_outside_ha"
+DEFAULT_BACKUP_EXTERNAL_MAX_AGE_DAYS = 8
+BACKUP_EXTERNAL_MAX_AGE_DAYS_MAX = 60
+BACKUP_EXTERNAL_DOMAINS: tuple[str, ...] = ("sensor", "input_datetime")
 DEFAULT_STALE_THRESHOLD_HOURS = 24
 STALE_THRESHOLD_MAX_HOURS = 8760
 STALE_LIST_CAP = 100
@@ -109,6 +117,15 @@ UPDATE_FIRST_SEEN_NO_BACKUP_KEY = "update_first_seen_unreadable_no_backup"
 # The latest_version each first-seen time belongs to: a newer offered version
 # is a new update and starts its own grace window.
 DATA_UPDATE_SEEN_VERSION = "_update_seen_version"
+# When each HAGHS entry first saw "no backup detected" (#254), kept across reloads; no key otherwise.
+DATA_BACKUP_MISSING_SINCE = "_backup_missing_since"
+# The same time in .storage (one store per entry, "<key>.<entry_id>", data {"since": ISO UTC}), so the lead time
+# survives restarts. Read once per run; an unreadable store pauses saving for the run and the lead time starts anew.
+BACKUP_MISSING_STORE_KEY = "haghs.backup_missing"
+BACKUP_MISSING_STORE_VERSION = 1
+DATA_BACKUP_MISSING_STORE = "_backup_missing_store"
+DATA_BACKUP_MISSING_LOADED = "_backup_missing_loaded"
+DATA_BACKUP_MISSING_SAVE_BLOCKED = "_backup_missing_save_blocked"
 UPDATE_GRACE_DAYS = 7
 
 # ---------------------------------------------------------------------------
@@ -141,6 +158,11 @@ REC_BACKUP_NO_SCHEDULE = (
 REC_BACKUP_UNKNOWN = (
     "\U0001f4be Backups: Home Assistant reports no successful automatic backup "
     "(none yet, or the backup sensors are unavailable)."
+)
+REC_BACKUP_MISSING = (
+    "\U0001f4be Backups: Backup source silent since {date}; {points} points from {due}. Set up "
+    "automatic backups in Home Assistant, or confirm backups made elsewhere in the HAGHS options "
+    "(external backup sensor, or the switch for backups outside Home Assistant)."
 )
 REC_UPDATES_PENDING = "\U0001f4e6 Maintenance: {count} update(s) pending."
 REC_ZOMBIES = (
@@ -190,6 +212,7 @@ REC_TEMPLATES: dict[str, str] = {
     "rec_backup_stale": REC_BACKUP_STALE,
     "rec_backup_no_schedule": REC_BACKUP_NO_SCHEDULE,
     "rec_backup_unknown": REC_BACKUP_UNKNOWN,
+    "rec_backup_missing": REC_BACKUP_MISSING,
     "rec_config_audit": REC_CONFIG_AUDIT,
     "rec_core_lag": REC_CORE_LAG,
     "rec_cpu_load_classic": REC_CPU_LOAD_CLASSIC,
@@ -221,11 +244,13 @@ CONFIG_AUDIT_MAX_BONUS = 10
 # Sources of the `score_deductions` attribute, in the order they are listed. Stable API: renaming one is a
 # breaking change. Hardware: one entry per measured component, power, and the floor at 0. Application: one
 # entry per deduction, the Config-Audit bonus, then what the formula adjusted (cap at 100, cap at 99, floor at 0).
+# "backup_missing" (#254): no backup detected for 14 days; never together with "backup", so at most 18 entries.
 SCORE_DEDUCTION_SOURCES_HARDWARE = ("cpu", "ram", "io", "disk", "power", "floor_0")
 SCORE_DEDUCTION_SOURCES_APPLICATION = (
     "zombies",
     "integrations",
     "backup",
+    "backup_missing",
     "updates",
     "core_lag",
     "database",
@@ -293,8 +318,12 @@ BACKUP_NEXT_KEY = "next_scheduled_automatic_backup"
 # 2026-11-11: with 7 days a weekly backup would flap). The public sensors carry no
 # schedule interval.
 BACKUP_MAX_AGE_HOURS = 8 * 24
-# The backup sensors may still be loading right after a start: no recommendation then.
-BACKUP_STARTUP_GRACE_MINUTES = 15
+# The backup sensors may still be loading right after a start: no recommendation, no repair and no start of the
+# "no backup detected" lead time then (#254: 15 -> 5 minutes).
+BACKUP_STARTUP_GRACE_MINUTES = 5
+# No backup detected (#254): the deduction starts this many days after HAGHS first saw the state; the repair shows
+# at once. The first-seen time is kept in the entry's own store (BACKUP_MISSING_STORE_KEY).
+BACKUP_MISSING_LEAD_DAYS = 14
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -313,6 +342,7 @@ class IssueIds(StrEnum):
 
     FALLBACK_MISSING = "fallback_missing"
     UPDATE_FIRST_SEEN_UNREADABLE = "update_first_seen_unreadable"
+    BACKUP_MISSING = "backup_missing"
 
 
 def entry_issue_id(issue: IssueIds, entry_id: str) -> str:
@@ -323,6 +353,11 @@ def entry_issue_id(issue: IssueIds, entry_id: str) -> str:
 def entry_store_key(entry_id: str) -> str:
     """The first-seen store key of one HAGHS config entry (#217)."""
     return f"{UPDATE_FIRST_SEEN_STORE_KEY}.{entry_id}"
+
+
+def backup_missing_store_key(entry_id: str) -> str:
+    """The "no backup detected" store key of one HAGHS config entry (#254)."""
+    return f"{BACKUP_MISSING_STORE_KEY}.{entry_id}"
 
 
 # Current config entry version. Bumped whenever entry.data/options need

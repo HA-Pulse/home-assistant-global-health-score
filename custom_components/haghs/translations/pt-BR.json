@@ -9,6 +9,7 @@
     "rec_backup_stale": "🚨 Segurança: backup obsoleto detectado!",
     "rec_backup_no_schedule": "💾 Backups: Nenhuma programação de backup automático está configurada no Home Assistant.",
     "rec_backup_unknown": "💾 Backups: O Home Assistant não informa nenhum backup automático bem-sucedido (nenhum ainda, ou os sensores de backup estão indisponíveis).",
+    "rec_backup_missing": "💾 Backups: Fonte de backup em silêncio desde {date}; {points} pontos a partir de {due}. Configure backups automáticos no Home Assistant ou confirme nas opções do HAGHS os backups feitos em outro lugar (sensor de backup externo ou a opção para backups fora do Home Assistant).",
     "rec_config_audit": "🔧 Config-Audit: {missing} ponto(s) de bônus não ganhos (Recorder guarda mais de 10 dias / sem filtro de entidades).",
     "rec_core_lag": "👴 Legado: a versão do Home Assistant Core tem ≥ 3 meses.",
     "rec_cpu_load_classic": "⚡ Otimização: a utilização da CPU está afetando a pontuação ({cpu_pct:.1f}%).",
@@ -55,6 +56,7 @@
     "panel_source_zombies": "Zombies",
     "panel_source_integrations": "Integrations",
     "panel_source_backup": "Backup",
+    "panel_source_backup_missing": "No backup",
     "panel_source_updates": "Updates",
     "panel_source_core_lag": "Core lag",
     "panel_source_database": "Database",
@@ -74,6 +76,7 @@
     "panel_row_integrations_one": "1 integration entry failed to set up",
     "panel_row_integrations_other": "{count} integration entries failed to set up",
     "panel_row_backup": "No recent automatic backup",
+    "panel_row_backup_missing": "Backup source silent since {date}",
     "panel_row_updates_one": "1 update pending",
     "panel_row_updates_other": "{count} updates pending",
     "panel_row_core_lag": "Core is 3 or more months behind",
@@ -92,6 +95,7 @@
     "panel_sub_zombies": "Unavailable is not the same as unused · Settings › Entities",
     "panel_sub_integrations": "Settings › Devices & services",
     "panel_sub_backup": "Settings › System › Backups",
+    "panel_sub_backup_missing": "Confirm external backups in the HAGHS options",
     "panel_sub_updates": "Settings › Updates",
     "panel_sub_core_lag": "Settings › Updates",
     "panel_sub_database": "How the limit is set",
@@ -110,7 +114,8 @@
     "panel_note_unregistered_one": "1 entity without a unique ID",
     "panel_note_unregistered_other": "{count} entities without a unique ID",
     "panel_note_cpu_ram_unmeasured": "CPU and/or RAM are not measured",
-    "panel_note_backup_unverified": "Backups cannot be checked"
+    "panel_note_backup_unverified": "Backups cannot be checked",
+    "panel_note_backup_missing": "Backup source silent since {date} · points from {due}"
   },
   "config": {
     "step": {
@@ -180,12 +185,18 @@
           }
         }
       }
+    },
+    "backup_missing": {
+      "title": "Nenhum backup detectado",
+      "description": "O HAGHS não vê nenhum backup funcionando desde {since}: nenhum agendamento de backup automático no Home Assistant, nenhum backup informado pelo add-on Google Drive Backup ou por um sensor de backup externo, ou a fonte de backup está em silêncio. A partir de {date} isso custa {points} pontos de aplicação. Configure backups automáticos em Configurações → Sistema → Backups, ou nas opções do HAGHS selecione um sensor que informe seus backups externos, ou confirme que os backups são feitos fora do Home Assistant. Este reparo desaparece sozinho quando um backup funcionando for detectado."
     }
   },
   "options": {
     "error": {
       "invalid_stale_threshold": "Insira um número inteiro de horas de 1 a 8760.",
-      "conditional_ignore_incomplete": "Defina os rótulos de ignorar condicionais e o auxiliar, ou deixe ambos vazios."
+      "conditional_ignore_incomplete": "Defina os rótulos de ignorar condicionais e o auxiliar, ou deixe ambos vazios.",
+      "invalid_backup_max_age": "Insira um número inteiro de dias de 1 a 60.",
+      "invalid_backup_sensor": "Selecione um sensor de carimbo de data/hora ou um auxiliar de data e hora (input_datetime)."
     },
     "step": {
       "init": {
@@ -206,6 +217,9 @@
           "zombie_grace_minutes": "Período de tolerância para zumbis (minutos)",
           "ignored_integration_entries": "Excluir entradas de integração da avaliação de integridade das integrações",
           "battery_grace_minutes": "Período de tolerância para entidades da classe battery (minutos)",
+          "backup_external_sensor": "Sensor de backup externo",
+          "backup_external_max_age_days": "Idade máxima do backup externo (dias)",
+          "backup_outside_ha": "Os backups são feitos fora do Home Assistant e não podem ser verificados",
           "show_panel_in_sidebar": "Show HAGHS in the sidebar"
         },
         "data_description": {
@@ -223,6 +237,9 @@
           "zombie_grace_minutes": "Quanto tempo uma entidade deve permanecer em 'unavailable' ou 'unknown' antes que o HAGHS a considere um zumbi. Faixa permitida: 1 a 240 minutos. Valores mais baixos tornam a detecção mais agressiva (mais falsos positivos de dispositivos off-line por um breve período). Valores mais altos mascaram interrupções curtas, mas permitem que falhas reais persistam. Padrão: 5 minutos.",
           "ignored_integration_entries": "Selecione entradas individuais de integração para excluir da contagem, penalidade e recomendação de integridade das integrações. Cada entrada é identificada pelo título, domínio e ID da entrada. Deixe vazio para incluir todas as entradas. Isso não exclui entidades ou dispositivos da detecção de zumbis e não ignora Reparos. Rótulos de exclusão de dispositivos e entidades não excluem entradas de integração.",
           "battery_grace_minutes": "Período de tolerância estendido especificamente para entidades com 'device_class: battery'. Os rádios Zigbee e Homematic normalmente demoram mais do que a janela normal para consultar novamente os dispositivos a bateria, portanto, sinalizá-los como zumbis após apenas o período de tolerância normal (padrão: 5 minutos) produz falsos positivos. Faixa permitida: 1 a 240 minutos. Se você definir um valor inferior ao período de tolerância normal, as entidades de bateria contam como zumbis mais cedo do que as outras entidades. Padrão: 60 minutos.",
+          "backup_external_sensor": "Para backups feitos fora do Home Assistant (por exemplo Proxmox ou um NAS): um sensor de carimbo de data/hora ou um auxiliar de data e hora (input_datetime) com a hora do último backup bem-sucedido. O HAGHS o verifica como suas próprias fontes de backup: mais antigo que a idade máxima abaixo custa 30 pontos de aplicação, uma vez para todas as fontes. Um sensor indisponível nunca conta como desatualizado; se continuar em silêncio, correm os 14 dias de “nenhum backup detectado”. O HAGHS o lê localmente e nunca adivinha backups pelos nomes das entidades.",
+          "backup_external_max_age_days": "Quão antigo pode ser o último backup do sensor externo. Dias inteiros de 1 a 60; padrão: 8.",
+          "backup_outside_ha": "Ative quando seus backups são feitos fora do Home Assistant e nada no Home Assistant os informa. Enquanto nenhuma fonte informar ok ou desatualizado, o HAGHS mostra então o status do backup como confirmado por você e não desconta nada, nem um desconto já devido. Caso contrário, sem backup funcionando, os 30 pontos contam 14 dias depois do último backup funcionando que o HAGHS viu; um reparo aparece quando nenhum backup é visto por 5 minutos. Um backup desatualizado informado pelo Home Assistant ou pelo sensor externo continua contando.",
           "show_panel_in_sidebar": "Shows the HAGHS panel (score, both pillars and what moves the score) as an item in the sidebar for administrators. Switched off, the panel stays reachable through the link at the top of this form."
         }
       }

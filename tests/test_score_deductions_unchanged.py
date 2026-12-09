@@ -23,7 +23,7 @@ from custom_components.haghs.coordinator import (
     _BackupResult,
     _StaleResult,
 )
-from tests.factories import GB, make_coordinator, patch_disk, patch_psi
+from tests.factories import BACKUP_V26_UNSET, GB, make_coordinator, patch_disk, patch_psi
 
 FROZEN = "2026-12-09T12:00:00+00:00"
 PINS = json.loads(
@@ -118,6 +118,8 @@ async def test_everything_but_the_new_key_equals_dev(
     result = await scenario_result(hass, name)
     assert "score_deductions" in result
     entries = result.pop("score_deductions")
+    # The #254 keys added later: unset, as the backup calculation is replaced here.
+    assert {key: result.pop(key) for key in BACKUP_V26_UNSET} == BACKUP_V26_UNSET
     assert result == PINS[name]
 
     # The new key explains the pinned pillar scores: application exactly; hardware up to the truncation of the

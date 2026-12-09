@@ -3,7 +3,7 @@
 
 export const HARDWARE_SOURCES = ["cpu", "ram", "io", "disk", "power", "floor_0"];
 export const APPLICATION_SOURCES = [
-  "zombies", "integrations", "backup", "updates", "core_lag", "database", "repairs", "stale",
+  "zombies", "integrations", "backup", "backup_missing", "updates", "core_lag", "database", "repairs", "stale",
   "config_bonus", "cap_100", "cap_99", "floor_0",
 ];
 export const TILE_ROWS = 4;
@@ -14,6 +14,7 @@ export const LINKS = {
   zombies: "/config/entities",
   integrations: "/config/integrations/dashboard",
   backup: "/config/backup",
+  backup_missing: "/config/integrations/integration/haghs", // where external backups are confirmed
   updates: "/config/updates",
   core_lag: "/config/updates",
   database: DOCS,
@@ -78,7 +79,8 @@ export function tileRows(entries, pillar, texts) {
     }));
 }
 
-export function advisorRows(entries, texts) {
+// values: placeholders per source, e.g. the dates of "backup_missing".
+export function advisorRows(entries, texts, values = {}) {
   // Largest deduction first, bonus last; equal points keep the fixed pillar and source order.
   const ordered = [...entries].sort((a, b) => {
     if ((a.points > 0) !== (b.points > 0)) return a.points > 0 ? 1 : -1;
@@ -90,7 +92,7 @@ export function advisorRows(entries, texts) {
     const counted = COUNTED.has(entry.source) && typeof entry.count === "number";
     const text = counted
       ? format(texts, countKey(`panel_row_${entry.source}`, entry.count), { count: entry.count })
-      : format(texts, `panel_row_${entry.source}`);
+      : format(texts, `panel_row_${entry.source}`, values[entry.source] ?? {});
     const subtitleKey = entry.pillar === "hardware" && entry.source !== "power" && entry.source !== "floor_0"
       ? "panel_sub_hardware"
       : `panel_sub_${entry.source}`;
@@ -126,7 +128,36 @@ function unwatchedStale(attributes) {
   return Math.max(0, count(attributes, "stale_candidate_count") - overlap);
 }
 
-export function noteRows(attributes, texts) {
+function localDay(date, timeZone) {
+  // en-CA formats as YYYY-MM-DD, like the repair; an unknown time zone falls back to the browser's.
+  const options = { year: "numeric", month: "2-digit", day: "2-digit" };
+  try {
+    return new Intl.DateTimeFormat("en-CA", { ...options, timeZone }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat("en-CA", options).format(date);
+  }
+}
+
+// BACKUP_MISSING_LEAD_DAYS of const.py (a test keeps them equal).
+export const BACKUP_MISSING_LEAD_DAYS = 14;
+
+// "Backup source silent since {date}", points from {due} (#254): the days of backup_missing_since and
+// BACKUP_MISSING_LEAD_DAYS later in Home Assistant's time zone, like the repair. "—" when missing or broken.
+export function backupDates(attributes, timeZone) {
+  const since = typeof attributes.backup_missing_since === "string" ? new Date(attributes.backup_missing_since) : null;
+  if (since === null || Number.isNaN(since.getTime())) return { date: "—", due: "—" };
+  return { date: localDay(since, timeZone), due: localDay(new Date(since.getTime() + BACKUP_MISSING_LEAD_DAYS * 86400000), timeZone) };
+}
+
+// No backup detected (#254): a dated note during the 14 days before the points, none once the "backup_missing"
+// row costs them. Without the time (the first minutes after a start) the note keeps its general text.
+function backupNoteSource(source, attributes) {
+  if (source !== "backup_unverified") return source;
+  if (validEntries(attributes.score_deductions).some((entry) => entry.source === "backup_missing")) return null;
+  return typeof attributes.backup_missing_since === "string" ? "backup_missing" : source;
+}
+
+export function noteRows(attributes, texts, timeZone) {
   // Findings that never cost points (informational): no chip.
   const notes = [];
   const counted = [
@@ -148,13 +179,15 @@ export function noteRows(attributes, texts) {
   }
   for (const flag of ["rec_cpu_ram_unmeasured", "rec_backup_unverified"]) {
     if (attributes[flag] === true) {
-      const source = flag.slice(4);
+      const source = backupNoteSource(flag.slice(4), attributes);
+      if (source === null) continue;
+      const missing = source === "backup_missing";
       notes.push({
         source,
         tag: `// ${source.replaceAll("_", " ")}`,
-        text: format(texts, `panel_note_${source}`),
-        subtitle: format(texts, "panel_sub_note"),
-        href: source === "backup_unverified" ? "/config/backup" : null,
+        text: format(texts, `panel_note_${source}`, missing ? backupDates(attributes, timeZone) : {}),
+        subtitle: format(texts, missing ? "panel_sub_backup_missing" : "panel_sub_note"),
+        href: missing ? LINKS.backup_missing : source === "backup_unverified" ? "/config/backup" : null,
       });
     }
   }
@@ -183,7 +216,8 @@ export function rowKind(row, scoreBand) {
   return scoreBand === "critical" ? "crit" : "warn";
 }
 
-export function buildModel(stateObj, texts) {
+// timeZone: Home Assistant's (hass.config.time_zone), for the dates of "no backup detected".
+export function buildModel(stateObj, texts, timeZone) {
   if (!stateObj) return { status: "missing" };
   const score = Number(stateObj.state);
   if (stateObj.state === "unavailable" || stateObj.state === "unknown" || Number.isNaN(score)) {
@@ -194,7 +228,7 @@ export function buildModel(stateObj, texts) {
   const hardware = pillarScore(attributes, "hardware_score");
   const application = pillarScore(attributes, "application_score");
   const scoreBand = band(score);
-  const advisor = advisorRows(entries, texts);
+  const advisor = advisorRows(entries, texts, { backup_missing: backupDates(attributes, timeZone) });
   const recommendations = typeof attributes.recommendations === "string" ? attributes.recommendations : "";
   return {
     status: "ok",
@@ -210,7 +244,7 @@ export function buildModel(stateObj, texts) {
     ],
     advisor,
     allClear: advisor.length === 0,
-    notes: noteRows(attributes, texts),
+    notes: noteRows(attributes, texts, timeZone),
     sensorText: recommendations.split("\n").map((line) => line.trim()).filter(Boolean),
     incomplete: count(attributes, "pillar_fallback_count") > 0 || attributes.update_cycle_failed === true,
     formula: formulaLine(hardware, application, score),
