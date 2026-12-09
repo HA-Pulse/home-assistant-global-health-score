@@ -27,14 +27,18 @@ from .const import (
     entry_issue_id,
     entry_store_key,
 )
-from .coordinator import HaghsDataUpdateCoordinator, async_report_unreadable_first_seen_store
+from .coordinator import (
+    HaghsConfigEntry,
+    HaghsDataUpdateCoordinator,
+    async_report_unreadable_first_seen_store,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[str] = ["sensor"]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: HaghsConfigEntry) -> bool:
     """Set up HAGHS from a config entry."""
 
     # HAGHS 2.4 kept one CPU/RAM repair for every entry; each entry now syncs its own (#217).
@@ -43,8 +47,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = HaghsDataUpdateCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
 
-    hass.data.setdefault(DOMAIN, {})
-    hass.data[DOMAIN][entry.entry_id] = coordinator
+    # The coordinator lives on the entry; HA drops runtime_data when the entry unloads. Only the
+    # state that must outlive a reload (boot time, update first-seen times) stays in hass.data.
+    entry.runtime_data = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -58,12 +63,9 @@ async def _async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: HaghsConfigEntry) -> bool:
     """Unload a config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unload_ok:
-        hass.data[DOMAIN].pop(entry.entry_id)
-    return unload_ok
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:

@@ -10,18 +10,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DEFAULT_NAME, DOMAIN, REC_FLAG_KEYS
-from .coordinator import HaghsDataUpdateCoordinator
+from .const import DEFAULT_NAME, REC_FLAG_KEYS
+from .coordinator import HaghsConfigEntry, HaghsDataUpdateCoordinator
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: HaghsConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up HAGHS sensor from a config entry."""
-    coordinator: HaghsDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([HaghsSensor(coordinator, entry)])
+    async_add_entities([HaghsSensor(entry.runtime_data, entry)])
 
 
 # HA declares available, native_value and extra_state_attributes as cached properties through its metaclass;

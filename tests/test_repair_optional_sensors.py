@@ -103,7 +103,7 @@ async def test_after_an_empty_submit_the_next_cycle_keeps_the_repair(hass: HomeA
         registry.async_get_issue(DOMAIN, entry_issue_id(IssueIds.FALLBACK_MISSING, entry.entry_id))
         is not None
     )
-    coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
 
     async def _read(_self):
         return CPU_ONLY

@@ -19,7 +19,6 @@ from homeassistant.helpers import label_registry as lr
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.const import DOMAIN, EMPTY_DEVICE_LIST_CAP
-from custom_components.haghs.coordinator import _device_ids
 from tests.factories import HAS_CHILD_DEVICES, make_coordinator
 
 pytestmark = pytest.mark.skipif(
@@ -79,7 +78,7 @@ def _empty(hass, ignore_labels: list[str] | None = None):
     coord = make_coordinator(hass, options={"ignore_labels": ignore_labels or []})
     coord._registries_ready = True
     result = coord._calc_empty_devices()
-    return list(result), _device_ids(result)
+    return [result.names, result.count], result.ids
 
 
 async def test_child_without_entities_is_reported_and_parent_is_not(hass) -> None:

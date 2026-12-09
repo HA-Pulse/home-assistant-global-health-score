@@ -26,7 +26,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.haghs import coordinator as coordinator_module
 from custom_components.haghs.const import CONFIG_AUDIT_MAX_BONUS, REC_DEAD_DEVICES
 from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
-from tests.factories import make_coordinator
+from tests.factories import device_check, make_coordinator
 
 
 def _make_device(hass: HomeAssistant, name: str):
@@ -78,7 +78,7 @@ async def test_dead_device_detected(hass: HomeAssistant) -> None:
     _make_entity(hass, device.id, "dead_plug_energy")
 
     coord = make_coordinator(hass)
-    dead_list, dead_count = coord._calc_dead_devices()
+    dead_list, dead_count = device_check(coord._calc_dead_devices())
 
     assert dead_count == 1
     assert dead_list == ["dead_plug"]
@@ -94,7 +94,7 @@ async def test_only_disabled_entities_do_not_flag_device(hass: HomeAssistant) ->
 
     coord = make_coordinator(hass)
 
-    assert coord._calc_dead_devices() == ([], 0)
+    assert device_check(coord._calc_dead_devices()) == ([], 0)
 
 
 @pytest.mark.parametrize("disabled_state", ["42", STATE_UNKNOWN])
@@ -111,11 +111,11 @@ async def test_disabled_entity_does_not_prevent_dead_device(
     registry = er.async_get(hass)
     coord = make_coordinator(hass)
 
-    assert coord._calc_dead_devices() == ([], 0)
+    assert device_check(coord._calc_dead_devices()) == ([], 0)
 
     registry.async_update_entity(disabled_id, disabled_by=er.RegistryEntryDisabler.USER)
 
-    assert coord._calc_dead_devices() == (["enabled_outage"], 1)
+    assert device_check(coord._calc_dead_devices()) == (["enabled_outage"], 1)
 
 
 async def test_dead_device_with_live_entity_not_flagged(hass: HomeAssistant) -> None:
@@ -126,7 +126,7 @@ async def test_dead_device_with_live_entity_not_flagged(hass: HomeAssistant) -> 
 
     coord = make_coordinator(hass)
 
-    assert coord._calc_dead_devices() == ([], 0)
+    assert device_check(coord._calc_dead_devices()) == ([], 0)
 
 
 async def test_grace_window_suppresses_fresh_outage(hass: HomeAssistant) -> None:
@@ -137,7 +137,7 @@ async def test_grace_window_suppresses_fresh_outage(hass: HomeAssistant) -> None
 
     coord = make_coordinator(hass)
 
-    assert coord._calc_dead_devices() == ([], 0)
+    assert device_check(coord._calc_dead_devices()) == ([], 0)
 
 
 async def test_battery_grace_window_applies(hass: HomeAssistant) -> None:
@@ -153,11 +153,11 @@ async def test_battery_grace_window_applies(hass: HomeAssistant) -> None:
     _make_entity(hass, device.id, "battery_dev_b", unavailable_age_minutes=30)
 
     coord = make_coordinator(hass)
-    assert coord._calc_dead_devices() == ([], 0)
+    assert device_check(coord._calc_dead_devices()) == ([], 0)
 
     # Past the 60-minute battery window the device is flagged.
     hass.states.get("sensor.battery_dev_a").last_changed = dt_util.utcnow() - timedelta(minutes=70)
-    assert coord._calc_dead_devices() == (["battery_dev"], 1)
+    assert device_check(coord._calc_dead_devices()) == (["battery_dev"], 1)
 
 
 async def test_device_ignore_label_suppresses(hass: HomeAssistant) -> None:
@@ -168,7 +168,7 @@ async def test_device_ignore_label_suppresses(hass: HomeAssistant) -> None:
 
     coord = make_coordinator(hass, options={"ignore_labels": ["haghs_ignore"]})
 
-    assert coord._calc_dead_devices() == ([], 0)
+    assert device_check(coord._calc_dead_devices()) == ([], 0)
 
 
 async def test_ignore_pattern_suppresses_when_all_entities_match(
@@ -181,7 +181,7 @@ async def test_ignore_pattern_suppresses_when_all_entities_match(
 
     coord = make_coordinator(hass, options={"ignore_patterns": ["sensor.pattern_*"]})
 
-    assert coord._calc_dead_devices() == ([], 0)
+    assert device_check(coord._calc_dead_devices()) == ([], 0)
 
 
 async def test_live_ignored_entity_prevents_flag(hass: HomeAssistant) -> None:
@@ -193,7 +193,7 @@ async def test_live_ignored_entity_prevents_flag(hass: HomeAssistant) -> None:
 
     coord = make_coordinator(hass, options={"ignore_labels": ["haghs_ignore"]})
 
-    assert coord._calc_dead_devices() == ([], 0)
+    assert device_check(coord._calc_dead_devices()) == ([], 0)
 
 
 async def test_devices_without_entities_ignored(hass: HomeAssistant) -> None:
@@ -202,7 +202,7 @@ async def test_devices_without_entities_ignored(hass: HomeAssistant) -> None:
 
     coord = make_coordinator(hass)
 
-    assert coord._calc_dead_devices() == ([], 0)
+    assert device_check(coord._calc_dead_devices()) == ([], 0)
 
 
 async def test_dead_devices_skipped_during_startup(hass: HomeAssistant) -> None:
@@ -213,7 +213,7 @@ async def test_dead_devices_skipped_during_startup(hass: HomeAssistant) -> None:
 
     coord = make_coordinator(hass)
 
-    assert coord._calc_dead_devices() == ([], 0)
+    assert device_check(coord._calc_dead_devices()) == ([], 0)
 
 
 async def test_list_cap_keeps_full_count(hass: HomeAssistant, monkeypatch) -> None:
@@ -224,7 +224,7 @@ async def test_list_cap_keeps_full_count(hass: HomeAssistant, monkeypatch) -> No
         _make_entity(hass, device.id, f"cap_{index}_a")
 
     coord = make_coordinator(hass)
-    dead_list, dead_count = coord._calc_dead_devices()
+    dead_list, dead_count = device_check(coord._calc_dead_devices())
 
     assert dead_count == 2
     assert len(dead_list) == 1
@@ -285,7 +285,7 @@ async def test_registry_entry_without_state_is_skipped(hass: HomeAssistant) -> N
     )
 
     coord = make_coordinator(hass)
-    dead_list, dead_count = coord._calc_dead_devices()
+    dead_list, dead_count = device_check(coord._calc_dead_devices())
 
     assert dead_count == 1
     assert dead_list == ["no_state"]
@@ -304,7 +304,7 @@ async def test_vanished_device_is_skipped(hass: HomeAssistant, monkeypatch) -> N
 
     coord = make_coordinator(hass)
 
-    assert coord._calc_dead_devices() == ([], 0)
+    assert device_check(coord._calc_dead_devices()) == ([], 0)
 
 
 async def test_device_ignore_uses_label_id_not_display_name(hass: HomeAssistant) -> None:
@@ -318,13 +318,13 @@ async def test_device_ignore_uses_label_id_not_display_name(hass: HomeAssistant)
     device = _make_device(hass, "renamed_label_device")
     _make_entity(hass, device.id, "renamed_label_entity")
     coord = make_coordinator(hass, options={"ignore_labels": [label.label_id]})
-    assert coord._calc_dead_devices() == (["renamed_label_device"], 1)
+    assert device_check(coord._calc_dead_devices()) == (["renamed_label_device"], 1)
 
     dr.async_get(hass).async_update_device(device.id, labels={label.label_id})
-    assert coord._calc_dead_devices() == ([], 0)
+    assert device_check(coord._calc_dead_devices()) == ([], 0)
 
     wrong_id_coord = make_coordinator(hass, options={"ignore_labels": [label.name]})
-    assert wrong_id_coord._calc_dead_devices() == (["renamed_label_device"], 1)
+    assert device_check(wrong_id_coord._calc_dead_devices()) == (["renamed_label_device"], 1)
 
 
 async def test_device_label_not_selected_does_not_exclude(hass: HomeAssistant) -> None:
@@ -335,7 +335,7 @@ async def test_device_label_not_selected_does_not_exclude(hass: HomeAssistant) -
     dr.async_get(hass).async_update_device(device.id, labels={label.label_id})
 
     coord = make_coordinator(hass, options={"ignore_labels": []})
-    assert coord._calc_dead_devices() == (["unselected_label_device"], 1)
+    assert device_check(coord._calc_dead_devices()) == (["unselected_label_device"], 1)
 
 
 async def test_dead_entity_without_device_is_not_dead_device(hass: HomeAssistant) -> None:
@@ -354,7 +354,7 @@ async def test_dead_entity_without_device_is_not_dead_device(hass: HomeAssistant
     hass.states.get(entity.entity_id).last_changed = dt_util.utcnow() - timedelta(minutes=30)
 
     coord = make_coordinator(hass, options={"ignore_labels": [label.label_id]})
-    assert coord._calc_dead_devices() == ([], 0)
+    assert device_check(coord._calc_dead_devices()) == ([], 0)
 
 
 async def test_label_on_other_device_does_not_exclude(hass: HomeAssistant) -> None:
@@ -368,7 +368,7 @@ async def test_label_on_other_device_does_not_exclude(hass: HomeAssistant) -> No
     assert er.async_get(hass).async_get(other_entity_id).device_id == other_device.id
 
     coord = make_coordinator(hass, options={"ignore_labels": [label.label_id]})
-    assert coord._calc_dead_devices() == (["other_device"], 1)
+    assert device_check(coord._calc_dead_devices()) == (["other_device"], 1)
 
 
 @pytest.mark.parametrize(
@@ -428,7 +428,7 @@ async def test_143_dead_device_unknown_domain_hypotheses(
         dr.async_get(hass).async_update_device(device.id, labels={label.label_id})
 
     coord = make_coordinator(hass, options={"ignore_labels": [label.label_id]})
-    actual = coord._calc_dead_devices()
+    actual = device_check(coord._calc_dead_devices())
     expected_count = 0 if ignored else expected_unlabeled_count
     expected_names = [scenario] if expected_count else []
 
@@ -503,5 +503,5 @@ async def test_area_ignore_dead_device_results_preserve_full_outage_rule(
         ({label.label_id}, (["area_dead_control"], 1)),
     ):
         areas.async_update(ignored.id, labels=labels)
-        actual = coord._calc_dead_devices()
+        actual = device_check(coord._calc_dead_devices())
         assert actual == expected, f"actual={actual}, expected={expected}"

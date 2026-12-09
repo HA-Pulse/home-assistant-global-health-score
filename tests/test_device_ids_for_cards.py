@@ -19,9 +19,9 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.const import DOMAIN
-from custom_components.haghs.coordinator import _device_ids, _DeviceList
+from custom_components.haghs.coordinator import _DeviceList
 from custom_components.haghs.sensor import HaghsSensor
-from tests.factories import make_coordinator
+from tests.factories import device_check, make_coordinator
 
 CAP = 100  # DEAD_DEVICE_LIST_CAP and EMPTY_DEVICE_LIST_CAP
 
@@ -68,21 +68,21 @@ async def test_dead_device_ids_follow_the_names(hass: HomeAssistant) -> None:
     for name, device in devices.items():
         _dead_entity(hass, device.id, name.replace(" ", "_"))
     result = _coordinator(hass)._calc_dead_devices()
-    assert result == (["attic sensor", "kitchen plug"], 2)
+    assert device_check(result) == (["attic sensor", "kitchen plug"], 2)
     assert result.ids == [devices["attic sensor"].id, devices["kitchen plug"].id]
 
 
 async def test_empty_device_ids_follow_the_names(hass: HomeAssistant) -> None:
     devices = {name: _device(hass, name, name) for name in ("zigbee leftover", "bridge ghost")}
     result = _coordinator(hass)._calc_empty_devices()
-    assert result == (["bridge ghost", "zigbee leftover"], 2)
+    assert device_check(result) == (["bridge ghost", "zigbee leftover"], 2)
     assert result.ids == [devices["bridge ghost"].id, devices["zigbee leftover"].id]
 
 
 async def test_duplicate_names_keep_every_id(hass: HomeAssistant) -> None:
     first, second = _device(hass, "a", "Plug"), _device(hass, "b", "Plug")
     result = _coordinator(hass)._calc_empty_devices()
-    assert result == (["Plug", "Plug"], 2)
+    assert device_check(result) == (["Plug", "Plug"], 2)
     assert result.ids == sorted([first.id, second.id])
 
 
@@ -96,7 +96,7 @@ async def test_ids_are_capped_with_the_names(hass: HomeAssistant, kind: str) -> 
             _dead_entity(hass, devices[name].id, f"entity_{index:03d}")
     coord = _coordinator(hass)
     result = coord._calc_dead_devices() if kind == "dead" else coord._calc_empty_devices()
-    names, count = result
+    names, count = device_check(result)
     assert count == CAP + 5
     assert len(names) == len(result.ids) == CAP
     assert result.ids == [devices[name].id for name in names]
@@ -128,5 +128,5 @@ def test_ids_stay_out_of_the_recorder() -> None:
 async def test_neutral_result_and_fallback_have_no_ids(hass: HomeAssistant) -> None:
     neutral = make_coordinator(hass)._neutral_result()
     assert (neutral["dead_device_ids"], neutral["empty_device_ids"]) == ([], [])
-    assert _device_ids(([], 0)) == []  # the informational fallback of a failed check
-    assert _device_ids(_DeviceList([("a", "1")], 1)) == ["1"]
+    assert _DeviceList() == _DeviceList([], 0, [])  # the informational fallback of a failed check
+    assert _DeviceList.from_pairs([("a", "1")], 1) == _DeviceList(["a"], 1, ["1"])

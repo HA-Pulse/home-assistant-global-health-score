@@ -24,7 +24,7 @@ from custom_components.haghs import coordinator as coordinator_module
 from custom_components.haghs.const import CONF_IGNORE_LABELS, DOMAIN
 from custom_components.haghs.coordinator import _HardwareResult
 from custom_components.haghs.sensor import HaghsSensor
-from tests.factories import make_coordinator, via
+from tests.factories import device_check, make_coordinator, via
 
 CAP = 100  # EMPTY_DEVICE_LIST_CAP, same as DEAD_DEVICE_LIST_CAP
 
@@ -81,7 +81,7 @@ async def test_device_without_entity_is_reported(hass) -> None:
     disabled_only = _device(hass, "sleeper")
     _entity(hass, disabled_only.id, "sleeper_power", disabled_by=er.RegistryEntryDisabler.USER)
 
-    assert _coordinator(hass)._calc_empty_devices() == (["leftover"], 1)
+    assert device_check(_coordinator(hass)._calc_empty_devices()) == (["leftover"], 1)
 
 
 async def test_hub_service_and_disabled_devices_are_not_reported(hass) -> None:
@@ -93,7 +93,7 @@ async def test_hub_service_and_disabled_devices_are_not_reported(hass) -> None:
     disabled = _device(hass, "off")
     dr.async_get(hass).async_update_device(disabled.id, disabled_by=dr.DeviceEntryDisabler.USER)
 
-    assert _coordinator(hass)._calc_empty_devices() == ([], 0)
+    assert device_check(_coordinator(hass)._calc_empty_devices()) == ([], 0)
 
 
 @pytest.mark.parametrize(
@@ -103,7 +103,7 @@ async def test_hub_service_and_disabled_devices_are_not_reported(hass) -> None:
 async def test_device_of_a_not_loaded_entry_is_not_reported(hass, state) -> None:
     _device(hass, "waiting", owner=_owner(hass, state))
 
-    assert _coordinator(hass)._calc_empty_devices() == ([], 0)
+    assert device_check(_coordinator(hass)._calc_empty_devices()) == ([], 0)
 
 
 async def test_every_config_entry_of_the_device_must_be_loaded(hass, monkeypatch) -> None:
@@ -115,11 +115,11 @@ async def test_every_config_entry_of_the_device_must_be_loaded(hass, monkeypatch
         coordinator_module, "_device_config_entry_ids", lambda _: {first.entry_id, second.entry_id}
     )
 
-    assert _coordinator(hass)._calc_empty_devices() == ([], 0)
+    assert device_check(_coordinator(hass)._calc_empty_devices()) == ([], 0)
     object.__setattr__(second, "state", ConfigEntryState.LOADED)
-    assert _coordinator(hass)._calc_empty_devices() == (["shared"], 1)
+    assert device_check(_coordinator(hass)._calc_empty_devices()) == (["shared"], 1)
     monkeypatch.setattr(coordinator_module, "_device_config_entry_ids", lambda _: set())
-    assert _coordinator(hass)._calc_empty_devices() == ([], 0)
+    assert device_check(_coordinator(hass)._calc_empty_devices()) == ([], 0)
 
 
 def test_config_entry_ids_across_ha_versions() -> None:
@@ -134,12 +134,12 @@ async def test_registries_not_ready_and_boot_grace_defer_the_check(hass) -> None
     _device(hass, "leftover")
     coord = make_coordinator(hass)
     coord._registries_ready = False
-    assert coord._calc_empty_devices() == ([], 0)
+    assert device_check(coord._calc_empty_devices()) == ([], 0)
 
     coord = _coordinator(hass, boot_age_minutes=2)  # below the 5-minute zombie grace
-    assert coord._calc_empty_devices() == ([], 0)
+    assert device_check(coord._calc_empty_devices()) == ([], 0)
     coord._boot_time = dt_util.utcnow() - timedelta(minutes=6)
-    assert coord._calc_empty_devices() == (["leftover"], 1)
+    assert device_check(coord._calc_empty_devices()) == (["leftover"], 1)
 
 
 async def test_ignore_label_on_device_or_area_skips_it(hass) -> None:
@@ -154,8 +154,11 @@ async def test_ignore_label_on_device_or_area_skips_it(hass) -> None:
     _device(hass, "plain")
 
     coord = _coordinator(hass, options={CONF_IGNORE_LABELS: [label.label_id]})
-    assert coord._calc_empty_devices() == (["plain"], 1)
-    assert _coordinator(hass)._calc_empty_devices() == (["in_attic", "labelled", "plain"], 3)
+    assert device_check(coord._calc_empty_devices()) == (["plain"], 1)
+    assert device_check(_coordinator(hass)._calc_empty_devices()) == (
+        ["in_attic", "labelled", "plain"],
+        3,
+    )
 
 
 async def test_list_is_capped_sorted_and_uses_the_display_name(hass) -> None:
@@ -165,7 +168,7 @@ async def test_list_is_capped_sorted_and_uses_the_display_name(hass) -> None:
     renamed = _device(hass, "zzz", owner=owner)
     dr.async_get(hass).async_update_device(renamed.id, name_by_user="aaa renamed")
 
-    names, count = _coordinator(hass)._calc_empty_devices()
+    names, count = device_check(_coordinator(hass)._calc_empty_devices())
     assert count == CAP + 21
     assert names == ["aaa renamed"] + [f"dev {index:03d}" for index in range(CAP - 1)]
 
@@ -183,7 +186,10 @@ async def test_device_without_any_name_is_listed_by_its_id(hass) -> None:
     assert unnamed.name_by_user is None
     assert named.name == "named"
 
-    assert _coordinator(hass)._calc_empty_devices() == (sorted(["named", unnamed.id]), 2)
+    assert device_check(_coordinator(hass)._calc_empty_devices()) == (
+        sorted(["named", unnamed.id]),
+        2,
+    )
 
 
 @pytest.mark.parametrize("empty", [0, 2])
