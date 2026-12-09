@@ -3,7 +3,7 @@
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
 import {
-  buildModel, format, isExternal, pointsLabel, selectEntry, visibleRows,
+  TILE_ROWS, buildModel, format, isExternal, loadTexts, pointsLabel, selectEntry, visibleRows,
 } from "./view-model.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -66,6 +66,8 @@ class HaghsPanel extends HTMLElement {
     this._language = null;
     this._expanded = new Set();
     this._entryId = null;
+    this._search = undefined;
+    this._redrawOnBlur = false;
     this._drawn = null;
   }
 
@@ -99,26 +101,10 @@ class HaghsPanel extends HTMLElement {
   }
 
   async _loadTexts(hass, language) {
-    if (language === "en" || typeof hass?.callWS !== "function") {
-      this._texts = EN;
-      this._update(true);
-      return;
-    }
-    try {
-      const result = await hass.callWS({
-        type: "frontend/get_translations", language, category: "common", integration: ["haghs"],
-      });
-      if (language !== this._language) return;
-      const prefix = "component.haghs.common.";
-      const texts = { ...EN };
-      for (const [key, value] of Object.entries(result?.resources ?? {})) {
-        if (key.startsWith(prefix) && typeof value === "string") texts[key.slice(prefix.length)] = value;
-      }
-      this._texts = texts;
-    } catch {
-      // No translations (old HA, lost connection): English always ships with the panel.
-      this._texts = EN;
-    }
+    const callWS = typeof hass?.callWS === "function" ? (message) => hass.callWS(message) : null;
+    const texts = await loadTexts(callWS, language, EN);
+    if (language !== this._language) return; // the user switched language meanwhile: the newer load wins
+    this._texts = texts;
     this._update(true);
   }
 
@@ -129,13 +115,24 @@ class HaghsPanel extends HTMLElement {
   _update(force = false) {
     if (!this._hass || !this.isConnected) return;
     const entries = this._entries();
+    const search = window.location.search;
+    if (search !== this._search) {
+      // A new ?config_entry= (the link in an entry's options) wins over an earlier pick in the selector.
+      this._search = search;
+      this._entryId = null;
+    }
     const chosen = this._entryId ? entries.find((item) => item.entry_id === this._entryId) : null;
-    const entry = chosen ?? selectEntry(entries, window.location.search);
+    const entry = chosen ?? selectEntry(entries, search);
     const stateObj = entry?.entity_id ? this._hass.states[entry.entity_id] : undefined;
     const dark = Boolean(this._hass.themes?.darkMode);
     // `hass` changes on every state change in HA: redraw only when what this page shows changed.
     const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length];
     if (!force && this._drawn && key.every((value, index) => value === this._drawn[index])) return;
+    if (!force && this._root.activeElement?.tagName === "SELECT") {
+      this._redrawOnBlur = true; // never close the entry selector under the user's cursor
+      return;
+    }
+    this._redrawOnBlur = false;
     this._drawn = key;
     this.classList.toggle("dark", dark);
     this._render(entries, entry, stateObj);
@@ -207,6 +204,9 @@ class HaghsPanel extends HTMLElement {
         this._entryId = select.value;
         this._update(true);
       });
+      select.addEventListener("blur", () => {
+        if (this._redrawOnBlur) this._update(true);
+      });
       bar.append(select);
     } else if (entry?.title) {
       bar.append(el("span", "entry", entry.title));
@@ -218,7 +218,7 @@ class HaghsPanel extends HTMLElement {
     const card = el("section", "card");
     card.style.setProperty("--band", BAND_COLOR[model.band] ?? "var(--hg-crit)");
     const head = el("div", "card-head");
-    head.append(el("span", "t", this._t("panel_score_title")), el("span", "cap", "// score"));
+    head.append(el("span", "t", this._t("panel_score_title")), el("span", "cap", this._t("panel_cap_score")));
     card.append(head);
 
     const wrap = el("div", "gauge-wrap");
@@ -270,7 +270,7 @@ class HaghsPanel extends HTMLElement {
       list.append(item);
     }
     box.append(list);
-    if (shown.more > 0 || expanded) {
+    if (tile.rows.length > TILE_ROWS) { // only a tile with more rows than fit has something to open or close
       const toggle = el("button", "more",
         expanded ? this._t("panel_less") : this._t("panel_more", { count: shown.more }));
       toggle.type = "button";
@@ -304,7 +304,7 @@ class HaghsPanel extends HTMLElement {
   _advisorCard(model) {
     const card = el("section", "card");
     const head = el("div", "card-head");
-    head.append(el("span", "t", this._t("panel_advisor")), el("span", "cap", "// what moves the score"));
+    head.append(el("span", "t", this._t("panel_advisor")), el("span", "cap", this._t("panel_cap_advisor")));
     card.append(head);
     if (model.allClear) {
       card.append(el("div", "clear", this._t("panel_all_clear")));
@@ -322,7 +322,7 @@ class HaghsPanel extends HTMLElement {
 
   _appendNotes(card, model) {
     if (!model.notes.length) return;
-    card.append(el("div", "section-label", "// notes without points"));
+    card.append(el("div", "section-label", this._t("panel_cap_notes")));
     const list = el("ul", "rows");
     for (const row of model.notes) list.append(this._row(row, "info", true));
     card.append(list);

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import {
   APPLICATION_SOURCES, HARDWARE_SOURCES, LINKS, TILE_ROWS, advisorRows, band, buildModel, format, isExternal,
-  noteRows, pointsLabel, selectEntry, tileRows, visibleRows,
+  loadTexts, noteRows, pointsLabel, selectEntry, tileRows, visibleRows,
 } from "../../custom_components/haghs/panel/frontend/view-model.js";
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/${name}.json`, import.meta.url)));
@@ -186,3 +186,36 @@ test("model: missing or broken attributes never throw", () => {
   assert.deepEqual(model.sensorText, []);
   assert.equal(buildModel({ entity_id: "sensor.s", state: "50" }, EN).statusWord, "Critical");
 });
+
+test("only the Config-Audit bonus is a bonus; a positive floor adjustment is not", () => {
+  const entries = [entry("floor_0", "application", 30), entry("config_bonus", "application", 5),
+    entry("backup", "application", -30)];
+  const bonusBySource = Object.fromEntries(advisorRows(entries, EN).map((row) => [row.source, row.bonus]));
+  assert.deepEqual(bonusBySource, { backup: false, floor_0: false, config_bonus: true });
+  assert.deepEqual(tileRows(entries, "application", EN).map((row) => [row.source, row.bonus]),
+    [["backup", false], ["config_bonus", true], ["floor_0", false]]);
+});
+
+test("texts: English needs no request, a translation fills its keys over English", async () => {
+  const calls = [];
+  assert.equal(await loadTexts(async (m) => calls.push(m), "en", EN), EN);
+  assert.equal(await loadTexts(null, "de", EN), EN);
+  assert.deepEqual(calls, []);
+  const texts = await loadTexts(async (message) => {
+    calls.push(message);
+    return { resources: { "component.haghs.common.panel_advisor": "Berater", "component.other.common.x": "y",
+      "component.haghs.common.panel_less": 3 } };
+  }, "de", EN);
+  assert.deepEqual(calls, [{ type: "frontend/get_translations", language: "de", category: "common",
+    integration: ["haghs"] }]);
+  assert.deepEqual(texts, { ...EN, panel_advisor: "Berater" });
+});
+
+test("texts: a failed request shows English and warns in the console", async () => {
+  const warnings = [];
+  const error = new Error("connection lost");
+  const texts = await loadTexts(async () => { throw error; }, "de", EN, (...args) => warnings.push(args));
+  assert.equal(texts, EN);
+  assert.deepEqual(warnings, [["HAGHS panel: no de texts, showing English", error]]);
+});
+

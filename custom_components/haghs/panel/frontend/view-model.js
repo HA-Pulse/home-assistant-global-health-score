@@ -74,7 +74,7 @@ export function tileRows(entries, pillar, texts) {
       source: entry.source,
       label: format(texts, `panel_source_${entry.source}`),
       points: entry.points,
-      bonus: entry.points > 0,
+      bonus: entry.source === "config_bonus", // a positive floor adjustment is no bonus
     }));
 }
 
@@ -102,7 +102,7 @@ export function advisorRows(entries, texts) {
       subtitle: format(texts, subtitleKey),
       points: entry.points,
       chip: format(texts, "panel_points", { points: pointsLabel(entry.points) }),
-      bonus: entry.points > 0,
+      bonus: entry.source === "config_bonus", // a positive floor adjustment is no bonus
       href: LINKS[entry.source] ?? null,
     };
   });
@@ -205,4 +205,24 @@ export function selectEntry(entries, search) {
 export function visibleRows(rows, expanded) {
   if (expanded || rows.length <= TILE_ROWS) return { rows, more: 0 };
   return { rows: rows.slice(0, TILE_ROWS - 1), more: rows.length - (TILE_ROWS - 1) };
+}
+
+// The panel's texts in the user's language: English for every key HA has no translation for. A failed request
+// (old HA, lost connection) leaves the page in English and says so in the browser console.
+export async function loadTexts(callWS, language, fallback, warn = console.warn) {
+  if (language === "en" || typeof callWS !== "function") return fallback;
+  try {
+    const result = await callWS({
+      type: "frontend/get_translations", language, category: "common", integration: ["haghs"],
+    });
+    const prefix = "component.haghs.common.";
+    const texts = { ...fallback };
+    for (const [key, value] of Object.entries(result?.resources ?? {})) {
+      if (key.startsWith(prefix) && typeof value === "string") texts[key.slice(prefix.length)] = value;
+    }
+    return texts;
+  } catch (error) {
+    warn(`HAGHS panel: no ${language} texts, showing English`, error);
+    return fallback;
+  }
 }

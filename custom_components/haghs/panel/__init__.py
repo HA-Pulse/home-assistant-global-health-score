@@ -35,6 +35,7 @@ class _PanelState:
     """Process-wide panel state: one panel for the domain, fed by every loaded entry."""
 
     static_registered: bool = False
+    registered: bool = False  # the panel at /haghs is HAGHS's own
     version: str = ""
     # entry_id -> show the sidebar item, in setup order
     entries: dict[str, bool] = field(default_factory=dict)
@@ -87,9 +88,11 @@ def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
             "entries": entries,
         },
         require_admin=True,
-        update=True,
+        # The first registration never takes over a panel someone else put at /haghs (it raises instead).
+        update=state.registered,
         show_in_sidebar=any(state.entries.values()),
     )
+    state.registered = True
 
 
 async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -123,7 +126,7 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     @callback
     def _async_entity_renamed(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
         """Follow a renamed score sensor so the panel keeps finding it."""
-        if entry.entry_id in state.entries:
+        if entry.entry_id in state.entries and state.registered:
             _async_register(hass, state)
 
     @callback
@@ -151,7 +154,12 @@ def async_unload_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     state = hass.data.get(DATA_PANEL)
     if state is None or state.entries.pop(entry.entry_id, None) is None:
         return
+    if (
+        not state.registered
+    ):  # the registration failed: nothing of HAGHS's at /haghs to update or remove
+        return
     if state.entries:
         _async_register(hass, state)
     else:
         frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
+        state.registered = False

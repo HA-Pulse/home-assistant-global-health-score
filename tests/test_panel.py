@@ -7,7 +7,9 @@ neither (no `hass_frontend` package), so these tests provide `hass.http` and mar
 from __future__ import annotations
 
 import json
+import logging
 import os
+import sys
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -267,6 +269,51 @@ async def test_a_renamed_entry_reaches_the_entry_picker(hass: HomeAssistant) -> 
     registered = _panel(hass)
     assert registered is not None
     assert [e["title"] for e in registered["config"]["entries"]] == ["Cabin"]
+
+
+def test_a_removed_panel_package_loads_as_none_without_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="custom_components.haghs")
+    with patch.dict(sys.modules, {"custom_components.haghs.panel": None}):
+        assert haghs_init._load_panel() is None
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("DEBUG", "HAGHS: The panel package is not installed")
+    ]
+
+
+def test_a_panel_that_cannot_import_logs_one_warning(caplog: pytest.LogCaptureFixture) -> None:
+    """An HA API the panel imports moved: the panel is off, the log says why."""
+    moved = ImportError(
+        "cannot import name 'StaticPathConfig' from 'homeassistant.components.http'"
+    )
+    with patch.object(haghs_init.importlib, "import_module", side_effect=moved):
+        assert haghs_init._load_panel() is None
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("WARNING", "HAGHS: Could not load the HAGHS panel")
+    ]
+    assert caplog.records[0].exc_info is not None
+    assert caplog.records[0].exc_info[1] is moved
+
+
+def test_the_shipped_panel_package_loads() -> None:
+    assert haghs_init._load_panel() is panel
+
+
+async def test_a_panel_someone_else_put_at_haghs_is_left_alone(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    _web(hass)
+    frontend.async_register_built_in_panel(
+        hass, "iframe", "Other", "mdi:web", frontend_url_path="haghs", config={"url": "/x"}
+    )
+    entry = _entry(hass)
+    await _setup(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    assert [r.levelname for r in caplog.records if "HAGHS panel" in r.getMessage()] == ["WARNING"]
+    assert (_panel(hass) or {}).get("component_name") == "iframe"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert (_panel(hass) or {}).get("component_name") == "iframe"
 
 
 async def test_without_the_panel_package_the_integration_works(hass: HomeAssistant) -> None:

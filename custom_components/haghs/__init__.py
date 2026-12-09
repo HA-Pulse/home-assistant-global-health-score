@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import importlib
 import logging
+from types import ModuleType
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -37,11 +39,24 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[str] = ["sensor"]
 
-# The panel is removable like a module: without the `panel` package the score sensor works as before.
-try:
-    from . import panel
-except ImportError:  # pragma: no cover - only when the panel package was removed
-    panel = None  # type: ignore[assignment]
+
+def _load_panel() -> ModuleType | None:
+    """The panel package, or None: the score sensor works as before without it.
+
+    The panel is removable like a module, so a missing package is expected (debug). Any other import
+    error (an HA frontend API the panel imports moved) logs one warning instead of hiding the panel.
+    """
+    try:
+        return importlib.import_module(".panel", __package__)
+    except ImportError as err:
+        if isinstance(err, ModuleNotFoundError) and err.name == f"{__package__}.panel":
+            _LOGGER.debug("HAGHS: The panel package is not installed")
+        else:
+            _LOGGER.warning("HAGHS: Could not load the HAGHS panel", exc_info=True)
+        return None
+
+
+panel = _load_panel()
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: HaghsConfigEntry) -> bool:
