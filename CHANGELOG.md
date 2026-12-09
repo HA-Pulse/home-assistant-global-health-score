@@ -7,9 +7,10 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ### Roadmap: v2.6 issues
 
-The roadmap lists the two issues of the v2.6 milestone: Backup Health when no
-backup is detected (#254) and the question whether ignore rules on the Core
-update entity switch off Core lag (#256). Documentation only. Files changed:
+The roadmap lists the issues of the v2.6 milestone: Backup Health when no
+backup is detected (#254), the question whether ignore rules on the Core
+update entity switch off Core lag (#256), score deductions as an attribute
+(#266) and the HAGHS panel (#267). Documentation only. Files changed:
 `ROADMAP.md`, `CHANGELOG.md`.
 
 ### Code cleanup before v2.6
