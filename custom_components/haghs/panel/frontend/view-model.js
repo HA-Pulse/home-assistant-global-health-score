@@ -249,3 +249,25 @@ export async function loadTexts(callWS, language, fallback, warn = console.warn)
     return fallback;
   }
 }
+
+// Whether a theme colour ("#111", "#1c1c1c", "rgb(28, 28, 28)") is dark. HA does not always set
+// `hass.themes.darkMode` when the browser's dark scheme picks the dark default theme, so the panel also reads the
+// background colour it is drawn on.
+export function isDarkColor(value) {
+  const text = String(value ?? "").trim();
+  let rgb = null;
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text);
+  if (hex) {
+    const digits = hex[1].length === 3 ? [...hex[1]].map((d) => d + d) : hex[1].match(/../g);
+    rgb = digits.map((d) => Number.parseInt(d, 16));
+  } else {
+    const fn = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(text);
+    if (fn) rgb = fn.slice(1, 4).map(Number);
+  }
+  if (!rgb) return false;
+  const [r, g, b] = rgb.map((c) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.2;
+}

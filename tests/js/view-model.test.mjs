@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import {
   APPLICATION_SOURCES, HARDWARE_SOURCES, LINKS, TILE_ROWS, advisorRows, band, buildModel, format, isExternal,
-  formulaLine, loadTexts, noteRows, pointsLabel, rowKind, selectEntry, tileRows, visibleRows,
+  formulaLine, isDarkColor, loadTexts, noteRows, pointsLabel, rowKind, selectEntry, tileRows, visibleRows,
 } from "../../custom_components/haghs/panel/frontend/view-model.js";
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/${name}.json`, import.meta.url)));
@@ -244,4 +244,17 @@ test("advisor badges: bonus as tip, points given back as information, deductions
   assert.equal(rowKind({ bonus: false, points: -10 }, "critical"), "crit");
   assert.equal(rowKind({ bonus: false, points: -10 }, "attention"), "warn");
   assert.equal(rowKind({ bonus: false, points: -1 }, "healthy"), "warn");
+});
+
+test("dark theme colours: HA's dark and light backgrounds, rgb() and nonsense", () => {
+  assert.equal(isDarkColor("#111111"), true);
+  assert.equal(isDarkColor(" #1c1c1c "), true);
+  assert.equal(isDarkColor("#111"), true);
+  assert.equal(isDarkColor("rgb(17, 17, 17)"), true);
+  assert.equal(isDarkColor("#fafafa"), false);
+  assert.equal(isDarkColor("rgba(250, 250, 250, 1)"), false);
+  assert.equal(isDarkColor("#808080"), false);
+  assert.equal(isDarkColor(""), false);
+  assert.equal(isDarkColor(undefined), false);
+  assert.equal(isDarkColor("var(--x)"), false);
 });

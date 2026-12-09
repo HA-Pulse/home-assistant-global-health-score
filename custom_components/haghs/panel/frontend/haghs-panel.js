@@ -3,7 +3,7 @@
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
 import {
-  TILE_ROWS, buildModel, format, isExternal, loadTexts, pointsLabel, rowKind, selectEntry, visibleRows,
+  TILE_ROWS, buildModel, format, isDarkColor, isExternal, loadTexts, pointsLabel, rowKind, selectEntry, visibleRows,
 } from "./view-model.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -130,7 +130,8 @@ class HaghsPanel extends HTMLElement {
     const chosen = this._entryId ? entries.find((item) => item.entry_id === this._entryId) : null;
     const entry = chosen ?? selectEntry(entries, search);
     const stateObj = entry?.entity_id ? this._hass.states[entry.entity_id] : undefined;
-    const dark = Boolean(this._hass.themes?.darkMode);
+    const dark = this._hass.themes?.darkMode === true
+      || isDarkColor(getComputedStyle(this).getPropertyValue("--primary-background-color"));
     // `hass` changes on every state change in HA: redraw only when what this page shows changed.
     const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length];
     if (!force && this._drawn && key.every((value, index) => value === this._drawn[index])) return;
