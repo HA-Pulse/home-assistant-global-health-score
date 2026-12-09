@@ -3,7 +3,7 @@
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
 import {
-  TILE_ROWS, buildModel, format, isExternal, loadTexts, pointsLabel, selectEntry, visibleRows,
+  TILE_ROWS, buildModel, format, isExternal, loadTexts, pointsLabel, rowKind, selectEntry, visibleRows,
 } from "./view-model.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -20,6 +20,7 @@ const ICONS = {
 const SOURCE_ICON = { updates: "refresh", core_lag: "refresh", repairs: "wrench", integrations: "wrench" };
 const BAND_COLOR = { healthy: "var(--hg-accent)", attention: "var(--hg-warn)", critical: "var(--hg-crit)" };
 const KIND_ICON = { tip: "bulb", info: "info" };
+const SELECT_HOLD_MS = 10_000;
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -68,7 +69,8 @@ class HaghsPanel extends HTMLElement {
     this._entryId = null;
     this._search = undefined;
     this._redrawOnBlur = false;
-    this._selectBusy = false;
+    this._selectBusyUntil = 0;
+    this._holdTimer = null;
     this._shownEntryId = undefined;
     this._sensorTextOpen = false;
     this._drawn = null;
@@ -132,8 +134,15 @@ class HaghsPanel extends HTMLElement {
     // `hass` changes on every state change in HA: redraw only when what this page shows changed.
     const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length];
     if (!force && this._drawn && key.every((value, index) => value === this._drawn[index])) return;
-    if (!fromSelect && this._selectBusy) {
-      this._redrawOnBlur = true; // never close the entry selector while the user works it, not even when forced
+    const held = this._selectBusyUntil - Date.now();
+    if (!fromSelect && held > 0) {
+      // Never close the entry selector while the user works it, not even when forced; at the latest after
+      // SELECT_HOLD_MS the page catches up (a picker closed with Escape or on the same entry fires no change).
+      this._redrawOnBlur = true;
+      this._holdTimer ??= setTimeout(() => {
+        this._holdTimer = null;
+        this._update(true);
+      }, held);
       return;
     }
     this._redrawOnBlur = false;
@@ -222,17 +231,17 @@ class HaghsPanel extends HTMLElement {
         select.append(option);
       }
       const busy = () => {
-        this._selectBusy = true; // open with the mouse or worked with the keyboard: hold redraws
+        this._selectBusyUntil = Date.now() + SELECT_HOLD_MS; // opened or worked with the keyboard: hold redraws
       };
       select.addEventListener("pointerdown", busy);
       select.addEventListener("keydown", busy);
       select.addEventListener("change", () => {
-        this._selectBusy = false;
+        this._selectBusyUntil = 0;
         this._entryId = select.value;
         this._update(true, true);
       });
       select.addEventListener("blur", () => {
-        this._selectBusy = false;
+        this._selectBusyUntil = 0;
         if (this._redrawOnBlur) this._update(true);
       });
       bar.append(select);
@@ -340,8 +349,7 @@ class HaghsPanel extends HTMLElement {
       card.append(el("div", "clear", this._t("panel_all_clear")));
     } else {
       const list = el("ul", "rows");
-      const kind = model.band === "critical" ? "crit" : "warn";
-      for (const row of model.advisor) list.append(this._row(row, row.bonus ? "tip" : kind));
+      for (const row of model.advisor) list.append(this._row(row, rowKind(row, model.band)));
       card.append(list);
     }
     this._appendNotes(card, model);

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import {
   APPLICATION_SOURCES, HARDWARE_SOURCES, LINKS, TILE_ROWS, advisorRows, band, buildModel, format, isExternal,
-  loadTexts, noteRows, pointsLabel, selectEntry, tileRows, visibleRows,
+  formulaLine, loadTexts, noteRows, pointsLabel, rowKind, selectEntry, tileRows, visibleRows,
 } from "../../custom_components/haghs/panel/frontend/view-model.js";
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/${name}.json`, import.meta.url)));
@@ -228,4 +228,20 @@ test("notes: an overdue sensor that is watched counts under stale, not as a note
   assert.deepEqual(notes({ ...base, stale_watch_entities: ["sensor.a", "sensor.b", "sensor.c"] }), []);
   assert.equal(notes({ stale_candidate_count: 1, stale_watch_entities: "broken" })[0].text,
     "1 sensor has not reported for a while");
+});
+
+test("formula: the arrow only when the shown pillar scores give the score", () => {
+  assert.equal(formulaLine(100, 95, 97), "(100 × 0.4) + (95 × 0.6) → 97");
+  // hardware 87.6 is shown as 87: 87 × 0.4 + 90 × 0.6 = 88.8, the sensor says 89
+  assert.equal(formulaLine(87, 90, 89), "(87 × 0.4) + (90 × 0.6) ≈ 89");
+  assert.equal(formulaLine(0, 0, 0), "(0 × 0.4) + (0 × 0.6) → 0");
+  assert.equal(formulaLine(null, 90, 89), null);
+});
+
+test("advisor badges: bonus as tip, points given back as information, deductions in the band colour", () => {
+  assert.equal(rowKind({ bonus: true, points: 5 }, "critical"), "tip");
+  assert.equal(rowKind({ bonus: false, points: 12 }, "critical"), "info");
+  assert.equal(rowKind({ bonus: false, points: -10 }, "critical"), "crit");
+  assert.equal(rowKind({ bonus: false, points: -10 }, "attention"), "warn");
+  assert.equal(rowKind({ bonus: false, points: -1 }, "healthy"), "warn");
 });

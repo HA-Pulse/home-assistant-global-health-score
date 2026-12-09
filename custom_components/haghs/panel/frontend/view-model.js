@@ -167,6 +167,22 @@ function pillarScore(attributes, key) {
 }
 
 // The state the panel shows for one score sensor (or why it shows none).
+// "(hw × 0.4) + (app × 0.6) → score". The sensor rounds the hardware pillar down before it is shown, the total
+// uses the unrounded value: when the shown numbers do not give the score, the line says "≈" instead of "→".
+export function formulaLine(hardware, application, score) {
+  if (hardware === null || application === null) return null;
+  const fromShown = Math.max(0, Math.min(100, Math.floor((hardware * 4 + application * 6) / 10)));
+  return `(${hardware} × 0.4) + (${application} × 0.6) ${fromShown === score ? "→" : "≈"} ${score}`;
+}
+
+// The badge of an advisor row: the bonus as a tip, a formula adjustment that gives points back as information,
+// every deduction in the colour of the score's band.
+export function rowKind(row, scoreBand) {
+  if (row.bonus) return "tip";
+  if (row.points > 0) return "info";
+  return scoreBand === "critical" ? "crit" : "warn";
+}
+
 export function buildModel(stateObj, texts) {
   if (!stateObj) return { status: "missing" };
   const score = Number(stateObj.state);
@@ -197,9 +213,7 @@ export function buildModel(stateObj, texts) {
     notes: noteRows(attributes, texts),
     sensorText: recommendations.split("\n").map((line) => line.trim()).filter(Boolean),
     incomplete: count(attributes, "pillar_fallback_count") > 0 || attributes.update_cycle_failed === true,
-    formula: hardware !== null && application !== null
-      ? `(${hardware} × 0.4) + (${application} × 0.6) → ${score}`
-      : null,
+    formula: formulaLine(hardware, application, score),
   };
 }
 
