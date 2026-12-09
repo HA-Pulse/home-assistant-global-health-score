@@ -155,11 +155,15 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 @callback
 def async_unload_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Remove this entry from the panel; the page stays until the last entry is deleted."""
+    """Remove this entry from the panel; the page stays until the last enabled entry is deleted or disabled."""
     state = hass.data.get(DATA_PANEL)
     if state is None or state.entries.pop(entry.entry_id, None) is None:
         return
     if not state.registered:  # the registration failed: nothing of HAGHS's at /haghs to update
+        return
+    if entry.disabled_by is not None and not _other_enabled_entry(hass, entry):
+        # Disabling sets disabled_by before the unload: no reload follows, so the page goes now.
+        _async_remove(hass, state)
         return
     # The last entry leaving keeps the page: saving options reloads the entry, and an open /haghs page must not
     # be sent away meanwhile. Without entries the sidebar item hides and the page points to the integration.
@@ -168,11 +172,24 @@ def async_unload_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 @callback
 def async_entry_removed(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """The last HAGHS entry was deleted: the panel goes with it."""
-    if any(other.entry_id != entry.entry_id for other in hass.config_entries.async_entries(DOMAIN)):
+    """The last enabled HAGHS entry was deleted: the panel goes with it (a disabled entry shows nothing)."""
+    if _other_enabled_entry(hass, entry):
         return
     state = hass.data.get(DATA_PANEL)
     if state is None or not state.registered:
         return
+    _async_remove(hass, state)
+
+
+def _other_enabled_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Another HAGHS entry that is not disabled; enabling a disabled one sets the panel up again."""
+    return any(
+        other.entry_id != entry.entry_id and other.disabled_by is None
+        for other in hass.config_entries.async_entries(DOMAIN)
+    )
+
+
+@callback
+def _async_remove(hass: HomeAssistant, state: _PanelState) -> None:
     frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
     state.registered = False

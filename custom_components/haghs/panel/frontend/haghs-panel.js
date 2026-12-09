@@ -3,7 +3,8 @@
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
 import {
-  TILE_ROWS, buildModel, format, isDarkColor, isExternal, loadTexts, pointsLabel, rowKind, selectEntry, visibleRows,
+  TILE_ROWS, buildModel, format, isDarkColor, isExternal, loadTexts, pointsLabel, rowKind, selectEntry, statusColor,
+  visibleRows,
 } from "./view-model.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -20,7 +21,6 @@ const ICONS = {
 const SOURCE_ICON = { updates: "refresh", core_lag: "refresh", repairs: "wrench", integrations: "wrench" };
 const BAND_COLOR = { healthy: "var(--hg-accent)", attention: "var(--hg-warn)", critical: "var(--hg-crit)" };
 const KIND_ICON = { tip: "bulb", info: "info" };
-const BAND_TEXT = { healthy: "var(--hg-accent-fg)" };
 const SELECT_HOLD_MS = 10_000;
 
 function el(tag, className, text) {
@@ -75,6 +75,9 @@ class HaghsPanel extends HTMLElement {
     this._shownEntryId = undefined;
     this._sensorTextOpen = false;
     this._drawn = null;
+    this._dark = false;
+    this._darkThemes = undefined;
+    this._darkRead = false;
   }
 
   set hass(hass) {
@@ -104,6 +107,7 @@ class HaghsPanel extends HTMLElement {
   }
 
   connectedCallback() {
+    this._darkRead = false; // attached again, maybe under another theme
     this._update(true);
   }
 
@@ -116,6 +120,19 @@ class HaghsPanel extends HTMLElement {
     this._selectBusyUntil = 0;
     clearTimeout(this._holdTimer);
     this._holdTimer = null;
+  }
+
+  // Dark comes from HA's flag or from the background colour the page is drawn on. Reading that colour costs a
+  // style recalculation, so it is read again only when HA's themes change, or while no colour was set yet.
+  _isDark() {
+    const themes = this._hass.themes;
+    if (!this._darkRead || themes !== this._darkThemes) {
+      const background = getComputedStyle(this).getPropertyValue("--primary-background-color").trim();
+      this._dark = themes?.darkMode === true || isDarkColor(background);
+      this._darkThemes = themes;
+      this._darkRead = background !== "" || themes?.darkMode === true;
+    }
+    return this._dark;
   }
 
   async _loadTexts(hass, language) {
@@ -142,8 +159,7 @@ class HaghsPanel extends HTMLElement {
     const chosen = this._entryId ? entries.find((item) => item.entry_id === this._entryId) : null;
     const entry = chosen ?? selectEntry(entries, search);
     const stateObj = entry?.entity_id ? this._hass.states[entry.entity_id] : undefined;
-    const dark = this._hass.themes?.darkMode === true
-      || isDarkColor(getComputedStyle(this).getPropertyValue("--primary-background-color"));
+    const dark = this._isDark();
     // `hass` changes on every state change in HA: redraw only when what this page shows changed.
     const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length];
     if (!force && this._drawn && key.every((value, index) => value === this._drawn[index])) return;
@@ -273,7 +289,7 @@ class HaghsPanel extends HTMLElement {
     const card = el("section", "card");
     card.style.setProperty("--band", BAND_COLOR[model.band] ?? "var(--hg-crit)");
     // Small text in the band colour: the darker emerald reaches AA; warning and error stay the theme's (R7).
-    card.style.setProperty("--band-text", BAND_TEXT[model.band] ?? "var(--band)");
+    card.style.setProperty("--band-text", statusColor(model.band));
     const head = el("div", "card-head");
     head.append(el("span", "t", this._t("panel_score_title")), el("span", "cap", this._t("panel_cap_score")));
     card.append(head);

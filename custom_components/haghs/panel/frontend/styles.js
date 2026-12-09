@@ -63,7 +63,7 @@ main { max-width: 720px; margin: 24px auto; padding: 0 16px 24px; display: grid;
 .num { font-size: 56px; font-weight: 500; letter-spacing: -0.03em; line-height: .9; font-variant-numeric: tabular-nums; }
 .of { color: var(--hg-fg-3); font-size: 18px; margin-left: 2px; font-variant-numeric: tabular-nums; }
 .status { margin-top: 6px; font-family: var(--hg-mono); font-size: 10px; text-transform: uppercase; letter-spacing: .14em;
-          color: var(--band-text, var(--band)); }
+          color: var(--band-text, var(--primary-text-color)); }
 .split { margin: 12px 24px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; }
 .tile { background: var(--hg-card); border: 1px solid var(--hg-line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px;
         align-content: start; }
