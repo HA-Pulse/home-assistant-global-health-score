@@ -271,24 +271,28 @@ class _BackupResult:
     unverified: bool = False  # no schedule, or no successful automatic backup known
 
 
-class _DeviceList(tuple):
-    """``(names, count)`` of a device check, plus ``ids`` in the same order as ``names``.
+# A HAGHS config entry carries its coordinator as runtime_data (set in async_setup_entry).
+type HaghsConfigEntry = ConfigEntry[HaghsDataUpdateCoordinator]
 
-    Unpacks and compares like the plain pair, so callers that only need names and
-    count keep working; the dashboard cards link each name through its id.
+# The guarded score pillars (_safe_calc), in the order the fallback attribute and advice name them.
+_PILLARS = ("hardware", "application")
+
+
+@dataclass(frozen=True)
+class _DeviceList:
+    """Result of a device check: capped names, the full count, and ``ids`` in the same order as ``names``.
+
+    The informational fallback is the empty result; the dashboard cards link each name through its id.
     """
 
-    ids: list[str]
+    names: list[str] = field(default_factory=list)
+    count: int = 0
+    ids: list[str] = field(default_factory=list)
 
-    def __new__(cls, pairs: list[tuple[str, str]], count: int) -> _DeviceList:
-        result = super().__new__(cls, ([name for name, _ in pairs], count))
-        result.ids = [device_id for _, device_id in pairs]
-        return result
-
-
-def _device_ids(result: tuple) -> list[str]:
-    """Ids of a device check result; the informational fallback ``([], 0)`` has none."""
-    return list(getattr(result, "ids", []))
+    @classmethod
+    def from_pairs(cls, pairs: list[tuple[str, str]], count: int) -> _DeviceList:
+        """Build the result from ``(name, device_id)`` pairs, already capped and sorted."""
+        return cls([name for name, _ in pairs], count, [device_id for _, device_id in pairs])
 
 
 def _device_entries(dev_reg: dr.DeviceRegistry) -> list[dr.DeviceEntry]:
@@ -498,6 +502,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Empty until the first update cycle; the const.py defaults always
         # apply as the final fallback.
         self._rec_translations: dict[str, str] = {}
+        # Pillars that fell back to their neutral result in the current update attempt; reset
+        # only at the start of _async_update_data, filled only by _safe_calc, read only through
+        # _pillar_failed and _failed_pillars.
         self._pillar_fallbacks: set[str] = set()
 
         # Grace windows are user-configurable in the Options Flow. Both
@@ -715,7 +722,6 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         exception the affected pillar falls back to a neutral score
         (100 / no penalty) and a warning is logged.
         """
-        self._pillar_fallbacks: set[str] = set()
         await self._async_load_update_first_seen()
         # Recorder info — read before app pillar so config audit can use it
         self.recorder_info = self._read_recorder_info()
@@ -803,13 +809,17 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "stale_threshold_hours": self.stale_threshold_hours,
         }
 
+    def _pillar_failed(self, name: str) -> bool:
+        """Whether *name* fell back to its neutral result in the current update attempt."""
+        return name in self._pillar_fallbacks
+
+    def _failed_pillars(self) -> list[str]:
+        """The pillars that fell back in the current update attempt, in display order."""
+        return [name for name in _PILLARS if self._pillar_failed(name)]
+
     def _failure_attributes(self) -> dict[str, Any]:
         """Describe only the pillar failures observed in this attempt."""
-        pillars = [
-            name
-            for name in ("hardware", "application")
-            if name in getattr(self, "_pillar_fallbacks", set())
-        ]
+        pillars = self._failed_pillars()
         return {
             "pillar_fallback_count": len(pillars),
             "pillar_fallbacks": pillars,
@@ -1237,12 +1247,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         p_repairs, repair_count, repair_list = self._calc_repairs()
 
         # G. DEAD DEVICES (#120) — informational, no score impact
-        dead = self._informational("dead devices", self._calc_dead_devices, ([], 0))
-        dead_device_list, dead_device_count = dead
+        dead = self._informational("dead devices", self._calc_dead_devices, _DeviceList())
 
         # H. EMPTY DEVICES (#93) — informational, no score impact
-        empty = self._informational("empty devices", self._calc_empty_devices, ([], 0))
-        empty_device_list, empty_device_count = empty
+        empty = self._informational("empty devices", self._calc_empty_devices, _DeviceList())
 
         app_final = max(
             0,
@@ -1295,12 +1303,12 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             repair_count=repair_count,
             repair_list=repair_list,
             p_repairs=p_repairs,
-            dead_device_count=dead_device_count,
-            dead_device_list=dead_device_list,
-            dead_device_ids=_device_ids(dead),
-            empty_device_count=empty_device_count,
-            empty_device_list=empty_device_list,
-            empty_device_ids=_device_ids(empty),
+            dead_device_count=dead.count,
+            dead_device_list=dead.names,
+            dead_device_ids=dead.ids,
+            empty_device_count=empty.count,
+            empty_device_list=empty.names,
+            empty_device_ids=empty.ids,
         )
 
     # ------------------------------------------------------------------
@@ -1560,7 +1568,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return ZOMBIE_REASONS[2]
         return ZOMBIE_REASONS[3]
 
-    def _calc_dead_devices(self) -> tuple[list[str], int]:
+    def _calc_dead_devices(self) -> _DeviceList:
         """Detect devices with every monitored entity unavailable past grace.
 
         A "dead device" has at least one registered entity in ZOMBIE_DOMAINS
@@ -1582,7 +1590,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Same deferral as the zombie check: the registries may not be
         # loaded yet and ignore labels would be missing (#13).
         if not self._registries_ready:
-            return [], 0
+            return _DeviceList()
 
         ent_reg = er.async_get(self.hass)
         dev_reg = dr.async_get(self.hass)
@@ -1630,9 +1638,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
 
         dead_pairs.sort()
-        return _DeviceList(dead_pairs[:DEAD_DEVICE_LIST_CAP], len(dead_pairs))
+        return _DeviceList.from_pairs(dead_pairs[:DEAD_DEVICE_LIST_CAP], len(dead_pairs))
 
-    def _calc_empty_devices(self) -> tuple[list[str], int]:
+    def _calc_empty_devices(self) -> _DeviceList:
         """Detect devices without any entity (#93, "registry cruft").
 
         Only Home Assistant facts, no name rules. A device counts when it has
@@ -1654,9 +1662,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ``ids`` in the same order (sorted by name, then id).
         """
         if not self._registries_ready:
-            return [], 0
+            return _DeviceList()
         if (dt_util.utcnow() - self._boot_time).total_seconds() < self._zombie_grace_seconds:
-            return [], 0
+            return _DeviceList()
 
         ent_reg = er.async_get(self.hass)
         dev_reg = dr.async_get(self.hass)
@@ -1698,7 +1706,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 found.append((child.name_by_user or child.name or child.id, child.id))
 
         found.sort()
-        return _DeviceList(found[:EMPTY_DEVICE_LIST_CAP], len(found))
+        return _DeviceList.from_pairs(found[:EMPTY_DEVICE_LIST_CAP], len(found))
 
     def _has_no_entity_and_counts(
         self,
@@ -2289,7 +2297,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._rec("rec_integration_health").format(count=app.integration_unhealthy_count)
             )
         missing_bonus = CONFIG_AUDIT_MAX_BONUS - app.config_bonus
-        if missing_bonus > 0 and "application" not in getattr(self, "_pillar_fallbacks", set()):
+        if missing_bonus > 0 and not self._pillar_failed("application"):
             advice.append(self._rec("rec_config_audit").format(missing=missing_bonus))
         if app.p_repairs > 0:
             advice.append(self._rec("rec_repairs").format(count=app.repair_count))
@@ -2337,12 +2345,12 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "rec_core_lag": app.p_core_lag > 0,
             "rec_integration_health": app.integration_unhealthy_count > 0,
             "rec_config_audit": (CONFIG_AUDIT_MAX_BONUS - app.config_bonus) > 0
-            and "application" not in getattr(self, "_pillar_fallbacks", set()),
+            and not self._pillar_failed("application"),
             "rec_repairs": app.p_repairs > 0,
             "rec_dead_devices": app.dead_device_count > 0,
             "rec_empty_devices": app.empty_device_count > 0,
             "rec_stale": app.stale.watch_count > 0,
-            "rec_pillar_fallback": bool(getattr(self, "_pillar_fallbacks", set())),
+            "rec_pillar_fallback": bool(self._failed_pillars()),
             "rec_update_failed": False,
             "rec_cpu_ram_unmeasured": self._cpu_ram_unmeasured(hw),
             "rec_backup_unverified": app.backup.unverified,
@@ -2355,7 +2363,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         update cycle: one WARNING per failure streak, and the remembered state changes only after
         a successful sync, so the next cycle tries again.
         """
-        if "hardware" in self._pillar_fallbacks:
+        if self._pillar_failed("hardware"):
             return
         missing = self._cpu_ram_unmeasured(hw)
         if missing == self._cpu_ram_issue:
@@ -2396,7 +2404,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return hw.cpu_ram_source in (
             CPU_RAM_SOURCE_PARTIAL,
             CPU_RAM_SOURCE_NONE,
-        ) and "hardware" not in getattr(self, "_pillar_fallbacks", set())
+        ) and not self._pillar_failed("hardware")
 
     # ------------------------------------------------------------------
     # Helpers

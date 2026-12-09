@@ -12,7 +12,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import coordinator as coordinator_module
 from custom_components.haghs.const import DOMAIN
-from tests.factories import make_coordinator
+from tests.factories import device_check, make_coordinator
 
 DEPRECATION = "uses `device_registry.devices` as a mapping"
 
@@ -36,7 +36,7 @@ async def test_empty_devices_without_deprecation_record(hass, caplog) -> None:
     coord._registries_ready = True
 
     with caplog.at_level(logging.DEBUG):
-        assert coord._calc_empty_devices() == (["leftover"], 1)
+        assert device_check(coord._calc_empty_devices()) == (["leftover"], 1)
     assert not [r for r in caplog.records if DEPRECATION in r.getMessage()]
 
 

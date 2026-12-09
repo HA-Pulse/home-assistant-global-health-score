@@ -132,3 +132,8 @@ def via(parent: dr.DeviceEntry) -> dict[str, Any]:
     if _HAS_VIA_DEVICE_ID:
         return {"via_device_id": parent.id}
     return {"via_device": next(iter(parent.identifiers))}
+
+
+def device_check(result: Any) -> tuple[list[str], int]:
+    """``(names, count)`` of a dead or empty device check result (``_DeviceList``), compared exactly."""
+    return (result.names, result.count)

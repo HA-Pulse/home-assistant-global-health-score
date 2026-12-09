@@ -22,7 +22,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import coordinator as coordinator_module
 from custom_components.haghs.const import DOMAIN, UPDATE_GRACE_DAYS
-from tests.factories import HAS_CHILD_DEVICES, make_coordinator
+from tests.factories import HAS_CHILD_DEVICES, device_check, make_coordinator
 
 needs_children = pytest.mark.skipif(
     not HAS_CHILD_DEVICES, reason="child devices need Home Assistant 2026.11"
@@ -96,8 +96,8 @@ async def test_dead_child_device_is_reported_by_its_own_name(hass) -> None:
     _sensor(hass, child.id, "kitchen_socket_switch")
 
     result = _coordinator(hass, [])._calc_dead_devices()
-    assert result == (["kitchen strip socket"], 1)
-    assert coordinator_module._device_ids(result) == [child.id]
+    assert device_check(result) == (["kitchen strip socket"], 1)
+    assert result.ids == [child.id]
 
 
 @needs_children
@@ -115,7 +115,10 @@ async def test_label_on_parent_silences_dead_child_but_not_other_devices(hass) -
     )
     reg.async_update_device(unrelated.id, labels={label})
 
-    assert _coordinator(hass, [label])._calc_dead_devices() == (["office strip socket"], 1)
+    assert device_check(_coordinator(hass, [label])._calc_dead_devices()) == (
+        ["office strip socket"],
+        1,
+    )
     assert other_parent.labels == set()
 
 
@@ -251,5 +254,5 @@ async def test_empty_devices_on_main_device_registry_shape_as_before(hass) -> No
     coord = _coordinator(hass, [label])
     with patch.object(coordinator_module, "dr", _OldDeviceRegistryModule()):
         result = coord._calc_empty_devices()
-    assert result == (["leftover"], 1)
-    assert coordinator_module._device_ids(result) == [leftover.id]
+    assert device_check(result) == (["leftover"], 1)
+    assert result.ids == [leftover.id]

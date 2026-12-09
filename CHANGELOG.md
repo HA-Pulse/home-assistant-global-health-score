@@ -12,6 +12,31 @@ backup is detected (#254) and the question whether ignore rules on the Core
 update entity switch off Core lag (#256). Documentation only. Files changed:
 `ROADMAP.md`, `CHANGELOG.md`.
 
+### Code cleanup before v2.6
+
+Internal refactoring ahead of the Backup Health work (#254). Each HAGHS entry
+now keeps its coordinator on the config entry (`entry.runtime_data`) instead of
+in `hass.data`; the boot time and the update first-seen records that must
+outlive a reload stay in `hass.data`. The dead and empty device checks return a
+small frozen dataclass (names, count, ids) instead of a tuple subclass. Which
+pillar fell back to its neutral result is reset in one place per update and
+read through two helpers. No behavior change: score, partial scores,
+attributes and recommendations stay the same. Files changed:
+`custom_components/haghs/__init__.py`, `custom_components/haghs/sensor.py`,
+`custom_components/haghs/coordinator.py`, `tests/factories.py`,
+`tests/test_child_device_via_warning.py`, `tests/test_child_devices_empty.py`,
+`tests/test_child_devices_ignore.py`, `tests/test_dead_devices.py`,
+`tests/test_device_ids_for_cards.py`, `tests/test_device_registry_iteration.py`,
+`tests/test_empty_devices.py`, `tests/test_empty_devices_child_parents.py`,
+`tests/test_repair_optional_sensors.py`, `tests/test_runtime_data.py`,
+`tests/test_pillar_fallback_state.py`, `tests/test_device_list.py`,
+`CHANGELOG.md`.
+
+### Release notes workflow
+
+The release notes workflow no longer runs when a release is edited (#262).
+Files changed: `.github/workflows/release-notes.yml`.
+
 ## v2.5.0 - 2026-12-03
 
 All changes on the `dev` branch after the v2.4.2 release.
