@@ -34,7 +34,10 @@ Files changed: `custom_components/haghs/__init__.py`,
 `custom_components/haghs/translations/pt-BR.json`, `docs/cards.md`,
 `docs/configuration.md`, `tests/fixtures/panel/*.json`,
 `tests/js/view-model.test.mjs`, `tests/test_panel.py`,
-`tests/test_panel_js.py`, `CHANGELOG.md`.
+`tests/test_panel_js.py`, `CHANGELOG.md`. The two score deduction tests
+replace sub-calculations with `return_value` instead of `lambda`, no
+expected value changed: `tests/test_score_deductions.py`,
+`tests/test_score_deductions_unchanged.py`.
 
 ### Score deductions as an attribute
 
