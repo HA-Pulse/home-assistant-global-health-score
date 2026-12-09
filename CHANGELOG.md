@@ -13,7 +13,7 @@ every deduction and bonus from `score_deductions` with its points and a link to
 the Home Assistant page where you can act. Notes that cost no points follow
 without points. The page reads the score sensor and changes nothing; it is
 served by Home Assistant itself, follows the light or dark theme and comes in
-English and German (other languages show English for now). The new option
+English and German (other languages show the panel texts in English for now). The new option
 **Show HAGHS in the sidebar** (on by default) adds the sidebar item; switched
 off, the page stays reachable through a link at the top of the HAGHS options.
 Score, partial scores, attributes and recommendations are unchanged. Details:

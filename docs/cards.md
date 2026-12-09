@@ -62,6 +62,6 @@ Since v2.6.0 HAGHS brings its own page at `/haghs`, without a card to install. I
 - **Sidebar:** the option **Show HAGHS in the sidebar** (on by default, see [Configuration](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md#3-options-flow-runtime-settings)) adds the item "HAGHS". Switched off, the page stays reachable through the link at the top of the HAGHS options or directly at `/haghs`.
 - **Several HAGHS entries:** a selector in the top bar switches between them; `/haghs?config_entry=<entry id>` opens one directly.
 - **Light and dark:** colours follow your Home Assistant theme; warnings and critical values use the theme's warning and error colours.
-- **Languages:** English and German. Other languages show the English text for now.
+- **Languages:** English and German. In other languages the panel texts are English for now; names HAGHS already translates, such as the pillar names, keep their translation.
 - **Renamed score entity:** the page follows the new entity ID without a restart.
 - **Local only:** the page is served by Home Assistant itself and loads nothing from the internet.

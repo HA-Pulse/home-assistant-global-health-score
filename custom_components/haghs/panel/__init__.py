@@ -82,7 +82,7 @@ def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
                 "name": PANEL_ELEMENT,
                 "embed_iframe": False,
                 "trust_external": False,
-                "module_url": f"{STATIC_URL}/{PANEL_MODULE}?v={state.version}",
+                "module_url": f"{STATIC_URL}/{state.version}/{PANEL_MODULE}",
             },
             "entries": entries,
         },
@@ -102,10 +102,16 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         return
     state = hass.data.setdefault(DATA_PANEL, _PanelState())
     if not state.static_registered:
-        # HA cannot take a static route back, so it is registered once per process.
+        # HA cannot take a static route back, so it is registered once per process. The files hash is part of
+        # the path, so the relative imports of the entry module are versioned too: after an update the browser
+        # never mixes a new module with cached old ones (the files are cached for a month).
         state.version = await hass.async_add_executor_job(_files_hash, FRONTEND_DIR)
         await hass.http.async_register_static_paths(
-            [StaticPathConfig(STATIC_URL, str(FRONTEND_DIR), cache_headers=True)]
+            [
+                StaticPathConfig(
+                    f"{STATIC_URL}/{state.version}", str(FRONTEND_DIR), cache_headers=True
+                )
+            ]
         )
         state.static_registered = True
     options = {**entry.data, **entry.options}

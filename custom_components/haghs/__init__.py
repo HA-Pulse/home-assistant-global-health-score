@@ -69,12 +69,12 @@ async def _async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Add the entry to the HAGHS panel; a failure never blocks the score sensor."""
     if panel is None:  # the panel package was removed
         return
+    # Before the setup, so a setup that fails halfway still takes its entry out of the panel on unload.
+    entry.async_on_unload(lambda: panel.async_unload_panel(hass, entry))
     try:
         await panel.async_setup_panel(hass, entry)
     except Exception:
         _LOGGER.warning("HAGHS: Could not register the HAGHS panel", exc_info=True)
-        return
-    entry.async_on_unload(lambda: panel.async_unload_panel(hass, entry))
 
 
 async def _async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:

@@ -98,7 +98,7 @@ async def test_setup_registers_an_admin_only_custom_panel(hass: HomeAssistant) -
                 "name": "haghs-panel",
                 "embed_iframe": False,
                 "trust_external": False,
-                "module_url": f"/api/haghs/static/haghs-panel.js?v={version}",
+                "module_url": f"/api/haghs/static/{version}/haghs-panel.js",
             },
             "entries": [
                 {
@@ -115,7 +115,7 @@ async def test_setup_registers_an_admin_only_custom_panel(hass: HomeAssistant) -
     }
     (configs,), _ = http.async_register_static_paths.call_args
     assert [(c.url_path, c.path, c.cache_headers) for c in configs] == [
-        ("/api/haghs/static", str(FRONTEND), True)
+        (f"/api/haghs/static/{version}", str(FRONTEND), True)
     ]
 
 
@@ -235,6 +235,38 @@ async def test_a_panel_failure_never_blocks_the_score_sensor(
     assert _panel(hass) is None
     warnings = [r for r in caplog.records if "HAGHS panel" in r.getMessage()]
     assert [r.levelname for r in warnings] == ["WARNING"]
+
+
+async def test_a_setup_failing_halfway_leaves_no_entry_behind(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The entry was added before the registration raised; its unload still takes it out."""
+    _web(hass)
+    entry = _entry(hass)
+    with patch.object(
+        frontend, "async_register_built_in_panel", side_effect=ValueError("frontend")
+    ):
+        await _setup(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass.data[panel.DATA_PANEL].entries == {entry.entry_id: True}
+    assert [r.levelname for r in caplog.records if "HAGHS panel" in r.getMessage()] == ["WARNING"]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert hass.data[panel.DATA_PANEL].entries == {}
+
+
+async def test_a_renamed_entry_reaches_the_entry_picker(hass: HomeAssistant) -> None:
+    """A title change fires the update listener, which reloads the entry and registers the panel again."""
+    _web(hass)
+    entry = _entry(hass, title="Home")
+    psi_sync, psi_async, disk = _patches()
+    with psi_sync, psi_async, disk:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        hass.config_entries.async_update_entry(entry, title="Cabin")
+        await hass.async_block_till_done()
+    registered = _panel(hass)
+    assert registered is not None
+    assert [e["title"] for e in registered["config"]["entries"]] == ["Cabin"]
 
 
 async def test_without_the_panel_package_the_integration_works(hass: HomeAssistant) -> None:
