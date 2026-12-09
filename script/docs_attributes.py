@@ -20,6 +20,10 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
         "Hardware pillar score (0\u2013100): average of the measured components (CPU, RAM, I/O when PSI provides it, Disk) minus 20 points on RPi under-voltage",
     ),
     "application_score": ("int", "Application pillar score (0\u2013100)"),
+    "score_deductions": (
+        "list",
+        "What moved each pillar away from 100, from the values the score is calculated with: one `{source, pillar, points, count}` entry per source with points (deduction negative, bonus positive), so 100 plus the points of a pillar gives its score: the application score exactly, the hardware score before `hardware_score` drops its decimals, within the rounding of each entry to one decimal. Hardware sources in this order: `cpu`, `ram`, `io`, `disk` (each component's gap to 100 divided by the number of measured components), `power`, `floor_0`. Application: `zombies`, `integrations`, `backup`, `updates` (the 35-point cap included), `core_lag`, `database`, `repairs`, `stale`, `config_bonus`, then what the formula adjusted: `cap_100`, `cap_99`, `floor_0`. `count` is the number behind the points (zombies, unhealthy entries, counted updates, repairs, overdue watched entities), otherwise `null`. Empty in the neutral first result",
+    ),
     "stale_candidate_count": (
         "int",
         "Complete passive count of overdue sensor and binary_sensor entities",

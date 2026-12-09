@@ -117,6 +117,7 @@ async def test_state_attributes_match_the_dev_pins_plus_state_class(
         "cpu_ram_source": "psi",
         "rec_cpu_ram_unmeasured": False,
         **BACKUP_WITHOUT_SOURCE,
+        "score_deductions": attribute_size.WORST_CASE_DEDUCTIONS,
     }
     assert {key: value for key, value in state.attributes.items() if key not in HA_META} == expected
     assert {key: state.attributes[key] for key in HA_META} == {

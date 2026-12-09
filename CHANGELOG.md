@@ -5,6 +5,30 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## Unreleased
 
+### Score deductions as an attribute
+
+New sensor attribute `score_deductions`: what moved each pillar away from 100,
+one entry per source with its points (deduction negative, bonus positive) and,
+where there is one, the number behind them. Hardware lists each measured
+component's share of the average, the power deduction and the floor at 0;
+application lists zombies, integration health, backup, updates (with the
+35-point cap), Core lag, database, repairs, stale reporting, the Config-Audit
+bonus and what the formula adjusted (cap at 100, hard cap at 99, floor at 0).
+100 plus the points of a pillar gives the application score exactly and the
+hardware score before its decimals are dropped, within the rounding of each
+entry to one decimal. Built from the values the
+score is calculated with: score, partial scores, the other attributes and the
+recommendations stay the same. The list is small and stays in the recorder
+history. The dashboard cards are unchanged. Files changed:
+`custom_components/haghs/const.py`, `custom_components/haghs/coordinator.py`,
+`custom_components/haghs/sensor.py`, `script/docs_attributes.py`,
+`docs/attributes.md`, `docs/scoring.md`, `tests/factories.py`,
+`tests/test_score_deductions.py`, `tests/test_score_deductions_unchanged.py`,
+`tests/data/score_deductions_dev.json`, `tests/test_cpu_ram_source_unchanged.py`,
+`tests/test_update_grace_restart_pins.py`, `tests/test_recorder_attribute_size.py`,
+`tests/test_score_state_class.py`, `tests/test_zombie_reasons.py`,
+`tests/test_zombie_since.py`, `CHANGELOG.md`.
+
 ### Roadmap: v2.6 issues
 
 The roadmap lists the two issues of the v2.6 milestone: Backup Health when no

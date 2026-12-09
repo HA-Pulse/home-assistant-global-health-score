@@ -25,6 +25,7 @@ from custom_components.haghs.const import (
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import (
     BACKUP_WITHOUT_SOURCE,
+    deduction,
     device_entries,
     make_coordinator,
     patch_disk,
@@ -35,6 +36,7 @@ NEW_KEYS = {"zombie_count_per_reason", "zombie_reasons"}
 # Added after #154-d by later plans (#134, #93, conditional ignore labels, #123 CPU/RAM source);
 # compared exactly below.
 ADDED_LATER = set(BACKUP_WITHOUT_SOURCE) | {
+    "score_deductions",
     "integration_unhealthy_entries",
     "empty_device_count",
     "empty_devices",
@@ -183,6 +185,11 @@ async def test_score_and_existing_attributes_are_unchanged(
     assert result["dead_device_ids"] == [by_name[name] for name in result["dead_devices"]]
     assert result["empty_device_ids"] == []
     assert list(result["zombie_since"]) == result["zombie_entities"]
+    # 100 - 20 (zombie cap) - 10 (two unhealthy entries) = the pinned application score of 70.
+    assert result["score_deductions"] == [
+        deduction("zombies", "application", -20, 8 + extra),
+        deduction("integrations", "application", -10, 2),
+    ]
 
 
 async def test_every_reason_from_home_assistant_facts(

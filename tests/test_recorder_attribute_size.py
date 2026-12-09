@@ -28,6 +28,7 @@ from custom_components.haghs.const import DOMAIN
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import (
     BACKUP_WITHOUT_SOURCE,
+    deduction,
     device_entries,
     make_coordinator,
     patch_disk,
@@ -43,7 +44,14 @@ RECORDED_STRUCTURES = {
     "zombie_count_per_integration": "one integration key with a count per integration",
     "unregistered_count_per_domain": "one short domain key with a count per domain",
     "zombie_count_per_reason": "at most four fixed reason keys",
+    "score_deductions": "at most 18 entries of fixed source names with numbers, no entity ids",
 }
+# score_deductions of the worst case (added after the dev capture): 120 zombies cost the zombie cap of 20 and
+# 60 repairs the repair cap of 10, so 100 - 20 - 10 gives the pinned application score of 70.
+WORST_CASE_DEDUCTIONS = [
+    deduction("zombies", "application", -20, 120),
+    deduction("repairs", "application", -10, 60),
+]
 # Sensor attributes of the same scenario on dev 6533ffd before this change, captured on a clean
 # checkout of that commit without PR code, clock frozen at FROZEN. The change only touches the
 # recorder, so the current attributes must stay exactly as they were.
@@ -197,5 +205,6 @@ async def test_current_attributes_are_unchanged(hass: HomeAssistant, freezer) ->
         "cpu_ram_source": "psi",
         "rec_cpu_ram_unmeasured": False,
         **BACKUP_WITHOUT_SOURCE,
+        "score_deductions": WORST_CASE_DEDUCTIONS,
     }
     object.__setattr__(entry, "state", ConfigEntryState.NOT_LOADED)

@@ -216,6 +216,25 @@ REC_TEMPLATES: dict[str, str] = {
 # points" message and the bonus calculation can never drift apart.
 CONFIG_AUDIT_MAX_BONUS = 10
 
+# Sources of the `score_deductions` attribute, in the order they are listed. Stable API: renaming one is a
+# breaking change. Hardware: one entry per measured component, power, and the floor at 0. Application: one
+# entry per deduction, the Config-Audit bonus, then what the formula adjusted (cap at 100, cap at 99, floor at 0).
+SCORE_DEDUCTION_SOURCES_HARDWARE = ("cpu", "ram", "io", "disk", "power", "floor_0")
+SCORE_DEDUCTION_SOURCES_APPLICATION = (
+    "zombies",
+    "integrations",
+    "backup",
+    "updates",
+    "core_lag",
+    "database",
+    "repairs",
+    "stale",
+    "config_bonus",
+    "cap_100",
+    "cap_99",
+    "floor_0",
+)
+
 # Repairs pillar (#97). Open repair issues raised by any integration except
 # HAGHS itself. 5 points per issue, capped below the integration-health cap
 # because one broken backend often produces both signals.

@@ -42,6 +42,11 @@ BACKUP_WITHOUT_SOURCE: dict[str, Any] = {
 }
 
 
+def deduction(source: str, pillar: str, points: float, count: int | None = None) -> dict[str, Any]:
+    """One expected `score_deductions` entry, written out so pin tests compare the attribute exactly."""
+    return {"source": source, "pillar": pillar, "points": points, "count": count}
+
+
 def make_coordinator(
     hass: HomeAssistant,
     *,
