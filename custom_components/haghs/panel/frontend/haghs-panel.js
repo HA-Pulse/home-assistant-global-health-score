@@ -3,7 +3,8 @@
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
 import {
-  TILE_ROWS, buildModel, format, isDarkColor, isExternal, loadTexts, pointsLabel, rowKind, selectEntry, visibleRows,
+  TILE_ROWS, buildModel, format, isDarkColor, isExternal, loadTexts, pointsLabel, rowKind, selectEntry, statusColor,
+  visibleRows,
 } from "./view-model.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -20,7 +21,6 @@ const ICONS = {
 const SOURCE_ICON = { updates: "refresh", core_lag: "refresh", repairs: "wrench", integrations: "wrench" };
 const BAND_COLOR = { healthy: "var(--hg-accent)", attention: "var(--hg-warn)", critical: "var(--hg-crit)" };
 const KIND_ICON = { tip: "bulb", info: "info" };
-const BAND_TEXT = { healthy: "var(--hg-accent-fg)" };
 const SELECT_HOLD_MS = 10_000;
 
 function el(tag, className, text) {
@@ -272,8 +272,9 @@ class HaghsPanel extends HTMLElement {
   _scoreCard(model) {
     const card = el("section", "card");
     card.style.setProperty("--band", BAND_COLOR[model.band] ?? "var(--hg-crit)");
-    // Small text in the band colour: the darker emerald reaches AA; warning and error stay the theme's (R7).
-    card.style.setProperty("--band-text", BAND_TEXT[model.band] ?? "var(--band)");
+    // The status word: the darker emerald when healthy, the primary text colour otherwise (the theme's warning and
+    // error colours stay in the gauge arc, they fall below AA as small text; Deniz, 2026-12-09).
+    card.style.setProperty("--band-text", statusColor(model.band));
     const head = el("div", "card-head");
     head.append(el("span", "t", this._t("panel_score_title")), el("span", "cap", this._t("panel_cap_score")));
     card.append(head);

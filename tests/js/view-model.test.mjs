@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import {
   APPLICATION_SOURCES, HARDWARE_SOURCES, LINKS, TILE_ROWS, advisorRows, band, buildModel, format, isExternal,
-  formulaLine, isDarkColor, loadTexts, noteRows, pointsLabel, rowKind, selectEntry, tileRows, visibleRows,
+  formulaLine, isDarkColor, loadTexts, noteRows, pointsLabel, rowKind, selectEntry, statusColor, tileRows, visibleRows,
 } from "../../custom_components/haghs/panel/frontend/view-model.js";
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/${name}.json`, import.meta.url)));
@@ -185,6 +185,13 @@ test("model: missing or broken attributes never throw", () => {
   assert.equal(model.formula, null);
   assert.deepEqual(model.sensorText, []);
   assert.equal(buildModel({ entity_id: "sensor.s", state: "50" }, EN).statusWord, "Critical");
+});
+
+test("status word: accent text when healthy, primary text in the attention and critical bands", () => {
+  assert.equal(statusColor("healthy"), "var(--hg-accent-fg)");
+  assert.equal(statusColor("attention"), "var(--primary-text-color)");
+  assert.equal(statusColor("critical"), "var(--primary-text-color)");
+  assert.equal(statusColor(undefined), "var(--primary-text-color)");
 });
 
 test("only the Config-Audit bonus is a bonus; a positive floor adjustment is not", () => {

@@ -16,6 +16,10 @@ served by Home Assistant itself, follows the light or dark theme and comes in
 English and German (other languages show the panel texts in English for now). The new option
 **Show HAGHS in the sidebar** (on by default) adds the sidebar item; switched
 off, the page stays reachable through a link at the top of the HAGHS options.
+The band colour marks the gauge arc; the status word below the score is green
+when healthy and in the text colour in the attention and critical bands, so it
+stays readable. The page goes when the last enabled HAGHS
+entry is deleted or disabled, and comes back when an entry is enabled again.
 Score, partial scores, attributes and recommendations are unchanged. Details:
 [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md#the-haghs-panel).
 Files changed: `custom_components/haghs/__init__.py`,

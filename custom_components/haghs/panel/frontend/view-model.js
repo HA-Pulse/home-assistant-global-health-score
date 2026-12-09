@@ -250,6 +250,13 @@ export async function loadTexts(callWS, language, fallback, warn = console.warn)
   }
 }
 
+// The status word under the score (Deniz, 2026-12-09): healthy in the accent text colour, the attention and
+// critical bands in the primary text colour, because the theme's warning/error colours fall below WCAG AA at that
+// size. The band colour stays in the gauge arc.
+export function statusColor(band) {
+  return band === "healthy" ? "var(--hg-accent-fg)" : "var(--primary-text-color)";
+}
+
 // Whether a theme colour ("#111", "#1c1c1c", "rgb(28, 28, 28)") is dark. HA does not always set
 // `hass.themes.darkMode` when the browser's dark scheme picks the dark default theme, so the panel also reads the
 // background colour it is drawn on.

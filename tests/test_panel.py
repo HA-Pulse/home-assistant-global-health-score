@@ -17,8 +17,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.components import frontend
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -160,6 +161,94 @@ async def test_deleting_the_last_entry_removes_the_panel(hass: HomeAssistant) ->
     assert registered is not None
     assert [e["title"] for e in registered["config"]["entries"]] == ["Cabin"]
     assert await hass.config_entries.async_remove(second.entry_id)
+    await hass.async_block_till_done()
+    assert _panel(hass) is None
+    assert hass.data[panel.DATA_PANEL].registered is False
+
+
+async def test_disabling_the_last_enabled_entry_removes_the_panel(hass: HomeAssistant) -> None:
+    """Disabling is no reload: nothing comes back, so an empty /haghs page would stay (code review of #269)."""
+    _web(hass)
+    entry = _entry(hass)
+    await _setup(hass, entry)
+    assert await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert _panel(hass) is None
+    assert hass.data[panel.DATA_PANEL].registered is False
+    # Enabling it again sets the panel up afresh.
+    psi_sync, psi_async, disk = _patches()
+    with psi_sync, psi_async, disk:
+        assert await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
+        await hass.async_block_till_done()
+    registered = _panel(hass)
+    assert registered is not None
+    assert [e["title"] for e in registered["config"]["entries"]] == ["Home"]
+    assert registered["show_in_sidebar"] is True
+
+
+async def test_disabling_an_entry_that_did_not_reload_removes_the_panel(
+    hass: HomeAssistant,
+) -> None:
+    """Options saved, the reload failed before the panel: disabling still removes it (code review of #270)."""
+    _web(hass)
+    entry = _entry(hass)
+    await _setup(hass, entry)
+    with patch.object(
+        HaghsDataUpdateCoordinator,
+        "async_config_entry_first_refresh",
+        side_effect=ConfigEntryNotReady("test"),
+    ):
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    registered = _panel(hass)
+    assert registered is not None
+    assert registered["config"]["entries"] == []
+    assert await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.NOT_LOADED
+    assert _panel(hass) is None
+    assert hass.data[panel.DATA_PANEL].registered is False
+
+
+async def test_changes_of_other_entries_leave_the_panel_alone(hass: HomeAssistant) -> None:
+    _web(hass)
+    entry = _entry(hass)
+    await _setup(hass, entry)
+    other = MockConfigEntry(domain="other_domain", title="Other", data={})
+    other.add_to_hass(hass)
+    other.disabled_by = ConfigEntryDisabler.USER
+    hass.config_entries.async_update_entry(other, title="Other renamed")
+    hass.config_entries.async_update_entry(entry, title="Home renamed")
+    await hass.async_block_till_done()
+    assert _panel(hass) is not None
+    assert hass.data[panel.DATA_PANEL].registered is True
+
+
+async def test_disabling_one_of_two_entries_keeps_the_panel(hass: HomeAssistant) -> None:
+    _web(hass)
+    first = _entry(hass, title="Home")
+    await _setup(hass, first)
+    second = _entry(hass, title="Cabin")
+    await _setup(hass, second)
+    assert await hass.config_entries.async_set_disabled_by(first.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    registered = _panel(hass)
+    assert registered is not None
+    assert [e["title"] for e in registered["config"]["entries"]] == ["Cabin"]
+
+
+async def test_deleting_the_last_enabled_entry_removes_the_panel_beside_a_disabled_one(
+    hass: HomeAssistant,
+) -> None:
+    """A disabled entry shows nothing on the page, so it does not keep the panel (code review of #269)."""
+    _web(hass)
+    disabled = _entry(hass, title="Old")
+    await hass.config_entries.async_set_disabled_by(disabled.entry_id, ConfigEntryDisabler.USER)
+    entry = _entry(hass, title="Home")
+    await _setup(hass, entry)
+    assert _panel(hass) is not None
+    assert await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert _panel(hass) is None
     assert hass.data[panel.DATA_PANEL].registered is False
