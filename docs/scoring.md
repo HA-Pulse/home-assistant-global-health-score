@@ -4,6 +4,8 @@
 
 How the hardware and application pillars are scored: every component, threshold, penalty and cap in full. The README has the short version.
 
+The sensor attribute `score_deductions` lists what moved each pillar away from 100 on the current instance: one entry per component, deduction, bonus and cap with its points, so 100 plus the points of a pillar gives its score (hardware before its decimals are dropped, within rounding; [attribute reference](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/attributes.md)).
+
 ## Pillar 1: Hardware Performance (40%)
 
 Evaluates the physical constraints of the host machine using real system metrics. The hardware score is the average of all available component scores (CPU, RAM, I/O, Disk).

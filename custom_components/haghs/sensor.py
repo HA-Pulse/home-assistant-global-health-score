@@ -81,6 +81,7 @@ class HaghsSensor(CoordinatorEntity[HaghsDataUpdateCoordinator], SensorEntity): 
         return {
             "hardware_score": data["hardware_score"],
             "application_score": data["application_score"],
+            "score_deductions": data["score_deductions"],
             "stale_candidate_count": data["stale_candidate_count"],
             "stale_candidates": data["stale_candidates"],
             "stale_watch_count": data["stale_watch_count"],

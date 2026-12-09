@@ -12,7 +12,13 @@ from pathlib import Path
 
 from homeassistant.util import dt as dt_util
 
-from tests.factories import BACKUP_WITHOUT_SOURCE, make_coordinator, patch_disk, patch_psi
+from tests.factories import (
+    BACKUP_WITHOUT_SOURCE,
+    deduction,
+    make_coordinator,
+    patch_disk,
+    patch_psi,
+)
 
 PINNED = json.loads((Path(__file__).parent / "data" / "update_grace_dev.json").read_text())
 
@@ -29,4 +35,6 @@ async def test_cycle_without_restart_matches_dev(hass, freezer) -> None:
     result = json.loads(json.dumps(coordinator.data, default=str, sort_keys=True))
     # Backup Health keys added later (#218): exact values, everything else equals the dev capture.
     assert {key: result.pop(key) for key in BACKUP_WITHOUT_SOURCE} == BACKUP_WITHOUT_SOURCE
+    # score_deductions added later: the one update pending for 8 days costs the 5 points of the pinned 95.
+    assert result.pop("score_deductions") == [deduction("updates", "application", -5, 1)]
     assert result == PINNED

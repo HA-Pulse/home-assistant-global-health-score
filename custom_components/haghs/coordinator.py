@@ -205,6 +205,24 @@ class _HardwareResult:
     # #123: where CPU and RAM come from; "none"/"partial" means a value was not measured and left out.
     # None while the pillar has no measurement (neutral first result, hardware fallback).
     cpu_ram_source: str | None = None
+    # What moved the pillar away from 100, for `score_deductions` (empty in the neutral result).
+    deductions: list[dict[str, Any]] = field(default_factory=list)
+
+
+def _points(value: float) -> int | float:
+    """Points of one `score_deductions` entry: one decimal, a whole number without the decimal."""
+    rounded = round(value, 1)
+    return int(rounded) if rounded.is_integer() else rounded
+
+
+def _deductions(pillar: str, entries: list[tuple[str, float, int | None]]) -> list[dict[str, Any]]:
+    """The `score_deductions` entries of one pillar, in the given order, without entries of 0 points."""
+    result: list[dict[str, Any]] = []
+    for source, value, count in entries:
+        points = _points(value)
+        if points:
+            result.append({"source": source, "pillar": pillar, "points": points, "count": count})
+    return result
 
 
 @dataclass
@@ -254,6 +272,8 @@ class _ApplicationResult:
     empty_device_count: int = 0
     empty_device_list: list[str] = field(default_factory=list)
     empty_device_ids: list[str] = field(default_factory=list)
+    # What moved the pillar away from 100, for `score_deductions` (empty in the neutral result).
+    deductions: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -759,6 +779,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "global_score": int(global_score),
             "hardware_score": int(hw.hardware_score),
             "application_score": app.app_score,
+            "score_deductions": hw.deductions + app.deductions,
             "zombie_count": app.zombie_count,
             "zombie_entities": app.zombie_list,
             "zombie_count_per_domain": app.zombie_per_domain,
@@ -855,6 +876,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "global_score": int(global_score),
             "hardware_score": int(hw.hardware_score),
             "application_score": app.app_score,
+            "score_deductions": hw.deductions + app.deductions,
             "zombie_count": app.zombie_count,
             "zombie_entities": app.zombie_list,
             "zombie_count_per_domain": app.zombie_per_domain,
@@ -1069,6 +1091,26 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         components += [score_io] if psi.io is not None else []
         components.append(score_disk)
         hardware_final = max(0.0, min(100.0, sum(components) / len(components) - p_power))
+        # score_deductions: every averaged component costs its gap to 100 divided by the number averaged; power is
+        # flat; floor_0 is what the clamp at 0 gave back (0 unless power pushed the pillar below 0).
+        averaged = [
+            (name, score)
+            for name, score, used in (
+                ("cpu", score_cpu, cpu_measured),
+                ("ram", score_ram, ram_measured),
+                ("io", score_io, psi.io is not None),
+                ("disk", score_disk, True),
+            )
+            if used
+        ]
+        deductions = _deductions(
+            "hardware",
+            [
+                *((name, -(100 - score) / len(averaged), None) for name, score in averaged),
+                ("power", -p_power, None),
+                ("floor_0", hardware_final - (sum(components) / len(components) - p_power), None),
+            ],
+        )
         if psi.cpu is not None and psi.memory is not None:
             cpu_ram_source = CPU_RAM_SOURCE_PSI
         elif cpu_measured and ram_measured:
@@ -1104,6 +1146,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             cpu_used_psi=psi.cpu is not None,
             ram_used_psi=psi.memory is not None,
             cpu_ram_source=cpu_ram_source,
+            deductions=deductions,
         )
 
     # -- CPU penalty tiers -------------------------------------------------
@@ -1252,21 +1295,19 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # H. EMPTY DEVICES (#93) — informational, no score impact
         empty = self._informational("empty devices", self._calc_empty_devices, _DeviceList())
 
-        app_final = max(
-            0,
-            min(
-                100,
-                100
-                - p_zombie
-                - p_integration
-                - p_backup
-                - p_updates
-                - p_db
-                - p_repairs
-                - stale.penalty
-                + config_bonus,
-            ),
+        raw = (
+            100
+            - p_zombie
+            - p_integration
+            - p_backup
+            - p_updates
+            - p_db
+            - p_repairs
+            - stale.penalty
+            + config_bonus
         )
+        clamped = max(0, min(100, raw))
+        app_final = clamped
 
         # Hard cap: a perfect 100 must always reflect zero detected issues.
         # On large instances the ratio-based p_zombie can be small enough
@@ -1276,8 +1317,29 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if zombie_count > 0 or repair_count > 0 or stale.watch_count > 0:
             app_final = min(99, app_final)
 
+        # score_deductions: the terms of `raw`, then what the clamp to 0..100 and the hard cap at 99 changed.
+        # p_updates holds the Core lag; the updates entry is the rest, so the min(35) cap stays there.
+        deductions = _deductions(
+            "application",
+            [
+                ("zombies", -p_zombie, zombie_count),
+                ("integrations", -p_integration, integration_unhealthy_count),
+                ("backup", -p_backup, None),
+                ("updates", -(p_updates - p_core_lag), update_count),
+                ("core_lag", -p_core_lag, None),
+                ("database", -p_db, None),
+                ("repairs", -p_repairs, repair_count),
+                ("stale", -stale.penalty, stale.watch_count),
+                ("config_bonus", config_bonus, None),
+                ("cap_100", min(0, 100 - raw), None),
+                ("cap_99", app_final - clamped, None),
+                ("floor_0", max(0, -raw), None),
+            ],
+        )
+
         return _ApplicationResult(
             app_score=app_final,
+            deductions=deductions,
             stale=stale,
             zombie_count=zombie_count,
             zombie_list=zombie_list,
