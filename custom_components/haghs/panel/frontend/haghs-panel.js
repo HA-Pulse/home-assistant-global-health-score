@@ -78,6 +78,7 @@ class HaghsPanel extends HTMLElement {
     this._dark = false;
     this._darkThemes = undefined;
     this._darkRead = false;
+    this._darkFrame = null;
   }
 
   set hass(hass) {
@@ -113,6 +114,8 @@ class HaghsPanel extends HTMLElement {
 
   disconnectedCallback() {
     this._releaseSelect();
+    cancelAnimationFrame(this._darkFrame);
+    this._darkFrame = null;
   }
 
   // The selector is done (picked, left or the page closed): no hold, no pending catch-up redraw.
@@ -123,16 +126,29 @@ class HaghsPanel extends HTMLElement {
   }
 
   // Dark comes from HA's flag or from the background colour the page is drawn on. Reading that colour costs a
-  // style recalculation, so it is read again only when HA's themes change, or while no colour was set yet.
+  // style recalculation, so it is read only when HA's themes change, when the page is attached, or while no colour
+  // was set yet. HA passes the new `hass` down before it applies the theme's colours, so every such read is
+  // repeated once on the next frame; a redraw follows only when the result changed.
   _isDark() {
     const themes = this._hass.themes;
     if (!this._darkRead || themes !== this._darkThemes) {
-      const background = getComputedStyle(this).getPropertyValue("--primary-background-color").trim();
-      this._dark = themes?.darkMode === true || isDarkColor(background);
-      this._darkThemes = themes;
-      this._darkRead = background !== "" || themes?.darkMode === true;
+      this._readDark(themes);
+      this._darkFrame ??= requestAnimationFrame(() => {
+        this._darkFrame = null;
+        if (!this._hass || !this.isConnected) return;
+        const before = this._dark;
+        this._readDark(this._hass.themes);
+        if (this._dark !== before) this._update();
+      });
     }
     return this._dark;
+  }
+
+  _readDark(themes) {
+    const background = getComputedStyle(this).getPropertyValue("--primary-background-color").trim();
+    this._dark = themes?.darkMode === true || isDarkColor(background);
+    this._darkThemes = themes;
+    this._darkRead = background !== "" || themes?.darkMode === true;
   }
 
   async _loadTexts(hass, language) {
@@ -288,7 +304,8 @@ class HaghsPanel extends HTMLElement {
   _scoreCard(model) {
     const card = el("section", "card");
     card.style.setProperty("--band", BAND_COLOR[model.band] ?? "var(--hg-crit)");
-    // Small text in the band colour: the darker emerald reaches AA; warning and error stay the theme's (R7).
+    // The status word: the darker emerald when healthy, the primary text colour otherwise (the theme's warning and
+    // error colours stay in the gauge arc, they fall below AA as small text; Deniz, 2026-12-09).
     card.style.setProperty("--band-text", statusColor(model.band));
     const head = el("div", "card-head");
     head.append(el("span", "t", this._t("panel_score_title")), el("span", "cap", this._t("panel_cap_score")));
