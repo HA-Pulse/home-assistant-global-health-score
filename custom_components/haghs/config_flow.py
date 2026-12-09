@@ -24,6 +24,7 @@ from .const import (
     CONF_IGNORE_PATTERNS,
     CONF_IGNORED_INTEGRATION_ENTRIES,
     CONF_RAM_SENSOR,
+    CONF_SHOW_PANEL_IN_SIDEBAR,
     CONF_STALE_THRESHOLD_HOURS,
     CONF_STALE_WATCH_LABELS,
     CONF_STORAGE_TYPE,
@@ -31,6 +32,7 @@ from .const import (
     CONF_ZOMBIE_GRACE_MINUTES,
     DEFAULT_BATTERY_GRACE_MINUTES,
     DEFAULT_IGNORE_LABEL_NAME,
+    DEFAULT_SHOW_PANEL_IN_SIDEBAR,
     DEFAULT_STALE_THRESHOLD_HOURS,
     DEFAULT_STORAGE_TYPE,
     DEFAULT_UPDATE_INTERVAL,
@@ -183,6 +185,10 @@ _EXTRA_OPTIONS_SCHEMA = {
             mode=selector.NumberSelectorMode.BOX,
         )
     ),
+    vol.Optional(
+        CONF_SHOW_PANEL_IN_SIDEBAR,
+        default=DEFAULT_SHOW_PANEL_IN_SIDEBAR,
+    ): selector.BooleanSelector(),
 }
 
 
@@ -327,6 +333,9 @@ class HaghsOptionsFlowHandler(config_entries.OptionsFlow):
         return self.async_show_form(
             step_id="init",
             errors=errors,
+            description_placeholders={
+                "panel_url": f"/haghs?config_entry={self._config_entry.entry_id}"
+            },
             # Two voluptuous type sources (stub and package) in the environment; same class at runtime.
             data_schema=self.add_suggested_values_to_schema(
                 schema,  # pyright: ignore[reportArgumentType]

@@ -37,6 +37,12 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[str] = ["sensor"]
 
+# The panel is removable like a module: without the `panel` package the score sensor works as before.
+try:
+    from . import panel
+except ImportError:  # pragma: no cover - only when the panel package was removed
+    panel = None  # type: ignore[assignment]
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: HaghsConfigEntry) -> bool:
     """Set up HAGHS from a config entry."""
@@ -55,7 +61,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: HaghsConfigEntry) -> boo
 
     entry.async_on_unload(coordinator.async_track_conditional_entity())
     entry.async_on_unload(entry.add_update_listener(_async_update_options))
+    await _async_setup_panel(hass, entry)
     return True
+
+
+async def _async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Add the entry to the HAGHS panel; a failure never blocks the score sensor."""
+    if panel is None:  # the panel package was removed
+        return
+    try:
+        await panel.async_setup_panel(hass, entry)
+    except Exception:
+        _LOGGER.warning("HAGHS: Could not register the HAGHS panel", exc_info=True)
+        return
+    entry.async_on_unload(lambda: panel.async_unload_panel(hass, entry))
 
 
 async def _async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:

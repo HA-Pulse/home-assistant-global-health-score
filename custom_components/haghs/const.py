@@ -23,6 +23,7 @@ CONF_STORAGE_TYPE = "storage_type"
 CONF_UPDATE_INTERVAL = "update_interval"
 CONF_ZOMBIE_GRACE_MINUTES = "zombie_grace_minutes"
 CONF_BATTERY_GRACE_MINUTES = "battery_grace_minutes"
+CONF_SHOW_PANEL_IN_SIDEBAR = "show_panel_in_sidebar"
 CONF_STALE_THRESHOLD_HOURS = "stale_threshold_hours"
 CONF_STALE_WATCH_LABELS = "stale_watch_labels"
 DEFAULT_STALE_THRESHOLD_HOURS = 24
@@ -52,6 +53,7 @@ DATA_BOOT_TIME = "_boot_time"
 DEFAULT_ZOMBIE_GRACE_MINUTES = 5
 DEFAULT_IGNORE_LABEL_NAME = "haghs_ignore"
 DEFAULT_BATTERY_GRACE_MINUTES = 60
+DEFAULT_SHOW_PANEL_IN_SIDEBAR = True
 
 # Maximum number of entity ids carried in the `zombie_entities` state
 # attribute. The Home Assistant state machine caps the entire attribute

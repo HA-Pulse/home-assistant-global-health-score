@@ -1,0 +1,337 @@
+// HAGHS panel element. Plain DOM with textContent only (entity and entry names come from users), no framework,
+// no build step. It reads the score sensor from `hass.states` and its own panel config; it never writes.
+import { STYLES } from "./styles.js";
+import { EN } from "./texts.js";
+import {
+  buildModel, format, isExternal, pointsLabel, selectEntry, visibleRows,
+} from "./view-model.js";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const ARC = "M15 120 A95 95 0 0 1 205 120";
+const ARC_LENGTH = Math.PI * 95;
+const ICONS = {
+  menu: "M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z",
+  refresh: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
+  wrench: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z",
+  alert: "M12 3 2.5 20h19zM12 10v4M12 17h.01",
+  bulb: "M9 21h6M12 17v4M12 3a6 6 0 0 1 4 10.5c-.7.7-1 1.5-1 2.5H9c0-1-.3-1.8-1-2.5A6 6 0 0 1 12 3z",
+  info: "M3 7h18v12H3zM8 7V5h8v2",
+};
+const SOURCE_ICON = { updates: "refresh", core_lag: "refresh", repairs: "wrench", integrations: "wrench" };
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = text;
+  return node;
+}
+
+function svgEl(tag, attributes) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  return node;
+}
+
+function icon(name, filled = false) {
+  const svg = svgEl("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" });
+  svg.setAttribute("fill", filled ? "currentColor" : "none");
+  if (!filled) {
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+  }
+  svg.append(svgEl("path", { d: ICONS[name] }));
+  return svg;
+}
+
+function logo() {
+  // The HAGHS mark, inline (no image request).
+  const svg = svgEl("svg", { viewBox: "0 0 64 64", "aria-hidden": "true" });
+  svg.append(svgEl("rect", { width: "64", height: "64", rx: "15", fill: "#0c8c5f" }));
+  svg.append(svgEl("path", {
+    d: "M14 32h8l5-14 9 28 5-14h9", fill: "none", stroke: "#fff", "stroke-width": "5",
+    "stroke-linecap": "round", "stroke-linejoin": "round",
+  }));
+  return svg;
+}
+
+class HaghsPanel extends HTMLElement {
+  constructor() {
+    super();
+    this._root = this.attachShadow({ mode: "open" });
+    this._texts = EN;
+    this._language = null;
+    this._expanded = new Set();
+    this._entryId = null;
+    this._drawn = null;
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    const language = hass?.locale?.language ?? hass?.language ?? "en";
+    if (language !== this._language) {
+      this._language = language;
+      this._loadTexts(hass, language);
+    }
+    this._update();
+  }
+
+  set narrow(value) {
+    this._narrow = Boolean(value);
+    this._update(true);
+  }
+
+  set panel(value) {
+    this._panel = value;
+    this._update(true);
+  }
+
+  set route(value) {
+    // MVP (R1): every route shows the overview; the pillar pages follow in v2.7.0.
+    this._route = value;
+  }
+
+  connectedCallback() {
+    this._update(true);
+  }
+
+  async _loadTexts(hass, language) {
+    if (language === "en" || typeof hass?.callWS !== "function") {
+      this._texts = EN;
+      this._update(true);
+      return;
+    }
+    try {
+      const result = await hass.callWS({
+        type: "frontend/get_translations", language, category: "common", integration: ["haghs"],
+      });
+      if (language !== this._language) return;
+      const prefix = "component.haghs.common.";
+      const texts = { ...EN };
+      for (const [key, value] of Object.entries(result?.resources ?? {})) {
+        if (key.startsWith(prefix) && typeof value === "string") texts[key.slice(prefix.length)] = value;
+      }
+      this._texts = texts;
+    } catch (error) {
+      this._texts = EN; // English always ships with the panel
+    }
+    this._update(true);
+  }
+
+  _entries() {
+    return Array.isArray(this._panel?.config?.entries) ? this._panel.config.entries : [];
+  }
+
+  _update(force = false) {
+    if (!this._hass || !this.isConnected) return;
+    const entries = this._entries();
+    const chosen = this._entryId ? entries.find((item) => item.entry_id === this._entryId) : null;
+    const entry = chosen ?? selectEntry(entries, window.location.search);
+    const stateObj = entry?.entity_id ? this._hass.states[entry.entity_id] : undefined;
+    const dark = Boolean(this._hass.themes?.darkMode);
+    // `hass` changes on every state change in HA: redraw only when what this page shows changed.
+    const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length];
+    if (!force && this._drawn && key.every((value, index) => value === this._drawn[index])) return;
+    this._drawn = key;
+    this.classList.toggle("dark", dark);
+    this._render(entries, entry, stateObj);
+  }
+
+  _t(key, values) {
+    return format(this._texts, key, values);
+  }
+
+  _navigate(event, href) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    window.history.pushState(null, "", href);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+
+  _link(className, href, text) {
+    const link = el("a", className, text);
+    link.href = href;
+    if (isExternal(href)) {
+      link.target = "_blank";
+      link.rel = "noopener";
+    } else {
+      link.addEventListener("click", (event) => this._navigate(event, href));
+    }
+    return link;
+  }
+
+  _render(entries, entry, stateObj) {
+    const model = buildModel(stateObj, this._texts);
+    const main = el("main");
+    if (model.status === "missing") {
+      const box = el("div", "card empty");
+      box.append(el("p", null, this._t("panel_no_sensor")),
+        this._link(null, "/config/integrations/integration/haghs", this._t("panel_open_integration")));
+      main.append(box);
+    } else if (model.status === "unavailable") {
+      main.append(el("div", "card empty", this._t("panel_unavailable")));
+    } else {
+      if (model.incomplete) main.append(el("div", "banner", this._t("panel_incomplete")));
+      main.append(this._scoreCard(model), this._advisorCard(model));
+    }
+    this._root.replaceChildren(el("style", null, STYLES), this._toolbar(entries, entry), main);
+  }
+
+  _toolbar(entries, entry) {
+    const bar = el("div", "toolbar");
+    if (this._narrow) {
+      const menu = el("button", "menu");
+      menu.type = "button";
+      menu.setAttribute("aria-label", this._t("panel_menu"));
+      menu.append(icon("menu", true));
+      menu.addEventListener("click", () => {
+        this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }));
+      });
+      bar.append(menu);
+    }
+    bar.append(logo(), el("span", "title", "HAGHS"));
+    if (entries.length > 1) {
+      const select = el("select");
+      select.setAttribute("aria-label", this._t("panel_entry"));
+      for (const item of entries) {
+        const option = el("option", null, item.title || item.entry_id);
+        option.value = item.entry_id;
+        option.selected = item.entry_id === entry?.entry_id;
+        select.append(option);
+      }
+      select.addEventListener("change", () => {
+        this._entryId = select.value;
+        this._update(true);
+      });
+      bar.append(select);
+    } else if (entry?.title) {
+      bar.append(el("span", "entry", entry.title));
+    }
+    return bar;
+  }
+
+  _scoreCard(model) {
+    const card = el("section", "card");
+    card.style.setProperty("--band", model.band === "healthy" ? "var(--hg-accent)"
+      : model.band === "attention" ? "var(--hg-warn)" : "var(--hg-crit)");
+    const head = el("div", "card-head");
+    head.append(el("span", "t", this._t("panel_score_title")), el("span", "cap", "// score"));
+    card.append(head);
+
+    const wrap = el("div", "gauge-wrap");
+    const svg = svgEl("svg", { viewBox: "0 0 220 146", "aria-hidden": "true" });
+    svg.append(svgEl("path", { class: "track", d: ARC }));
+    const share = Math.max(0, Math.min(100, model.score)) / 100;
+    svg.append(svgEl("path", {
+      class: "fill", d: ARC, "stroke-dasharray": `${ARC_LENGTH}`, "stroke-dashoffset": `${ARC_LENGTH * (1 - share)}`,
+    }));
+    // R2: the scale labels sit below the arc ends, clear of the round stroke caps.
+    for (const [x, label] of [[15, "0"], [205, "100"]]) {
+      const tick = svgEl("text", { class: "tick", x: String(x), y: "142", "text-anchor": "middle" });
+      tick.textContent = label;
+      svg.append(tick);
+    }
+    const readout = el("div", "readout");
+    const inner = el("div");
+    inner.setAttribute("role", "img");
+    inner.setAttribute("aria-label", `${model.score} / 100, ${model.statusWord}`);
+    inner.append(el("span", "num", String(model.score)), el("span", "of", "/100"), el("div", "status", model.statusWord));
+    readout.append(inner);
+    wrap.append(svg, readout);
+    const gauge = el("div", "gauge");
+    gauge.append(wrap);
+    card.append(gauge);
+
+    const split = el("div", "split");
+    for (const tile of model.tiles) split.append(this._tile(tile));
+    card.append(split);
+    return card;
+  }
+
+  _tile(tile) {
+    const box = el("div", "tile");
+    box.append(el("div", "k", tile.label));
+    const value = el("div", "v", tile.score === null ? "–" : String(tile.score));
+    value.append(el("span", "of", " /100"));
+    box.append(value);
+    if (tile.rows.length === 0) {
+      box.append(el("div", "none", this._t("panel_no_deductions")));
+      return box;
+    }
+    const expanded = this._expanded.has(tile.pillar);
+    const shown = visibleRows(tile.rows, expanded);
+    const list = el("ul");
+    for (const row of shown.rows) {
+      const item = el("li");
+      item.append(el("span", null, row.label), el("span", row.bonus ? "p bonus" : "p", pointsLabel(row.points)));
+      list.append(item);
+    }
+    box.append(list);
+    if (shown.more > 0 || expanded) {
+      const toggle = el("button", "more",
+        expanded ? this._t("panel_less") : this._t("panel_more", { count: shown.more }));
+      toggle.type = "button";
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.addEventListener("click", () => {
+        if (expanded) this._expanded.delete(tile.pillar);
+        else this._expanded.add(tile.pillar);
+        this._update(true);
+      });
+      box.append(toggle);
+    }
+    return box;
+  }
+
+  _row(row, kind, note = false) {
+    const className = note ? "row note" : "row";
+    const node = row.href ? this._link(className, row.href) : el("div", className);
+    const badge = el("span", `ic ${kind}`);
+    badge.append(icon(kind === "tip" ? "bulb" : kind === "info" ? "info" : SOURCE_ICON[row.source] ?? "alert"));
+    const text = el("span", "txt");
+    text.append(el("span", "tag", row.tag), document.createTextNode(row.text));
+    if (row.subtitle) text.append(el("small", null, row.subtitle));
+    node.append(badge, text);
+    // R6: notes without points carry no chip.
+    if (!note) node.append(el("span", row.bonus ? "chip bonus" : "chip", row.chip));
+    const item = el("li");
+    item.append(node);
+    return item;
+  }
+
+  _advisorCard(model) {
+    const card = el("section", "card");
+    const head = el("div", "card-head");
+    head.append(el("span", "t", this._t("panel_advisor")), el("span", "cap", "// what moves the score"));
+    card.append(head);
+    if (model.allClear) {
+      card.append(el("div", "clear", this._t("panel_all_clear")));
+    } else {
+      const list = el("ul", "rows");
+      const kind = model.band === "critical" ? "crit" : "warn";
+      for (const row of model.advisor) list.append(this._row(row, row.bonus ? "tip" : kind));
+      card.append(list);
+    }
+    if (model.notes.length) {
+      card.append(el("div", "section-label", "// notes without points"));
+      const list = el("ul", "rows");
+      for (const row of model.notes) list.append(this._row(row, "info", true));
+      card.append(list);
+    }
+    if (model.sensorText.length) {
+      const details = el("details");
+      details.append(el("summary", null, this._t("panel_sensor_text")));
+      for (const line of model.sensorText) details.append(el("p", null, line));
+      card.append(details);
+    }
+    const foot = el("div", "foot");
+    const sensor = el("span");
+    sensor.append(el("span", "dot"), document.createTextNode(model.entityId));
+    foot.append(sensor);
+    if (model.formula) foot.append(el("span", null, model.formula));
+    card.append(foot);
+    return card;
+  }
+}
+
+if (!customElements.get("haghs-panel")) customElements.define("haghs-panel", HaghsPanel);

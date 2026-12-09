@@ -1,0 +1,208 @@
+// HAGHS panel: what to draw, from the score sensor's state. Pure functions, no DOM, so `node --test` covers them.
+// Every number comes from the sensor; nothing here computes or changes a score.
+
+export const HARDWARE_SOURCES = ["cpu", "ram", "io", "disk", "power", "floor_0"];
+export const APPLICATION_SOURCES = [
+  "zombies", "integrations", "backup", "updates", "core_lag", "database", "repairs", "stale",
+  "config_bonus", "cap_100", "cap_99", "floor_0",
+];
+export const TILE_ROWS = 4;
+const DOCS = "https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md";
+
+// Where the user can act on a source. Internal paths open in the same tab, docs in a new one.
+export const LINKS = {
+  zombies: "/config/entities",
+  integrations: "/config/integrations/dashboard",
+  backup: "/config/backup",
+  updates: "/config/updates",
+  core_lag: "/config/updates",
+  database: DOCS,
+  repairs: "/config/repairs",
+  stale: "/config/entities",
+  config_bonus: DOCS,
+};
+
+// Sources whose row text depends on `count` (keys panel_row_<source>_one / _other).
+const COUNTED = new Set(["zombies", "integrations", "updates", "repairs", "stale"]);
+
+export function band(score) {
+  if (typeof score !== "number" || Number.isNaN(score)) return null;
+  if (score >= 90) return "healthy";
+  if (score >= 75) return "attention";
+  return "critical";
+}
+
+// "{count} updates pending" with {name} placeholders; a missing key falls back to the key itself.
+export function format(texts, key, values = {}) {
+  const text = Object.prototype.hasOwnProperty.call(texts, key) ? texts[key] : key;
+  return text.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+}
+
+function countKey(base, count) {
+  return `${base}_${count === 1 ? "one" : "other"}`;
+}
+
+export function pointsLabel(points) {
+  // U+2212 minus, like the site; a bonus keeps its plus.
+  if (points > 0) return `+${points}`;
+  return `−${Math.abs(points)}`;
+}
+
+export function isExternal(href) {
+  return /^https?:\/\//.test(href);
+}
+
+function validEntries(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (entry) => entry && typeof entry.source === "string" && typeof entry.pillar === "string"
+      && typeof entry.points === "number" && entry.points !== 0,
+  );
+}
+
+function sourceOrder(entry) {
+  const list = entry.pillar === "hardware" ? HARDWARE_SOURCES : APPLICATION_SOURCES;
+  const index = list.indexOf(entry.source);
+  return index < 0 ? list.length : index;
+}
+
+export function tileRows(entries, pillar, texts) {
+  return entries
+    .filter((entry) => entry.pillar === pillar)
+    .sort((a, b) => sourceOrder(a) - sourceOrder(b))
+    .map((entry) => ({
+      source: entry.source,
+      label: format(texts, `panel_source_${entry.source}`),
+      points: entry.points,
+      bonus: entry.points > 0,
+    }));
+}
+
+export function advisorRows(entries, texts) {
+  // Largest deduction first, bonus last; equal points keep the fixed pillar and source order.
+  const ordered = [...entries].sort((a, b) => {
+    if ((a.points > 0) !== (b.points > 0)) return a.points > 0 ? 1 : -1;
+    if (a.points !== b.points) return a.points - b.points;
+    if (a.pillar !== b.pillar) return a.pillar === "hardware" ? -1 : 1;
+    return sourceOrder(a) - sourceOrder(b);
+  });
+  return ordered.map((entry) => {
+    const counted = COUNTED.has(entry.source) && typeof entry.count === "number";
+    const text = counted
+      ? format(texts, countKey(`panel_row_${entry.source}`, entry.count), { count: entry.count })
+      : format(texts, `panel_row_${entry.source}`);
+    const subtitleKey = entry.pillar === "hardware" && entry.source !== "power" && entry.source !== "floor_0"
+      ? "panel_sub_hardware"
+      : `panel_sub_${entry.source}`;
+    return {
+      source: entry.source,
+      pillar: entry.pillar,
+      tag: `// ${entry.source.replace(/_/g, " ")}`,
+      text,
+      subtitle: format(texts, subtitleKey),
+      points: entry.points,
+      chip: format(texts, "panel_points", { points: pointsLabel(entry.points) }),
+      bonus: entry.points > 0,
+      href: LINKS[entry.source] ?? null,
+    };
+  });
+}
+
+function count(attributes, key) {
+  const value = attributes[key];
+  return typeof value === "number" && value > 0 ? value : 0;
+}
+
+function deviceLink(ids) {
+  return Array.isArray(ids) && ids.length === 1 ? `/config/devices/device/${ids[0]}` : "/config/devices/dashboard";
+}
+
+export function noteRows(attributes, texts) {
+  // Findings that never cost points (informational): no chip.
+  const notes = [];
+  const counted = [
+    ["dead_devices", count(attributes, "dead_device_count"), deviceLink(attributes.dead_device_ids)],
+    ["empty_devices", count(attributes, "empty_device_count"), deviceLink(attributes.empty_device_ids)],
+    ["stale_candidates", count(attributes, "stale_candidate_count"), "/config/entities"],
+    ["unregistered", count(attributes, "unregistered_count"), "/config/entities"],
+  ];
+  for (const [source, value, href] of counted) {
+    if (value > 0) {
+      notes.push({
+        source,
+        tag: `// ${source.replace(/_/g, " ")}`,
+        text: format(texts, countKey(`panel_note_${source}`, value), { count: value }),
+        subtitle: format(texts, "panel_sub_note"),
+        href,
+      });
+    }
+  }
+  for (const flag of ["rec_cpu_ram_unmeasured", "rec_backup_unverified"]) {
+    if (attributes[flag] === true) {
+      const source = flag.slice(4);
+      notes.push({
+        source,
+        tag: `// ${source.replace(/_/g, " ")}`,
+        text: format(texts, `panel_note_${source}`),
+        subtitle: format(texts, "panel_sub_note"),
+        href: source === "backup_unverified" ? "/config/backup" : null,
+      });
+    }
+  }
+  return notes;
+}
+
+function pillarScore(attributes, key) {
+  const value = attributes[key];
+  return typeof value === "number" ? value : null;
+}
+
+// The state the panel shows for one score sensor (or why it shows none).
+export function buildModel(stateObj, texts) {
+  if (!stateObj) return { status: "missing" };
+  const score = Number(stateObj.state);
+  if (stateObj.state === "unavailable" || stateObj.state === "unknown" || Number.isNaN(score)) {
+    return { status: "unavailable", entityId: stateObj.entity_id };
+  }
+  const attributes = stateObj.attributes ?? {};
+  const entries = validEntries(attributes.score_deductions);
+  const hardware = pillarScore(attributes, "hardware_score");
+  const application = pillarScore(attributes, "application_score");
+  const scoreBand = band(score);
+  const advisor = advisorRows(entries, texts);
+  const recommendations = typeof attributes.recommendations === "string" ? attributes.recommendations : "";
+  return {
+    status: "ok",
+    entityId: stateObj.entity_id,
+    score,
+    band: scoreBand,
+    statusWord: format(texts, `panel_status_${scoreBand}`),
+    tiles: [
+      { pillar: "hardware", label: format(texts, "pillar_hardware"), score: hardware,
+        rows: tileRows(entries, "hardware", texts) },
+      { pillar: "application", label: format(texts, "pillar_application"), score: application,
+        rows: tileRows(entries, "application", texts) },
+    ],
+    advisor,
+    allClear: advisor.length === 0,
+    notes: noteRows(attributes, texts),
+    sensorText: recommendations.split("\n").map((line) => line.trim()).filter(Boolean),
+    incomplete: count(attributes, "pillar_fallback_count") > 0 || attributes.update_cycle_failed === true,
+    formula: hardware !== null && application !== null
+      ? `(${hardware} × 0.4) + (${application} × 0.6) → ${score}`
+      : null,
+  };
+}
+
+// Which entry the page shows: the one named in ?config_entry=, else the first with a score sensor.
+export function selectEntry(entries, search) {
+  const list = Array.isArray(entries) ? entries.filter((entry) => entry && entry.entry_id) : [];
+  const wanted = new URLSearchParams(search ?? "").get("config_entry");
+  return list.find((entry) => entry.entry_id === wanted) ?? list.find((entry) => entry.entity_id) ?? list[0] ?? null;
+}
+
+// The visible part of a tile: at most TILE_ROWS rows unless expanded; "+N more" counts the rest.
+export function visibleRows(rows, expanded) {
+  if (expanded || rows.length <= TILE_ROWS) return { rows, more: 0 };
+  return { rows: rows.slice(0, TILE_ROWS - 1), more: rows.length - (TILE_ROWS - 1) };
+}
