@@ -18,6 +18,7 @@ from custom_components.haghs.const import CONF_CPU_SENSOR, CONF_RAM_SENSOR, CONF
 from tests.factories import (
     BACKUP_CONFIRMED_ELSEWHERE,
     BACKUP_CONFIRMED_OPTIONS,
+    CORE_LAG_V26_UNSET,
     GB,
     deduction,
     make_coordinator,
@@ -29,8 +30,10 @@ FROZEN = "2026-11-01T08:00:00+00:00"
 PINS = json.loads(
     (Path(__file__).parent / "data" / "cpu_ram_source_dev.json").read_text(encoding="utf-8")
 )
-NEW_KEYS = {"cpu_ram_source", "rec_cpu_ram_unmeasured", "score_deductions"} | set(
-    BACKUP_CONFIRMED_ELSEWHERE
+NEW_KEYS = (
+    {"cpu_ram_source", "rec_cpu_ram_unmeasured", "score_deductions"}
+    | set(BACKUP_CONFIRMED_ELSEWHERE)
+    | set(CORE_LAG_V26_UNSET)
 )
 # score_deductions per scenario: each averaged component's gap to 100 divided by the number averaged (disk 8 %
 # free on an SSD scores 80); the pinned hardware score is 100 plus these points, truncated.
@@ -90,4 +93,5 @@ async def test_score_and_every_attribute_unchanged(hass: HomeAssistant, freezer,
     expected = "psi" if name.startswith("psi") else "sensors"
     assert (result["cpu_ram_source"], result["rec_cpu_ram_unmeasured"]) == (expected, False)
     assert {key: result[key] for key in BACKUP_CONFIRMED_ELSEWHERE} == BACKUP_CONFIRMED_ELSEWHERE
+    assert {key: result[key] for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
     assert result["score_deductions"] == DEDUCTIONS[name]

@@ -49,6 +49,9 @@ BACKUP_CONFIRMED_ELSEWHERE: dict[str, Any] = {
     "backup_external_age_hours": None,
     "backup_external_max_age_hours": None,
 }
+# #256 (v2.6): the Core lag an ignore label or pattern switched off. False on every pinned instance (no Core update
+# entity); tests that pin the full attribute set add exactly this key. tests/test_core_lag_ignore_pins.py tests it.
+CORE_LAG_V26_UNSET: dict[str, Any] = {"rec_core_lag_ignored": False}
 # The #254 keys alone, unset: for pin tests that replace the backup calculation with a plain _BackupResult.
 BACKUP_V26_UNSET: dict[str, Any] = {
     "backup_missing_since": None,

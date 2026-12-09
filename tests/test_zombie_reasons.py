@@ -26,6 +26,7 @@ from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import (
     BACKUP_CONFIRMED_ELSEWHERE,
     BACKUP_CONFIRMED_OPTIONS,
+    CORE_LAG_V26_UNSET,
     deduction,
     device_entries,
     make_coordinator,
@@ -36,18 +37,22 @@ from tests.factories import (
 NEW_KEYS = {"zombie_count_per_reason", "zombie_reasons"}
 # Added after #154-d by later plans (#134, #93, conditional ignore labels, #123 CPU/RAM source);
 # compared exactly below.
-ADDED_LATER = set(BACKUP_CONFIRMED_ELSEWHERE) | {
-    "score_deductions",
-    "integration_unhealthy_entries",
-    "empty_device_count",
-    "empty_devices",
-    "rec_empty_devices",
-    "conditional_ignore_active",
-    "dead_device_ids",
-    "empty_device_ids",
-    "cpu_ram_source",
-    "rec_cpu_ram_unmeasured",
-}
+ADDED_LATER = (
+    set(BACKUP_CONFIRMED_ELSEWHERE)
+    | set(CORE_LAG_V26_UNSET)
+    | {
+        "score_deductions",
+        "integration_unhealthy_entries",
+        "empty_device_count",
+        "empty_devices",
+        "rec_empty_devices",
+        "conditional_ignore_active",
+        "dead_device_ids",
+        "empty_device_ids",
+        "cpu_ram_source",
+        "rec_cpu_ram_unmeasured",
+    }
+)
 FROZEN = "2026-10-24T08:00:00+00:00"  # clock of the dev capture
 # Complete results of the same scenarios on dev 1a6de2c before this change, captured on a
 # clean checkout of that commit without PR code, clock frozen at FROZEN: 8 zombies (one per
@@ -176,6 +181,7 @@ async def test_score_and_existing_attributes_are_unchanged(
     added = NEW_KEYS | ADDED_LATER
     assert {key: value for key, value in result.items() if key not in added} == _expected(extra)
     assert {key: result[key] for key in BACKUP_CONFIRMED_ELSEWHERE} == BACKUP_CONFIRMED_ELSEWHERE
+    assert {key: result[key] for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
     # The SETUP_ERROR and SETUP_RETRY entries; NOT_LOADED and LOADED entries are not counted.
     assert result["integration_unhealthy_entries"] == ["brokenint: brokenint", "retryint: retryint"]
     assert (result["empty_device_count"], result["empty_devices"]) == (0, [])

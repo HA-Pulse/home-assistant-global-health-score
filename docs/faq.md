@@ -53,7 +53,7 @@ See [External Database](https://github.com/HA-Pulse/home-assistant-global-health
 No. HAGHS reads disk usage directly via `psutil`. No manual sensor selection required.
 
 ## How are update penalties calculated?
-Each update whose offered version HAGHS has seen pending for at least 7 days (also across restarts) costs **5 pts**. A Core version lag (≥3 months behind) adds **20 pts**; it still counts when the Core update entity carries an ignore label or matches an ignore pattern, and only disabling that entity switches it off. The combined penalty is capped at **35 pts**.
+Each update whose offered version HAGHS has seen pending for at least 7 days (also across restarts) costs **5 pts**. A Core version lag (≥3 months behind) adds **20 pts**; since v2.6.0 an ignore label or ignore pattern on the Core update entity switches it off like disabling that entity, and the lag is then shown as a note without points. The combined penalty is capped at **35 pts**.
 
 ## How does the zombie grace period work?
 Entities that just became `unavailable` or `unknown` are ignored for **5 minutes by default**, configurable in the Options Flow from 1 to 240 minutes. This prevents your score from dropping during brief network hiccups or device reboots. Battery-class entities (`device_class: battery`) get a separate, longer window (default 60 minutes).

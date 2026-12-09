@@ -88,6 +88,7 @@ export const EN = Object.freeze({
   panel_note_unregistered_other: "{count} entities without a unique ID",
   panel_note_cpu_ram_unmeasured: "CPU and/or RAM are not measured",
   panel_note_backup_unverified: "Backups cannot be checked",
+  panel_note_core_lag_ignored: "Core 3 or more months behind · ignored by label or pattern",
   panel_note_backup_missing: "Backup source silent since {date} · points from {due}",
   pillar_hardware: "Hardware",
   pillar_application: "Application",

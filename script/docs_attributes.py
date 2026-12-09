@@ -224,7 +224,10 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
         "At least one non-ignored update entity has had the same offered version pending for ${UPDATE_GRACE_DAYS} days as seen by HAGHS (also across restarts)",
     ),
     "rec_zombie": ("bool", "At least one zombie entity is reported"),
-    "rec_core_lag": ("bool", "HA Core is ≥ 3 months behind the latest release"),
+    "rec_core_lag": (
+        "bool",
+        "HA Core is ≥ 3 months behind the latest release and the Core update entity is not ignored",
+    ),
     "rec_integration_health": (
         "bool",
         "At least one integration config entry is in an unhealthy state (source of the Integration Health penalty)",
@@ -262,6 +265,10 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
         "bool",
         "Backups cannot be checked: no automatic backup schedule, no usable source, or no successful backup known (`backup_status` is `not_configured`, `no_source` or `unknown`), and no working add-on or external backup; set together with its recommendation (the cause the built-in backups name, or `backup_missing_since` once no backup has been seen for 5 minutes); in the first 5 minutes after a start only with a stored `backup_missing_since`",
     ),
+    "rec_core_lag_ignored": (
+        "bool",
+        "HA Core is ≥ 3 months behind the latest release, but the Core update entity carries an ignore label or matches an ignore pattern: shown without points, `rec_core_lag` stays false",
+    ),
 }
 
 # Recommendation flag: the `common` keys of strings.json whose template the coordinator renders for it.
@@ -287,5 +294,6 @@ RECOMMENDATION_TEXTS: dict[str, tuple[str, ...]] = {
     "rec_update_failed": ("rec_update_failed",),
     "rec_cpu_ram_unmeasured": ("rec_cpu_ram_unmeasured",),
     "rec_backup_unverified": ("rec_backup_no_schedule", "rec_backup_unknown", "rec_backup_missing"),
+    "rec_core_lag_ignored": ("rec_core_lag_ignored",),
 }
 ALL_CLEAR_TEXT = "rec_all_clear"
