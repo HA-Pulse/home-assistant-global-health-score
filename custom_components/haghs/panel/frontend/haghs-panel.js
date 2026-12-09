@@ -18,6 +18,8 @@ const ICONS = {
   info: "M3 7h18v12H3zM8 7V5h8v2",
 };
 const SOURCE_ICON = { updates: "refresh", core_lag: "refresh", repairs: "wrench", integrations: "wrench" };
+const BAND_COLOR = { healthy: "var(--hg-accent)", attention: "var(--hg-warn)", critical: "var(--hg-crit)" };
+const KIND_ICON = { tip: "bulb", info: "info" };
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -72,7 +74,7 @@ class HaghsPanel extends HTMLElement {
     const language = hass?.locale?.language ?? hass?.language ?? "en";
     if (language !== this._language) {
       this._language = language;
-      this._loadTexts(hass, language);
+      void this._loadTexts(hass, language); // errors fall back to English inside
     }
     this._update();
   }
@@ -113,8 +115,9 @@ class HaghsPanel extends HTMLElement {
         if (key.startsWith(prefix) && typeof value === "string") texts[key.slice(prefix.length)] = value;
       }
       this._texts = texts;
-    } catch (error) {
-      this._texts = EN; // English always ships with the panel
+    } catch {
+      // No translations (old HA, lost connection): English always ships with the panel.
+      this._texts = EN;
     }
     this._update(true);
   }
@@ -213,8 +216,7 @@ class HaghsPanel extends HTMLElement {
 
   _scoreCard(model) {
     const card = el("section", "card");
-    card.style.setProperty("--band", model.band === "healthy" ? "var(--hg-accent)"
-      : model.band === "attention" ? "var(--hg-warn)" : "var(--hg-crit)");
+    card.style.setProperty("--band", BAND_COLOR[model.band] ?? "var(--hg-crit)");
     const head = el("div", "card-head");
     head.append(el("span", "t", this._t("panel_score_title")), el("span", "cap", "// score"));
     card.append(head);
@@ -287,7 +289,7 @@ class HaghsPanel extends HTMLElement {
     const className = note ? "row note" : "row";
     const node = row.href ? this._link(className, row.href) : el("div", className);
     const badge = el("span", `ic ${kind}`);
-    badge.append(icon(kind === "tip" ? "bulb" : kind === "info" ? "info" : SOURCE_ICON[row.source] ?? "alert"));
+    badge.append(icon(KIND_ICON[kind] ?? SOURCE_ICON[row.source] ?? "alert"));
     const text = el("span", "txt");
     text.append(el("span", "tag", row.tag), document.createTextNode(row.text));
     if (row.subtitle) text.append(el("small", null, row.subtitle));
@@ -312,25 +314,35 @@ class HaghsPanel extends HTMLElement {
       for (const row of model.advisor) list.append(this._row(row, row.bonus ? "tip" : kind));
       card.append(list);
     }
-    if (model.notes.length) {
-      card.append(el("div", "section-label", "// notes without points"));
-      const list = el("ul", "rows");
-      for (const row of model.notes) list.append(this._row(row, "info", true));
-      card.append(list);
-    }
-    if (model.sensorText.length) {
-      const details = el("details");
-      details.append(el("summary", null, this._t("panel_sensor_text")));
-      for (const line of model.sensorText) details.append(el("p", null, line));
-      card.append(details);
-    }
+    this._appendNotes(card, model);
+    this._appendSensorText(card, model);
+    card.append(this._foot(model));
+    return card;
+  }
+
+  _appendNotes(card, model) {
+    if (!model.notes.length) return;
+    card.append(el("div", "section-label", "// notes without points"));
+    const list = el("ul", "rows");
+    for (const row of model.notes) list.append(this._row(row, "info", true));
+    card.append(list);
+  }
+
+  _appendSensorText(card, model) {
+    if (!model.sensorText.length) return;
+    const details = el("details");
+    details.append(el("summary", null, this._t("panel_sensor_text")));
+    for (const line of model.sensorText) details.append(el("p", null, line));
+    card.append(details);
+  }
+
+  _foot(model) {
     const foot = el("div", "foot");
     const sensor = el("span");
     sensor.append(el("span", "dot"), document.createTextNode(model.entityId));
     foot.append(sensor);
     if (model.formula) foot.append(el("span", null, model.formula));
-    card.append(foot);
-    return card;
+    return foot;
   }
 }
 

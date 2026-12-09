@@ -34,7 +34,7 @@ export function band(score) {
 
 // "{count} updates pending" with {name} placeholders; a missing key falls back to the key itself.
 export function format(texts, key, values = {}) {
-  const text = Object.prototype.hasOwnProperty.call(texts, key) ? texts[key] : key;
+  const text = Object.hasOwn(texts, key) ? texts[key] : key;
   return text.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 }
 
@@ -97,7 +97,7 @@ export function advisorRows(entries, texts) {
     return {
       source: entry.source,
       pillar: entry.pillar,
-      tag: `// ${entry.source.replace(/_/g, " ")}`,
+      tag: `// ${entry.source.replaceAll("_", " ")}`,
       text,
       subtitle: format(texts, subtitleKey),
       points: entry.points,
@@ -130,7 +130,7 @@ export function noteRows(attributes, texts) {
     if (value > 0) {
       notes.push({
         source,
-        tag: `// ${source.replace(/_/g, " ")}`,
+        tag: `// ${source.replaceAll("_", " ")}`,
         text: format(texts, countKey(`panel_note_${source}`, value), { count: value }),
         subtitle: format(texts, "panel_sub_note"),
         href,
@@ -142,7 +142,7 @@ export function noteRows(attributes, texts) {
       const source = flag.slice(4);
       notes.push({
         source,
-        tag: `// ${source.replace(/_/g, " ")}`,
+        tag: `// ${source.replaceAll("_", " ")}`,
         text: format(texts, `panel_note_${source}`),
         subtitle: format(texts, "panel_sub_note"),
         href: source === "backup_unverified" ? "/config/backup" : null,
@@ -196,7 +196,7 @@ export function buildModel(stateObj, texts) {
 
 // Which entry the page shows: the one named in ?config_entry=, else the first with a score sensor.
 export function selectEntry(entries, search) {
-  const list = Array.isArray(entries) ? entries.filter((entry) => entry && entry.entry_id) : [];
+  const list = Array.isArray(entries) ? entries.filter((entry) => entry?.entry_id) : [];
   const wanted = new URLSearchParams(search ?? "").get("config_entry");
   return list.find((entry) => entry.entry_id === wanted) ?? list.find((entry) => entry.entity_id) ?? list[0] ?? null;
 }
