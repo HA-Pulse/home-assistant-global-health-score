@@ -155,16 +155,24 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 @callback
 def async_unload_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Remove this entry from the panel; the last entry removes the panel."""
+    """Remove this entry from the panel; the page stays until the last entry is deleted."""
     state = hass.data.get(DATA_PANEL)
     if state is None or state.entries.pop(entry.entry_id, None) is None:
         return
-    if (
-        not state.registered
-    ):  # the registration failed: nothing of HAGHS's at /haghs to update or remove
+    if not state.registered:  # the registration failed: nothing of HAGHS's at /haghs to update
         return
-    if state.entries:
-        _async_register(hass, state)
-    else:
-        frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
-        state.registered = False
+    # The last entry leaving keeps the page: saving options reloads the entry, and an open /haghs page must not
+    # be sent away meanwhile. Without entries the sidebar item hides and the page points to the integration.
+    _async_register(hass, state)
+
+
+@callback
+def async_entry_removed(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The last HAGHS entry was deleted: the panel goes with it."""
+    if any(other.entry_id != entry.entry_id for other in hass.config_entries.async_entries(DOMAIN)):
+        return
+    state = hass.data.get(DATA_PANEL)
+    if state is None or not state.registered:
+        return
+    frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
+    state.registered = False

@@ -48,7 +48,7 @@ def _load_panel() -> ModuleType | None:
     """
     try:
         return importlib.import_module(".panel", __package__)
-    except ImportError as err:
+    except Exception as err:  # whatever the panel raises on import, the score sensor still loads
         if isinstance(err, ModuleNotFoundError) and err.name == f"{__package__}.panel":
             _LOGGER.debug("HAGHS: The panel package is not installed")
         else:
@@ -104,6 +104,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: HaghsConfigEntry) -> bo
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Remove the repairs of a deleted HAGHS entry; the other entries keep theirs (#217)."""
+    if panel is not None:
+        panel.async_entry_removed(hass, entry)
     for issue in IssueIds:
         ir.async_delete_issue(hass, DOMAIN, entry_issue_id(issue, entry.entry_id))
 

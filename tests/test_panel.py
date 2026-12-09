@@ -131,15 +131,38 @@ async def test_sidebar_option_off_keeps_the_panel_out_of_the_sidebar(hass: HomeA
     assert registered["require_admin"] is True
 
 
-async def test_unload_removes_the_panel(hass: HomeAssistant) -> None:
+async def test_unloading_the_last_entry_keeps_the_page_without_sidebar_item(
+    hass: HomeAssistant,
+) -> None:
+    """Saving options reloads the entry: an open /haghs page is not sent away meanwhile."""
     _web(hass)
     entry = _entry(hass)
     await _setup(hass, entry)
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.NOT_LOADED
-    assert _panel(hass) is None
+    registered = _panel(hass)
+    assert registered is not None
+    assert registered["config"]["entries"] == []
+    assert registered["show_in_sidebar"] is False
     assert hass.data[panel.DATA_PANEL].entries == {}
+
+
+async def test_deleting_the_last_entry_removes_the_panel(hass: HomeAssistant) -> None:
+    _web(hass)
+    first = _entry(hass, title="Home")
+    await _setup(hass, first)
+    second = _entry(hass, title="Cabin")
+    await _setup(hass, second)
+    assert await hass.config_entries.async_remove(first.entry_id)
+    await hass.async_block_till_done()
+    registered = _panel(hass)
+    assert registered is not None
+    assert [e["title"] for e in registered["config"]["entries"]] == ["Cabin"]
+    assert await hass.config_entries.async_remove(second.entry_id)
+    await hass.async_block_till_done()
+    assert _panel(hass) is None
+    assert hass.data[panel.DATA_PANEL].registered is False
 
 
 async def test_several_entries_share_one_panel(hass: HomeAssistant) -> None:
@@ -164,7 +187,10 @@ async def test_several_entries_share_one_panel(hass: HomeAssistant) -> None:
 
     assert await hass.config_entries.async_unload(first.entry_id)
     await hass.async_block_till_done()
-    assert _panel(hass) is None
+    registered = _panel(hass)
+    assert registered is not None
+    assert registered["config"]["entries"] == []
+    assert registered["show_in_sidebar"] is False
 
 
 async def test_entries_set_up_at_the_same_time_register_the_static_path_once(
@@ -328,6 +354,18 @@ def test_a_panel_that_cannot_import_logs_one_warning(caplog: pytest.LogCaptureFi
     assert caplog.records[0].exc_info[1] is moved
 
 
+def test_any_other_error_while_importing_the_panel_logs_one_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Not only import errors: a changed HA helper can raise anything while the panel module loads."""
+    broken = AttributeError("module 'homeassistant.util.hass_dict' has no attribute 'HassKey'")
+    with patch.object(haghs_init.importlib, "import_module", side_effect=broken):
+        assert haghs_init._load_panel() is None
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("WARNING", "HAGHS: Could not load the HAGHS panel")
+    ]
+
+
 def test_the_shipped_panel_package_loads() -> None:
     assert haghs_init._load_panel() is panel
 
@@ -356,6 +394,7 @@ async def test_without_the_panel_package_the_integration_works(hass: HomeAssista
         await _setup(hass, entry)
         assert entry.state is ConfigEntryState.LOADED
         assert await hass.config_entries.async_unload(entry.entry_id)
+        assert await hass.config_entries.async_remove(entry.entry_id)
     assert _panel(hass) is None
 
 

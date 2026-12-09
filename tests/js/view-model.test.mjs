@@ -219,3 +219,13 @@ test("texts: a failed request shows English and warns in the console", async () 
   assert.deepEqual(warnings, [["HAGHS panel: no de texts, showing English", error]]);
 });
 
+
+test("notes: an overdue sensor that is watched counts under stale, not as a note", () => {
+  const notes = (attributes) => noteRows(attributes, EN).filter((row) => row.source === "stale_candidates");
+  const base = { stale_candidate_count: 3, stale_candidates: ["sensor.a", "sensor.b", "sensor.c"] };
+  assert.equal(notes({ ...base, stale_watch_entities: ["sensor.b", "switch.x"] })[0].text,
+    "2 sensors have not reported for a while");
+  assert.deepEqual(notes({ ...base, stale_watch_entities: ["sensor.a", "sensor.b", "sensor.c"] }), []);
+  assert.equal(notes({ stale_candidate_count: 1, stale_watch_entities: "broken" })[0].text,
+    "1 sensor has not reported for a while");
+});

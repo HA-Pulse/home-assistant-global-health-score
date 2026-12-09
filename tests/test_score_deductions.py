@@ -71,18 +71,18 @@ async def _application(
     stale = _StaleResult(watch_count=stale_watch, penalty=min(10, 5 * stale_watch))
     cls = HaghsDataUpdateCoordinator
     with (
-        patch.object(cls, "_calc_zombies", lambda _self: _zombies(*zombies)),
-        patch.object(cls, "_count_unhealthy_integrations", lambda _self: unhealthy),
-        patch.object(cls, "_list_unhealthy_integrations", lambda _self: []),
-        patch.object(cls, "_calc_backup", lambda _self: _BackupResult(p_backup=p_backup)),
+        patch.object(cls, "_calc_zombies", return_value=_zombies(*zombies)),
+        patch.object(cls, "_count_unhealthy_integrations", return_value=unhealthy),
+        patch.object(cls, "_list_unhealthy_integrations", return_value=[]),
+        patch.object(cls, "_calc_backup", return_value=_BackupResult(p_backup=p_backup)),
         patch.object(
             cls,
             "_calc_updates",
-            lambda _self, backup: (backup.p_backup, updates, p_updates, p_core_lag, []),
+            return_value=(p_backup, updates, p_updates, p_core_lag, []),
         ),
-        patch.object(cls, "_calc_config_audit", lambda _self: bonus),
-        patch.object(cls, "_calc_repairs", lambda _self: (min(10, 5 * repairs), repairs, [])),
-        patch.object(cls, "_calc_stale_entities", lambda _self: stale),
+        patch.object(cls, "_calc_config_audit", return_value=bonus),
+        patch.object(cls, "_calc_repairs", return_value=(min(10, 5 * repairs), repairs, [])),
+        patch.object(cls, "_calc_stale_entities", return_value=stale),
     ):
 
         async def maintenance(_self):

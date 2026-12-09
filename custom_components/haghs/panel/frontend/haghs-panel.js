@@ -68,6 +68,8 @@ class HaghsPanel extends HTMLElement {
     this._entryId = null;
     this._search = undefined;
     this._redrawOnBlur = false;
+    this._selectBusy = false;
+    this._shownEntryId = undefined;
     this._sensorTextOpen = false;
     this._drawn = null;
   }
@@ -130,8 +132,8 @@ class HaghsPanel extends HTMLElement {
     // `hass` changes on every state change in HA: redraw only when what this page shows changed.
     const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length];
     if (!force && this._drawn && key.every((value, index) => value === this._drawn[index])) return;
-    if (!fromSelect && this._root.activeElement?.tagName === "SELECT") {
-      this._redrawOnBlur = true; // never close the open entry selector under the user's cursor, not even when forced
+    if (!fromSelect && this._selectBusy) {
+      this._redrawOnBlur = true; // never close the entry selector while the user works it, not even when forced
       return;
     }
     this._redrawOnBlur = false;
@@ -166,6 +168,12 @@ class HaghsPanel extends HTMLElement {
   _render(entries, entry, stateObj) {
     const details = this._root.querySelector("details");
     if (details) this._sensorTextOpen = details.open; // the new page opens "Sensor text" as the user left it
+    if (entry?.entry_id !== this._shownEntryId) {
+      // Another entry: its tiles and "Sensor text" start closed.
+      this._shownEntryId = entry?.entry_id;
+      this._expanded.clear();
+      this._sensorTextOpen = false;
+    }
     const model = buildModel(stateObj, this._texts);
     const main = el("main");
     if (model.status === "missing") {
@@ -213,11 +221,18 @@ class HaghsPanel extends HTMLElement {
         option.selected = item.entry_id === entry?.entry_id;
         select.append(option);
       }
+      const busy = () => {
+        this._selectBusy = true; // open with the mouse or worked with the keyboard: hold redraws
+      };
+      select.addEventListener("pointerdown", busy);
+      select.addEventListener("keydown", busy);
       select.addEventListener("change", () => {
+        this._selectBusy = false;
         this._entryId = select.value;
         this._update(true, true);
       });
       select.addEventListener("blur", () => {
+        this._selectBusy = false;
         if (this._redrawOnBlur) this._update(true);
       });
       bar.append(select);

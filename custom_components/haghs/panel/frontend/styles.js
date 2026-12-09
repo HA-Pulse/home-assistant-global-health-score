@@ -109,6 +109,5 @@ details p { margin: 4px 0; }
   .row { padding: 9px 8px; gap: 10px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .fill { transition: stroke-dashoffset .6s ease; }
 }
 `;

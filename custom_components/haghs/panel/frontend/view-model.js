@@ -117,13 +117,22 @@ function deviceLink(ids) {
   return Array.isArray(ids) && ids.length === 1 ? `/config/devices/device/${ids[0]}` : "/config/devices/dashboard";
 }
 
+// Overdue sensors that cost no points: a watched one already counts under the "stale" deduction. Taken from the
+// lists (capped at 100), so with more than 100 overdue sensors a watched one past the cap may still be counted here.
+function unwatchedStale(attributes) {
+  const candidates = Array.isArray(attributes.stale_candidates) ? attributes.stale_candidates : [];
+  const watched = new Set(Array.isArray(attributes.stale_watch_entities) ? attributes.stale_watch_entities : []);
+  const overlap = candidates.filter((entityId) => watched.has(entityId)).length;
+  return Math.max(0, count(attributes, "stale_candidate_count") - overlap);
+}
+
 export function noteRows(attributes, texts) {
   // Findings that never cost points (informational): no chip.
   const notes = [];
   const counted = [
     ["dead_devices", count(attributes, "dead_device_count"), deviceLink(attributes.dead_device_ids)],
     ["empty_devices", count(attributes, "empty_device_count"), deviceLink(attributes.empty_device_ids)],
-    ["stale_candidates", count(attributes, "stale_candidate_count"), "/config/entities"],
+    ["stale_candidates", unwatchedStale(attributes), "/config/entities"],
     ["unregistered", count(attributes, "unregistered_count"), "/config/entities"],
   ];
   for (const [source, value, href] of counted) {
