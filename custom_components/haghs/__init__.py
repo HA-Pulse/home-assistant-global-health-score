@@ -19,13 +19,20 @@ from homeassistant.helpers.storage import Store
 
 from .const import (
     _CONFIG_VERSION,
+    BACKUP_MISSING_STORE_VERSION,
     CONF_IGNORE_LABEL,
     CONF_IGNORE_LABELS,
+    DATA_BACKUP_MISSING_LOADED,
+    DATA_BACKUP_MISSING_SAVE_BLOCKED,
+    DATA_BACKUP_MISSING_SINCE,
+    DATA_BACKUP_MISSING_STORE,
+    DATA_BACKUP_MISSING_UNREADABLE,
     DOMAIN,
     UPDATE_FIRST_SEEN_LEGACY_STORE_KEY,
     UPDATE_FIRST_SEEN_STORE_VERSION,
     IssueIds,
     VersionInformation,
+    backup_missing_store_key,
     entry_issue_id,
     entry_store_key,
 )
@@ -98,8 +105,15 @@ async def _async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: HaghsConfigEntry) -> bool:
-    """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    """Unload a config entry; a disabled entry drops its two backup repairs (#254).
+
+    A reload (options saved) keeps the repair, the new coordinator syncs it.
+    """
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded and entry.disabled_by is not None:
+        for issue in (IssueIds.BACKUP_MISSING, IssueIds.BACKUP_MISSING_UNREADABLE):
+            ir.async_delete_issue(hass, DOMAIN, entry_issue_id(issue, entry.entry_id))
+    return unloaded
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -108,6 +122,17 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         panel.async_entry_removed(hass, entry)
     for issue in IssueIds:
         ir.async_delete_issue(hass, DOMAIN, entry_issue_id(issue, entry.entry_id))
+    # The "no backup detected" time of the deleted entry (#254); a later entry starts its own.
+    stores = hass.data.get(DOMAIN, {}).get(DATA_BACKUP_MISSING_STORE, {})
+    store = stores.pop(entry.entry_id, None) or Store(
+        hass, BACKUP_MISSING_STORE_VERSION, backup_missing_store_key(entry.entry_id)
+    )
+    await store.async_remove()
+    domain_data = hass.data.get(DOMAIN, {})
+    domain_data.get(DATA_BACKUP_MISSING_SINCE, {}).pop(entry.entry_id, None)
+    domain_data.get(DATA_BACKUP_MISSING_LOADED, {}).pop(entry.entry_id, None)
+    domain_data.get(DATA_BACKUP_MISSING_SAVE_BLOCKED, set()).discard(entry.entry_id)
+    domain_data.get(DATA_BACKUP_MISSING_UNREADABLE, set()).discard(entry.entry_id)
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

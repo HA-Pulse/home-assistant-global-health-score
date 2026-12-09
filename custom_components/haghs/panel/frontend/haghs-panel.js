@@ -196,7 +196,7 @@ class HaghsPanel extends HTMLElement {
       this._expanded.clear();
       this._sensorTextOpen = false;
     }
-    const model = buildModel(stateObj, this._texts);
+    const model = buildModel(stateObj, this._texts, this._hass.config?.time_zone);
     const main = el("main");
     if (model.status === "missing") {
       const box = el("div", "card empty");

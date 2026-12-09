@@ -26,7 +26,7 @@ from custom_components.haghs.coordinator import (
     _RecorderInfo,
     _StaleResult,
 )
-from tests.factories import make_coordinator, patch_disk, patch_psi
+from tests.factories import BACKUP_CONFIRMED_OPTIONS, make_coordinator, patch_disk, patch_psi
 
 
 @pytest.mark.parametrize("translated", [False, True])
@@ -142,7 +142,7 @@ async def test_loader_failure_is_neutral(hass, monkeypatch) -> None:
 
 async def test_update_cycle_resolves_translations(hass, monkeypatch) -> None:
     """The main update cycle loads the templates and renders the all-clear text."""
-    coord = make_coordinator(hass)
+    coord = make_coordinator(hass, options=BACKUP_CONFIRMED_OPTIONS)
     monkeypatch.setattr(
         coord,
         "_read_recorder_info",

@@ -27,7 +27,8 @@ from pytest_homeassistant.components.recorder.common import (
 from custom_components.haghs.const import DOMAIN
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import (
-    BACKUP_WITHOUT_SOURCE,
+    BACKUP_CONFIRMED_ELSEWHERE,
+    BACKUP_CONFIRMED_OPTIONS,
     deduction,
     device_entries,
     make_coordinator,
@@ -70,7 +71,7 @@ async def _worst_case(
     hass: HomeAssistant, length: int = 200
 ) -> tuple[HaghsSensor, MockConfigEntry]:
     """Every capped list full with long ids and names, plus 50 repairs and 100 pending updates."""
-    coord = make_coordinator(hass)
+    coord = make_coordinator(hass, options=BACKUP_CONFIRMED_OPTIONS)
     coord._registries_ready = True
     entry = MockConfigEntry(domain="liveint", data={})
     entry.add_to_hass(hass)
@@ -204,7 +205,7 @@ async def test_current_attributes_are_unchanged(hass: HomeAssistant, freezer) ->
         "empty_device_ids": [],
         "cpu_ram_source": "psi",
         "rec_cpu_ram_unmeasured": False,
-        **BACKUP_WITHOUT_SOURCE,
+        **BACKUP_CONFIRMED_ELSEWHERE,
         "score_deductions": WORST_CASE_DEDUCTIONS,
     }
     object.__setattr__(entry, "state", ConfigEntryState.NOT_LOADED)

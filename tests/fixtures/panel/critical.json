@@ -2,8 +2,12 @@
  "attributes": {
   "application_score": 0,
   "backup_age_hours": null,
+  "backup_external_age_hours": null,
+  "backup_external_last_success": null,
+  "backup_external_max_age_hours": null,
   "backup_last_success": null,
   "backup_max_age_hours": null,
+  "backup_missing_since": null,
   "backup_source": "none",
   "backup_status": "unavailable",
   "conditional_ignore_active": false,

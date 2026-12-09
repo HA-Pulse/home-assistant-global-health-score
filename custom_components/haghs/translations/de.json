@@ -9,6 +9,7 @@
     "rec_backup_stale": "🚨 Sicherheit: Veraltetes Backup erkannt!",
     "rec_backup_no_schedule": "💾 Backups: In Home Assistant ist kein Zeitplan für automatische Backups eingerichtet.",
     "rec_backup_unknown": "💾 Backups: Home Assistant meldet kein erfolgreiches automatisches Backup (noch keins, oder die Backup-Sensoren sind nicht verfügbar).",
+    "rec_backup_missing": "💾 Backups: Backup-Quelle still seit {date}; {points} Punkte ab {due}. Richte automatische Backups in Home Assistant ein oder bestätige in den HAGHS-Optionen Backups an anderer Stelle (externer Backup-Sensor oder Schalter für Backups außerhalb von Home Assistant).",
     "rec_config_audit": "🔧 Config-Audit: {missing} Bonuspunkt(e) nicht erreicht (Recorder bewahrt mehr als 10 Tage auf / kein Entitätsfilter).",
     "rec_core_lag": "👴 Veraltet: Die Core-Version ist ≥3 Monate alt.",
     "rec_cpu_load_classic": "⚡ Optimierung: Die CPU-Auslastung wirkt sich auf den Score aus ({cpu_pct:.1f}%).",
@@ -55,6 +56,7 @@
     "panel_source_zombies": "Zombie-Entitäten",
     "panel_source_integrations": "Integrationen",
     "panel_source_backup": "Datensicherung",
+    "panel_source_backup_missing": "Keine Sicherung",
     "panel_source_updates": "Aktualisierungen",
     "panel_source_core_lag": "Core-Rückstand",
     "panel_source_database": "Datenbank",
@@ -74,6 +76,7 @@
     "panel_row_integrations_one": "1 Integrationseintrag konnte nicht eingerichtet werden",
     "panel_row_integrations_other": "{count} Integrationseinträge konnten nicht eingerichtet werden",
     "panel_row_backup": "Keine aktuelle automatische Sicherung",
+    "panel_row_backup_missing": "Backup-Quelle still seit {date}",
     "panel_row_updates_one": "1 Aktualisierung ausstehend",
     "panel_row_updates_other": "{count} Aktualisierungen ausstehend",
     "panel_row_core_lag": "Core ist 3 oder mehr Monate im Rückstand",
@@ -92,6 +95,7 @@
     "panel_sub_zombies": "Nicht verfügbar heißt nicht unbenutzt · Einstellungen › Entitäten",
     "panel_sub_integrations": "Einstellungen › Geräte & Dienste",
     "panel_sub_backup": "Einstellungen › System › Backups",
+    "panel_sub_backup_missing": "Externe Backups in den HAGHS-Optionen bestätigen",
     "panel_sub_updates": "Einstellungen › Aktualisierungen",
     "panel_sub_core_lag": "Einstellungen › Aktualisierungen",
     "panel_sub_database": "Wie die Grenze entsteht",
@@ -110,7 +114,8 @@
     "panel_note_unregistered_one": "1 Entität ohne eindeutige ID",
     "panel_note_unregistered_other": "{count} Entitäten ohne eindeutige ID",
     "panel_note_cpu_ram_unmeasured": "Prozessor und/oder Arbeitsspeicher werden nicht gemessen",
-    "panel_note_backup_unverified": "Sicherungen lassen sich nicht prüfen"
+    "panel_note_backup_unverified": "Sicherungen lassen sich nicht prüfen",
+    "panel_note_backup_missing": "Backup-Quelle still seit {date} · Punkte ab {due}"
   },
   "config": {
     "step": {
@@ -180,12 +185,22 @@
           }
         }
       }
+    },
+    "backup_missing": {
+      "title": "Kein Backup erkannt",
+      "description": "HAGHS hat seit {since} kein funktionierendes Backup gesehen: kein Zeitplan für automatische Backups in Home Assistant, keine Meldung vom Google-Drive-Backup-Add-on oder einem externen Backup-Sensor, oder die Backup-Quelle schweigt. Ab {date} kostet das {points} Anwendungspunkte. Richte automatische Backups unter Einstellungen → System → Backups ein, wähle in den HAGHS-Optionen einen Sensor, der deine externen Backups meldet, oder bestätige dort, dass die Backups außerhalb von Home Assistant laufen. Diese Reparatur verschwindet von selbst, sobald wieder ein funktionierendes Backup erkannt wird."
+    },
+    "backup_missing_unreadable": {
+      "title": "Gespeicherte Backup-Zeit nicht lesbar",
+      "description": "HAGHS konnte die für „kein Backup erkannt“ gespeicherte Zeit nicht lesen oder verwenden ({path}). Die {days} Tage, bevor das Punkte kostet, beginnen ab jetzt neu; ein schon fälliger Abzug kommt also später. Diese Reparatur verschwindet von selbst, sobald ein funktionierendes Backup zu sehen ist, und beim nächsten Neustart von Home Assistant."
     }
   },
   "options": {
     "error": {
       "invalid_stale_threshold": "Gib eine ganze Zahl von Stunden zwischen 1 und 8760 ein.",
-      "conditional_ignore_incomplete": "Setze die bedingten Ignorier-Labels und das Hilfselement, oder lass beide leer."
+      "conditional_ignore_incomplete": "Setze die bedingten Ignorier-Labels und das Hilfselement, oder lass beide leer.",
+      "invalid_backup_max_age": "Gib eine ganze Zahl von Tagen zwischen 1 und 60 ein.",
+      "invalid_backup_sensor": "Wähle einen Zeitstempel-Sensor oder einen Datum-und-Uhrzeit-Helfer (input_datetime)."
     },
     "step": {
       "init": {
@@ -206,6 +221,9 @@
           "zombie_grace_minutes": "Zombie-Wartezeit (Minuten)",
           "ignored_integration_entries": "Integrationseinträge von der Integration Health ausnehmen",
           "battery_grace_minutes": "Wartezeit für Batterie-Entitäten (Minuten)",
+          "backup_external_sensor": "Externer Backup-Sensor",
+          "backup_external_max_age_days": "Höchstalter des externen Backups (Tage)",
+          "backup_outside_ha": "Backups laufen außerhalb von Home Assistant und sind nicht prüfbar",
           "show_panel_in_sidebar": "HAGHS in der Seitenleiste zeigen"
         },
         "data_description": {
@@ -223,6 +241,9 @@
           "zombie_grace_minutes": "Wie lange eine Entität 'unavailable' oder 'unknown' sein muss, bevor HAGHS sie als Zombie zählt. Erlaubt: 1 bis 240 Minuten. Kleinere Werte machen die Erkennung aggressiver (mehr Fehlalarme durch kurz getrennte Geräte). Größere Werte verdecken kurze Ausfälle, lassen echte Fehler aber länger stehen. Standard: 5 Minuten.",
           "ignored_integration_entries": "Wähle einzelne Integrationseinträge, die bei Zählung, Abzug und Empfehlung der Integration Health nicht berücksichtigt werden. Jeder Eintrag ist an Titel, Domain und Eintrags-ID erkennbar. Leer lassen, um alle Einträge einzubeziehen. Entitäten und Geräte bleiben dabei in der Zombie-Erkennung, und Reparaturen werden nicht ignoriert. Ignorier-Labels von Geräten und Entitäten nehmen keine Integrationseinträge aus.",
           "battery_grace_minutes": "Verlängerte Wartezeit speziell für Entitäten mit 'device_class: battery'. Zigbee- und Homematic-Funk fragt Batteriegeräte oft erst nach dem normalen Zeitfenster wieder ab, daher führt eine Zombie-Meldung schon nach der normalen Wartezeit (Standard 5 Minuten) zu Fehlalarmen. Erlaubt: 1 bis 240 Minuten. Liegt der Wert unter der normalen Wartezeit, werden Batterie-Entitäten früher als andere Entitäten zum Zombie. Standard: 60 Minuten.",
+          "backup_external_sensor": "Für Backups außerhalb von Home Assistant (zum Beispiel Proxmox oder ein NAS): ein Zeitstempel-Sensor oder ein Datum-und-Uhrzeit-Helfer (input_datetime) mit der Zeit des letzten erfolgreichen Backups. HAGHS prüft ihn wie seine eigenen Backup-Quellen: Älter als das Höchstalter unten kostet 30 Anwendungspunkte, einmal für alle Quellen. Ein nicht verfügbarer Sensor gilt nie als veraltet; schweigt er weiter, laufen die 14 Tage von „kein Backup erkannt“. HAGHS liest ihn lokal und rät Backups nie anhand von Entitätsnamen.",
+          "backup_external_max_age_days": "Wie alt das letzte Backup des externen Sensors sein darf. Ganze Tage von 1 bis 60; Standard: 8.",
+          "backup_outside_ha": "Einschalten, wenn deine Backups außerhalb von Home Assistant laufen und nichts in Home Assistant sie meldet. Solange keine Quelle ok oder veraltet meldet, zeigt HAGHS den Backup-Status dann als von dir bestätigt und zieht nichts ab, auch keinen schon fälligen Abzug. Sonst zählen ohne funktionierendes Backup die 30 Punkte 14 Tage nach dem letzten funktionierenden Backup, das HAGHS gesehen hat; eine Reparatur erscheint, sobald 5 Minuten lang kein Backup zu sehen war. Ein veraltetes Backup, das Home Assistant oder der externe Sensor meldet, zählt weiter.",
           "show_panel_in_sidebar": "Zeigt das HAGHS-Panel (Score, beide Säulen und was den Score bewegt) für Administratoren als Eintrag in der Seitenleiste. Ausgeschaltet bleibt das Panel über den Link oben in diesem Formular erreichbar."
         }
       }

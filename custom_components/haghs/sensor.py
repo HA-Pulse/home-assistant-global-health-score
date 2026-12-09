@@ -48,6 +48,9 @@ class HaghsSensor(CoordinatorEntity[HaghsDataUpdateCoordinator], SensorEntity): 
             "empty_device_ids",
             "backup_last_success",
             "backup_age_hours",
+            "backup_missing_since",
+            "backup_external_last_success",
+            "backup_external_age_hours",
         }
     )
 
@@ -109,6 +112,10 @@ class HaghsSensor(CoordinatorEntity[HaghsDataUpdateCoordinator], SensorEntity): 
             "backup_last_success": data["backup_last_success"],
             "backup_age_hours": data["backup_age_hours"],
             "backup_max_age_hours": data["backup_max_age_hours"],
+            "backup_missing_since": data["backup_missing_since"],
+            "backup_external_last_success": data["backup_external_last_success"],
+            "backup_external_age_hours": data["backup_external_age_hours"],
+            "backup_external_max_age_hours": data["backup_external_max_age_hours"],
             "db_size_mb": data["db_size_mb"],
             "psi_available": data["psi_available"],
             "cpu_ram_source": data["cpu_ram_source"],

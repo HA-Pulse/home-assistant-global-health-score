@@ -22,7 +22,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     "application_score": ("int", "Application pillar score (0\u2013100)"),
     "score_deductions": (
         "list",
-        "What moved each pillar away from 100, from the values the score is calculated with: one `{source, pillar, points, count}` entry per source with points (deduction negative, bonus positive), so 100 plus the points of a pillar gives its score: the application score exactly, the hardware score before `hardware_score` drops its decimals, within the rounding of each entry to one decimal. Hardware sources in this order: `cpu`, `ram`, `io`, `disk` (each component's gap to 100 divided by the number of measured components), `power`, `floor_0`. Application: `zombies`, `integrations`, `backup`, `updates` (the 35-point cap included), `core_lag`, `database`, `repairs`, `stale`, `config_bonus`, then what the formula adjusted: `cap_100`, `cap_99`, `floor_0`. `count` is the number behind the points (zombies, unhealthy entries, counted updates, repairs, overdue watched entities), otherwise `null`. Empty in the neutral first result",
+        "What moved each pillar away from 100, from the values the score is calculated with: one `{source, pillar, points, count}` entry per source with points (deduction negative, bonus positive), so 100 plus the points of a pillar gives its score: the application score exactly, the hardware score before `hardware_score` drops its decimals, within the rounding of each entry to one decimal. Hardware sources in this order: `cpu`, `ram`, `io`, `disk` (each component's gap to 100 divided by the number of measured components), `power`, `floor_0`. Application: `zombies`, `integrations`, `backup` (a stale backup), `backup_missing` (no backup detected for 14 days), `updates` (the 35-point cap included), `core_lag`, `database`, `repairs`, `stale`, `config_bonus`, then what the formula adjusted: `cap_100`, `cap_99`, `floor_0`. `count` is the number behind the points (zombies, unhealthy entries, counted updates, repairs, overdue watched entities), otherwise `null`. Empty in the neutral first result",
     ),
     "stale_candidate_count": (
         "int",
@@ -111,11 +111,11 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "backup_source": (
         "string",
-        "Where Backup Health comes from: `addon` (`binary_sensor.backups_stale` of the Google Drive Backup add-on), `core` (the automatic backups of Home Assistant's built-in backup integration, found in the entity registry), `both` or `none`",
+        "Where Backup Health comes from: `addon` (`binary_sensor.backups_stale` of the Google Drive Backup add-on), `core` (the automatic backups of Home Assistant's built-in backup integration, found in the entity registry), `both`, `external` (only the external backup sensor from the options) or `none`; with the external sensor next to an add-on or the built-in backups, the value names those and the `backup_external_*` attributes show the external one",
     ),
     "backup_status": (
         "string",
-        "`ok`, `stale` (costs 30 points once, whichever source reports it), `not_configured` (no automatic backup scheduled), `unknown` (no successful automatic backup known yet, the backup sensors are unavailable, or the last success lies in the future after a clock change) or `no_source` (no usable source: no working add-on, and the built-in backup sensors missing, disabled or ignored); a working add-on counts as `ok` without a schedule; `not_configured` and `unknown` only add a recommendation, no deduction; `unavailable` while the application pillar uses its neutral fallback; the 15-minute start delay of the recommendation does not change this status",
+        '`ok`, `stale` (costs 30 points once, whichever source reports it, the external backup sensor included), `not_configured` (no automatic backup scheduled), `unknown` (a source cannot say: no successful automatic backup known yet, the backup sensors or the external sensor unavailable or without a state, or a time in the future after a clock change), `no_source` (no usable source: no working add-on, no built-in backup sensors and no external sensor) or `user_confirmed` (the option "Backups are made outside Home Assistant" is on, or a backup sensor is disabled by the user or ignored by label or pattern, and no source reports ok or stale or names a cause, such as no schedule or a silent external sensor; no deduction); a working add-on or external backup counts as `ok` without a schedule; `not_configured`, `unknown` and `no_source` mean no backup detected: 30 points 14 days after `backup_missing_since`, with a repair once it has lasted 5 minutes; `unavailable` while the application pillar uses its neutral fallback; the 5-minute start delay of the recommendation does not change this status',
     ),
     "backup_last_success": (
         "str/null",
@@ -128,6 +128,22 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     "backup_max_age_hours": (
         INT_OR_NULL,
         "Age above which an automatic backup counts as stale while a schedule is set (192 hours, 8 days); `null` without the built-in integration's sensors",
+    ),
+    "backup_missing_since": (
+        "str/null",
+        "Since when no working backup was seen (`backup_status` `not_configured`, `unknown` or `no_source`; ISO 8601): the last `ok`, `stale` or confirmed state HAGHS saw, kept across restarts; the 30 points count 14 days later; `null` otherwise; $unrecorded",
+    ),
+    "backup_external_last_success": (
+        "str/null",
+        "Time of the last backup the external backup sensor from the options reports (ISO 8601), `null` without the option or while the sensor cannot say; $unrecorded",
+    ),
+    "backup_external_age_hours": (
+        INT_OR_NULL,
+        "Hours since `backup_external_last_success`, `null` without one; $unrecorded",
+    ),
+    "backup_external_max_age_hours": (
+        INT_OR_NULL,
+        "Age above which the external backup counts as stale (the option's days times 24, default 192 hours); `null` without the option",
     ),
     "db_size_mb": (
         "float",
@@ -244,7 +260,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "rec_backup_unverified": (
         "bool",
-        "Backups cannot be checked: no automatic backup schedule, or no successful automatic backup known (`backup_status` is `not_configured` or `unknown`), and no working add-on; recommendation only, no deduction; not set in the first 15 minutes after a start",
+        "Backups cannot be checked: no automatic backup schedule, no usable source, or no successful backup known (`backup_status` is `not_configured`, `no_source` or `unknown`), and no working add-on or external backup; set together with its recommendation (the cause the built-in backups name, or `backup_missing_since` once no backup has been seen for 5 minutes); in the first 5 minutes after a start only with a stored `backup_missing_since`",
     ),
 }
 
@@ -270,6 +286,6 @@ RECOMMENDATION_TEXTS: dict[str, tuple[str, ...]] = {
     "rec_pillar_fallback": ("rec_pillar_fallback",),
     "rec_update_failed": ("rec_update_failed",),
     "rec_cpu_ram_unmeasured": ("rec_cpu_ram_unmeasured",),
-    "rec_backup_unverified": ("rec_backup_no_schedule", "rec_backup_unknown"),
+    "rec_backup_unverified": ("rec_backup_no_schedule", "rec_backup_unknown", "rec_backup_missing"),
 }
 ALL_CLEAR_TEXT = "rec_all_clear"

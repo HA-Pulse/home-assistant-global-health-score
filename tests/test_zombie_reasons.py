@@ -24,7 +24,8 @@ from custom_components.haghs.const import (
 )
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import (
-    BACKUP_WITHOUT_SOURCE,
+    BACKUP_CONFIRMED_ELSEWHERE,
+    BACKUP_CONFIRMED_OPTIONS,
     deduction,
     device_entries,
     make_coordinator,
@@ -35,7 +36,7 @@ from tests.factories import (
 NEW_KEYS = {"zombie_count_per_reason", "zombie_reasons"}
 # Added after #154-d by later plans (#134, #93, conditional ignore labels, #123 CPU/RAM source);
 # compared exactly below.
-ADDED_LATER = set(BACKUP_WITHOUT_SOURCE) | {
+ADDED_LATER = set(BACKUP_CONFIRMED_ELSEWHERE) | {
     "score_deductions",
     "integration_unhealthy_entries",
     "empty_device_count",
@@ -92,7 +93,7 @@ async def _scenario_result(hass, monkeypatch, extra=0, *, long_ids=False):
     long_ids gives the extra zombies long entity ids (worst case for attribute size); the
     pinned dev scenarios use the short ids.
     """
-    coord = make_coordinator(hass)
+    coord = make_coordinator(hass, options=BACKUP_CONFIRMED_OPTIONS)
     coord._registries_ready = True
     devices = dr.async_get(hass)
     registry = er.async_get(hass)
@@ -174,7 +175,7 @@ async def test_score_and_existing_attributes_are_unchanged(
     assert set(result) == set(DEV_RESULTS[extra]) | NEW_KEYS | ADDED_LATER
     added = NEW_KEYS | ADDED_LATER
     assert {key: value for key, value in result.items() if key not in added} == _expected(extra)
-    assert {key: result[key] for key in BACKUP_WITHOUT_SOURCE} == BACKUP_WITHOUT_SOURCE
+    assert {key: result[key] for key in BACKUP_CONFIRMED_ELSEWHERE} == BACKUP_CONFIRMED_ELSEWHERE
     # The SETUP_ERROR and SETUP_RETRY entries; NOT_LOADED and LOADED entries are not counted.
     assert result["integration_unhealthy_entries"] == ["brokenint: brokenint", "retryint: retryint"]
     assert (result["empty_device_count"], result["empty_devices"]) == (0, [])

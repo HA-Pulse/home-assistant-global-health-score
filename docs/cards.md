@@ -41,7 +41,7 @@ Configuration: [docs/cards/pro.yaml](https://github.com/HA-Pulse/home-assistant-
 | Advisor recommendations (CPU, RAM, I/O, ...) | Inline | Dedicated card |
 | Pending updates (by name) | Count + link | Full list + deep-link |
 | Stale backup | Status line + link | Status line + link |
-| No automatic backup schedule, or no successful automatic backup reported | Status line + link | Status line + link |
+| No backup detected, no automatic backup schedule, no successful automatic backup reported, or a silent external backup sensor (links to the HAGHS options) | Status line + link | Status line + link |
 | Zombie details | Count by reason + link | Grouped by domain, reason and "for" per entity, breakdown by reason and integration |
 | Stale reporting (watched and passive) | Advisor line (watched only) | Watched list with a link per entity, passive list expandable |
 | Repairs & unhealthy integrations | Count + link | Count + list + deep-link per integration |
@@ -56,7 +56,7 @@ Configuration: [docs/cards/pro.yaml](https://github.com/HA-Pulse/home-assistant-
 
 ## The HAGHS panel
 
-Since v2.6.0 HAGHS brings its own page at `/haghs`, without a card to install. It shows the score with its band, both pillars with what lowers them (up to four rows per pillar; with more, three rows and "+N more", which opens the rest) and, under "what moves the score", every deduction and bonus with its points, largest first, each with a link to the matching Home Assistant page where you can act. Notes that cost no points (devices without entities, stale candidates, CPU/RAM not measured, backup not verified) follow without points. The page reads the same score sensor as the cards and changes nothing.
+Since v2.6.0 HAGHS brings its own page at `/haghs`, without a card to install. It shows the score with its band, both pillars with what lowers them (up to four rows per pillar; with more, three rows and "+N more", which opens the rest) and, under "what moves the score", every deduction and bonus with its points, largest first, each with a link to the matching Home Assistant page where you can act. Notes that cost no points (devices without entities, stale candidates, CPU/RAM not measured, backup not verified, no backup detected during the 14 days before its points) follow without points. The page reads the same score sensor as the cards and changes nothing.
 
 - **Who sees it:** administrators only, like the HAGHS options.
 - **Sidebar:** the option **Show HAGHS in the sidebar** (on by default, see [Configuration](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md#3-options-flow-runtime-settings)) adds the item "HAGHS". Switched off, the page stays reachable through the link at the top of the HAGHS options or directly at `/haghs`.
