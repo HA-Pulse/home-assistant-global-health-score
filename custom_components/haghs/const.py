@@ -321,8 +321,9 @@ BACKUP_MAX_AGE_HOURS = 8 * 24
 # The backup sensors may still be loading right after a start: no recommendation, no repair and no start of the
 # "no backup detected" lead time then (#254: 15 -> 5 minutes).
 BACKUP_STARTUP_GRACE_MINUTES = 5
-# No backup detected (#254): the deduction starts this many days after HAGHS first saw the state; the repair shows
-# at once. The first-seen time is kept in the entry's own store (BACKUP_MISSING_STORE_KEY).
+# No backup detected (#254): the deduction starts this many days after the last working backup HAGHS saw; the repair
+# shows once no backup has been seen for BACKUP_STARTUP_GRACE_MINUTES after the start grace. The time is kept in the
+# entry's own store (BACKUP_MISSING_STORE_KEY).
 BACKUP_MISSING_LEAD_DAYS = 14
 
 

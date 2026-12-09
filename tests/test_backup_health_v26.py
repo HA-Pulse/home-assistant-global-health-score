@@ -235,6 +235,37 @@ async def test_the_switch_ends_a_due_deduction_during_the_start(hass) -> None:
     assert (_summary(result), result.missing_since) == ((0, "none", "user_confirmed", False), None)
 
 
+async def test_a_switched_off_source_does_not_end_the_time_while_the_others_load(hass) -> None:
+    since = dt_util.utcnow() - timedelta(days=20)
+    hass.data.setdefault(DOMAIN, {})[DATA_BACKUP_MISSING_SINCE] = {ENTRY: since}
+    hass.states.async_set(BACKUP_ADDON_ENTITY, "off")
+    _core(hass, success=None, next_run=None)  # registered, still loading
+    options = {CONF_IGNORE_PATTERNS: ["binary_sensor.backups_*"]}
+    coord = _coordinator(hass, options=options, boot_age_minutes=4)
+    starting = coord._calc_backup()
+    assert (_summary(starting), starting.missing_since) == (
+        (30, "none", "unknown", True),
+        since.isoformat(),  # no reset on a restart, and no jump of 30 points
+    )
+    assert hass.data[DOMAIN][DATA_BACKUP_MISSING_SINCE] == {ENTRY: since}
+    _core(hass, success=-900, next_run="unknown")  # loaded: no schedule
+    with patch.object(dt_util, "utcnow", return_value=dt_util.utcnow() + timedelta(minutes=2)):
+        loaded = coord._calc_backup()
+    assert (_summary(loaded), loaded.missing_since) == (
+        (30, "core", "not_configured", True),
+        since.isoformat(),
+    )
+
+
+async def test_a_switched_off_source_alone_still_confirms_after_the_start(hass) -> None:
+    since = dt_util.utcnow() - timedelta(days=20)
+    hass.data.setdefault(DOMAIN, {})[DATA_BACKUP_MISSING_SINCE] = {ENTRY: since}
+    hass.states.async_set(BACKUP_ADDON_ENTITY, "off")
+    options = {CONF_IGNORE_PATTERNS: ["binary_sensor.backups_*"]}
+    result = _coordinator(hass, options=options)._calc_backup()
+    assert (_summary(result), result.missing_since) == ((0, "none", "user_confirmed", False), None)
+
+
 async def test_a_time_not_yet_due_does_not_deduct_during_the_start(hass) -> None:
     since = dt_util.utcnow() - timedelta(days=3)
     hass.data.setdefault(DOMAIN, {})[DATA_BACKUP_MISSING_SINCE] = {ENTRY: since}
@@ -536,7 +567,14 @@ async def test_external_maximum_age_follows_the_option(hass) -> None:
 
 @pytest.mark.parametrize(
     "state",
-    ["unknown", "unavailable", "2026-11-20T10:00:00", "not a time", "2026-11-27T12:20:00+00:00"],
+    [
+        "unknown",
+        "unavailable",
+        "2026-11-20T10:00:00",
+        "not a time",
+        "2026-11-27T12:20:00+00:00",
+        "2026-13-01T00:00:00+00:00",  # the pattern matches, the date does not exist
+    ],
 )
 async def test_an_external_sensor_that_cannot_say_counts_toward_the_14_days(hass, state) -> None:
     hass.states.async_set(EXTERNAL, state)

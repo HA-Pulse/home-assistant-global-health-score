@@ -2254,6 +2254,15 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # The built-in backups name the cause first (no schedule); then a silent external sensor.
             status = core_status or ("unknown" if ext_status == "unknown" else "no_source")
         starting = (now - self._boot_time).total_seconds() < BACKUP_STARTUP_GRACE_MINUTES * 60
+        if (
+            starting
+            and status == "user_confirmed"
+            and not self._backup_outside_ha
+            and self._backup_missing_since.get(self._entry_id) is not None
+        ):
+            # While the other sensors still load, a switched-off source may only look like the
+            # last one: it does not end a stored time then, the sources cannot say yet.
+            status = "unknown"
         confirmed = status in ("ok", "stale", "user_confirmed")
         missing_since = self._track_backup_missing(confirmed, starting, now)
         missing_due = (
@@ -2325,7 +2334,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if isinstance(stamp, bool):
                 return None
             return dt_util.utc_from_timestamp(stamp)
-        value = dt_util.parse_datetime(state.state)
+        try:
+            value = dt_util.parse_datetime(state.state)
+        except ValueError:  # the date pattern matches, the date does not exist (month 13)
+            return None
         if value is None or value.tzinfo is None:
             return None
         return value
@@ -2775,7 +2787,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._cpu_ram_issue = missing
 
     def _sync_backup_issue(self, app: _ApplicationResult) -> None:
-        """Keep the "no backup detected" repair (#254) in step: shown at once, it names the day the points start.
+        """Keep the "no backup detected" repair (#254) in step: shown with the time, it names the day the points start.
 
         Like the CPU/RAM repair: one per entry, touched only on a change, a failing issue registry
         warns once per failure streak and is retried on the next update.
