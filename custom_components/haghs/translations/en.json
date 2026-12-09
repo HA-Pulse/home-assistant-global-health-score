@@ -189,6 +189,10 @@
     "backup_missing": {
       "title": "No backup detected",
       "description": "HAGHS has seen no working backup since {since}: no automatic backup schedule in Home Assistant, no backup reported by the Google Drive Backup add-on or an external backup sensor, or the backup source is silent. From {date} this costs {points} application points. Set up automatic backups under Settings → System → Backups, or in the HAGHS options select a sensor that reports your external backups, or confirm that backups are made outside Home Assistant. This repair goes away by itself once a working backup is seen."
+    },
+    "backup_missing_unreadable": {
+      "title": "Stored backup time could not be read",
+      "description": "HAGHS could not read or use the time it stored for \"no backup detected\" ({path}). The {days} days before this costs points start again from now, so a deduction that was already due comes later. This repair goes away by itself once a working backup is seen, and with the next restart of Home Assistant."
     }
   },
   "options": {

@@ -77,6 +77,7 @@ from .const import (
     DATA_BACKUP_MISSING_SAVE_BLOCKED,
     DATA_BACKUP_MISSING_SINCE,
     DATA_BACKUP_MISSING_STORE,
+    DATA_BACKUP_MISSING_UNREADABLE,
     DATA_BOOT_TIME,
     DATA_UPDATE_FIRST_SEEN,
     DATA_UPDATE_FIRST_SEEN_LOADED,
@@ -2068,9 +2069,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_load_backup_missing(self) -> None:
         """Read the stored "no backup detected" time (#254) once per entry and Home Assistant run.
 
-        A time already known in this run wins. An unparsable, naive or future time is skipped
-        (debug log): the lead time starts anew. An unreadable store is reported once as a
-        warning and saving is paused for this run, so the file is never overwritten.
+        A time already known in this run wins. An unreadable store, or a stored time that is
+        unparsable, naive, in the future or of the wrong shape, is reported once (warning and a
+        repair, as the lead time starts anew and a due deduction may come later); an unreadable
+        store also pauses saving for this run, so the file is never overwritten.
         """
         tasks = self.hass.data[DOMAIN].setdefault(DATA_BACKUP_MISSING_LOADED, {})
         task = tasks.get(self._entry_id)
@@ -2095,6 +2097,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 BACKUP_MISSING_LEAD_DAYS,
                 exc_info=True,
             )
+            self._report_backup_missing_unreadable()
             return
         if not stored:
             return  # no store yet, or a backup was detected when it was last saved
@@ -2104,9 +2107,49 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except ValueError:  # the date pattern matches, the date does not exist (month 13)
             seen = None
         if seen is None or seen.tzinfo is None or seen > dt_util.utcnow():
-            _LOGGER.debug("HAGHS: Skipped invalid stored backup lead time %r", stored)
+            _LOGGER.warning(
+                "HAGHS: Skipped invalid stored backup lead time %r at %s; the %s days start again",
+                stored,
+                self._backup_missing_store.path,
+                BACKUP_MISSING_LEAD_DAYS,
+            )
+            self._report_backup_missing_unreadable()
             return
         self._backup_missing_since.setdefault(self._entry_id, seen)
+
+    def _report_backup_missing_unreadable(self) -> None:
+        """Show that the stored backup time was lost (#254): the 14 days start again from now."""
+        self.hass.data[DOMAIN].setdefault(DATA_BACKUP_MISSING_UNREADABLE, set()).add(self._entry_id)
+        try:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                entry_issue_id(IssueIds.BACKUP_MISSING_UNREADABLE, self._entry_id),
+                is_fixable=False,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=IssueIds.BACKUP_MISSING_UNREADABLE,
+                translation_placeholders={
+                    "path": str(self._backup_missing_store.path),
+                    "days": str(BACKUP_MISSING_LEAD_DAYS),
+                },
+            )
+        except Exception:
+            _LOGGER.warning(
+                "HAGHS: Could not create the repair for the stored backup time", exc_info=True
+            )
+
+    def _clear_backup_missing_unreadable(self) -> None:
+        """A backup was seen: the lost stored time no longer matters (#254)."""
+        reported = self.hass.data[DOMAIN].get(DATA_BACKUP_MISSING_UNREADABLE, set())
+        if self._entry_id not in reported:
+            return
+        reported.discard(self._entry_id)
+        ir.async_delete_issue(
+            self.hass,
+            DOMAIN,
+            entry_issue_id(IssueIds.BACKUP_MISSING_UNREADABLE, self._entry_id),
+        )
 
     def _schedule_backup_missing_save(self) -> None:
         """Save the "no backup detected" time soon, unless saving is paused for this run."""
@@ -2358,6 +2401,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if confirmed:
             self._backup_confirmed_at = now
             self._backup_silent_from = None
+            self._clear_backup_missing_unreadable()
             if since is not None:
                 del self._backup_missing_since[self._entry_id]
                 self._schedule_backup_missing_save()

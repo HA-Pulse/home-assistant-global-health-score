@@ -53,7 +53,8 @@ silent and the day the points start, and deducts the 30 backup points 14 days
 after the last ok, stale or confirmed state it saw (new attribute
 `backup_missing_since`, stored per entry, so a restart, a disabled entry or a
 switched-off Home Assistant neither resets nor pauses it; a new installation or the update to v2.6.0 starts with these 14
-days). A working backup that shows up ends it. Backups made elsewhere count in
+days; a stored time that cannot be read or used starts them again and raises a
+repair). A working backup that shows up ends it. Backups made elsewhere count in
 two ways: an **external backup sensor** in the options (a timestamp sensor or a
 date-and-time helper with the time of the last backup, stale after a maximum
 age of 8 days by default, 1-60 days; attributes `backup_external_last_success`,

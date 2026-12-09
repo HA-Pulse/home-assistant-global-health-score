@@ -126,6 +126,8 @@ BACKUP_MISSING_STORE_VERSION = 1
 DATA_BACKUP_MISSING_STORE = "_backup_missing_store"
 DATA_BACKUP_MISSING_LOADED = "_backup_missing_loaded"
 DATA_BACKUP_MISSING_SAVE_BLOCKED = "_backup_missing_save_blocked"
+# Entries whose stored time could not be read or used in this run: they carry the repair until a backup is seen.
+DATA_BACKUP_MISSING_UNREADABLE = "_backup_missing_unreadable"
 UPDATE_GRACE_DAYS = 7
 
 # ---------------------------------------------------------------------------
@@ -344,6 +346,7 @@ class IssueIds(StrEnum):
     FALLBACK_MISSING = "fallback_missing"
     UPDATE_FIRST_SEEN_UNREADABLE = "update_first_seen_unreadable"
     BACKUP_MISSING = "backup_missing"
+    BACKUP_MISSING_UNREADABLE = "backup_missing_unreadable"
 
 
 def entry_issue_id(issue: IssueIds, entry_id: str) -> str:

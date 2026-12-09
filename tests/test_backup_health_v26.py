@@ -42,6 +42,7 @@ from custom_components.haghs.const import (
     DATA_BACKUP_MISSING_LOADED,
     DATA_BACKUP_MISSING_SAVE_BLOCKED,
     DATA_BACKUP_MISSING_SINCE,
+    DATA_BACKUP_MISSING_UNREADABLE,
     DOMAIN,
     REC_BACKUP_MISSING,
     REC_BACKUP_NO_SCHEDULE,
@@ -739,9 +740,14 @@ async def test_invalid_stored_data_starts_the_lead_time_anew(
 ) -> None:
     hass_storage[KEY] = _stored(data)
     coord = _coordinator(hass)
-    with caplog.at_level(logging.DEBUG, logger="custom_components.haghs"):
+    with caplog.at_level(logging.WARNING, logger="custom_components.haghs"):
         await coord._async_load_backup_missing()
-    assert "Skipped invalid stored backup lead time" in caplog.text
+    assert caplog.text.count("Skipped invalid stored backup lead time") == 1
+    assert "the 14 days start again" in caplog.text
+    assert _unreadable_issue(hass).translation_placeholders == {
+        "path": hass.config.path(".storage", KEY),
+        "days": "14",
+    }
     assert _settled(coord).missing_since == NOW
 
 
@@ -776,10 +782,52 @@ async def test_an_unreadable_store_warns_and_is_never_overwritten(
         await coord._async_load_backup_missing()
     assert caplog.text.count("Could not read the stored backup lead time") == 1
     assert "the 14 days start again" in caplog.text
+    issue = _unreadable_issue(hass)
+    assert (issue.translation_key, issue.severity, issue.is_fixable, issue.is_persistent) == (
+        "backup_missing_unreadable",
+        ir.IssueSeverity.WARNING,
+        False,
+        False,
+    )
     assert ENTRY in hass.data[DOMAIN][DATA_BACKUP_MISSING_SAVE_BLOCKED]
     assert _settled(coord).missing_since == NOW  # the 14 days start again
     await _flush(hass, freezer)
     assert hass_storage[KEY]["data"] == {"since": "2026-11-20T00:00:00+00:00"}
+
+
+def _unreadable_issue(hass: HomeAssistant):
+    return ir.async_get(hass).async_get_issue(
+        DOMAIN, entry_issue_id(IssueIds.BACKUP_MISSING_UNREADABLE, ENTRY)
+    )
+
+
+async def test_a_seen_backup_ends_the_unreadable_repair(hass, hass_storage) -> None:
+    hass_storage[KEY] = _stored({"since": "not a time"})
+    coord = _coordinator(hass)
+    await coord._async_load_backup_missing()
+    _settled(coord)
+    assert _unreadable_issue(hass) is not None  # still silent: the repair stays
+    _core(hass, success=-10, next_run=14)
+    assert coord._calc_backup().status == "ok"
+    assert _unreadable_issue(hass) is None
+    assert ENTRY not in hass.data[DOMAIN][DATA_BACKUP_MISSING_UNREADABLE]
+
+
+async def test_a_readable_store_raises_no_unreadable_repair(hass, hass_storage) -> None:
+    hass_storage[KEY] = _stored({"since": "2026-11-20T00:00:00+00:00"})
+    coord = _coordinator(hass)
+    await coord._async_load_backup_missing()
+    assert coord._calc_backup().missing_since == "2026-11-20T00:00:00+00:00"
+    assert _unreadable_issue(hass) is None
+
+
+async def test_a_failing_issue_registry_does_not_stop_the_load(hass, hass_storage, caplog) -> None:
+    hass_storage[KEY] = _stored({"since": 5})
+    coord = _coordinator(hass)
+    with patch.object(ir, "async_create_issue", side_effect=RuntimeError("registry")):
+        await coord._async_load_backup_missing()
+    assert "Could not create the repair for the stored backup time" in caplog.text
+    assert _settled(coord).missing_since == NOW
 
 
 async def test_removing_the_entry_removes_its_store(hass, hass_storage, freezer) -> None:
@@ -788,8 +836,11 @@ async def test_removing_the_entry_removes_its_store(hass, hass_storage, freezer)
     _settled(coord)
     await _flush(hass, freezer)
     assert KEY in hass_storage
+    coord._report_backup_missing_unreadable()
     await async_remove_entry(hass, hass.config_entries.async_get_entry(ENTRY))
     assert KEY not in hass_storage
+    assert _unreadable_issue(hass) is None
+    assert ENTRY not in hass.data[DOMAIN][DATA_BACKUP_MISSING_UNREADABLE]
     assert ENTRY not in hass.data[DOMAIN][DATA_BACKUP_MISSING_SINCE]
     assert ENTRY not in hass.data[DOMAIN][DATA_BACKUP_MISSING_LOADED]
 
@@ -849,14 +900,16 @@ async def test_a_new_time_zone_rewrites_the_dates_of_the_repair(hass) -> None:
 async def test_disabling_the_entry_removes_its_repair(hass) -> None:
     coord = _coordinator(hass)
     coord._sync_backup_issue(_ApplicationResult(backup=_settled(coord)))
+    coord._report_backup_missing_unreadable()
     entry = hass.config_entries.async_get_entry(ENTRY)
     with patch.object(hass.config_entries, "async_unload_platforms", return_value=True) as unload:
         assert await async_unload_entry(hass, entry) is True  # a reload (options saved)
         assert _issue(hass) is not None
+        assert _unreadable_issue(hass) is not None
         entry.disabled_by = ConfigEntryDisabler.USER
         assert await async_unload_entry(hass, entry) is True
     assert unload.await_count == 2
-    assert _issue(hass) is None
+    assert (_issue(hass), _unreadable_issue(hass)) == (None, None)
 
 
 async def test_no_repair_during_the_start(hass) -> None:

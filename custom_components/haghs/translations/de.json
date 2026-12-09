@@ -189,6 +189,10 @@
     "backup_missing": {
       "title": "Kein Backup erkannt",
       "description": "HAGHS hat seit {since} kein funktionierendes Backup gesehen: kein Zeitplan für automatische Backups in Home Assistant, keine Meldung vom Google-Drive-Backup-Add-on oder einem externen Backup-Sensor, oder die Backup-Quelle schweigt. Ab {date} kostet das {points} Anwendungspunkte. Richte automatische Backups unter Einstellungen → System → Backups ein, wähle in den HAGHS-Optionen einen Sensor, der deine externen Backups meldet, oder bestätige dort, dass die Backups außerhalb von Home Assistant laufen. Diese Reparatur verschwindet von selbst, sobald wieder ein funktionierendes Backup erkannt wird."
+    },
+    "backup_missing_unreadable": {
+      "title": "Gespeicherte Backup-Zeit nicht lesbar",
+      "description": "HAGHS konnte die für „kein Backup erkannt“ gespeicherte Zeit nicht lesen oder verwenden ({path}). Die {days} Tage, bevor das Punkte kostet, beginnen ab jetzt neu; ein schon fälliger Abzug kommt also später. Diese Reparatur verschwindet von selbst, sobald ein funktionierendes Backup zu sehen ist, und beim nächsten Neustart von Home Assistant."
     }
   },
   "options": {

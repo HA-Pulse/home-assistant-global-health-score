@@ -26,6 +26,7 @@ from .const import (
     DATA_BACKUP_MISSING_SAVE_BLOCKED,
     DATA_BACKUP_MISSING_SINCE,
     DATA_BACKUP_MISSING_STORE,
+    DATA_BACKUP_MISSING_UNREADABLE,
     DOMAIN,
     UPDATE_FIRST_SEEN_LEGACY_STORE_KEY,
     UPDATE_FIRST_SEEN_STORE_VERSION,
@@ -104,13 +105,14 @@ async def _async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: HaghsConfigEntry) -> bool:
-    """Unload a config entry; a disabled entry drops its "no backup detected" repair (#254).
+    """Unload a config entry; a disabled entry drops its two backup repairs (#254).
 
     A reload (options saved) keeps the repair, the new coordinator syncs it.
     """
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded and entry.disabled_by is not None:
-        ir.async_delete_issue(hass, DOMAIN, entry_issue_id(IssueIds.BACKUP_MISSING, entry.entry_id))
+        for issue in (IssueIds.BACKUP_MISSING, IssueIds.BACKUP_MISSING_UNREADABLE):
+            ir.async_delete_issue(hass, DOMAIN, entry_issue_id(issue, entry.entry_id))
     return unloaded
 
 
@@ -130,6 +132,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     domain_data.get(DATA_BACKUP_MISSING_SINCE, {}).pop(entry.entry_id, None)
     domain_data.get(DATA_BACKUP_MISSING_LOADED, {}).pop(entry.entry_id, None)
     domain_data.get(DATA_BACKUP_MISSING_SAVE_BLOCKED, set()).discard(entry.entry_id)
+    domain_data.get(DATA_BACKUP_MISSING_UNREADABLE, set()).discard(entry.entry_id)
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
