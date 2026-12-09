@@ -8,6 +8,7 @@ REST endpoint and no write path.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,6 +40,7 @@ class _PanelState:
     version: str = ""
     # entry_id -> show the sidebar item, in setup order
     entries: dict[str, bool] = field(default_factory=dict)
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 DATA_PANEL: HassKey[_PanelState] = HassKey(f"{DOMAIN}_panel")
@@ -63,7 +65,9 @@ def _score_entity_id(hass: HomeAssistant, entry_id: str) -> str | None:
 def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
     """(Re-)register the panel with the current entries; the sidebar shows it if any entry wants it."""
     entries = []
-    for entry_id in state.entries:
+    # In the order of the integration page, so a reload of one entry never changes which entry opens first.
+    rank = {entry.entry_id: n for n, entry in enumerate(hass.config_entries.async_entries(DOMAIN))}
+    for entry_id in sorted(state.entries, key=lambda entry_id: rank.get(entry_id, len(rank))):
         config_entry = hass.config_entries.async_get_entry(entry_id)
         entries.append(
             {
@@ -104,19 +108,20 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if hass.http is None or "frontend" not in hass.config.components:
         return
     state = hass.data.setdefault(DATA_PANEL, _PanelState())
-    if not state.static_registered:
-        # HA cannot take a static route back, so it is registered once per process. The files hash is part of
-        # the path, so the relative imports of the entry module are versioned too: after an update the browser
-        # never mixes a new module with cached old ones (the files are cached for a month).
-        state.version = await hass.async_add_executor_job(_files_hash, FRONTEND_DIR)
-        await hass.http.async_register_static_paths(
-            [
-                StaticPathConfig(
-                    f"{STATIC_URL}/{state.version}", str(FRONTEND_DIR), cache_headers=True
-                )
-            ]
-        )
-        state.static_registered = True
+    async with state.lock:  # entries set up at the same time register the static path once
+        if not state.static_registered:
+            # HA cannot take a static route back, so it is registered once per process. The files hash is part
+            # of the path, so the relative imports of the entry module are versioned too: after an update the
+            # browser never mixes a new module with cached old ones (the files are cached for a month).
+            state.version = await hass.async_add_executor_job(_files_hash, FRONTEND_DIR)
+            await hass.http.async_register_static_paths(
+                [
+                    StaticPathConfig(
+                        f"{STATIC_URL}/{state.version}", str(FRONTEND_DIR), cache_headers=True
+                    )
+                ]
+            )
+            state.static_registered = True
     options = {**entry.data, **entry.options}
     state.entries[entry.entry_id] = bool(
         options.get(CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR)

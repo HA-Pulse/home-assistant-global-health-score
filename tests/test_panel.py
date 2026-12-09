@@ -6,6 +6,7 @@ neither (no `hass_frontend` package), so these tests provide `hass.http` and mar
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -164,6 +165,37 @@ async def test_several_entries_share_one_panel(hass: HomeAssistant) -> None:
     assert await hass.config_entries.async_unload(first.entry_id)
     await hass.async_block_till_done()
     assert _panel(hass) is None
+
+
+async def test_entries_set_up_at_the_same_time_register_the_static_path_once(
+    hass: HomeAssistant,
+) -> None:
+    """HA sets up the entries of a domain together; hashing the files awaits the executor."""
+    http = _web(hass)
+    first, second = _entry(hass, title="Home"), _entry(hass, title="Cabin")
+    await asyncio.gather(
+        panel.async_setup_panel(hass, first), panel.async_setup_panel(hass, second)
+    )
+    assert http.async_register_static_paths.call_count == 1
+    registered = _panel(hass)
+    assert registered is not None
+    assert [e["title"] for e in registered["config"]["entries"]] == ["Home", "Cabin"]
+
+
+async def test_a_reloaded_entry_keeps_its_place_in_the_panel(hass: HomeAssistant) -> None:
+    """The first entry stays the one /haghs opens, whatever entry was reloaded last."""
+    _web(hass)
+    first = _entry(hass, title="Home")
+    await _setup(hass, first)
+    second = _entry(hass, title="Cabin")
+    await _setup(hass, second)
+    psi_sync, psi_async, disk = _patches()
+    with psi_sync, psi_async, disk:
+        assert await hass.config_entries.async_reload(first.entry_id)
+        await hass.async_block_till_done()
+    registered = _panel(hass)
+    assert registered is not None
+    assert [e["title"] for e in registered["config"]["entries"]] == ["Home", "Cabin"]
 
 
 async def test_unload_of_an_entry_the_panel_does_not_know_changes_nothing(

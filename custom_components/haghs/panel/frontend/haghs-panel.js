@@ -68,6 +68,7 @@ class HaghsPanel extends HTMLElement {
     this._entryId = null;
     this._search = undefined;
     this._redrawOnBlur = false;
+    this._sensorTextOpen = false;
     this._drawn = null;
   }
 
@@ -94,6 +95,7 @@ class HaghsPanel extends HTMLElement {
   set route(value) {
     // MVP (R1): every route shows the overview; the pillar pages follow in v2.7.0.
     this._route = value;
+    this._update(); // a new ?config_entry= in the URL shows that entry
   }
 
   connectedCallback() {
@@ -112,7 +114,7 @@ class HaghsPanel extends HTMLElement {
     return Array.isArray(this._panel?.config?.entries) ? this._panel.config.entries : [];
   }
 
-  _update(force = false) {
+  _update(force = false, fromSelect = false) {
     if (!this._hass || !this.isConnected) return;
     const entries = this._entries();
     const search = window.location.search;
@@ -128,8 +130,8 @@ class HaghsPanel extends HTMLElement {
     // `hass` changes on every state change in HA: redraw only when what this page shows changed.
     const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length];
     if (!force && this._drawn && key.every((value, index) => value === this._drawn[index])) return;
-    if (!force && this._root.activeElement?.tagName === "SELECT") {
-      this._redrawOnBlur = true; // never close the entry selector under the user's cursor
+    if (!fromSelect && this._root.activeElement?.tagName === "SELECT") {
+      this._redrawOnBlur = true; // never close the open entry selector under the user's cursor, not even when forced
       return;
     }
     this._redrawOnBlur = false;
@@ -162,6 +164,8 @@ class HaghsPanel extends HTMLElement {
   }
 
   _render(entries, entry, stateObj) {
+    const details = this._root.querySelector("details");
+    if (details) this._sensorTextOpen = details.open; // the new page opens "Sensor text" as the user left it
     const model = buildModel(stateObj, this._texts);
     const main = el("main");
     if (model.status === "missing") {
@@ -175,13 +179,21 @@ class HaghsPanel extends HTMLElement {
       if (model.incomplete) main.append(el("div", "banner", this._t("panel_incomplete")));
       main.append(this._scoreCard(model), this._advisorCard(model));
     }
+    // The page is drawn anew on every change: keep the focused control focused (keyboard users).
+    const focusKey = this._root.activeElement?.dataset?.focusKey;
     this._root.replaceChildren(el("style", null, STYLES), this._toolbar(entries, entry), main);
+    if (focusKey) {
+      for (const node of this._root.querySelectorAll("[data-focus-key]")) {
+        if (node.dataset.focusKey === focusKey) node.focus();
+      }
+    }
   }
 
   _toolbar(entries, entry) {
     const bar = el("div", "toolbar");
     if (this._narrow) {
       const menu = el("button", "menu");
+      menu.dataset.focusKey = "menu";
       menu.type = "button";
       menu.setAttribute("aria-label", this._t("panel_menu"));
       menu.append(icon("menu", true));
@@ -193,6 +205,7 @@ class HaghsPanel extends HTMLElement {
     bar.append(logo(), el("span", "title", "HAGHS"));
     if (entries.length > 1) {
       const select = el("select");
+      select.dataset.focusKey = "entry";
       select.setAttribute("aria-label", this._t("panel_entry"));
       for (const item of entries) {
         const option = el("option", null, item.title || item.entry_id);
@@ -202,7 +215,7 @@ class HaghsPanel extends HTMLElement {
       }
       select.addEventListener("change", () => {
         this._entryId = select.value;
-        this._update(true);
+        this._update(true, true);
       });
       select.addEventListener("blur", () => {
         if (this._redrawOnBlur) this._update(true);
@@ -274,6 +287,7 @@ class HaghsPanel extends HTMLElement {
       const toggle = el("button", "more",
         expanded ? this._t("panel_less") : this._t("panel_more", { count: shown.more }));
       toggle.type = "button";
+      toggle.dataset.focusKey = `more-${tile.pillar}`;
       toggle.setAttribute("aria-expanded", String(expanded));
       toggle.addEventListener("click", () => {
         if (expanded) this._expanded.delete(tile.pillar);
@@ -288,6 +302,7 @@ class HaghsPanel extends HTMLElement {
   _row(row, kind, note = false) {
     const className = note ? "row note" : "row";
     const node = row.href ? this._link(className, row.href) : el("div", className);
+    if (row.href) node.dataset.focusKey = `${note ? "note" : "row"}-${row.source}`;
     const badge = el("span", `ic ${kind}`);
     badge.append(icon(KIND_ICON[kind] ?? SOURCE_ICON[row.source] ?? "alert"));
     const text = el("span", "txt");
@@ -331,6 +346,7 @@ class HaghsPanel extends HTMLElement {
   _appendSensorText(card, model) {
     if (!model.sensorText.length) return;
     const details = el("details");
+    details.open = this._sensorTextOpen; // stays open across redraws
     details.append(el("summary", null, this._t("panel_sensor_text")));
     for (const line of model.sensorText) details.append(el("p", null, line));
     card.append(details);
