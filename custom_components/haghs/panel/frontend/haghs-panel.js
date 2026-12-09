@@ -20,6 +20,7 @@ const ICONS = {
 const SOURCE_ICON = { updates: "refresh", core_lag: "refresh", repairs: "wrench", integrations: "wrench" };
 const BAND_COLOR = { healthy: "var(--hg-accent)", attention: "var(--hg-warn)", critical: "var(--hg-crit)" };
 const KIND_ICON = { tip: "bulb", info: "info" };
+const BAND_TEXT = { healthy: "var(--hg-accent-fg)" };
 const SELECT_HOLD_MS = 10_000;
 
 function el(tag, className, text) {
@@ -104,6 +105,17 @@ class HaghsPanel extends HTMLElement {
 
   connectedCallback() {
     this._update(true);
+  }
+
+  disconnectedCallback() {
+    this._releaseSelect();
+  }
+
+  // The selector is done (picked, left or the page closed): no hold, no pending catch-up redraw.
+  _releaseSelect() {
+    this._selectBusyUntil = 0;
+    clearTimeout(this._holdTimer);
+    this._holdTimer = null;
   }
 
   async _loadTexts(hass, language) {
@@ -237,12 +249,17 @@ class HaghsPanel extends HTMLElement {
       select.addEventListener("pointerdown", busy);
       select.addEventListener("keydown", busy);
       select.addEventListener("change", () => {
-        this._selectBusyUntil = 0;
+        this._releaseSelect();
         this._entryId = select.value;
+        // The pick goes into the URL, so Back and a reload show the same entry.
+        const url = new URL(window.location.href);
+        url.searchParams.set("config_entry", select.value);
+        window.history.replaceState(window.history.state, "", url);
+        this._search = window.location.search;
         this._update(true, true);
       });
       select.addEventListener("blur", () => {
-        this._selectBusyUntil = 0;
+        this._releaseSelect();
         if (this._redrawOnBlur) this._update(true);
       });
       bar.append(select);
@@ -255,6 +272,8 @@ class HaghsPanel extends HTMLElement {
   _scoreCard(model) {
     const card = el("section", "card");
     card.style.setProperty("--band", BAND_COLOR[model.band] ?? "var(--hg-crit)");
+    // Small text in the band colour: the darker emerald reaches AA; warning and error stay the theme's (R7).
+    card.style.setProperty("--band-text", BAND_TEXT[model.band] ?? "var(--band)");
     const head = el("div", "card-head");
     head.append(el("span", "t", this._t("panel_score_title")), el("span", "cap", this._t("panel_cap_score")));
     card.append(head);
@@ -371,7 +390,9 @@ class HaghsPanel extends HTMLElement {
     if (!model.sensorText.length) return;
     const details = el("details");
     details.open = this._sensorTextOpen; // stays open across redraws
-    details.append(el("summary", null, this._t("panel_sensor_text")));
+    const summary = el("summary", null, this._t("panel_sensor_text"));
+    summary.dataset.focusKey = "sensor-text";
+    details.append(summary);
     for (const line of model.sensorText) details.append(el("p", null, line));
     card.append(details);
   }

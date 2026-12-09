@@ -8,7 +8,8 @@ export const STYLES = `
   color: var(--primary-text-color, #212121);
   --hg-card: var(--card-background-color, #fff);
   --hg-fg-2: var(--secondary-text-color, #5f6368);
-  --hg-fg-3: var(--disabled-text-color, #8a8f98);
+  /* Labels use the secondary text colour: HA's disabled text colour misses WCAG AA (4.5:1) on cards. */
+  --hg-fg-3: var(--secondary-text-color, #5f6368);
   --hg-line: var(--divider-color, rgba(0, 0, 0, .12));
   --hg-bg-2: var(--secondary-background-color, #f3f4f5);
   --hg-track: var(--divider-color, #e6e8ea);
@@ -61,9 +62,13 @@ main { max-width: 720px; margin: 24px auto; padding: 0 16px 24px; display: grid;
 .readout { position: absolute; left: 0; right: 0; top: 0; height: 120px; display: grid; place-items: end center; text-align: center; }
 .num { font-size: 56px; font-weight: 500; letter-spacing: -0.03em; line-height: .9; font-variant-numeric: tabular-nums; }
 .of { color: var(--hg-fg-3); font-size: 18px; margin-left: 2px; font-variant-numeric: tabular-nums; }
-.status { margin-top: 6px; font-family: var(--hg-mono); font-size: 10px; text-transform: uppercase; letter-spacing: .14em; color: var(--band); }
+.status { margin-top: 6px; font-family: var(--hg-mono); font-size: 10px; text-transform: uppercase; letter-spacing: .14em;
+          color: var(--band-text, var(--band)); }
 .split { margin: 12px 24px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; }
-.tile { background: var(--hg-bg-2); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; align-content: start; }
+.tile { background: var(--hg-card); border: 1px solid var(--hg-line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px;
+        align-content: start; }
+/* Light tiles sit on the card colour (AA for the labels), dark ones keep the raised surface. */
+:host(.dark) .tile { background: var(--hg-bg-2); border-color: transparent; }
 .tile .k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .12em; color: var(--hg-fg-3); font-family: var(--hg-mono); }
 .tile .v { font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .tile .v .of { font-size: 12px; }
@@ -89,7 +94,7 @@ a.row:hover, a.row:focus-visible { background: var(--hg-bg-2); outline: none; }
 .txt { font-size: 13px; line-height: 1.4; min-width: 0; }
 .tag { display: block; font-family: var(--hg-mono); font-size: 10.5px; color: var(--hg-fg-3); letter-spacing: .02em; margin-bottom: 1px; }
 .txt small { display: block; color: var(--hg-fg-3); font-size: 11.5px; margin-top: 1px; }
-.chip { font-family: var(--hg-mono); font-size: 11px; color: var(--hg-fg-2); background: var(--hg-bg-2); padding: 3px 8px; border-radius: 999px;
+.chip { font-family: var(--hg-mono); font-size: 11px; color: var(--primary-text-color, #212121); background: var(--hg-bg-2); padding: 3px 8px; border-radius: 999px;
         border: 1px solid var(--hg-line); white-space: nowrap; }
 .chip.bonus { color: var(--hg-accent-fg); background: var(--hg-accent-soft); border-color: var(--hg-accent-line); }
 .clear { padding: 16px 22px; font-size: 13px; color: var(--hg-fg-2); }
