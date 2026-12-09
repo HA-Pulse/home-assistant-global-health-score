@@ -75,11 +75,6 @@ class HaghsPanel extends HTMLElement {
     this._shownEntryId = undefined;
     this._sensorTextOpen = false;
     this._drawn = null;
-    this._dark = false;
-    this._darkThemes = undefined;
-    this._darkSelected = undefined;
-    this._darkRead = false;
-    this._darkFrame = null;
   }
 
   set hass(hass) {
@@ -109,14 +104,11 @@ class HaghsPanel extends HTMLElement {
   }
 
   connectedCallback() {
-    this._darkRead = false; // attached again, maybe under another theme
     this._update(true);
   }
 
   disconnectedCallback() {
     this._releaseSelect();
-    cancelAnimationFrame(this._darkFrame);
-    this._darkFrame = null;
   }
 
   // The selector is done (picked, left or the page closed): no hold, no pending catch-up redraw.
@@ -124,34 +116,6 @@ class HaghsPanel extends HTMLElement {
     this._selectBusyUntil = 0;
     clearTimeout(this._holdTimer);
     this._holdTimer = null;
-  }
-
-  // Dark comes from HA's flag or from the background colour the page is drawn on. Reading that colour costs a
-  // style recalculation, so it is read only when HA's themes or the user's selected theme change (a theme without
-  // light and dark modes changes only `selectedTheme`), when the page is attached, or while no colour was set yet.
-  // HA passes the new `hass` down before it applies the theme's colours, so every such read is repeated once on the
-  // next frame; a redraw follows only when the result changed.
-  _isDark() {
-    const { themes, selectedTheme } = this._hass;
-    if (!this._darkRead || themes !== this._darkThemes || selectedTheme !== this._darkSelected) {
-      this._readDark(themes, selectedTheme);
-      this._darkFrame ??= requestAnimationFrame(() => {
-        this._darkFrame = null;
-        if (!this._hass || !this.isConnected) return;
-        const before = this._dark;
-        this._readDark(this._hass.themes, this._hass.selectedTheme);
-        if (this._dark !== before) this._update();
-      });
-    }
-    return this._dark;
-  }
-
-  _readDark(themes, selectedTheme) {
-    const background = getComputedStyle(this).getPropertyValue("--primary-background-color").trim();
-    this._dark = themes?.darkMode === true || isDarkColor(background);
-    this._darkThemes = themes;
-    this._darkSelected = selectedTheme;
-    this._darkRead = background !== "" || themes?.darkMode === true;
   }
 
   async _loadTexts(hass, language) {
@@ -178,7 +142,8 @@ class HaghsPanel extends HTMLElement {
     const chosen = this._entryId ? entries.find((item) => item.entry_id === this._entryId) : null;
     const entry = chosen ?? selectEntry(entries, search);
     const stateObj = entry?.entity_id ? this._hass.states[entry.entity_id] : undefined;
-    const dark = this._isDark();
+    const dark = this._hass.themes?.darkMode === true
+      || isDarkColor(getComputedStyle(this).getPropertyValue("--primary-background-color"));
     // `hass` changes on every state change in HA: redraw only when what this page shows changed.
     const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length];
     if (!force && this._drawn && key.every((value, index) => value === this._drawn[index])) return;
