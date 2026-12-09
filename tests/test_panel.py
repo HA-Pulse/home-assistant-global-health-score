@@ -185,6 +185,36 @@ async def test_disabling_the_last_enabled_entry_removes_the_panel(hass: HomeAssi
     assert registered["show_in_sidebar"] is True
 
 
+async def test_disabling_an_entry_that_did_not_reload_removes_the_panel(
+    hass: HomeAssistant,
+) -> None:
+    """Options saved, then the reload failed before the panel: disabling still removes it (code review of #270)."""
+    _web(hass)
+    entry = _entry(hass)
+    await _setup(hass, entry)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _panel(hass) is not None
+    assert await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert _panel(hass) is None
+    assert hass.data[panel.DATA_PANEL].registered is False
+
+
+async def test_changes_of_other_entries_leave_the_panel_alone(hass: HomeAssistant) -> None:
+    _web(hass)
+    entry = _entry(hass)
+    await _setup(hass, entry)
+    other = MockConfigEntry(domain="other_domain", title="Other", data={})
+    other.add_to_hass(hass)
+    other.disabled_by = ConfigEntryDisabler.USER
+    hass.config_entries.async_update_entry(other, title="Other renamed")
+    hass.config_entries.async_update_entry(entry, title="Home renamed")
+    await hass.async_block_till_done()
+    assert _panel(hass) is not None
+    assert hass.data[panel.DATA_PANEL].registered is True
+
+
 async def test_disabling_one_of_two_entries_keeps_the_panel(hass: HomeAssistant) -> None:
     _web(hass)
     first = _entry(hass, title="Home")

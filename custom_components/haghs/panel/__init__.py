@@ -9,15 +9,17 @@ REST endpoint and no write path.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from homeassistant.components import frontend
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util.hass_dict import HassKey
 
 from ..const import CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR, DOMAIN
@@ -36,6 +38,7 @@ class _PanelState:
     """Process-wide panel state: one panel for the domain, fed by every loaded entry."""
 
     static_registered: bool = False
+    watching_entries: bool = False  # listens for a HAGHS entry being disabled (once per process)
     registered: bool = False  # the panel at /haghs is HAGHS's own
     version: str = ""
     # entry_id -> show the sidebar item, in setup order
@@ -122,6 +125,13 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 ]
             )
             state.static_registered = True
+        if not state.watching_entries:
+            # Disabling sets disabled_by and announces it before the unload. Listening here, and not in the unload,
+            # also covers an entry whose last reload failed before it reached the panel.
+            async_dispatcher_connect(
+                hass, SIGNAL_CONFIG_ENTRY_CHANGED, functools.partial(_async_entry_changed, hass)
+            )
+            state.watching_entries = True
     options = {**entry.data, **entry.options}
     state.entries[entry.entry_id] = bool(
         options.get(CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR)
@@ -161,10 +171,6 @@ def async_unload_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         return
     if not state.registered:  # the registration failed: nothing of HAGHS's at /haghs to update
         return
-    if entry.disabled_by is not None and not _other_enabled_entry(hass, entry):
-        # Disabling sets disabled_by before the unload: no reload follows, so the page goes now.
-        _async_remove(hass, state)
-        return
     # The last entry leaving keeps the page: saving options reloads the entry, and an open /haghs page must not
     # be sent away meanwhile. Without entries the sidebar item hides and the page points to the integration.
     _async_register(hass, state)
@@ -177,6 +183,23 @@ def async_entry_removed(hass: HomeAssistant, entry: ConfigEntry) -> None:
         return
     state = hass.data.get(DATA_PANEL)
     if state is None or not state.registered:
+        return
+    _async_remove(hass, state)
+
+
+@callback
+def _async_entry_changed(
+    hass: HomeAssistant, change: ConfigEntryChange, entry: ConfigEntry
+) -> None:
+    """A HAGHS entry was disabled: without another enabled entry the panel goes (enabling brings it back)."""
+    if (
+        entry.domain != DOMAIN
+        or change is not ConfigEntryChange.UPDATED
+        or entry.disabled_by is None
+    ):
+        return
+    state = hass.data.get(DATA_PANEL)
+    if state is None or not state.registered or _other_enabled_entry(hass, entry):
         return
     _async_remove(hass, state)
 
