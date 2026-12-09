@@ -53,3 +53,15 @@ Configuration: [docs/cards/pro.yaml](https://github.com/HA-Pulse/home-assistant-
 | Recorder health (purge + filter) | Tips + docs link | Yes + docs link |
 | Metric source (PSI vs. Classic, CPU/RAM not measured) | Yes (detailed) | Yes (detailed) |
 | Deep-links to HA settings | Yes | Yes |
+
+## The HAGHS panel
+
+Since v2.6.0 HAGHS brings its own page at `/haghs`, without a card to install. It shows the score with its band, both pillars with what lowers them (up to four rows per pillar; with more, three rows and "+N more", which opens the rest) and, under "what moves the score", every deduction and bonus with its points, largest first, each with a link to the matching Home Assistant page where you can act. Notes that cost no points (devices without entities, stale candidates, CPU/RAM not measured, backup not verified) follow without points. The page reads the same score sensor as the cards and changes nothing.
+
+- **Who sees it:** administrators only, like the HAGHS options.
+- **Sidebar:** the option **Show HAGHS in the sidebar** (on by default, see [Configuration](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md#3-options-flow-runtime-settings)) adds the item "HAGHS". Switched off, the page stays reachable through the link at the top of the HAGHS options or directly at `/haghs`.
+- **Several HAGHS entries:** a selector in the top bar switches between them; `/haghs?config_entry=<entry id>` opens one directly.
+- **Light and dark:** colours follow your Home Assistant theme; warnings and critical values use the theme's warning and error colours.
+- **Languages:** English and German. In other languages the panel texts are English for now; names HAGHS already translates, such as the pillar names, keep their translation.
+- **Renamed score entity:** the page follows the new entity ID without a restart.
+- **Local only:** the page is served by Home Assistant itself and loads nothing from the internet.

@@ -5,6 +5,40 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## Unreleased
 
+### The HAGHS panel
+
+HAGHS brings its own page at `/haghs` for administrators: the score with its
+band, both pillars with what lowers them, and under "what moves the score"
+every deduction and bonus from `score_deductions` with its points and a link to
+the Home Assistant page where you can act. Notes that cost no points follow
+without points. The page reads the score sensor and changes nothing; it is
+served by Home Assistant itself, follows the light or dark theme and comes in
+English and German (other languages show the panel texts in English for now). The new option
+**Show HAGHS in the sidebar** (on by default) adds the sidebar item; switched
+off, the page stays reachable through a link at the top of the HAGHS options.
+Score, partial scores, attributes and recommendations are unchanged. Details:
+[docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md#the-haghs-panel).
+Files changed: `custom_components/haghs/__init__.py`,
+`custom_components/haghs/config_flow.py`, `custom_components/haghs/const.py`,
+`custom_components/haghs/manifest.json`,
+`custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/package.json`,
+`custom_components/haghs/panel/frontend/styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/panel/frontend/view-model.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/de.json`,
+`custom_components/haghs/translations/en.json`,
+`custom_components/haghs/translations/ja.json`,
+`custom_components/haghs/translations/pt-BR.json`, `docs/cards.md`,
+`docs/configuration.md`, `tests/fixtures/panel/*.json`,
+`tests/js/view-model.test.mjs`, `tests/test_panel.py`,
+`tests/test_panel_js.py`, `CHANGELOG.md`. The two score deduction tests
+replace sub-calculations with `return_value` instead of `lambda`, no
+expected value changed: `tests/test_score_deductions.py`,
+`tests/test_score_deductions_unchanged.py`.
+
 ### Score deductions as an attribute
 
 New sensor attribute `score_deductions`: what moved each pillar away from 100,

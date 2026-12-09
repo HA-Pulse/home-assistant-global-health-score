@@ -88,20 +88,20 @@ async def scenario_result(hass: HomeAssistant, name: str) -> dict[str, Any]:
     with (
         patch_psi(**psi),
         patch_disk(total=100 * GB, free=free_gb * GB),
-        patch.object(cls, "_calc_zombies", lambda _self: zombie_result),
-        patch.object(cls, "_count_unhealthy_integrations", lambda _self: app.get("unhealthy", 0)),
-        patch.object(cls, "_list_unhealthy_integrations", lambda _self: []),
+        patch.object(cls, "_calc_zombies", return_value=zombie_result),
+        patch.object(cls, "_count_unhealthy_integrations", return_value=app.get("unhealthy", 0)),
+        patch.object(cls, "_list_unhealthy_integrations", return_value=[]),
         patch.object(
-            cls, "_calc_backup", lambda _self: _BackupResult(p_backup=app.get("p_backup", 0))
+            cls, "_calc_backup", return_value=_BackupResult(p_backup=app.get("p_backup", 0))
         ),
         patch.object(
             cls,
             "_calc_updates",
-            lambda _self, backup: (backup.p_backup, updates, p_updates, p_core_lag, []),
+            return_value=(app.get("p_backup", 0), updates, p_updates, p_core_lag, []),
         ),
-        patch.object(cls, "_calc_config_audit", lambda _self: app.get("bonus", 0)),
-        patch.object(cls, "_calc_repairs", lambda _self: (min(10, 5 * repairs), repairs, [])),
-        patch.object(cls, "_calc_stale_entities", lambda _self: stale),
+        patch.object(cls, "_calc_config_audit", return_value=app.get("bonus", 0)),
+        patch.object(cls, "_calc_repairs", return_value=(min(10, 5 * repairs), repairs, [])),
+        patch.object(cls, "_calc_stale_entities", return_value=stale),
         patch.object(cls, "_async_calc_maintenance", maintenance),
     ):
         hw_result = await coord._async_calc_hardware()

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import importlib
 import logging
+from types import ModuleType
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -38,6 +40,25 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[str] = ["sensor"]
 
 
+def _load_panel() -> ModuleType | None:
+    """The panel package, or None: the score sensor works as before without it.
+
+    The panel is removable like a module, so a missing package is expected (debug). Any other import
+    error (an HA frontend API the panel imports moved) logs one warning instead of hiding the panel.
+    """
+    try:
+        return importlib.import_module(".panel", __package__)
+    except Exception as err:  # whatever the panel raises on import, the score sensor still loads
+        if isinstance(err, ModuleNotFoundError) and err.name == f"{__package__}.panel":
+            _LOGGER.debug("HAGHS: The panel package is not installed")
+        else:
+            _LOGGER.warning("HAGHS: Could not load the HAGHS panel", exc_info=True)
+        return None
+
+
+panel = _load_panel()
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: HaghsConfigEntry) -> bool:
     """Set up HAGHS from a config entry."""
 
@@ -55,7 +76,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: HaghsConfigEntry) -> boo
 
     entry.async_on_unload(coordinator.async_track_conditional_entity())
     entry.async_on_unload(entry.add_update_listener(_async_update_options))
+    await _async_setup_panel(hass, entry)
     return True
+
+
+async def _async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Add the entry to the HAGHS panel; a failure never blocks the score sensor."""
+    if panel is None:  # the panel package was removed
+        return
+    # Before the setup, so a setup that fails halfway still takes its entry out of the panel on unload.
+    entry.async_on_unload(lambda: panel.async_unload_panel(hass, entry))
+    try:
+        await panel.async_setup_panel(hass, entry)
+    except Exception:
+        _LOGGER.warning("HAGHS: Could not register the HAGHS panel", exc_info=True)
 
 
 async def _async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -70,6 +104,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: HaghsConfigEntry) -> bo
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Remove the repairs of a deleted HAGHS entry; the other entries keep theirs (#217)."""
+    if panel is not None:
+        panel.async_entry_removed(hass, entry)
     for issue in IssueIds:
         ir.async_delete_issue(hass, DOMAIN, entry_issue_id(issue, entry.entry_id))
 

@@ -1,0 +1,151 @@
+{
+ "attributes": {
+  "application_score": 0,
+  "backup_age_hours": null,
+  "backup_last_success": null,
+  "backup_max_age_hours": null,
+  "backup_source": "none",
+  "backup_status": "unavailable",
+  "conditional_ignore_active": false,
+  "config_audit_bonus": 0,
+  "cpu_ram_source": "psi",
+  "db_size_mb": 0.0,
+  "dead_device_count": 0,
+  "dead_device_ids": [],
+  "dead_devices": [],
+  "empty_device_count": 0,
+  "empty_device_ids": [],
+  "empty_devices": [],
+  "hardware_score": 0,
+  "integration_unhealthy_count": 3,
+  "integration_unhealthy_entries": [],
+  "pending_updates": [],
+  "pillar_fallback_count": 0,
+  "pillar_fallbacks": [],
+  "psi_available": true,
+  "rec_backup_stale": true,
+  "rec_backup_unverified": false,
+  "rec_config_audit": true,
+  "rec_core_lag": false,
+  "rec_cpu_load": true,
+  "rec_cpu_ram_unmeasured": false,
+  "rec_db_over_limit": false,
+  "rec_dead_devices": false,
+  "rec_disk_low": true,
+  "rec_empty_devices": false,
+  "rec_integration_health": true,
+  "rec_io_pressure": false,
+  "rec_pillar_fallback": false,
+  "rec_power_unstable": true,
+  "rec_ram_pressure": true,
+  "rec_repairs": true,
+  "rec_stale": true,
+  "rec_update_failed": false,
+  "rec_updates_pending": true,
+  "rec_zombie": true,
+  "recommendations": "Stale reporting: 2 watched entity/entities have not reported for more than 24 hour(s); application penalty 10 point(s) before the configuration bonus.\n\u26a1 Optimization: PSI CPU stall time is impacting score (100.0%).\n\u26a1 Optimization: PSI memory stall time is impacting score (100.0%).\n\u26a0\ufe0f Disk Space: Less than 10% free (1.0 GB)!\n\u26a0\ufe0f Power: Under-voltage detected: unstable power supply!\n\ud83d\udea8 Security: Stale backup detected!\n\ud83d\udce6 Maintenance: 3 update(s) pending.\n\ud83e\udddf Hygiene: 50 zombie(s) detected. Check before deleting: unavailable is not the same as unused.\n\ud83e\udde9 Integrations: 3 integration entry(ies) failed to set up.\n\ud83d\udd27 Config-Audit: 10 bonus point(s) not earned (recorder keeps more than 10 days / no entity filter).\n\ud83d\udee0\ufe0f Repairs: 2 open repair issue(s) detected.",
+  "recorder_filter_active": false,
+  "recorder_keep_days": null,
+  "repair_count": 2,
+  "repairs": [],
+  "score_deductions": [
+   {
+    "count": null,
+    "pillar": "hardware",
+    "points": -26.7,
+    "source": "cpu"
+   },
+   {
+    "count": null,
+    "pillar": "hardware",
+    "points": -26.7,
+    "source": "ram"
+   },
+   {
+    "count": null,
+    "pillar": "hardware",
+    "points": -30,
+    "source": "disk"
+   },
+   {
+    "count": null,
+    "pillar": "hardware",
+    "points": -20,
+    "source": "power"
+   },
+   {
+    "count": null,
+    "pillar": "hardware",
+    "points": 3.3,
+    "source": "floor_0"
+   },
+   {
+    "count": 50,
+    "pillar": "application",
+    "points": -20,
+    "source": "zombies"
+   },
+   {
+    "count": 3,
+    "pillar": "application",
+    "points": -15,
+    "source": "integrations"
+   },
+   {
+    "count": null,
+    "pillar": "application",
+    "points": -30,
+    "source": "backup"
+   },
+   {
+    "count": 3,
+    "pillar": "application",
+    "points": -15,
+    "source": "updates"
+   },
+   {
+    "count": null,
+    "pillar": "application",
+    "points": -30,
+    "source": "database"
+   },
+   {
+    "count": 2,
+    "pillar": "application",
+    "points": -10,
+    "source": "repairs"
+   },
+   {
+    "count": 2,
+    "pillar": "application",
+    "points": -10,
+    "source": "stale"
+   },
+   {
+    "count": null,
+    "pillar": "application",
+    "points": 30,
+    "source": "floor_0"
+   }
+  ],
+  "stale_candidate_count": 0,
+  "stale_candidates": [],
+  "stale_penalty": 10,
+  "stale_threshold_hours": 24,
+  "stale_watch_count": 2,
+  "stale_watch_entities": [],
+  "unregistered_count": 0,
+  "unregistered_count_per_domain": {},
+  "unregistered_entities": [],
+  "update_cycle_failed": false,
+  "zombie_count": 50,
+  "zombie_count_per_domain": {},
+  "zombie_count_per_integration": {},
+  "zombie_count_per_reason": {},
+  "zombie_entities": [],
+  "zombie_reasons": {},
+  "zombie_since": {}
+ },
+ "entity_id": "sensor.system_ha_global_health_score",
+ "state": "0"
+}

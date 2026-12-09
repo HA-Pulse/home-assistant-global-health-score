@@ -1,0 +1,178 @@
+"""The HAGHS panel: one read-only page at /haghs for administrators.
+
+Removable as a whole: the integration imports this package through a guarded import, so deleting
+`panel/` leaves the score sensor untouched. The page reads only what the browser already has (the
+score sensor's state and attributes) plus the panel config below; it adds no WebSocket command, no
+REST endpoint and no write path.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from homeassistant.components import frontend
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util.hass_dict import HassKey
+
+from ..const import CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR, DOMAIN
+
+PANEL_URL_PATH = "haghs"
+PANEL_ELEMENT = "haghs-panel"
+PANEL_TITLE = "HAGHS"
+PANEL_ICON = "mdi:heart-pulse"
+STATIC_URL = "/api/haghs/static"
+PANEL_MODULE = "haghs-panel.js"
+FRONTEND_DIR = Path(__file__).parent / "frontend"
+
+
+@dataclass
+class _PanelState:
+    """Process-wide panel state: one panel for the domain, fed by every loaded entry."""
+
+    static_registered: bool = False
+    registered: bool = False  # the panel at /haghs is HAGHS's own
+    version: str = ""
+    # entry_id -> show the sidebar item, in setup order
+    entries: dict[str, bool] = field(default_factory=dict)
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+DATA_PANEL: HassKey[_PanelState] = HassKey(f"{DOMAIN}_panel")
+
+
+def _files_hash(directory: Path) -> str:
+    """First 16 hex digits of a sha256 over every shipped panel file (name and content)."""
+    digest = hashlib.sha256()
+    for path in sorted(p for p in directory.rglob("*") if p.is_file()):
+        digest.update(path.relative_to(directory).as_posix().encode())
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:16]
+
+
+def _score_entity_id(hass: HomeAssistant, entry_id: str) -> str | None:
+    """The entity ID of an entry's score sensor (the user may have renamed it)."""
+    return er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entry_id}_score")
+
+
+@callback
+def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
+    """(Re-)register the panel with the current entries; the sidebar shows it if any entry wants it."""
+    entries = []
+    # In the order of the integration page, so a reload of one entry never changes which entry opens first.
+    rank = {entry.entry_id: n for n, entry in enumerate(hass.config_entries.async_entries(DOMAIN))}
+    for entry_id in sorted(state.entries, key=lambda entry_id: rank.get(entry_id, len(rank))):
+        config_entry = hass.config_entries.async_get_entry(entry_id)
+        entries.append(
+            {
+                "entry_id": entry_id,
+                "title": config_entry.title if config_entry else "",
+                "entity_id": _score_entity_id(hass, entry_id),
+            }
+        )
+    frontend.async_register_built_in_panel(
+        hass,
+        component_name="custom",
+        sidebar_title=PANEL_TITLE,
+        sidebar_icon=PANEL_ICON,
+        frontend_url_path=PANEL_URL_PATH,
+        config={
+            "_panel_custom": {
+                "name": PANEL_ELEMENT,
+                "embed_iframe": False,
+                "trust_external": False,
+                "module_url": f"{STATIC_URL}/{state.version}/{PANEL_MODULE}",
+            },
+            "entries": entries,
+        },
+        require_admin=True,
+        # The first registration never takes over a panel someone else put at /haghs (it raises instead).
+        update=state.registered,
+        show_in_sidebar=any(state.entries.values()),
+    )
+    state.registered = True
+
+
+async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Add this entry to the panel; the first entry registers the static files and the panel.
+
+    Home Assistant always loads `frontend` and `http`; without them (a stripped test setup) there is
+    nothing to show the panel in, so the entry skips it.
+    """
+    if hass.http is None or "frontend" not in hass.config.components:
+        return
+    state = hass.data.setdefault(DATA_PANEL, _PanelState())
+    async with state.lock:  # entries set up at the same time register the static path once
+        if not state.static_registered:
+            # HA cannot take a static route back, so it is registered once per process. The files hash is part
+            # of the path, so the relative imports of the entry module are versioned too: after an update the
+            # browser never mixes a new module with cached old ones (the files are cached for a month).
+            state.version = await hass.async_add_executor_job(_files_hash, FRONTEND_DIR)
+            await hass.http.async_register_static_paths(
+                [
+                    StaticPathConfig(
+                        f"{STATIC_URL}/{state.version}", str(FRONTEND_DIR), cache_headers=True
+                    )
+                ]
+            )
+            state.static_registered = True
+    options = {**entry.data, **entry.options}
+    state.entries[entry.entry_id] = bool(
+        options.get(CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR)
+    )
+    _async_register(hass, state)
+
+    @callback
+    def _async_entity_renamed(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        """Follow a renamed score sensor so the panel keeps finding it."""
+        if entry.entry_id in state.entries and state.registered:
+            _async_register(hass, state)
+
+    @callback
+    def _is_own_rename(event_data: er.EventEntityRegistryUpdatedData) -> bool:
+        """Only an entity ID change of this entry's score sensor."""
+        if event_data["action"] != "update" or "entity_id" not in event_data["changes"]:
+            return False
+        registry_entry = er.async_get(hass).async_get(event_data["entity_id"])
+        return (
+            registry_entry is not None
+            and registry_entry.platform == DOMAIN
+            and registry_entry.unique_id == f"{entry.entry_id}_score"
+        )
+
+    entry.async_on_unload(
+        hass.bus.async_listen(
+            er.EVENT_ENTITY_REGISTRY_UPDATED, _async_entity_renamed, event_filter=_is_own_rename
+        )
+    )
+
+
+@callback
+def async_unload_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove this entry from the panel; the page stays until the last entry is deleted."""
+    state = hass.data.get(DATA_PANEL)
+    if state is None or state.entries.pop(entry.entry_id, None) is None:
+        return
+    if not state.registered:  # the registration failed: nothing of HAGHS's at /haghs to update
+        return
+    # The last entry leaving keeps the page: saving options reloads the entry, and an open /haghs page must not
+    # be sent away meanwhile. Without entries the sidebar item hides and the page points to the integration.
+    _async_register(hass, state)
+
+
+@callback
+def async_entry_removed(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The last HAGHS entry was deleted: the panel goes with it."""
+    if any(other.entry_id != entry.entry_id for other in hass.config_entries.async_entries(DOMAIN)):
+        return
+    state = hass.data.get(DATA_PANEL)
+    if state is None or not state.registered:
+        return
+    frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
+    state.registered = False
