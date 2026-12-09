@@ -19,6 +19,7 @@ import pytest
 from homeassistant.components import frontend
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -188,15 +189,24 @@ async def test_disabling_the_last_enabled_entry_removes_the_panel(hass: HomeAssi
 async def test_disabling_an_entry_that_did_not_reload_removes_the_panel(
     hass: HomeAssistant,
 ) -> None:
-    """Options saved, then the reload failed before the panel: disabling still removes it (code review of #270)."""
+    """Options saved, the reload failed before the panel: disabling still removes it (code review of #270)."""
     _web(hass)
     entry = _entry(hass)
     await _setup(hass, entry)
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    await hass.async_block_till_done()
-    assert _panel(hass) is not None
+    with patch.object(
+        HaghsDataUpdateCoordinator,
+        "async_config_entry_first_refresh",
+        side_effect=ConfigEntryNotReady("test"),
+    ):
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    registered = _panel(hass)
+    assert registered is not None
+    assert registered["config"]["entries"] == []
     assert await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
     await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.NOT_LOADED
     assert _panel(hass) is None
     assert hass.data[panel.DATA_PANEL].registered is False
 
