@@ -19,12 +19,18 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.haghs.const import (
     CONF_IGNORE_LABELS,
     CONF_IGNORE_PATTERNS,
+    DOMAIN,
     REC_CORE_LAG,
-    REC_CORE_LAG_IGNORED,
 )
+from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import BACKUP_CONFIRMED_OPTIONS, make_coordinator, patch_disk, patch_psi
+from tests.test_cards_v14_rendering import _render, cards  # noqa: F401 - fixture
 
 CORE_UPDATE = "update.home_assistant_core_update"
+# The English recommendation line, written out (const.REC_CORE_LAG_IGNORED must match it).
+REC_CORE_LAG_IGNORED = (
+    "👴 Legacy: Core version is ≥3 months old; Core lag is ignored by label or pattern (no points)."
+)
 LAGGING = {"installed_version": "2026.6.0", "latest_version": "2026.12.0"}  # 6 months
 CURRENT = {"installed_version": "2026.12.0", "latest_version": "2026.12.0"}
 TWO_MONTHS = {"installed_version": "2026.10.0", "latest_version": "2026.12.0"}
@@ -172,3 +178,20 @@ async def test_the_recommendation_is_translated(hass: HomeAssistant) -> None:
         )
         == 1
     )
+
+
+async def test_both_cards_show_the_ignored_lag_line(hass: HomeAssistant, cards) -> None:  # noqa: F811
+    """The cards render the recommendation line in their Advisor (no card change needed)."""
+    options = _labelled(hass)
+    _core_state(hass, LAGGING)
+    coord = make_coordinator(hass, options={**BACKUP_CONFIRMED_OPTIONS, **options})
+    with patch_psi(cpu=1.0, memory=1.0, io=1.0), patch_disk():
+        await coord.async_refresh()
+    attrs = dict(
+        HaghsSensor(coord, hass.config_entries.async_entries(DOMAIN)[0]).extra_state_attributes
+    )
+    assert attrs["rec_core_lag_ignored"] is True
+    for name in ("Lite", "Pro"):
+        rendered = _render(hass, cards[name], attrs)
+        assert rendered.count(REC_CORE_LAG_IGNORED) == 1, name
+        assert REC_CORE_LAG not in rendered.replace(REC_CORE_LAG_IGNORED, ""), name
