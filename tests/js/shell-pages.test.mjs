@@ -20,17 +20,17 @@ test("every route has its page module with available and render(ctx)", async () 
   }
 });
 
-test("P2 ships the overview; the other pages stay hidden until their package", async () => {
+test("with P3 every page ships (P3: zombies, excluded, history; P5: settings; P6: export)", async () => {
   const modules = {};
   for (const page of PAGES) modules[page.id] = await pageModule(page.id);
-  assert.deepEqual(availablePages(modules), ["overview", "settings", "export"]); // P5: settings, P6: export
+  assert.deepEqual(availablePages(modules), ["overview", "zombies", "excluded", "history", "settings", "export"]);
 });
 
-test("the stubs say that their content comes later", async () => {
-  for (const id of ["zombies", "excluded", "history"]) {
+test("no page is a stub any more: every page module ships its content", () => {
+  for (const { id } of PAGES) {
     const source = readFileSync(new URL(`pages/${id}.js`, FRONTEND), "utf8");
-    assert.match(source, /export const available = false;/, id);
-    assert.match(source, /pendingPage\(ctx, "panel_tab_/, id);
+    assert.match(source, /export const available = true;/, id);
+    assert.doesNotMatch(source, /pendingPage\(ctx, "panel_tab_/, id);
   }
 });
 
