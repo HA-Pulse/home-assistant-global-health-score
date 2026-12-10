@@ -148,6 +148,7 @@
     "panel_error_changed": "Die Liste hat sich inzwischen geändert, daher ist nichts passiert. Prüfe sie erneut.",
     "panel_error_rate_limited": "Zu früh. Versuche es in ein paar Sekunden erneut.",
     "panel_error_busy": "Für diesen Eintrag läuft noch eine andere Aktion.",
+    "panel_error_log_unreadable": "Das HAGHS-Aktionsprotokoll lässt sich gerade nicht lesen, deshalb sind Aktionen pausiert. Prüfe die HAGHS-Reparaturmeldung oder das Home-Assistant-Log und versuche es dann erneut.",
     "panel_error_ha_refused": "Home Assistant hat die Aktion abgelehnt.",
     "panel_error_unauthorized": "Nur Administratoren können das.",
     "panel_error_error": "Etwas ist schiefgelaufen. Die Details stehen im Home-Assistant-Protokoll.",
@@ -470,7 +471,7 @@
         "step": {
           "confirm": {
             "title": "Bestätigen",
-            "description": "HAGHS konnte das Protokoll der Aktionen aus seinem Panel nicht lesen und die Datei nicht umbenennen ({store_path}). Damit sie erhalten bleibt, schreibt HAGHS bis zum nächsten Neustart von Home Assistant nicht in die Datei: Aktionen im Panel funktionieren weiter, werden aber nicht aufbewahrt. Prüfe die Datei und das Log und sende dann ab, um diese Meldung zu bestätigen."
+            "description": "HAGHS konnte das Protokoll der Aktionen aus seinem Panel nicht lesen und die Datei nicht umbenennen ({store_path}). Damit sie erhalten bleibt, schreibt HAGHS nicht in die Datei, und Aktionen im Panel sind pausiert, bis sie wieder lesbar ist. Prüfe die Datei und das Log (oder stelle die Datei aus einer Sicherung wieder her) und sende dann ab, um diese Meldung zu bestätigen."
           }
         }
       }
@@ -481,7 +482,7 @@
         "step": {
           "confirm": {
             "title": "Bestätigen",
-            "description": "Das Protokoll der Aktionen aus dem HAGHS-Panel ({store_path}) wurde von einer neueren HAGHS-Version geschrieben und kann von dieser nicht gelesen werden. Es bleibt unverändert: HAGHS schreibt nicht hinein, Aktionen im Panel funktionieren weiter, werden aber erst nach dem nächsten Update von HAGHS wieder aufbewahrt. Sende ab, um diese Meldung zu bestätigen."
+            "description": "Das Protokoll der Aktionen aus dem HAGHS-Panel ({store_path}) wurde von einer neueren HAGHS-Version geschrieben und kann von dieser nicht gelesen werden. Es bleibt unverändert: HAGHS schreibt nicht hinein, und Aktionen im Panel sind pausiert, bis es wieder lesbar ist (HAGHS aktualisieren). Sende ab, um diese Meldung zu bestätigen."
           }
         }
       }

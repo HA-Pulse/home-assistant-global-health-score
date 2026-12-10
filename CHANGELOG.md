@@ -230,10 +230,12 @@ action, also a refused one, goes into the entry's action log (opening a
 dialog does not), and HAGHS calculates again right after it. An action log
 that loads but is not one HAGHS wrote is no longer started over in place: it
 is renamed with the date and time, a warning and a HAGHS repair say so, and a
-new log starts; when it cannot be renamed, it is not written until Home
-Assistant restarts. A log of a newer HAGHS (after a downgrade), or one that
-cannot be read at all (I/O or permission error), stays in place and is not
-written; removing the entry keeps it too. HAGHS's own repairs do not count in the score. A log
+new log starts. A log that stays unreadable in place (it cannot be renamed,
+it is of a newer HAGHS after a downgrade, or an I/O or permission error) is
+never written into or over: every action, also Recalculate, is refused with
+the new error `log_unreadable` ("the action log can't be read right now")
+until a new read finds it readable again; removing the entry keeps such a
+file too. HAGHS's own repairs do not count in the score. A log
 that is no valid JSON is still handled by Home Assistant itself (renamed to
 `.corrupt.<time>`, Home Assistant's repair, which counts like any other
 repair). New administrator-only WebSocket commands
@@ -250,13 +252,18 @@ Files changed: `custom_components/haghs/panel/actions_api.py` (new),
 `custom_components/haghs/panel/frontend/dialogs.js` (new),
 `custom_components/haghs/panel/frontend/row-actions.js` (new),
 `custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/panel/frontend/ws.js` (the code `log_unreadable`),
+`custom_components/haghs/panel/snapshot.py`,
 `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/*.json`, `docs/cards.md`,
 `tests/test_panel_actions_api.py`,
+`tests/test_panel_actions_api_log_blocked.py`,
 `tests/test_panel_action_log_unreadable.py`,
 `tests/fixtures/panel/schema/actions_api/*.schema.json`,
 `tests/js/actions-dialogs.test.mjs`, `tests/js/actions-row.test.mjs`,
-`tests/js/actions-support.mjs` (all new), `CHANGELOG.md`.
+`tests/js/actions-support.mjs` (all new), `tests/test_panel_api.py`,
+`tests/test_panel_shell.py`, `tests/fixtures/panel/errors-all-codes.json`,
+`tests/fixtures/panel/schema/error.schema.json`, `CHANGELOG.md`.
 
 ### Release v2.6.0b1
 

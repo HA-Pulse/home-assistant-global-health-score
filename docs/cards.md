@@ -139,11 +139,14 @@ Assistant's entity settings make. Only administrators can run them.
   HAGHS starts an empty log. That repair is Home Assistant's and counts in the score like any other repair. A log
   that loads but is not one HAGHS wrote (wrong shape or type) is never overwritten: HAGHS renames it to
   `haghs.actions.<entry id>.unreadable-<date>-<time>` in the `.storage` folder, logs a warning, raises its own repair
-  and starts a new log; if the file cannot be renamed, HAGHS does not write to it until Home Assistant restarts. A
-  log written by a newer HAGHS (after going back a version) stays where it is and is not written until HAGHS is
-  updated again; a repair says so. A log that cannot be read at all (an I/O or permission error) stays where it is
-  and is not written until Home Assistant restarts; a warning in the log says so. HAGHS's own repairs do not count
-  in the score. Removing the entry leaves a file that HAGHS kept this way in place.
+  and starts a new log. A log that stays unreadable where it is pauses all actions: one that cannot be renamed (a
+  repair says so), one written by a newer HAGHS after going back a version (a repair says so) and one that cannot be
+  read at all because of an I/O or permission error (a warning in the Home Assistant log says so). Then HAGHS never
+  writes into the file or over it, and every action, also Recalculate, is refused with the message that the action
+  log cannot be read right now (`log_unreadable`); nothing is changed or logged. Each refused action reads the file
+  once more: as soon as it can be read again (for example restored from a backup, or after updating HAGHS), the
+  next action runs as usual and the repair goes away. HAGHS's own repairs do not count in the score. Removing the
+  entry leaves a file that HAGHS kept this way in place.
 
 **WebSocket commands of the actions** (administrators only; each takes the `entry_id` of a loaded HAGHS entry).
 Without `confirm: true` a write changes nothing and answers `{"ok": false, "code": "confirm_required",

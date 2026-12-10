@@ -148,6 +148,7 @@
     "panel_error_changed": "The list changed meanwhile, so nothing was done. Check it again.",
     "panel_error_rate_limited": "Too soon. Try again in a few seconds.",
     "panel_error_busy": "Another action for this entry is still running.",
+    "panel_error_log_unreadable": "The HAGHS action log can't be read right now, so actions are paused. Check the HAGHS repair message or the Home Assistant log, then try again.",
     "panel_error_ha_refused": "Home Assistant refused the action.",
     "panel_error_unauthorized": "Only administrators can do this.",
     "panel_error_error": "Something went wrong. The details are in the Home Assistant log.",
@@ -470,7 +471,7 @@
         "step": {
           "confirm": {
             "title": "Confirm",
-            "description": "HAGHS could not read the log of the actions made in its panel and could not rename the file ({store_path}). To keep it, HAGHS does not write to the file until Home Assistant restarts: panel actions still work, but they are not kept. Check the file and the log, then submit to confirm this message."
+            "description": "HAGHS could not read the log of the actions made in its panel and could not rename the file ({store_path}). To keep it, HAGHS does not write to the file, and panel actions are paused until it can be read again. Check the file and the log (or restore the file from a backup), then submit to confirm this message."
           }
         }
       }
@@ -481,7 +482,7 @@
         "step": {
           "confirm": {
             "title": "Confirm",
-            "description": "The log of the actions made in the HAGHS panel ({store_path}) was written by a newer HAGHS version and cannot be read by this one. It is kept as it is: HAGHS does not write to it, so panel actions still work but are not kept until HAGHS is updated again. Submit to confirm this message."
+            "description": "The log of the actions made in the HAGHS panel ({store_path}) was written by a newer HAGHS version and cannot be read by this one. It is kept as it is: HAGHS does not write to it, and panel actions are paused until it can be read again (update HAGHS). Submit to confirm this message."
           }
         }
       }

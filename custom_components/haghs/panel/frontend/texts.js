@@ -120,6 +120,7 @@ export const EN = Object.freeze({
   panel_error_changed: "The list changed meanwhile, so nothing was done. Check it again.",
   panel_error_rate_limited: "Too soon. Try again in a few seconds.",
   panel_error_busy: "Another action for this entry is still running.",
+  panel_error_log_unreadable: "The HAGHS action log can't be read right now, so actions are paused. Check the HAGHS repair message or the Home Assistant log, then try again.",
   panel_error_ha_refused: "Home Assistant refused the action.",
   panel_error_unauthorized: "Only administrators can do this.",
   panel_error_error: "Something went wrong. The details are in the Home Assistant log.",

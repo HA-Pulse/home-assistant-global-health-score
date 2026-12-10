@@ -52,6 +52,10 @@
   "message": "busy"
  },
  {
+  "code": "log_unreadable",
+  "message": "log_unreadable"
+ },
+ {
   "code": "ha_refused",
   "message": "ha_refused"
  },

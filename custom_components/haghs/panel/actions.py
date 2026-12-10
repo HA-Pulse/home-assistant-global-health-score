@@ -55,6 +55,8 @@ ERROR_CODES: tuple[str, ...] = (
     "changed",
     "rate_limited",
     "busy",
+    # The action log cannot be read (read error, newer version, not renamed): every write waits until it can.
+    "log_unreadable",
     "ha_refused",
     "error",
 )
@@ -113,11 +115,12 @@ class ActionLog:
     """The last 500 actions of one entry, nothing older than 365 days, kept in the entry's own Store.
 
     A log that loads but is not one this version wrote (wrong shape or type) is never overwritten: it is renamed
-    aside with the date and time, a WARNING and a repair say so, and a new log starts. When it cannot be renamed,
-    nothing is saved until Home Assistant restarts. A log of a newer HAGHS (a downgrade) stays where it is and
-    nothing is saved over it. A read that fails (I/O, permissions) leaves the file where it is, with a WARNING, and
-    nothing is saved until Home Assistant restarts. Invalid JSON never gets here: Home Assistant's Store moves the
-    file to ``.corrupt.<time>`` itself, raises its own repair and loads nothing, so the log starts empty.
+    aside with the date and time, a WARNING and a repair say so, and a new log starts. A log that stays unreadable
+    in place blocks the log (`blocked`): it could not be renamed, it is of a newer HAGHS (a downgrade), or the read
+    failed (I/O, permissions). Then nothing is written into it or over it, and every panel action is refused with
+    ``log_unreadable`` until one more read finds it readable (`async_try_unblock`, Deniz 2026-12-11). Invalid JSON
+    never gets here: Home Assistant's Store moves the file to ``.corrupt.<time>`` itself, raises its own repair and
+    loads nothing, so the log starts empty.
     """
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
@@ -128,10 +131,45 @@ class ActionLog:
         )
         self._entries: list[dict[str, Any]] = []
         self._loaded = False
-        self._save_blocked = (
-            False  # the unreadable file could not be moved aside: never write over it
-        )
+        # The file stays unreadable where it is: never write into it or over it, refuse every action.
+        self._save_blocked = False
         self._load_lock = asyncio.Lock()  # two first reads at once load once
+
+    @property
+    def blocked(self) -> bool:
+        """The log cannot be read in place (read error, newer version, not renamed): actions wait."""
+        return self._save_blocked
+
+    async def _async_read(self) -> list[Any]:
+        """The stored entries (empty without a file); raises when the log cannot be used."""
+        stored = await self._store.async_load()
+        if stored is None:
+            return []
+        found = stored.get("entries") if isinstance(stored, dict) else None
+        if not isinstance(found, list):
+            raise _UnreadableLog(f"unexpected content: {type(stored).__name__}")
+        return found
+
+    async def async_try_unblock(self) -> bool:
+        """One more read of a blocked log; True when it can be read now (writes go on), else it stays blocked.
+
+        Quiet while it still fails (the first read already warned and raised the repair); a log that reads again
+        lifts the block and its repair.
+        """
+        async with self._load_lock:
+            if not self._save_blocked:
+                return True
+            try:
+                entries = await self._async_read()
+            except Exception:  # still unreadable: stays blocked, nothing renamed or written
+                _LOGGER.debug("HAGHS: The panel action log still cannot be read", exc_info=True)
+                return False
+            self._entries = [e for e in entries if isinstance(e, dict)]
+            self._prune(dt_util.utcnow())
+            self._save_blocked = False
+            ir.async_delete_issue(self._hass, DOMAIN, action_log_issue_id(self._entry_id))
+            _LOGGER.info("HAGHS: The panel action log can be read again; panel actions go on")
+            return True
 
     async def async_load(self) -> None:
         async with self._load_lock:
@@ -139,12 +177,7 @@ class ActionLog:
                 return
             entries: list[Any] = []
             try:
-                stored = await self._store.async_load()
-                if stored is not None:
-                    found = stored.get("entries") if isinstance(stored, dict) else None
-                    if not isinstance(found, list):
-                        raise _UnreadableLog(f"unexpected content: {type(stored).__name__}")
-                    entries = found
+                entries = await self._async_read()
             except _UnreadableLog as err:  # content this version did not write: renamed aside
                 await self._async_set_aside(err)
                 entries = []
@@ -166,7 +199,7 @@ class ActionLog:
         path = self._store.path
         _LOGGER.warning(
             "HAGHS: The panel action log was written by a newer HAGHS version (%s); it is kept as it is and"
-            " panel actions are not saved until HAGHS is updated again: %s",
+            " panel actions are paused until it can be read again (update HAGHS): %s",
             err,
             path,
         )
@@ -176,8 +209,8 @@ class ActionLog:
         """A read that failed (I/O, permissions) may hit a good log: leave it where it is and never write over it."""
         self._save_blocked = True
         _LOGGER.warning(
-            "HAGHS: The panel action log could not be read; it is kept as it is and panel actions are not saved"
-            " until Home Assistant restarts: %s",
+            "HAGHS: The panel action log could not be read; it is kept as it is and panel actions are paused"
+            " until it can be read again: %s",
             self._store.path,
             exc_info=err,
         )
@@ -192,7 +225,7 @@ class ActionLog:
             self._save_blocked = True
             _LOGGER.warning(
                 "HAGHS: The panel action log could not be read and could not be moved aside (%s); it is kept"
-                " as it is and panel actions are not saved until Home Assistant restarts: %s",
+                " as it is and panel actions are paused until it can be read again: %s",
                 move_err,
                 path,
                 exc_info=err,
@@ -346,8 +379,14 @@ async def async_run_action(
     Raises `ActionError` for every refusal (logged for confirmed calls only: a preview is no attempt); an unexpected
     exception is logged with its traceback and becomes ``error``. Only one write per entry runs at a time (``busy``
     otherwise); ``recalculate`` at most every 10 seconds (``rate_limited``). A recalculation that fails after a
-    successful write leaves the write ``ok`` and returns ``rev`` None.
+    successful write leaves the write ``ok`` and returns ``rev`` None. While the log cannot be read in place
+    (`ActionLog.blocked`), every action, recalculate included, is refused with ``log_unreadable`` before anything
+    else, unless one more read finds the log readable again (Deniz 2026-12-11).
     """
+    if log.blocked and not await log.async_try_unblock():
+        # Nothing is checked, written or logged while the log cannot be read: it is never written over.
+        _LOGGER.info("HAGHS: Panel action %s refused (log_unreadable)", context.action)
+        raise ActionError("log_unreadable")
     writes = _writes(hass, entry_id)
     # Only a confirmed call is an attempt; a preview (the dialog opening) never writes to the action log.
     attempt = confirmed(context)

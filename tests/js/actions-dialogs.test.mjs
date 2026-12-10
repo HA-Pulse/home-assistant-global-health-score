@@ -7,8 +7,9 @@ import { test } from "node:test";
 
 import { DIALOG_STYLES, DialogError, openDialog, openErrorDialog } from "../../custom_components/haghs/panel/frontend/dialogs.js";
 import {
-  dialogContent, doneNote, errorText, gainLine,
+  dialogContent, doneNote, errorText, gainLine, runAction,
 } from "../../custom_components/haghs/panel/frontend/row-actions.js";
+import { toError } from "../../custom_components/haghs/panel/frontend/ws.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
 import { all, button, byTag, fakeDocument, preview, settle } from "./actions-support.mjs";
@@ -210,4 +211,31 @@ test("ignore without an ignore label reuses an existing haghs_ignore and says so
 test("HAGHS's own refusals show only their translated text (round 2, 4d)", () => {
   assert.equal(errorText({ code: "ha_refused", message: "ha_refused" }, t), EN.panel_error_ha_refused);
   assert.equal(errorText({ code: "changed", message: "changed" }, t), EN.panel_error_changed);
+});
+
+// --- Deniz's condition of plan r2 (2026-12-11) ------------------------------------------------------------------
+
+test("an unreadable action log pauses the actions with a clear text", async () => {
+  assert.equal(errorText({ code: "log_unreadable", message: "log_unreadable" }, t),
+    "The HAGHS action log can't be read right now, so actions are paused. Check the HAGHS repair message or the "
+    + "Home Assistant log, then try again.");
+  assert.deepEqual(toError({ code: "log_unreadable", message: "log_unreadable" }),
+    { code: "log_unreadable", message: null });
+  // The dialog of a refused preview says it, with only a Close button.
+  const doc = fakeDocument();
+  const ctx = {
+    hass: { themes: { darkMode: false } },
+    snapshot: { actions_enabled: { ignore: true } },
+    t,
+    call: async () => {
+      throw { code: "log_unreadable", message: "log_unreadable" };
+    },
+  };
+  const running = runAction(ctx, "ignore", { entity_id: "sensor.garage_door_battery" }, { doc });
+  await settle();
+  const texts = byTag(doc.body, "p").map((item) => item.textContent).filter(Boolean);
+  assert.deepEqual(texts, [EN.panel_error_log_unreadable]);
+  assert.deepEqual(byTag(doc.body, "button").map((item) => item.textContent), ["Close"]);
+  await button(doc.body, "Close").click();
+  assert.equal(await running, null);
 });
