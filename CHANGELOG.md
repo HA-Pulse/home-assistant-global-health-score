@@ -101,6 +101,24 @@ Files changed: `custom_components/haghs/config_flow.py`,
 `tests/js/shell-router.test.mjs`, `tests/js/shell-ws.test.mjs`,
 `tests/js/shell-pages.test.mjs` (all new), `CHANGELOG.md`.
 
+### Panel settings: read and save the options (Python part)
+
+Two new administrator-only WebSocket commands for the settings page of the
+panel. `haghs/options/get` returns the options form of an entry (values,
+fields, sections). `haghs/options/set` takes the changed fields, checks them
+with the options flow's own form schema and the same checks as the options
+flow (same error keys; a field of the wrong type or out of range is refused
+as `invalid_format`), and saves nothing while anything is refused, so the
+conditional ignore labels and their helper are saved together or not at
+all. A valid change is stored exactly as the options flow stores it and
+reloads the entry as before; every save and every refused save is written to
+the panel's action log (action `options`). A change sent while the entry
+still reloads from the last save waits for that reload. The options flow is
+unchanged.
+Files changed: `custom_components/haghs/panel/options_api.py` (new),
+`tests/test_panel_options.py` (new),
+`tests/test_panel_options_flow_parity.py` (new), `CHANGELOG.md`.
+
 ### Release v2.6.0b1
 
 Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with

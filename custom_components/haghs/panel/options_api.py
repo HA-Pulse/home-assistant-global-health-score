@@ -1,0 +1,226 @@
+"""The panel's settings commands (SPEC D.1, item 8): read the options form and save single changes.
+
+`haghs/options/get` returns what the options flow shows (`haghs-options/1`). `haghs/options/set` takes a partial
+``changes`` dict, merges it with the stored values and runs it through the options flow's own form schema (the type
+and range checks of HA's data-entry flows) and then `options_schema.validate_options`, so the panel refuses exactly
+what the options flow refuses, with the flow's error keys. A valid change is saved as the options flow saves it
+(`async_update_entry(options=...)`, the update listener reloads the entry) through the write runner, so it lands in the
+action log like every other panel write.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping
+from typing import Any, cast
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+
+from ..options_schema import (
+    OPTIONS_FORMAT,
+    build_schema,
+    options_payload,
+    panel_values,
+    sorted_entries,
+    validate_options,
+)
+from .actions import (
+    ActionContext,
+    ActionError,
+    ActionLog,
+    async_get_action_log,
+    async_run_action,
+)
+
+# P2 makes these public as `api.async_entry_context`; switch at the rebase onto P2.
+from .api import _haghs_entry, _is_loaded
+
+ACTION = "options"
+# A field the form schema refuses (wrong type, out of range, unknown key): the fixed error code of SPEC D.2.
+INVALID = "invalid_format"
+# How long a command waits for a reload of the entry (saving options reloads it) before it answers `not_loaded`.
+RELOAD_WAIT_S = 30
+
+
+async def _async_entry_context(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> tuple[ConfigEntry, ActionLog] | None:
+    """The loaded HAGHS entry of the message and its action log, or None after sending the error.
+
+    Saving reloads the entry in a task of its own; a command that arrives meanwhile (the next field the user changed)
+    waits for that reload instead of answering `not_loaded`.
+    """
+    entry = _haghs_entry(hass, connection, msg)
+    if entry is None:
+        return None
+    if entry.setup_lock.locked():
+        try:
+            async with asyncio.timeout(RELOAD_WAIT_S), entry.setup_lock:
+                pass
+        except TimeoutError:
+            pass  # still reloading: the loaded check below answers
+    log = await async_get_action_log(hass, entry.entry_id)
+    if not _is_loaded(connection, msg, entry):
+        return None
+    return entry, log
+
+
+def _form_input(values: Mapping[str, Any]) -> dict[str, Any]:
+    """The values as the options form submits them: an empty field is left out (the schema fills its default)."""
+    return {key: value for key, value in values.items() if value is not None and value != ""}
+
+
+def check_changes(
+    entry: ConfigEntry, changes: Mapping[str, Any], entries: list[ConfigEntry]
+) -> tuple[dict[str, Any] | None, dict[str, str]]:
+    """(the options to store, {}) or (None, the errors per field) for ``changes`` on top of the stored values.
+
+    First the options flow's form schema (as HA's data-entry flow applies it to every submitted form; a field it
+    refuses gets ``invalid_format``, an unknown key ``base``), then `validate_options` with the flow's error keys.
+    """
+    entry_ids = [other.entry_id for other in entries]
+    schema = build_schema("options", entries)
+    submitted = _form_input({**panel_values(entry, entry_ids), **changes})
+    try:
+        checked = cast("dict[str, Any]", schema(submitted))
+    except vol.Invalid as err:
+        raised = err.errors if isinstance(err, vol.MultipleInvalid) else [err]
+        errors: dict[str, str] = {}
+        for error in raised:
+            # As HA maps a form error to its field (`data_entry_flow._map_error_to_schema_errors`).
+            key = error.path[0] if len(error.path) == 1 else None
+            errors[str(key) if key is not None and key in schema.schema else "base"] = INVALID
+        return None, errors
+    return validate_options(checked, entry_ids)
+
+
+def _changed(
+    before: Mapping[str, Any], after: Mapping[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The keys a save changes: their values before and after (for the action log)."""
+    keys = [key for key in after if before.get(key) != after.get(key)]
+    return {key: before.get(key) for key in keys}, {key: after[key] for key in keys}
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "haghs/options/get", vol.Required("entry_id"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_options_get(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The options form of the entry (`haghs-options/1`): values, fields and sections."""
+    found = await _async_entry_context(hass, connection, msg)
+    if found is None:
+        return
+    entry, _log = found
+    entries = sorted_entries(hass.config_entries.async_entries())
+    connection.send_result(msg["id"], options_payload(entry, entries))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "haghs/options/set",
+        vol.Required("entry_id"): str,
+        vol.Required("changes"): dict,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_options_set(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Save ``changes`` (a partial form) as the options flow would: ``{ok, values, errors}``.
+
+    Refused input saves nothing and answers ``ok: false`` with the errors per field (also for the conditional pair:
+    labels and helper are saved together or not at all, so the page sends both in one change).
+    """
+    found = await _async_entry_context(hass, connection, msg)
+    if found is None:
+        return
+    entry, log = found
+    entries = sorted_entries(hass.config_entries.async_entries())
+    entry_ids = [other.entry_id for other in entries]
+    changes: dict[str, Any] = msg["changes"]
+    stored = panel_values(entry, entry_ids)
+    values, errors = check_changes(entry, changes, entries)
+    if values is not None and values == dict(entry.options):
+        # Nothing to save (the options flow would not reload either), so nothing to log.
+        connection.send_result(
+            msg["id"], {"format": OPTIONS_FORMAT, "ok": True, "values": stored, "errors": {}}
+        )
+        return
+    context = ActionContext(
+        action=ACTION,
+        target=None,
+        user_id=connection.user.id,
+        params={"changes": changes},
+        before={key: stored.get(key) for key in changes},
+    )
+
+    async def check(ctx: ActionContext) -> None:
+        if values is None:
+            ctx.extra["errors"] = errors
+            raise ActionError(INVALID)
+        ctx.extra["values"] = values
+        ctx.before, ctx.after = _changed(stored, values)
+
+    async def execute(ctx: ActionContext) -> None:
+        # As the options flow saves: the update listener reloads the entry.
+        hass.config_entries.async_update_entry(entry, options=ctx.extra["values"])
+
+    async def refresh() -> int:
+        # The reload the save starts recalculates; nothing to do before it.
+        return entry.runtime_data.result_rev
+
+    try:
+        await async_run_action(
+            hass,
+            entry_id=entry.entry_id,
+            log=log,
+            context=context,
+            check=check,
+            confirmed=_always,
+            preview=_no_preview,
+            execute=execute,
+            refresh=refresh,
+        )
+    except ActionError as err:
+        if "errors" in context.extra:
+            connection.send_result(
+                msg["id"],
+                {
+                    "format": OPTIONS_FORMAT,
+                    "ok": False,
+                    "values": stored,
+                    "errors": context.extra["errors"],
+                },
+            )
+            return
+        connection.send_error(msg["id"], err.code, err.message or err.code)
+        return
+    connection.send_result(
+        msg["id"],
+        {
+            "format": OPTIONS_FORMAT,
+            "ok": True,
+            "values": panel_values(entry, entry_ids),
+            "errors": {},
+        },
+    )
+
+
+def _always(_ctx: ActionContext) -> bool:
+    """Settings save on change (item 8): no confirmation step."""
+    return True
+
+
+def _no_preview(_ctx: ActionContext) -> dict[str, Any]:
+    return {}
+
+
+COMMANDS = (ws_options_get, ws_options_set)
