@@ -5,6 +5,23 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## Unreleased
 
+### Documentation follows v2.6 (doc audit before the beta)
+
+The docs and two option texts now say what the code of v2.6 does: a backup
+sensor hidden only by a conditional ignore label is not read, like a missing
+one, and does not confirm backups made elsewhere (options, configuration, FAQ);
+a silent external backup sensor starts the 14 days only while no other source
+reports a working backup; `user_confirmed`, `backup_missing_since`,
+`backup_external_max_age_hours`, `rec_backup_stale` and `rec_core_lag_ignored`
+name every case; Backup Health names the start delay and "no known successful
+backup" as a cause; the panel section names which rows link where, every note
+without points and the sidebar item with several entries. No change to the
+score, the attributes or the recommendations. Files changed:
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`, `script/docs_attributes.py`,
+`docs/attributes.md`, `docs/cards.md`, `docs/configuration.md`, `docs/faq.md`,
+`docs/scoring.md`, `CHANGELOG.md`.
+
 ### Core lag follows the ignore rules (#256)
 
 **Behaviour change:** an ignore label (on the entity, its device or its area,

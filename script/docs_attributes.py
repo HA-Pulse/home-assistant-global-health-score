@@ -115,7 +115,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "backup_status": (
         "string",
-        '`ok`, `stale` (costs 30 points once, whichever source reports it, the external backup sensor included), `not_configured` (no automatic backup scheduled), `unknown` (a source cannot say: no successful automatic backup known yet, the backup sensors or the external sensor unavailable or without a state, or a time in the future after a clock change), `no_source` (no usable source: no working add-on, no built-in backup sensors and no external sensor) or `user_confirmed` (the option "Backups are made outside Home Assistant" is on, or a backup sensor is disabled by the user or ignored by label or pattern, and no source reports ok or stale or names a cause, such as no schedule or a silent external sensor; no deduction); a working add-on or external backup counts as `ok` without a schedule; `not_configured`, `unknown` and `no_source` mean no backup detected: 30 points 14 days after `backup_missing_since`, with a repair once it has lasted 5 minutes; `unavailable` while the application pillar uses its neutral fallback; the 5-minute start delay of the recommendation does not change this status',
+        '`ok`, `stale` (costs 30 points once, whichever source reports it, the external backup sensor included), `not_configured` (no automatic backup scheduled), `unknown` (a source cannot say: no successful automatic backup known yet, the backup sensors or the external sensor unavailable or without a state, or a time in the future after a clock change), `no_source` (no usable source: no working add-on, no built-in backup sensors and no external sensor) or `user_confirmed` (no source reports ok or stale, and either the option "Backups are made outside Home Assistant" is on, or a backup sensor is disabled by the user or ignored by label or pattern while no other source names a cause, such as no schedule or a silent external sensor; no deduction); a working add-on or external backup counts as `ok` without a schedule; `not_configured`, `unknown` and `no_source` mean no backup detected: 30 points 14 days after `backup_missing_since`, with a repair once it has lasted 5 minutes; `unavailable` while the application pillar uses its neutral fallback; the 5-minute start delay changes this status in one case only: while a `backup_missing_since` is stored, a backup sensor you switched off does not confirm yet (`unknown` instead of `user_confirmed`)',
     ),
     "backup_last_success": (
         "str/null",
@@ -131,7 +131,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "backup_missing_since": (
         "str/null",
-        "Since when no working backup was seen (`backup_status` `not_configured`, `unknown` or `no_source`; ISO 8601): the last `ok`, `stale` or confirmed state HAGHS saw, kept across restarts; the 30 points count 14 days later; `null` otherwise; $unrecorded",
+        "Since when no working backup was seen (`backup_status` `not_configured`, `unknown` or `no_source`; ISO 8601): the last `ok`, `stale` or confirmed state HAGHS saw (without one since the start or the last reload of the entry: the first update without a backup), kept across restarts; the 30 points count 14 days later; `null` otherwise; $unrecorded",
     ),
     "backup_external_last_success": (
         "str/null",
@@ -143,7 +143,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "backup_external_max_age_hours": (
         INT_OR_NULL,
-        "Age above which the external backup counts as stale (the option's days times 24, default 192 hours); `null` without the option",
+        "Age above which the external backup counts as stale (the option's days times 24, default 192 hours); `null` without the option or while the selected sensor is no source (deleted, disabled by Home Assistant or its integration, hidden only by an active conditional label, or only restored)",
     ),
     "db_size_mb": (
         "float",
@@ -217,7 +217,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     "rec_power_unstable": ("bool", "RPi under-voltage detected"),
     "rec_backup_stale": (
         "bool",
-        "`binary_sensor.backups_stale` is on, or a schedule is set and the last successful automatic backup is older than `backup_max_age_hours` (`backup_status` is `stale`)",
+        "`binary_sensor.backups_stale` is on, a schedule is set and the last successful automatic backup is older than `backup_max_age_hours`, or the last backup of the external backup sensor is older than `backup_external_max_age_hours` (`backup_status` is `stale`)",
     ),
     "rec_updates_pending": (
         "bool",
@@ -267,7 +267,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "rec_core_lag_ignored": (
         "bool",
-        "HA Core is ≥ 3 months behind the latest release, but the Core update entity carries an ignore label or matches an ignore pattern: shown without points, `rec_core_lag` stays false",
+        "HA Core is ≥ 3 months behind the latest release, but the Core update entity is ignored by an ignore label (on the entity, its device or parent device, or its area; a conditional label while it is active) or an ignore pattern: shown without points, `rec_core_lag` stays false",
     ),
 }
 
