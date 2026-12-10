@@ -1,0 +1,595 @@
+// HAGHS panel, package P7: the irreversible actions (SPEC items 11 to 13). The pages call these hooks through a
+// dynamic import (a missing module means no buttons): `zombieMoreMenu(item, ctx)` for a zombie row ("More": Disable
+// first, then Delete entity / Delete device where Home Assistant allows it), `updateActions(update, ctx)` for a
+// pending update ("Install…"), `backupActions(backup, ctx)` for the backup row ("Back up now"). Each returns an
+// array of DOM nodes (empty when there is nothing to offer).
+//
+// Python decides, the panel draws: every dialog first asks the server for its preview (the exact list, what HA
+// offers) and sends back what it showed; the server checks everything again. The dialogs live in their own shadow
+// root on document.body, so a redraw of the page never closes one. Until P4's shared dialog component is merged this
+// module has its own minimal dialog.
+import { el } from "./dom.js";
+import { EN } from "./texts.js";
+import { format } from "./view-model.js";
+
+export const BACKUP_SETTINGS = "/config/backup/settings";
+const CONFIRM_DELETE = "delete";
+const CONFIRM_CORE = "core";
+// Backup states that need no "Back up now" (Backup Health is fine, or the user confirmed external backups).
+const BACKUP_FINE = new Set(["ok", "user_confirmed"]);
+// not_removable reasons from the server -> text key.
+const NOT_REMOVABLE = {
+  still_provided: "panel_cannot_delete",
+  working_entities: "panel_cannot_delete_working",
+  integration_unsupported: "panel_cannot_delete_device",
+  integration_refused: "panel_cannot_delete_device",
+  integration_missing: "panel_cannot_delete_device",
+  several_integrations: "panel_cannot_delete_device_page",
+  no_integration: "panel_cannot_delete_device_page",
+  composite: "panel_cannot_delete_device_page",
+};
+
+// --- Pure parts (node --test) ---------------------------------------------------------------------------------
+
+export function tr(ctx, key, values) {
+  if (typeof ctx?.t === "function") return ctx.t(key, values);
+  if (typeof ctx?.texts === "function") return ctx.texts(key, values);
+  return format(ctx?.texts ?? EN, key, values);
+}
+
+function enabled(snapshot, action) {
+  return snapshot?.actions_enabled?.[action] === true;
+}
+
+// The "More" menu of one zombie row: Disable always first (the softer way), then the deletes Home Assistant allows;
+// a delete HA does not allow shows as a disabled entry with the reason.
+export function menuEntries(item, snapshot) {
+  const entries = [{ key: "disable", enabled: true }];
+  if (item.removable && enabled(snapshot, "delete_entity")) {
+    entries.push({ key: "delete_entity", enabled: true });
+  } else if (!item.removable && item.removable_reason === "still_provided") {
+    entries.push({
+      key: "delete_entity", enabled: false, note: "panel_cannot_delete",
+      values: { integration: item.integration ?? "" },
+    });
+  }
+  if (item.device_id && item.device_removable && enabled(snapshot, "delete_device")) {
+    entries.push({ key: "delete_device", enabled: true });
+  } else if (item.device_id && !item.device_removable) {
+    entries.push({ key: "delete_device", enabled: false, note: "panel_cannot_delete_working", values: {} });
+  }
+  return entries;
+}
+
+export function offersInstall(update, snapshot) {
+  return Boolean(update?.entity_id) && enabled(snapshot, "install_update");
+}
+
+export function offersBackup(backup, snapshot) {
+  return enabled(snapshot, "start_backup") && backup?.can_start === true && !BACKUP_FINE.has(backup?.status);
+}
+
+// The text of a refusal: the panel's own words per code; for not_removable the reason's text, for ha_refused HA's
+// message as well.
+export function errorText(ctx, error, values = {}) {
+  if (error?.code === "not_removable" && NOT_REMOVABLE[error.message]) {
+    return tr(ctx, NOT_REMOVABLE[error.message], { integration: "", ...values });
+  }
+  const text = tr(ctx, `panel_error_${error?.code ?? "error"}`);
+  if (error?.code === "ha_refused" && error.message) return `${text} ${tr(ctx, "panel_error_detail", { message: error.message })}`;
+  return text;
+}
+
+export function deleteButtonText(ctx, preview) {
+  if (preview.action === "delete_entity") return tr(ctx, "panel_dialog_delete_entity_button");
+  const count = preview.count;
+  return tr(ctx, count === 1 ? "panel_dialog_delete_device_button_one" : "panel_dialog_delete_device_button_other", { count });
+}
+
+// Home Assistant's `subscribe_entities` messages: a = added (full), c = changed (+ / -), r = removed.
+export function applyEntityMessage(states, message) {
+  const next = { ...states };
+  for (const [id, compressed] of Object.entries(message?.a ?? {})) {
+    next[id] = { state: compressed.s, attributes: { ...(compressed.a ?? {}) } };
+  }
+  for (const [id, change] of Object.entries(message?.c ?? {})) {
+    const current = next[id];
+    if (!current) continue;
+    const attributes = { ...current.attributes, ...(change["+"]?.a ?? {}) };
+    for (const key of change["-"]?.a ?? []) delete attributes[key];
+    next[id] = { state: change["+"]?.s ?? current.state, attributes };
+  }
+  for (const id of message?.r ?? []) delete next[id];
+  return next;
+}
+
+// Where an install stands, from the update entity as HA reports it: running (percent or null), done, failed.
+// `seen` = the entity reported in_progress since the install started (before that a finished-looking state is
+// the old one).
+export function installPhase(state, target, seen) {
+  const attributes = state?.attributes ?? {};
+  const running = attributes.in_progress !== undefined && attributes.in_progress !== false && attributes.in_progress !== null;
+  if (running) {
+    const percent = typeof attributes.update_percentage === "number" ? attributes.update_percentage
+      : typeof attributes.in_progress === "number" ? attributes.in_progress : null;
+    return { phase: "running", percent };
+  }
+  if (attributes.installed_version === target) return { phase: "done", percent: 100 };
+  return { phase: seen ? "failed" : "starting", percent: null };
+}
+
+// The backup integration's event entity (`event_type` completed / failed), found by its platform, not a fixed ID.
+export function backupEventEntity(hass) {
+  for (const [id, entity] of Object.entries(hass?.entities ?? {})) {
+    if (entity?.platform === "backup" && id.startsWith("event.")) return id;
+  }
+  return null;
+}
+
+export function backupResult(state, startedState) {
+  if (!state || state.state === startedState) return null; // no new event since the start
+  const type = state.attributes?.event_type;
+  return type === "completed" || type === "failed" ? type : null;
+}
+
+// --- Dialog (minimal, own shadow root; replaced by P4's dialogs.js at the rebase) -------------------------------
+
+const DIALOG_STYLES = `
+* { box-sizing: border-box; }
+dialog { border: 0; border-radius: 24px; padding: 24px; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px);
+  background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121);
+  font-family: var(--paper-font-body1_-_font-family, inherit); box-shadow: 0 8px 32px rgba(0,0,0,.3); }
+dialog::backdrop { background: rgba(0,0,0,.42); }
+h2 { font-size: 24px; font-weight: 400; margin: 0 0 8px; line-height: 1.3; }
+p { margin: 0 0 12px; line-height: 1.45; }
+.sub { color: var(--secondary-text-color, #5f6368); }
+.box { border-radius: 12px; padding: 12px 16px; margin: 12px 0; line-height: 1.45; }
+.box ul { margin: 6px 0; padding-left: 20px; } .box li { margin: 4px 0; }
+.remove { background: rgba(219, 68, 55, .08); border: 1px solid rgba(219, 68, 55, .45); }
+.warn { background: rgba(255, 166, 0, .10); border: 1px solid rgba(255, 166, 0, .55); }
+.plain { border: 1px solid var(--divider-color, rgba(0,0,0,.12)); }
+.error { color: var(--error-color, #db4437); }
+code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .95em; }
+label.ack { display: flex; gap: 10px; align-items: center; margin: 12px 0; cursor: pointer; }
+input[type=checkbox] { width: 20px; height: 20px; accent-color: #059669; margin: 0; }
+.buttons { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
+button { font: inherit; font-size: 15px; border-radius: 999px; padding: 9px 22px; cursor: pointer;
+  border: 1px solid var(--divider-color, rgba(0,0,0,.2)); background: transparent; color: inherit; }
+button.chip { padding: 4px 14px; font-size: 14px; }
+button.primary { background: #059669; border-color: #059669; color: #fff; }
+button.danger { background: var(--error-color, #db4437); border-color: var(--error-color, #db4437); color: #fff; }
+button:disabled { opacity: .45; cursor: default; }
+a { color: var(--primary-color, #047857); }
+.bar { height: 8px; border-radius: 4px; background: var(--divider-color, #e6e8ea); overflow: hidden; margin: 10px 0 6px; }
+.bar > div { height: 100%; background: #059669; width: 0; transition: width .3s; }
+.bar.indeterminate > div { width: 30%; animation: slide 1.2s infinite linear; }
+@keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
+.notes { white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: 13px; }
+`;
+
+const MENU_STYLES = `
+.hg-irr-more { position: relative; display: inline-block; }
+.hg-irr-act > button { font: inherit; font-size: 14px; border-radius: 999px; padding: 6px 16px; cursor: pointer;
+  border: 1px solid var(--divider-color, rgba(0,0,0,.2)); background: transparent; color: var(--primary-text-color, #212121); }
+.hg-irr-act > button:hover, .hg-irr-act > button:focus-visible { background: var(--secondary-background-color, #f3f4f5); }
+.hg-irr-more > button { font: inherit; border: 0; background: none; color: var(--primary-color, #047857); cursor: pointer;
+  padding: 6px 8px; border-radius: 999px; }
+.hg-irr-menu { position: absolute; right: 0; top: 100%; z-index: 5; min-width: 240px; max-width: 320px; padding: 6px 0;
+  background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); border-radius: 12px;
+  box-shadow: 0 4px 18px rgba(0,0,0,.25); }
+.hg-irr-menu button { display: block; width: 100%; text-align: left; font: inherit; border: 0; background: none;
+  color: inherit; padding: 10px 16px; cursor: pointer; }
+.hg-irr-menu button.danger { color: var(--error-color, #db4437); }
+.hg-irr-menu button:hover:not(:disabled), .hg-irr-menu button:focus-visible { background: var(--secondary-background-color, #f3f4f5); outline: none; }
+.hg-irr-menu button:disabled { cursor: default; opacity: .6; }
+.hg-irr-menu small { display: block; font-size: 12px; color: var(--secondary-text-color, #5f6368); margin-top: 2px; white-space: normal; }
+`;
+
+export function openDialog(title) {
+  const host = document.createElement("div");
+  host.className = "haghs-irreversible-dialog";
+  const root = host.attachShadow({ mode: "open" });
+  const style = document.createElement("style");
+  style.textContent = DIALOG_STYLES;
+  const dialog = document.createElement("dialog");
+  const heading = el("h2", null, title);
+  const body = el("div");
+  const buttons = el("div", "buttons");
+  dialog.append(heading, body, buttons);
+  root.append(style, dialog);
+  document.body.append(host);
+  const handle = { host, dialog, heading, body, buttons, closed: false, onClose: [] };
+  handle.close = () => {
+    if (handle.closed) return;
+    handle.closed = true;
+    for (const callback of handle.onClose) callback();
+    if (dialog.open) dialog.close();
+    host.remove();
+  };
+  dialog.addEventListener("close", handle.close);
+  dialog.addEventListener("cancel", handle.close);
+  dialog.showModal();
+  return handle;
+}
+
+function button(text, className, onClick) {
+  const node = el("button", className, text);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+// A row button for the page (inside the panel's shadow root, with the few styles it needs).
+function rowButton(text, onClick) {
+  const wrap = el("span", "hg-irr-act");
+  const style = document.createElement("style");
+  style.textContent = MENU_STYLES;
+  wrap.append(style, button(text, null, onClick));
+  return wrap;
+}
+
+function link(text, href, external) {
+  const node = el("a", null, text);
+  node.href = href;
+  if (external) {
+    node.target = "_blank";
+    node.rel = "noopener";
+  }
+  return node;
+}
+
+function dateText(ctx, iso) {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const language = ctx?.hass?.locale?.language ?? ctx?.hass?.language ?? "en";
+  return date.toLocaleDateString(language, { year: "numeric", month: "short", day: "numeric" });
+}
+
+function showError(handle, ctx, error, values) {
+  handle.body.replaceChildren(el("p", "error", errorText(ctx, error, values)));
+}
+
+function cancelButton(handle, ctx, key = "panel_cancel") {
+  return button(tr(ctx, key), null, () => handle.close());
+}
+
+// "Disable" and "Disable instead": P4's dialog when its module is there, else Home Assistant's own entity settings.
+async function openDisable(item, ctx, anchor) {
+  const acts = await import("./row-actions.js").catch(() => null);
+  if (typeof acts?.openDisableDialog === "function") return acts.openDisableDialog(item, ctx);
+  const target = anchor?.isConnected ? anchor : document.querySelector("home-assistant");
+  target?.dispatchEvent(new CustomEvent("hass-more-info", {
+    bubbles: true, composed: true, detail: { entityId: item.entity_id, view: "settings" },
+  }));
+  return undefined;
+}
+
+// --- Delete -------------------------------------------------------------------------------------------------------
+
+function removedList(ctx, preview) {
+  const list = el("ul");
+  for (const row of preview.items) {
+    const li = el("li");
+    if (row.kind === "device") {
+      li.append(tr(ctx, "panel_dialog_delete_device_item", { name: `${row.name ?? row.device_id} (${row.integration_title || row.integration})` }));
+    } else {
+      const [before, after] = tr(ctx, "panel_dialog_delete_entity_item", { entity_id: "\u0000" }).split("\u0000");
+      li.append(before ?? "", el("code", null, row.entity_id), after ?? "");
+    }
+    list.append(li);
+  }
+  return list;
+}
+
+function whyLines(ctx, preview) {
+  const seen = new Map();
+  for (const row of preview.items) {
+    if (row.kind !== "entity" || !row.zombie || !row.reason) continue;
+    const since = dateText(ctx, row.since);
+    const text = since ? `${tr(ctx, `panel_reason_${row.reason}`)} (${tr(ctx, "panel_zombie_since", { date: since })})`
+      : tr(ctx, `panel_reason_${row.reason}`);
+    seen.set(text, true);
+  }
+  return [...seen.keys()];
+}
+
+export async function openDeleteDialog(item, ctx, kind, anchor) {
+  const isDevice = kind === "delete_device";
+  const title = isDevice
+    ? tr(ctx, "panel_dialog_delete_device_title", { name: item.device_name ?? item.device_id })
+    : tr(ctx, "panel_dialog_delete_entity_title", { name: item.name ?? item.entity_id });
+  const handle = openDialog(title);
+  const params = isDevice ? { device_id: item.device_id } : { entity_id: item.entity_id };
+  const errorValues = { integration: item.integration ?? "" };
+
+  async function load(notice) {
+    let answer;
+    try {
+      answer = await ctx.call(`haghs/action/${kind}`, params);
+    } catch (error) {
+      showError(handle, ctx, error, errorValues);
+      handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"));
+      if (isDevice && item.device_id) {
+        handle.body.append(el("p", null, ""));
+        handle.body.lastChild.append(link(tr(ctx, "panel_undo_open_device"), `/config/devices/device/${item.device_id}`));
+      }
+      return;
+    }
+    draw(answer.preview, notice);
+  }
+
+  function draw(preview, notice) {
+    const softer = el("p", "sub", `${tr(ctx, "panel_dialog_delete_softer")} `);
+    softer.append(button(tr(ctx, "panel_action_disable_instead"), "chip", () => {
+      handle.close();
+      void openDisable(item, ctx, anchor);
+    }));
+    const removed = el("div", "box remove");
+    removed.append(el("div", null, tr(ctx, "panel_dialog_delete_list")), removedList(ctx, preview));
+    if (preview.unlinked?.length) {
+      const kept = el("ul");
+      for (const row of preview.unlinked) kept.append(el("li", null, row.entity_id));
+      removed.append(el("div", null, tr(ctx, "panel_dialog_delete_unlinked")), kept);
+    }
+    const why = whyLines(ctx, preview);
+    if (why.length) removed.append(el("div", null, `${tr(ctx, "panel_dialog_delete_why")} ${why.join("; ")}.`));
+    const warning = el("div", "box warn", tr(ctx, "panel_dialog_delete_warning"));
+    const ack = el("label", "ack");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    ack.append(box, el("span", null, tr(ctx, "panel_dialog_delete_ack")));
+    const nodes = [softer];
+    if (notice) nodes.push(el("p", "error", notice));
+    nodes.push(removed, warning, ack);
+    handle.body.replaceChildren(...nodes);
+    const go = button(deleteButtonText(ctx, preview), "danger", async () => {
+      go.disabled = true;
+      try {
+        await ctx.call(`haghs/action/${kind}`, { ...params, confirm: CONFIRM_DELETE, expected: preview.expected });
+      } catch (error) {
+        if (error?.code === "changed") {
+          await load(errorText(ctx, error));
+          return;
+        }
+        showError(handle, ctx, error, errorValues);
+        handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"));
+        return;
+      }
+      handle.close();
+      ctx.refresh?.();
+    });
+    go.disabled = true;
+    box.addEventListener("change", () => {
+      go.disabled = !box.checked;
+    });
+    handle.buttons.replaceChildren(cancelButton(handle, ctx), go);
+  }
+
+  handle.body.replaceChildren(el("p", "sub", "…"));
+  await load(null);
+  return handle;
+}
+
+export function zombieMoreMenu(item, ctx) {
+  const wrap = el("span", "hg-irr-more");
+  const style = document.createElement("style");
+  style.textContent = MENU_STYLES;
+  const more = button(`${tr(ctx, "panel_action_more")} ▾`, null, () => toggle());
+  more.setAttribute("aria-haspopup", "menu");
+  more.setAttribute("aria-expanded", "false");
+  wrap.append(style, more);
+  let menu = null;
+  const outside = (event) => {
+    if (!event.composedPath().includes(wrap)) close();
+  };
+  function close() {
+    menu?.remove();
+    menu = null;
+    more.setAttribute("aria-expanded", "false");
+    document.removeEventListener("click", outside, true);
+  }
+  function toggle() {
+    if (menu) {
+      close();
+      return;
+    }
+    menu = el("div", "hg-irr-menu");
+    menu.setAttribute("role", "menu");
+    for (const entry of menuEntries(item, ctx.snapshot)) {
+      const label = entry.key === "disable" ? tr(ctx, "panel_action_disable") : tr(ctx, `panel_action_${entry.key}`);
+      const node = button(label, entry.key === "disable" ? null : "danger", () => {
+        close();
+        if (entry.key === "disable") void openDisable(item, ctx, more);
+        else void openDeleteDialog(item, ctx, entry.key, more);
+      });
+      node.setAttribute("role", "menuitem");
+      node.disabled = !entry.enabled;
+      if (entry.note) node.append(el("small", null, tr(ctx, entry.note, entry.values)));
+      menu.append(node);
+    }
+    wrap.append(menu);
+    more.setAttribute("aria-expanded", "true");
+    document.addEventListener("click", outside, true);
+  }
+  return [wrap];
+}
+
+// --- Install --------------------------------------------------------------------------------------------------------
+
+function watchEntity(ctx, entityId, onState) {
+  const connection = ctx?.hass?.connection;
+  if (typeof connection?.subscribeMessage !== "function") return () => {};
+  let states = {};
+  let unsubscribe = null;
+  let stopped = false;
+  Promise.resolve(connection.subscribeMessage((message) => {
+    states = applyEntityMessage(states, message);
+    if (!stopped) onState(states[entityId] ?? null);
+  }, { type: "subscribe_entities", entity_ids: [entityId] })).then((unsub) => {
+    if (stopped) void Promise.resolve(unsub?.()).catch(() => {});
+    else unsubscribe = unsub;
+  }, () => {});
+  return () => {
+    stopped = true;
+    if (unsubscribe) void Promise.resolve(unsubscribe()).catch(() => {});
+  };
+}
+
+export async function openUpdateDialog(update, ctx) {
+  const handle = openDialog(tr(ctx, "panel_dialog_update_title", { title: update.title ?? update.entity_id, version: update.latest ?? "" }));
+  handle.body.replaceChildren(el("p", "sub", "…"));
+  let preview;
+  try {
+    preview = (await ctx.call("haghs/action/install_update", { entity_id: update.entity_id, version: update.latest ?? "" })).preview;
+  } catch (error) {
+    showError(handle, ctx, error);
+    handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"));
+    return handle;
+  }
+  const head = el("p", "sub", tr(ctx, "panel_dialog_update_installed", { version: preview.installed ?? "?" }));
+  const notesBox = el("div", "box plain notes");
+  notesBox.hidden = true;
+  if (preview.has_release_notes) {
+    head.append(" · ");
+    const notes = link(tr(ctx, "panel_dialog_release_notes"), "#", false);
+    notes.addEventListener("click", async (event) => {
+      event.preventDefault();
+      notesBox.hidden = !notesBox.hidden;
+      if (notesBox.hidden || notesBox.dataset.loaded) return;
+      notesBox.textContent = "…";
+      try {
+        const text = await ctx.hass.callWS({ type: "update/release_notes", entity_id: update.entity_id });
+        notesBox.textContent = text ?? ""; // plain text, never HTML
+        notesBox.dataset.loaded = "1";
+      } catch (error) {
+        notesBox.textContent = errorText(ctx, { code: "ha_refused", message: error?.message });
+      }
+    });
+    head.append(notes);
+  } else if (update.release_url) {
+    head.append(" · ", link(tr(ctx, "panel_dialog_release_notes"), update.release_url, true));
+  }
+  const nodes = [head, notesBox];
+  if (preview.core) nodes.push(el("div", "box warn", tr(ctx, "panel_dialog_update_core")));
+  let backupBox = null;
+  if (!preview.installable) {
+    nodes.push(el("p", "error", tr(ctx, "panel_dialog_update_not_installable")));
+  } else if (preview.supports_backup) {
+    const label = el("label", "ack");
+    backupBox = document.createElement("input");
+    backupBox.type = "checkbox";
+    backupBox.checked = true;
+    label.append(backupBox, el("span", null, tr(ctx, "panel_dialog_update_backup")));
+    nodes.push(label);
+  } else {
+    nodes.push(el("p", "sub", tr(ctx, "panel_dialog_update_no_backup")));
+  }
+  const progress = el("div", "box plain");
+  progress.hidden = true;
+  nodes.push(progress);
+  handle.body.replaceChildren(...nodes);
+  const install = button(tr(ctx, "panel_dialog_update_button"), "primary", async () => {
+    install.disabled = true;
+    if (backupBox) backupBox.disabled = true;
+    try {
+      await ctx.call("haghs/action/install_update", {
+        entity_id: update.entity_id,
+        version: preview.latest,
+        backup: Boolean(backupBox?.checked),
+        confirm: preview.core ? CONFIRM_CORE : true,
+      });
+    } catch (error) {
+      progress.hidden = false;
+      progress.replaceChildren(el("p", "error", errorText(ctx, error)));
+      install.disabled = false;
+      if (backupBox) backupBox.disabled = false;
+      return;
+    }
+    install.remove();
+    showProgress(handle, ctx, progress, update.entity_id, preview.latest);
+  });
+  install.disabled = !preview.installable;
+  handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"), install);
+  return handle;
+}
+
+function showProgress(handle, ctx, box, entityId, target) {
+  box.hidden = false;
+  const bar = el("div", "bar indeterminate");
+  bar.append(el("div"));
+  const line = el("p", "sub", tr(ctx, "panel_dialog_update_started"));
+  box.replaceChildren(bar, line);
+  let seen = false;
+  const stop = watchEntity(ctx, entityId, (state) => {
+    const { phase, percent } = installPhase(state, target, seen);
+    if (phase === "running") {
+      seen = true;
+      bar.classList.toggle("indeterminate", percent === null);
+      bar.firstChild.style.width = percent === null ? "" : `${percent}%`;
+      line.textContent = percent === null ? tr(ctx, "panel_dialog_update_started") : tr(ctx, "panel_dialog_update_progress", { percent });
+    } else if (phase === "done") {
+      bar.classList.remove("indeterminate");
+      bar.firstChild.style.width = "100%";
+      line.textContent = tr(ctx, "panel_dialog_update_done", { version: target });
+      ctx.refresh?.();
+    } else if (phase === "failed") {
+      bar.remove();
+      line.className = "error";
+      line.textContent = tr(ctx, "panel_dialog_update_failed");
+    }
+  });
+  handle.onClose.push(stop);
+}
+
+export function updateActions(update, ctx) {
+  if (!offersInstall(update, ctx?.snapshot)) return [];
+  return [rowButton(tr(ctx, "panel_action_install"), () => void openUpdateDialog(update, ctx))];
+}
+
+// --- Backup ---------------------------------------------------------------------------------------------------------
+
+export function openBackupDialog(ctx) {
+  const handle = openDialog(tr(ctx, "panel_dialog_backup_title"));
+  const body = el("p", null, `${tr(ctx, "panel_dialog_backup_body")} `);
+  body.append(link(tr(ctx, "panel_dialog_backup_settings"), BACKUP_SETTINGS, false));
+  const result = el("p", "sub");
+  result.hidden = true;
+  handle.body.replaceChildren(body, result);
+  const start = button(tr(ctx, "panel_action_backup"), "primary", async () => {
+    start.disabled = true;
+    const eventId = backupEventEntity(ctx.hass);
+    const before = eventId ? ctx.hass.states?.[eventId]?.state ?? null : null;
+    try {
+      await ctx.call("haghs/action/start_backup", { confirm: true });
+    } catch (error) {
+      result.hidden = false;
+      result.className = "error";
+      result.textContent = errorText(ctx, error);
+      if (error?.code === "ha_refused") {
+        result.append(" ", link(tr(ctx, "panel_dialog_backup_settings"), BACKUP_SETTINGS, false));
+      }
+      start.disabled = false;
+      return;
+    }
+    start.remove();
+    result.hidden = false;
+    result.textContent = tr(ctx, "panel_backup_started");
+    if (!eventId) return;
+    const stop = watchEntity(ctx, eventId, (state) => {
+      const outcome = backupResult(state, before);
+      if (outcome === null) return;
+      result.className = outcome === "completed" ? "sub" : "error";
+      result.textContent = tr(ctx, outcome === "completed" ? "panel_backup_ok" : "panel_backup_failed");
+      ctx.refresh?.();
+    });
+    handle.onClose.push(stop);
+  });
+  handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"), start);
+  return handle;
+}
+
+export function backupActions(backup, ctx) {
+  if (!offersBackup(backup, ctx?.snapshot)) return [];
+  return [rowButton(tr(ctx, "panel_action_backup"), () => void openBackupDialog(ctx))];
+}

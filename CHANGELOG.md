@@ -312,6 +312,38 @@ Files changed: `custom_components/haghs/panel/__init__.py`,
 `tests/js/displays.test.mjs`, `tests/js/displays-history.test.mjs`,
 `tests/js/displays-shell.test.mjs` (all new), `CHANGELOG.md`.
 
+### Panel: delete, install, back up
+
+The panel's irreversible actions, administrators only, each behind a dialog
+that shows what will happen: delete a zombie entity (only where Home
+Assistant's own rule allows it: no state, or a restored state), delete a
+device whose entities are all zombies (only when its integration allows
+removing it; entities of other integrations stay and lose only the link),
+install a pending update (optionally with a backup; live progress; a Core
+update needs its own confirmation) and start a backup with the automatic
+backup settings. New WebSocket commands `haghs/action/delete_entity`,
+`haghs/action/delete_device`, `haghs/action/install_update` and
+`haghs/action/start_backup`; without the confirmation they only return the
+preview, and a delete refuses with `changed` when the confirmed list is no
+longer current. Each call goes to Home Assistant's own API (the registries as
+HA's config pages use them, `update.install` and `backup.create_automatic`
+with the administrator's context). The action log records what was removed;
+an install or a backup stays `pending` until Home Assistant's call ends and
+is finished after a restart from the update entity or the backup sensors.
+The snapshot offers each action only while it has a target in the last cycle.
+Scores and their rules do not change; HAGHS counts the result from the next
+cycle.
+Files changed: `custom_components/haghs/panel/actions.py`,
+`custom_components/haghs/panel/actions_irreversible.py` (new),
+`custom_components/haghs/panel/api.py`,
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js` (new),
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`, `docs/cards.md`,
+`tests/test_panel_irreversible.py`,
+`tests/test_panel_irreversible_updates.py`,
+`tests/js/irreversible.test.mjs` (all new), `CHANGELOG.md`.
+
 ### Release v2.6.0b1
 
 Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with

@@ -236,4 +236,21 @@ The report lists at most 100 zombies and 100 exclusion rows (the rows for a disa
 
 ### Delete, install, back up
 
-Delete zombies, install updates and back up now. Planned for v2.6.0b2.
+The three actions in the panel that cannot be undone. Each opens a dialog that shows exactly what will happen, and each makes one call to Home Assistant's own API, the same one Home Assistant's own pages use. Administrators only; every action lands in the entry's action log.
+
+- **Delete a zombie entity:** the zombie row's **More ▾** menu offers **Delete entity…** only where Home Assistant itself would offer it: the entity has no state, or its state was restored because the integration no longer provides it. While the integration still provides the entity, the row says "Can't delete: <integration> still provides it" and offers Disable instead.
+- **Delete a device:** **Delete device…** shows when every entity of the device is a zombie. The integration must let Home Assistant remove the device (it supports removing devices and agrees for this one); otherwise the dialog says so and points to the device page. The dialog lists the device and every entity that goes with it; entities of other integrations stay and only lose the link to the device. A device that belongs to several integrations is removed only on its device page.
+- **The delete dialog** names what will be removed, why HAGHS reports it, and offers **Disable instead** as the softer way. Deleting needs a tick on "I understand that this cannot be undone". If the list changed since the dialog opened (a new cycle, an entity came back), nothing is deleted: the dialog shows the new list.
+- **Install an update:** **Install…** on a pending update shows the installed and the new version, the release notes (as plain text, or a link) and, where the update offers it, **Create a backup before updating**. The progress follows live; the result also lands in the action log. A Core update says first that Home Assistant restarts and the page disconnects; it needs its own confirmation. For an update Home Assistant cannot install itself, the dialog says so and the Install button stays off.
+- **Back up now:** shows when the backup integration is set up and the backup pillar is not healthy. Home Assistant makes the backup with your automatic backup settings (locations, what is included); the dialog links to them. Without a backup location Home Assistant refuses and the dialog shows its message.
+
+What cannot be undone: a deleted entity or device is gone from Home Assistant with its name, area, labels and settings (it comes back as new only if its integration provides it again); an installed update has no downgrade, the backup made before is the way back; a backup stays until you delete it on Home Assistant's backup page. HAGHS counts the result from the next cycle like any other change: fewer zombies, fewer pending updates, a newer backup.
+
+| Command | Does |
+|---|---|
+| `haghs/action/delete_entity` | removes one zombie entity from the entity registry |
+| `haghs/action/delete_device` | removes one device whose entities are all zombies, with those entities |
+| `haghs/action/install_update` | calls `update.install` for one pending update, optionally with a backup |
+| `haghs/action/start_backup` | calls `backup.create_automatic` |
+
+Each takes the `entry_id` and the target; without the confirmation it only returns the preview the dialog shows (`confirm_required`). A delete also carries the list it confirmed and refuses with `changed` when that list is no longer current. Errors use the codes above; `not_removable` names the reason (still provided, other entities still work, several integrations, the integration does not allow it).

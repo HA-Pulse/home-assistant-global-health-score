@@ -328,6 +328,20 @@ class ActionLog:
         if not self._save_blocked:
             self._store.async_delay_save(lambda: {"entries": self._entries}, 1)
 
+    def resolve(
+        self, log_id: str, result: Result, *, after: Any = None, error_code: str | None = None
+    ) -> bool:
+        """Finish a ``pending`` entry (an update install or a backup that runs on after the action returned).
+
+        Only a pending entry changes; returns whether one did. The entry keeps its id, time and ``before``.
+        """
+        for entry in self._entries:
+            if entry.get("id") == log_id and entry.get("result") == "pending":
+                entry.update(result=result, after=after, error_code=error_code)
+                self._store.async_delay_save(lambda: {"entries": self._entries}, 1)
+                return True
+        return False
+
     def active_targets(self) -> set[str]:
         """Targets whose last successful lasting action (ignore, disable) was not undone afterwards."""
         state: dict[str, bool] = {}
@@ -357,6 +371,9 @@ class ActionContext:
     after: Any = None
     undo_of: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+    # What the log records after `execute` returned: "pending" for an action HA goes on with (an update install, a
+    # backup); its command finishes the entry later with `ActionLog.resolve`.
+    result: Result = "ok"
 
 
 @dataclass
@@ -481,9 +498,12 @@ async def async_run_action(
             raise ActionError("error") from err
         if context.action == "recalculate":
             writes.last_recalculate = now
-        record.update(result="ok", before=context.before, after=context.after)
+        record.update(result=context.result, before=context.before, after=context.after)
         log.append(record)
-        _LOGGER.info("HAGHS: Panel action %s done", context.action)
+        if context.result == "pending":
+            _LOGGER.info("HAGHS: Panel action %s started", context.action)
+        else:
+            _LOGGER.info("HAGHS: Panel action %s done", context.action)
         try:
             rev: int | None = await refresh()
         except Exception:  # the write is done; the next cycle recalculates anyway

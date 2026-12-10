@@ -1,0 +1,150 @@
+// node --test: P7's row hooks (row-actions-irreversible.js) without a DOM: what the "More" menu, Install and
+// "Back up now" offer, the refusal texts, the live entity updates and the install/backup outcome.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import {
+  applyEntityMessage, backupActions, backupEventEntity, backupResult, deleteButtonText, errorText, installPhase,
+  menuEntries, offersBackup, offersInstall, tr, updateActions,
+} from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
+import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+
+const SOURCE = new URL("../../custom_components/haghs/panel/frontend/row-actions-irreversible.js", import.meta.url);
+const sample = JSON.parse(readFileSync(new URL("../fixtures/panel/snapshot-sample.json", import.meta.url), "utf-8"));
+const ON = { delete_entity: true, delete_device: true, install_update: true, start_backup: true };
+const ctx = { texts: EN };
+
+function zombie(overrides) {
+  return {
+    entity_id: "switch.old_plug", name: "Old plug", integration: "zha", device_id: "d1", device_name: "Old plug",
+    removable: true, removable_reason: null, device_removable: true, reason: "not_provided", since: null,
+    ...overrides,
+  };
+}
+
+test("More: Disable first, then the deletes HA allows", () => {
+  assert.deepEqual(menuEntries(zombie(), { actions_enabled: ON }).map((e) => [e.key, e.enabled]), [
+    ["disable", true], ["delete_entity", true], ["delete_device", true],
+  ]);
+});
+
+test("More: an entity its integration still provides shows why it cannot be deleted", () => {
+  const entries = menuEntries(
+    zombie({ removable: false, removable_reason: "still_provided", device_removable: false }),
+    { actions_enabled: ON },
+  );
+  assert.deepEqual(entries.map((e) => [e.key, e.enabled, e.note]), [
+    ["disable", true, undefined],
+    ["delete_entity", false, "panel_cannot_delete"],
+    ["delete_device", false, "panel_cannot_delete_working"],
+  ]);
+  assert.equal(tr(ctx, entries[1].note, entries[1].values),
+    "Can't delete: zha still provides it. Disable it, or remove it in zha.");
+});
+
+test("More: nothing to delete while the server offers no delete; no device row without a device", () => {
+  assert.deepEqual(menuEntries(zombie({ device_id: null }), { actions_enabled: {} }).map((e) => e.key), ["disable"]);
+  assert.deepEqual(menuEntries(zombie({ removable_reason: "reason_unknown", removable: false, device_id: null }),
+    { actions_enabled: ON }).map((e) => e.key), ["disable"]);
+});
+
+test("the sample fixture: removable zombies get Delete once the server enables it", () => {
+  for (const item of sample.zombies.items) {
+    const keys = menuEntries(item, { ...sample, actions_enabled: { ...sample.actions_enabled, ...ON } }).map((e) => e.key);
+    assert.equal(keys[0], "disable");
+    assert.equal(keys.includes("delete_entity"), item.removable || item.removable_reason === "still_provided");
+  }
+  // The fixture itself (written without the P7 module) offers no delete.
+  for (const item of sample.zombies.items) {
+    assert.ok(!menuEntries(item, sample).some((e) => e.enabled && e.key.startsWith("delete")));
+  }
+});
+
+test("Install only where the server enables it", () => {
+  const update = sample.updates[0];
+  assert.equal(offersInstall(update, sample), false);
+  assert.equal(offersInstall(update, { actions_enabled: ON }), true);
+  assert.deepEqual(updateActions(update, sample), []);
+});
+
+test("Back up now only when HA can start one and Backup Health is not fine", () => {
+  const snapshot = { actions_enabled: ON };
+  assert.equal(offersBackup({ status: "stale", can_start: true }, snapshot), true);
+  assert.equal(offersBackup({ status: "no_source", can_start: true }, snapshot), true);
+  assert.equal(offersBackup({ status: "ok", can_start: true }, snapshot), false);
+  assert.equal(offersBackup({ status: "user_confirmed", can_start: true }, snapshot), false);
+  assert.equal(offersBackup({ status: "stale", can_start: false }, snapshot), false);
+  assert.equal(offersBackup({ status: "stale", can_start: true }, { actions_enabled: {} }), false);
+  assert.deepEqual(backupActions({ status: "stale", can_start: true }, { snapshot: sample }), []);
+});
+
+test("refusal texts: not_removable by reason, HA's message for ha_refused, the code's text otherwise", () => {
+  assert.equal(errorText(ctx, { code: "not_removable", message: "working_entities" }),
+    EN.panel_cannot_delete_working);
+  assert.equal(errorText(ctx, { code: "not_removable", message: "integration_unsupported" }, { integration: "zha" }),
+    "zha does not let HAGHS remove this device. Open the device page.");
+  assert.equal(errorText(ctx, { code: "not_removable", message: "composite" }), EN.panel_cannot_delete_device_page);
+  assert.equal(errorText(ctx, { code: "not_removable", message: "something new" }), EN.panel_error_not_removable);
+  assert.equal(errorText(ctx, { code: "ha_refused", message: "Update already in progress" }),
+    "Home Assistant refused the action. Home Assistant says: Update already in progress");
+  assert.equal(errorText(ctx, { code: "changed", message: null }), EN.panel_error_changed);
+  assert.equal(errorText(ctx, null), EN.panel_error_error);
+});
+
+test("the delete button names what goes", () => {
+  assert.equal(deleteButtonText(ctx, { action: "delete_entity", count: 1 }), "Delete entity");
+  assert.equal(deleteButtonText(ctx, { action: "delete_device", count: 1 }), "Delete device and 1 entity");
+  assert.equal(deleteButtonText(ctx, { action: "delete_device", count: 3 }), "Delete device and 3 entities");
+});
+
+test("subscribe_entities messages: added, changed (+/-), removed", () => {
+  let states = applyEntityMessage({}, { a: { "update.x": { s: "on", a: { in_progress: false, installed_version: "1" } } } });
+  states = applyEntityMessage(states, { c: { "update.x": { "+": { a: { in_progress: true, update_percentage: 40 } } } } });
+  assert.deepEqual(states["update.x"], {
+    state: "on", attributes: { in_progress: true, installed_version: "1", update_percentage: 40 },
+  });
+  states = applyEntityMessage(states, { c: { "update.x": { "+": { s: "off" }, "-": { a: ["update_percentage"] } } } });
+  assert.deepEqual(states["update.x"], { state: "off", attributes: { in_progress: true, installed_version: "1" } });
+  states = applyEntityMessage(states, { c: { "update.unknown": { "+": { s: "on" } } } });
+  assert.equal(states["update.unknown"], undefined);
+  assert.deepEqual(applyEntityMessage(states, { r: ["update.x"] }), {});
+});
+
+test("install phases from the update entity", () => {
+  const at = (attributes) => ({ state: "on", attributes });
+  assert.deepEqual(installPhase(at({ in_progress: true, update_percentage: 42 }), "2", false), { phase: "running", percent: 42 });
+  assert.deepEqual(installPhase(at({ in_progress: true }), "2", false), { phase: "running", percent: null });
+  assert.deepEqual(installPhase(at({ in_progress: 15 }), "2", false), { phase: "running", percent: 15 });
+  assert.deepEqual(installPhase(at({ in_progress: false, installed_version: "1" }), "2", false), { phase: "starting", percent: null });
+  assert.deepEqual(installPhase(at({ in_progress: false, installed_version: "1" }), "2", true), { phase: "failed", percent: null });
+  assert.deepEqual(installPhase(at({ in_progress: false, installed_version: "2" }), "2", true), { phase: "done", percent: 100 });
+  assert.deepEqual(installPhase(null, "2", false), { phase: "starting", percent: null });
+});
+
+test("the backup event entity is found by its platform; only a new event counts", () => {
+  const hass = { entities: { "sensor.x": { platform: "backup" }, "event.backup_automatic_backup": { platform: "backup" } } };
+  assert.equal(backupEventEntity(hass), "event.backup_automatic_backup");
+  assert.equal(backupEventEntity({ entities: { "event.other": { platform: "demo" } } }), null);
+  const before = "2026-12-10T10:00:00+00:00";
+  assert.equal(backupResult({ state: before, attributes: { event_type: "completed" } }, before), null);
+  assert.equal(backupResult({ state: "2026-12-10T11:00:00+00:00", attributes: { event_type: "in_progress" } }, before), null);
+  assert.equal(backupResult({ state: "2026-12-10T11:00:00+00:00", attributes: { event_type: "completed" } }, before), "completed");
+  assert.equal(backupResult({ state: "2026-12-10T11:00:00+00:00", attributes: { event_type: "failed" } }, before), "failed");
+});
+
+test("every text key the module uses has an English text", () => {
+  const source = readFileSync(SOURCE, "utf-8");
+  const keys = new Set([...source.matchAll(/"(panel_[a-z_]+)"/g)].map((match) => match[1]));
+  for (const key of ["delete_entity", "delete_device", "disable"]) keys.add(`panel_action_${key}`);
+  for (const code of ["not_removable", "ha_refused", "changed", "error"]) keys.add(`panel_error_${code}`);
+  for (const reason of ["config_entry_missing", "integration_not_loaded", "not_provided", "unavailable"]) {
+    keys.add(`panel_reason_${reason}`);
+  }
+  for (const key of keys) assert.ok(key in EN, key);
+});
+
+test("the hooks keep the names of the conventions", async () => {
+  const module = await import(SOURCE);
+  for (const name of ["zombieMoreMenu", "updateActions", "backupActions"]) assert.equal(typeof module[name], "function");
+});
