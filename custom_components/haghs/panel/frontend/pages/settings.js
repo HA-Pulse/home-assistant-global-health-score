@@ -269,6 +269,7 @@ export function pageState(ctx) {
     state.others = null;
     state.othersStale = false;
     state.stale = false; // the payload may be older than the entry's last result or reload
+    state.readError = null; // a failed re-read belongs to the entry it was made for
     state.refreshing = null;
     state.seq = 0; // counts the answers that brought saved values (a read sent before one of them is older)
     state.rev = undefined;
@@ -320,8 +321,9 @@ export function refresh(state, gen = state.gen) {
 function newQueue(state, entryId, gen) {
   const send = async (item) => {
     let values;
+    if (state.gen === gen && (state.stale || state.refreshing)) await refresh(state, gen);
+    // Checked after the read: another entry may have been picked while it ran, and its payload is not this one's.
     if (state.gen === gen) {
-      if (state.stale || state.refreshing) await refresh(state, gen);
       // The saved values could not be read again: never send a change built from the old ones (it could undo a
       // change made meanwhile in another tab or the options dialog). The item fails like a command error and can
       // be sent again; the next send reads first.

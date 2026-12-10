@@ -280,6 +280,68 @@ test("PR review r3: a re-read that keeps failing is not repeated by itself; a ba
   assert.equal(page.all((node) => node.className.includes("settings-read-error")).length, 0);
 });
 
+test("PR review r4: picking another entry while a change waits for its re-read builds the change from its own entry", async () => {
+  const fake = server({ ...fixture("options-default").values, ignore_labels: ["a", "b"] });
+  const { ctx, state } = await loaded(fake);
+  followSource({ ...ctx, snapshot: { rev: 2 } }, state); // a new result: the next change reads first
+  assert.equal(state.stale, true);
+  const callWS = fake.callWS;
+  let releaseRead;
+  let holdRead = true;
+  state.callWS = async (message) => {
+    if (message.type === "haghs/options/get" && message.entry_id === "other") {
+      fake.sent.push(message);
+      return { ...fixture("options-default"), values: { ...fake.stored, ignore_labels: ["z"] } };
+    }
+    if (message.type === "haghs/options/get" && holdRead) {
+      holdRead = false;
+      fake.sent.push(message);
+      await new Promise((resolve) => { releaseRead = resolve; });
+      return { ...fixture("options-default"), values: { ...fake.stored } };
+    }
+    return callWS(message);
+  };
+  change(state, "ignore_labels", "a", "remove");
+  await tick();
+  assert.ok(releaseRead); // the change waits for its re-read
+  const other = pageState({ ...ctx, entry: { entry_id: "other", title: "Other" } }); // another entry meanwhile
+  assert.equal(other, state);
+  assert.equal(state.payload, null);
+  other.callWS = state.callWS;
+  releaseRead();
+  await tick(10);
+  const sets = fake.sent.filter((message) => message.type === SET);
+  assert.deepEqual(sets.map((message) => [message.entry_id, message.changes]), [["home", { ignore_labels: ["b"] }]]);
+  assert.deepEqual(fake.stored.ignore_labels, ["b"]);
+});
+
+test("PR review r4: a failed re-read on one entry does not block saving on the next one", async () => {
+  const fake = server();
+  const { ctx, state } = await loaded(fake);
+  followSource({ ...ctx, snapshot: { rev: 2 } }, state);
+  const callWS = fake.callWS;
+  state.callWS = async (message) => {
+    if (message.type === "haghs/options/get" && message.entry_id === "home") {
+      fake.sent.push(message);
+      throw { code: "not_loaded", message: "reloading" };
+    }
+    return callWS(message);
+  };
+  change(state, "ignore_labels", "b", "add");
+  await tick();
+  assert.equal(state.readError?.code, "not_loaded");
+  const other = { ...ctx, entry: { entry_id: "other", title: "Other" } };
+  render(other);
+  await tick();
+  assert.equal(state.entryId, "other");
+  assert.equal(state.readError, null);
+  assert.ok(state.payload);
+  change(state, "ignore_labels", "c", "add");
+  await tick();
+  const sets = fake.sent.filter((message) => message.type === SET);
+  assert.deepEqual(sets.map((message) => [message.entry_id, message.changes]), [["other", { ignore_labels: ["c"] }]]);
+});
+
 test("review 4: after busy or a lost connection the same draft is sent again; after the checks refused it, not", async () => {
   const fake = server();
   const { state } = await loaded(fake);
