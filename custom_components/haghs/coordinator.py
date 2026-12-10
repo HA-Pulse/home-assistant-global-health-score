@@ -306,6 +306,8 @@ class _ApplicationResult:
     p_backup: int = 0
     backup: _BackupResult = field(default_factory=lambda: _BackupResult())
     p_core_lag: int = 0
+    # #256: Core is 3 or more months behind, but the Core update entity is ignored (label or pattern): no points.
+    core_lag_ignored: bool = False
     p_zombie: int = 0
     integration_unhealthy_count: int = 0
     integration_unhealthy_list: list[str] = field(default_factory=list)
@@ -632,6 +634,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._update_seen_version: dict[str, str | None] = hass_data.setdefault(
             DATA_UPDATE_SEEN_VERSION, {}
         ).setdefault(entry.entry_id, {})
+        # Set by every _calc_updates (#256): the Core lag of this cycle is ignored by label or pattern.
+        self._core_lag_ignored = False
         # When "no backup detected" was first seen (#254), per entry and kept across reloads and restarts.
         self._backup_missing_since: dict[str, datetime] = hass_data.setdefault(
             DATA_BACKUP_MISSING_SINCE, {}
@@ -1454,6 +1458,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             p_backup=p_backup,
             backup=backup,
             p_core_lag=p_core_lag,
+            core_lag_ignored=self._core_lag_ignored,
             p_zombie=p_zombie,
             integration_unhealthy_count=integration_unhealthy_count,
             integration_unhealthy_list=integration_unhealthy_list,
@@ -2429,7 +2434,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Update entities with the ignore label or matching an ignore pattern
         are excluded from counting and penalties. Pending updates appear in
         pending_updates immediately but only contribute to update_count after
-        UPDATE_GRACE_DAYS (#26). Core lag threshold: >= 3 months behind.
+        UPDATE_GRACE_DAYS (#26). Core lag threshold: >= 3 months behind. An ignored
+        Core update entity (label or pattern, the same check as the pending updates)
+        costs no Core lag points; it sets ``_core_lag_ignored`` instead (#256).
         """
         p_backup = (backup if backup is not None else self._calc_backup()).p_backup
 
@@ -2493,9 +2500,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._first_seen_store.async_delay_save(self._first_seen_data, FIRST_SEEN_SAVE_DELAY)
 
         p_core_lag = 0
+        self._core_lag_ignored = False
         core_entity_id = self._detect_core_update_entity()
         core_state = self.hass.states.get(core_entity_id) if core_entity_id else None
-        if core_state:
+        if core_entity_id and core_state:
             current: str | None = core_state.attributes.get("installed_version")
             latest: str | None = core_state.attributes.get("latest_version")
             if current and latest and "." in current and "." in latest:
@@ -2505,7 +2513,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     if ((lat_parts[0] * 12) + lat_parts[1]) - (
                         (cur_parts[0] * 12) + cur_parts[1]
                     ) >= 3:
-                        p_core_lag = 20
+                        if self._is_ignored(core_entity_id, ent_reg.async_get(core_entity_id)):
+                            self._core_lag_ignored = True
+                        else:
+                            p_core_lag = 20
                 except (ValueError, IndexError):
                     pass
 
@@ -2723,6 +2734,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             advice.append(self._rec("rec_zombies").format(count=app.zombie_count))
         if app.p_core_lag > 0:
             advice.append(self._rec("rec_core_lag"))
+        if app.core_lag_ignored:
+            advice.append(self._rec("rec_core_lag_ignored"))
         if app.integration_unhealthy_count > 0:
             advice.append(
                 self._rec("rec_integration_health").format(count=app.integration_unhealthy_count)
@@ -2785,6 +2798,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "rec_update_failed": False,
             "rec_cpu_ram_unmeasured": self._cpu_ram_unmeasured(hw),
             "rec_backup_unverified": app.backup.unverified,
+            "rec_core_lag_ignored": app.core_lag_ignored,
         }
 
     def _sync_cpu_ram_issue(self, hw: _HardwareResult) -> None:

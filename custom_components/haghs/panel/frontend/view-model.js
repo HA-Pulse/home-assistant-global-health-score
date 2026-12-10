@@ -157,6 +157,9 @@ function backupNoteSource(source, attributes) {
   return typeof attributes.backup_missing_since === "string" ? "backup_missing" : source;
 }
 
+// Where a note without points links to.
+const NOTE_LINKS = { backup_unverified: "/config/backup", core_lag_ignored: LINKS.core_lag };
+
 export function noteRows(attributes, texts, timeZone) {
   // Findings that never cost points (informational): no chip.
   const notes = [];
@@ -177,7 +180,9 @@ export function noteRows(attributes, texts, timeZone) {
       });
     }
   }
-  for (const flag of ["rec_cpu_ram_unmeasured", "rec_backup_unverified"]) {
+  // rec_core_lag_ignored (#256): the Core lag an ignore label or pattern switched off, so the 20 points do not
+  // vanish silently; it links to the updates page.
+  for (const flag of ["rec_cpu_ram_unmeasured", "rec_backup_unverified", "rec_core_lag_ignored"]) {
     if (attributes[flag] === true) {
       const source = backupNoteSource(flag.slice(4), attributes);
       if (source === null) continue;
@@ -187,7 +192,7 @@ export function noteRows(attributes, texts, timeZone) {
         tag: `// ${source.replaceAll("_", " ")}`,
         text: format(texts, `panel_note_${source}`, missing ? backupDates(attributes, timeZone) : {}),
         subtitle: format(texts, missing ? "panel_sub_backup_missing" : "panel_sub_note"),
-        href: missing ? LINKS.backup_missing : source === "backup_unverified" ? "/config/backup" : null,
+        href: missing ? LINKS.backup_missing : NOTE_LINKS[source] ?? null,
       });
     }
   }

@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 from tests.factories import (
     BACKUP_CONFIRMED_ELSEWHERE,
     BACKUP_CONFIRMED_OPTIONS,
+    CORE_LAG_V26_UNSET,
     deduction,
     make_coordinator,
     patch_disk,
@@ -38,6 +39,8 @@ async def test_cycle_without_restart_matches_dev(hass, freezer) -> None:
     assert {
         key: result.pop(key) for key in BACKUP_CONFIRMED_ELSEWHERE
     } == BACKUP_CONFIRMED_ELSEWHERE
+    # rec_core_lag_ignored added later (#256): no Core update entity, so False.
+    assert {key: result.pop(key) for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
     # score_deductions added later: the one update pending for 8 days costs the 5 points of the pinned 95.
     assert result.pop("score_deductions") == [deduction("updates", "application", -5, 1)]
     assert result == PINNED

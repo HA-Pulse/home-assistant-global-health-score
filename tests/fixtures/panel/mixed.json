@@ -31,6 +31,7 @@
   "rec_backup_unverified": false,
   "rec_config_audit": true,
   "rec_core_lag": true,
+  "rec_core_lag_ignored": false,
   "rec_cpu_load": true,
   "rec_cpu_ram_unmeasured": false,
   "rec_db_over_limit": false,

@@ -29,6 +29,7 @@ from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import (
     BACKUP_CONFIRMED_ELSEWHERE,
     BACKUP_CONFIRMED_OPTIONS,
+    CORE_LAG_V26_UNSET,
     deduction,
     device_entries,
     make_coordinator,
@@ -206,6 +207,7 @@ async def test_current_attributes_are_unchanged(hass: HomeAssistant, freezer) ->
         "cpu_ram_source": "psi",
         "rec_cpu_ram_unmeasured": False,
         **BACKUP_CONFIRMED_ELSEWHERE,
+        **CORE_LAG_V26_UNSET,
         "score_deductions": WORST_CASE_DEDUCTIONS,
     }
     object.__setattr__(entry, "state", ConfigEntryState.NOT_LOADED)

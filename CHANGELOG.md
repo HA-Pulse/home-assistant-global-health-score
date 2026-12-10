@@ -5,6 +5,36 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## Unreleased
 
+### Core lag follows the ignore rules (#256)
+
+**Behaviour change:** an ignore label (on the entity, its device or its area,
+conditional labels included) or an ignore pattern on the Home Assistant Core
+update entity now switches Core lag off too, the same way it already removes
+that entity from the pending updates. Until v2.5.0 Core lag kept its 20 points
+unless the entity was disabled. So the 20 points do not vanish silently, a Core
+3 or more months behind is then shown without points: the new flag
+`rec_core_lag_ignored`, the recommendation "Core version is ≥3 months old; Core
+lag is ignored by label or pattern (no points)", which both dashboard cards
+show in the Advisor, and a note in the HAGHS panel that links to the updates
+page. `score_deductions` has no `core_lag` entry then, and `rec_core_lag` stays
+false. Upgrade note: the score rises by up to 20 points on instances whose Core
+update entity carries an ignore label or matches an ignore pattern while Core
+is 3 or more months behind; remove the label or pattern to count Core lag
+again. The setup and option texts for ignore labels and patterns say so in all
+languages. Files changed: `custom_components/haghs/const.py`,
+`custom_components/haghs/coordinator.py`, `custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/panel/frontend/view-model.js`,
+`script/docs_attributes.py`, `docs/attributes.md`, `docs/cards.md`,
+`docs/configuration.md`, `docs/faq.md`, `docs/scoring.md`, `tests/factories.py`,
+`tests/fixtures/panel/*.json`, `tests/js/core-lag-ignored.test.mjs`,
+`tests/test_core_lag_ignore_v26.py`, `tests/test_core_lag_ignore_pins.py`,
+`tests/test_option_texts_core_lag_battery.py`, `tests/test_cpu_ram_source_unchanged.py`,
+`tests/test_recorder_attribute_size.py`, `tests/test_score_deductions_unchanged.py`,
+`tests/test_score_state_class.py`, `tests/test_update_grace_restart_pins.py`,
+`tests/test_zombie_reasons.py`, `tests/test_zombie_since.py`, `CHANGELOG.md`.
+
 ### The HAGHS panel
 
 HAGHS brings its own page at `/haghs` for administrators: the score with its

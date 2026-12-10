@@ -22,6 +22,7 @@ from tests import test_recorder_attribute_size as attribute_size
 from tests.factories import (
     BACKUP_CONFIRMED_ELSEWHERE,
     BACKUP_CONFIRMED_OPTIONS,
+    CORE_LAG_V26_UNSET,
     device_entries,
     make_coordinator,
     patch_disk,
@@ -118,6 +119,7 @@ async def test_state_attributes_match_the_dev_pins_plus_state_class(
         "cpu_ram_source": "psi",
         "rec_cpu_ram_unmeasured": False,
         **BACKUP_CONFIRMED_ELSEWHERE,
+        **CORE_LAG_V26_UNSET,
         "score_deductions": attribute_size.WORST_CASE_DEDUCTIONS,
     }
     assert {key: value for key, value in state.attributes.items() if key not in HA_META} == expected
