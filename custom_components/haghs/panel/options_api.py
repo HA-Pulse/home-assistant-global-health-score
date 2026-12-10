@@ -69,10 +69,12 @@ async def _async_entry_context(
     settled = True
     if entry.setup_lock.locked():
         try:
-            async with asyncio.timeout(RELOAD_WAIT_S), entry.setup_lock:
-                pass
+            async with asyncio.timeout(RELOAD_WAIT_S):
+                await entry.setup_lock.acquire()
         except TimeoutError:
             settled = False
+        else:
+            entry.setup_lock.release()
     if entry.disabled_by is not None:
         connection.send_error(msg["id"], "not_loaded", "The HAGHS entry is disabled")
         return None
