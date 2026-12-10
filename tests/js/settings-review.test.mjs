@@ -39,7 +39,9 @@ class FakeNode {
     this.attributes[name] = String(value);
   }
 
-  addEventListener() {}
+  addEventListener(type, listener) {
+    (this.listeners ??= {})[type] = listener;
+  }
 
   get text() {
     return [this.textContent, ...this.children.map((child) => child.text)].join(" ");
@@ -238,6 +240,44 @@ test("PR review: a failed re-read never lets a list change be built from the old
   await tick();
   assert.deepEqual(fake.sets(), [{ ignore_labels: ["a", "b"] }]);
   assert.deepEqual(fake.stored.ignore_labels, ["a", "b"]);
+});
+
+test("PR review r3: a re-read that keeps failing is not repeated by itself; a banner says so and Retry reads again", async () => {
+  const fake = server();
+  let failReads = false;
+  const callWS = async (message) => {
+    if (message.type === "haghs/options/get" && failReads) {
+      fake.sent.push(message);
+      throw { code: "not_found", message: "gone" };
+    }
+    return fake.callWS(message);
+  };
+  let page;
+  const ctx = context(fake, { hass: { language: "en", states: {}, callWS } });
+  ctx.redraw = () => {
+    page = render(ctx); // as the shell does: every redraw draws the page again
+  };
+  page = render(ctx);
+  await tick();
+  const state = pageState(ctx);
+  assert.ok(state.payload);
+  failReads = true;
+  const reads = fake.reads("haghs/options/get");
+  followSource({ ...ctx, snapshot: { rev: 2 } }, state); // a new result: the payload is read again
+  ctx.redraw();
+  await tick(20);
+  assert.equal(fake.reads("haghs/options/get"), reads + 1); // one read, no loop while the error lasts
+  const banners = page.all((node) => node.className.includes("settings-read-error"));
+  assert.equal(banners.length, 1);
+  assert.match(banners[0].text, /This HAGHS entry no longer exists\./);
+  const [retry] = page.all((node) => node.dataset.focusKey === "settings-read-retry");
+  assert.ok(retry);
+  failReads = false;
+  retry.listeners.click();
+  await tick(20);
+  assert.equal(fake.reads("haghs/options/get"), reads + 2);
+  assert.equal(state.readError, null);
+  assert.equal(page.all((node) => node.className.includes("settings-read-error")).length, 0);
 });
 
 test("review 4: after busy or a lost connection the same draft is sent again; after the checks refused it, not", async () => {

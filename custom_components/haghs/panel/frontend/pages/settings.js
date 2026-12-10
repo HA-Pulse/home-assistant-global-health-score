@@ -474,7 +474,9 @@ function load(ctx, state) {
         state.redraw?.();
       },
     );
-  } else if (state.payload && state.stale && !state.refreshing) {
+  } else if (state.payload && state.stale && !state.refreshing && !state.readError) {
+    // After a failed re-read nothing reads again by itself (no loop while the error lasts): the banner's Retry or
+    // the next change reads first.
     void refresh(state);
   }
   const lang = language(ctx);
@@ -531,6 +533,19 @@ export function render(ctx) {
   }
   const others = notLoadedEntries(state.others, state.entryId);
   if (others.length) page.append(otherEntries(ctx, others));
+  if (state.payload && state.readError) {
+    // The saved values could not be read again: say so and let the user try again.
+    const readBanner = el("div", "banner crit settings-read-error");
+    const again = el("button", "btn", ctx.t("panel_retry"));
+    again.type = "button";
+    again.dataset.focusKey = "settings-read-retry";
+    again.addEventListener("click", () => {
+      void refresh(state);
+      ctx.redraw();
+    });
+    readBanner.append(el("span", null, ctx.t(`panel_error_${toError(state.readError).code}`)), again);
+    page.append(readBanner);
+  }
   if (state.loadError) {
     const card = el("div", "card empty");
     const retry = el("button", "btn", ctx.t("panel_retry"));

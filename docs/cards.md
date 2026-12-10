@@ -6,7 +6,7 @@ Installation, entity ID, the Lite vs. Pro comparison and the HAGHS panel. The ca
 
 ## UI Integration
 
-HAGHS provides all data as sensor attributes. The dashboard cards below are Lovelace configurations, keeping a clean separation between backend (sensor) and frontend (UI); since v2.6.0 HAGHS also brings its own read-only page, see [The HAGHS panel](#the-haghs-panel).
+HAGHS provides all data as sensor attributes. The dashboard cards below are Lovelace configurations, keeping a clean separation between backend (sensor) and frontend (UI); since v2.6.0 HAGHS also brings its own page, see [The HAGHS panel](#the-haghs-panel). It shows the score and, for administrators, changes the HAGHS options (the gear of the integration opens it, see [Settings](#settings)).
 
 Below are two ready-to-use card configurations:
 
@@ -94,6 +94,8 @@ The page is built in parts during the v2.6.0 betas. Each part below says what it
 |---|---|
 | `haghs/panel/snapshot` | the snapshot (`haghs-snapshot/1`) of the entry's last cycle: scores, formula line, gains, zombies with groups, exclusions, coverage, updates, backup and the allowed actions |
 | `haghs/panel/subscribe` | an event `{"rev": n}` at once and after every new result; `{"rev": null}` while the entry reloads, then the new result's rev. The page reads the snapshot again after each event. |
+| `haghs/options/get` | the options form of the entry (`haghs-options/1`), also for an entry that is not loaded; see [Settings](#settings) |
+| `haghs/options/set` | saves changed options with the options flow's checks; see [Settings](#settings) |
 
 The Excluded list is read live: the snapshot builds it from the entity, device, area and label registries at the time of the request, not from the last cycle. A label added a moment ago shows at once, while the score counts it from the next cycle.
 
