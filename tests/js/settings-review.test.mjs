@@ -211,6 +211,35 @@ test("review 3: after a reload of the entry the payload is read again before the
   assert.deepEqual(fake.sets(), [{ ignore_patterns: [] }]);
 });
 
+test("PR review: a failed re-read never lets a list change be built from the old values; the next send reads again", async () => {
+  const fake = server();
+  const { ctx, state } = await loaded(fake);
+  fake.stored = { ...fake.stored, ignore_labels: ["a"] }; // another tab, meanwhile
+  followSource({ ...ctx, snapshot: { rev: 2 } }, state);
+  assert.equal(state.stale, true);
+  const callWS = fake.callWS;
+  let failReads = 1;
+  state.callWS = async (message) => {
+    if (message.type === "haghs/options/get" && failReads > 0) {
+      failReads -= 1;
+      fake.sent.push(message);
+      throw { code: "not_loaded", message: "reloading" };
+    }
+    return callWS(message);
+  };
+  change(state, "ignore_labels", "b", "add");
+  await tick();
+  assert.deepEqual(fake.sets(), []); // nothing built from the old copy (which lacks "a")
+  assert.deepEqual(fake.stored.ignore_labels, ["a"]);
+  assert.equal(state.status.ignore_labels.kind, "error");
+  assert.equal(state.status.ignore_labels.code, "not_loaded");
+  assert.equal(state.stale, true);
+  change(state, "ignore_labels", "b", "add"); // the next send reads first, then builds on what is saved
+  await tick();
+  assert.deepEqual(fake.sets(), [{ ignore_labels: ["a", "b"] }]);
+  assert.deepEqual(fake.stored.ignore_labels, ["a", "b"]);
+});
+
 test("review 4: after busy or a lost connection the same draft is sent again; after the checks refused it, not", async () => {
   const fake = server();
   const { state } = await loaded(fake);

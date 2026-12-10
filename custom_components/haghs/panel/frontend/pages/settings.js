@@ -294,16 +294,22 @@ export function followSource(ctx, state) {
 }
 
 // Read the payload again (one read at a time). A read that started before an answer with saved values is older
-// than those values: it is dropped and the payload stays stale for the next read.
+// than those values: it is dropped and the payload stays stale for the next read. A read that fails keeps the
+// payload stale and remembers the error (`readError`), so the next change is not built from the old values.
 export function refresh(state, gen = state.gen) {
   if (state.refreshing) return state.refreshing;
   const seq = state.seq;
   state.stale = false;
+  state.readError = null;
   state.refreshing = Promise.resolve(state.callWS({ type: GET, entry_id: state.entryId })).then((payload) => {
     if (state.gen !== gen) return;
     if (state.seq === seq && payload) state.payload = payload;
     else state.stale = true;
-  }, () => {}).finally(() => {
+  }, (error) => {
+    if (state.gen !== gen) return;
+    state.stale = true;
+    state.readError = error?.code ? error : { code: "error", message: String(error?.message ?? error) };
+  }).finally(() => {
     if (state.gen !== gen) return;
     state.refreshing = null;
     state.redraw?.();
@@ -316,6 +322,10 @@ function newQueue(state, entryId, gen) {
     let values;
     if (state.gen === gen) {
       if (state.stale || state.refreshing) await refresh(state, gen);
+      // The saved values could not be read again: never send a change built from the old ones (it could undo a
+      // change made meanwhile in another tab or the options dialog). The item fails like a command error and can
+      // be sent again; the next send reads first.
+      if (state.readError) throw state.readError;
       values = state.payload?.values ?? {};
     } else {
       // Another entry shows meanwhile: read this entry's saved values for its own change.
