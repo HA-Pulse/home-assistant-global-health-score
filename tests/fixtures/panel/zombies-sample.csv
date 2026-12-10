@@ -1,0 +1,5 @@
+entity_id,name,domain,integration,device,area,reason,since,group_gain
+light.entity_001,Entity 001,light,test_platform,device_001,,integration_not_loaded,2026-12-09T02:00:00-08:00,0
+sensor.entity_002,Entity 002,sensor,test_platform,device_002,area_001,integration_not_loaded,2026-12-09T02:00:00-08:00,5
+sensor.entity_003,Entity 003,sensor,test_platform,device_002,area_001,integration_not_loaded,2026-12-09T02:00:00-08:00,5
+sensor.entity_004,Entity 004,sensor,test_platform,device_002,area_001,integration_not_loaded,2026-12-09T02:00:00-08:00,5

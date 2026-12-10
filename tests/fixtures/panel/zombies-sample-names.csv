@@ -1,0 +1,5 @@
+entity_id,name,domain,integration,device,area,reason,since,group_gain
+light.desk_lamp,light.desk_lamp,light,test_platform,Desk Lamp,,integration_not_loaded,2026-12-09T02:00:00-08:00,0
+sensor.smart_plug_energy,sensor.smart_plug_energy,sensor,test_platform,Smart Plug,Kitchen,integration_not_loaded,2026-12-09T02:00:00-08:00,5
+sensor.smart_plug_power,sensor.smart_plug_power,sensor,test_platform,Smart Plug,Kitchen,integration_not_loaded,2026-12-09T02:00:00-08:00,5
+sensor.smart_plug_voltage,sensor.smart_plug_voltage,sensor,test_platform,Smart Plug,Kitchen,integration_not_loaded,2026-12-09T02:00:00-08:00,5

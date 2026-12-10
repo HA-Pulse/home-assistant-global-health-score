@@ -337,13 +337,42 @@ def check_fixture(name: str, payload: Any) -> None:
     )
 
 
+def check_text_fixture(filename: str, text: str) -> None:
+    """The same for the text exports (report markdown, zombie CSV): rewrite, else compare byte for byte."""
+    import pytest
+    from homeassistant.const import __version__ as ha_version
+
+    if ha_version != FIXTURE_HA_VERSION:
+        pytest.skip(f"panel fixtures are written with Home Assistant {FIXTURE_HA_VERSION}")
+    path = FIXTURES / filename
+    if os.environ.get(WRITE_ENV) == "1":
+        path.write_bytes(text.encode("utf-8"))
+    assert path.exists(), f"{path.name} is missing: run python tests/panel_fixtures.py --write"
+    assert path.read_bytes().decode("utf-8") == text, (
+        f"{path.name} is stale: run python tests/panel_fixtures.py --write"
+    )
+
+
+# The test files whose "fixture" tests --write runs.
+FIXTURE_TESTS = ("tests/test_panel_payloads.py", "tests/test_panel_export_fixtures.py")
+# The export fixtures: the sketch instance (scenario_sample), anonymized and with the real names.
+EXPORT_FIXTURES = {
+    "report-sample.md": ("report", True),
+    "report-sample-names.md": ("report", False),
+    "zombies-sample.csv": ("zombies_csv", True),
+    "zombies-sample-names.csv": ("zombies_csv", False),
+}
+# The HAGHS version in the report fixtures (the manifest version changes with every release).
+FIXTURE_HAGHS_VERSION = "0.0.0-fixture"
+
+
 def main(argv: list[str]) -> int:
     if argv != ["--write"]:
         print("usage: python tests/panel_fixtures.py --write", file=sys.stderr)
         return 2
     root = Path(__file__).resolve().parents[1]
     return subprocess.run(
-        [sys.executable, "-m", "pytest", "tests/test_panel_payloads.py", "-k", "fixture"],
+        [sys.executable, "-m", "pytest", *FIXTURE_TESTS, "-k", "fixture"],
         cwd=root,
         env={**os.environ, WRITE_ENV: "1"},
         check=False,

@@ -1,0 +1,623 @@
+"""Panel export (SPEC item 9): the AI report `haghs-report/1` and the zombie CSV, built from real coordinator runs."""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import sys
+import types
+from datetime import datetime
+from typing import Any
+from unittest.mock import AsyncMock, Mock, patch
+
+import jsonschema
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import label_registry as lr
+from pytest_homeassistant.common import MockConfigEntry
+
+from custom_components.haghs.const import (
+    CONF_CONDITIONAL_IGNORE_ENTITY,
+    CONF_CONDITIONAL_IGNORE_LABELS,
+    CONF_IGNORE_LABELS,
+    CONF_IGNORE_PATTERNS,
+    CONF_IGNORED_INTEGRATION_ENTRIES,
+)
+from custom_components.haghs.panel import actions, export
+from tests import panel_fixtures as pf
+
+VERSIONS = {"haghs": pf.FIXTURE_HAGHS_VERSION, "home_assistant": pf.FIXTURE_HA_VERSION}
+HEADINGS_WITHOUT_HISTORY = [
+    "# HAGHS report",
+    "## Summary",
+    "## What moves the score",
+    "## What helps most",
+    "## Zombies",
+    "## Excluded",
+    "## Coverage",
+    "## Notes for AI",
+    "## Data",
+]
+
+
+def headings(markdown: str) -> list[str]:
+    return [line for line in markdown.splitlines() if line.startswith("#")]
+
+
+def data_block(markdown: str) -> dict[str, Any]:
+    """The one fenced JSON block under ``## Data``, which ends the report."""
+    head = "## Data\n\n```json\n"
+    assert markdown.count("```json") == 1
+    start = markdown.index(head) + len(head)
+    end = markdown.index("\n```\n", start)
+    assert markdown[end:] == "\n```\n"
+    return json.loads(markdown[start:end])
+
+
+def validate(report: dict[str, Any]) -> None:
+    jsonschema.Draft202012Validator(pf.load_schema("export/report")).validate(report)
+
+
+def csv_rows(text: str) -> list[list[str]]:
+    return list(csv.reader(io.StringIO(text, newline="")))
+
+
+async def build(
+    hass: HomeAssistant, coord: Any, anonymize: bool = True, **kwargs: Any
+) -> dict[str, str]:
+    entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
+    notes = kwargs.pop("notes", None)
+    if notes is None:
+        notes = await export.async_notes(hass)
+    return export.build_report(
+        hass, entry, coord, None, anonymize=anonymize, notes=notes, versions=VERSIONS, **kwargs
+    )
+
+
+# --- A scenario with names that must not leak and that break naive CSV/markdown ------------------------------
+
+ODD_NAME = 'Bob\'s "heater", hall\nline two'
+FENCE_NAME = "Fence ``` breaker\n## Data"
+
+
+async def scenario_private(hass: HomeAssistant) -> tuple[Any, dict[str, list[str]]]:
+    """Zombies on named devices in named areas, and an exclusion row of every kind that carries a name."""
+    labels = lr.async_get(hass)
+    hush = labels.async_create("Hush Quokka").label_id
+    away = labels.async_create("Away Wombat").label_id
+    MockConfigEntry(
+        domain="other_platform", entry_id="ignored_entry", title="Old Cloud Sigma"
+    ).add_to_hass(hass)
+    from homeassistant.config_entries import ConfigEntryDisabler
+
+    MockConfigEntry(
+        domain="test_platform",
+        entry_id="disabled_entry",
+        title="Disabled Hub Omega",
+        disabled_by=ConfigEntryDisabler.USER,
+    ).add_to_hass(hass)
+    hass.states.async_set("input_boolean.holiday_mode_xyz", "on")
+    coord = await pf._instance(
+        hass,
+        healthy=30,
+        options={
+            CONF_IGNORE_LABELS: [hush],
+            CONF_IGNORE_PATTERNS: ["sensor.private_*"],
+            CONF_CONDITIONAL_IGNORE_LABELS: [away],
+            CONF_CONDITIONAL_IGNORE_ENTITY: "input_boolean.holiday_mode_xyz",
+            CONF_IGNORED_INTEGRATION_ENTRIES: ["ignored_entry"],
+        },
+    )
+    areas = ar.async_get(hass)
+    lab = areas.async_create("Secret Laboratory")
+    cellar = areas.async_create("Wine Cellar Gamma")
+    areas.async_update(cellar.id, labels={hush})
+    dev_reg = dr.async_get(hass)
+    heater = pf._device(hass, "heater_delta")
+    dev_reg.async_update_device(heater.id, area_id=lab.id, name_by_user="Heater Delta, Hall")
+    gateway = pf._device(hass, "gateway_epsilon")
+    dev_reg.async_update_device(gateway.id, labels={hush})
+    hub = pf._device(hass, "old_hub_zeta")
+    dev_reg.async_update_device(hub.id, disabled_by=dr.DeviceEntryDisabler.USER)
+
+    pf.zombie(hass, "sensor.heater_delta_power", heater.id, name=ODD_NAME)
+    pf.zombie(hass, "sensor.heater_delta_energy", heater.id, name="Heater Energy Eta")
+    pf.zombie(hass, "binary_sensor.fence_theta", name=FENCE_NAME)
+    pf.zombie(hass, "light.porch_iota", name="Porch Light Iota", area_id=lab.id)
+    pf.zombie(hass, "sensor.hidden_alpha", name="Hidden Alpha", labels={hush})
+    pf.zombie(hass, "sensor.on_gateway_lambda", gateway.id, name="Gateway Lambda")
+    pf.zombie(hass, "sensor.in_cellar_mu", name="Cellar Mu", area_id=cellar.id)
+    pf.zombie(hass, "sensor.away_nu", name="Away Nu", labels={away})
+    pf.zombie(hass, "sensor.private_beta", name="Private Beta")
+    pf.zombie(
+        hass, "sensor.user_off_xi", name="User Off Xi", disabled_by=er.RegistryEntryDisabler.USER
+    )
+    pf.zombie(hass, "sensor.old_hub_zeta_one", hub.id, disabled_by=er.RegistryEntryDisabler.DEVICE)
+    pf.zombie(
+        hass,
+        "sensor.on_disabled_entry_pi",
+        config_entry_id="disabled_entry",
+        disabled_by=er.RegistryEntryDisabler.CONFIG_ENTRY,
+    )
+    pf.pending_update(hass, "update.kappa_firmware", "1.0", "1.1", coord)
+    await pf.cycle(coord)
+    originals = {
+        "entity ids": [
+            entity_id
+            for entity_id in [*er.async_get(hass).entities, "input_boolean.holiday_mode_xyz"]
+            if not entity_id.startswith("sensor.healthy_")
+        ],
+        "names": [
+            ODD_NAME,
+            "Bob's",
+            "heater",
+            "Fence",
+            "Heater Energy Eta",
+            "Porch Light Iota",
+            "Hidden Alpha",
+            "Gateway Lambda",
+            "Cellar Mu",
+            "Away Nu",
+            "Private Beta",
+            "User Off Xi",
+            "Kappa Firmware",
+        ],
+        "devices": ["Heater Delta", "Gateway Epsilon", "Old Hub Zeta"],
+        "areas": ["Secret Laboratory", "Wine Cellar Gamma"],
+        "integration titles": ["Old Cloud Sigma", "Disabled Hub Omega"],
+        "labels": ["Hush Quokka", "Away Wombat"],
+        "patterns": ["private_"],
+    }
+    return coord, originals
+
+
+# --- Report: headings and data block -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("anonymize", [True, False])
+async def test_report_headings_are_exact_and_in_order(
+    hass: HomeAssistant, freezer, anonymize: bool
+) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord, _ = await scenario_private(hass)
+    markdown = (await build(hass, coord, anonymize))["markdown"]
+    assert headings(markdown) == HEADINGS_WITHOUT_HISTORY
+    assert export.HEADINGS == (
+        *HEADINGS_WITHOUT_HISTORY[:7],
+        "## History (30 days)",
+        *HEADINGS_WITHOUT_HISTORY[7:],
+    )
+
+
+@pytest.mark.parametrize("anonymize", [True, False])
+async def test_report_data_block_parses_and_validates(
+    hass: HomeAssistant, freezer, anonymize: bool
+) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf.scenario_sample(hass)
+    markdown = (await build(hass, coord, anonymize))["markdown"]
+    report = data_block(markdown)
+    validate(report)
+    assert report["format"] == "haghs-report/1"
+    assert report["anonymized"] is anonymize
+    assert report["versions"] == VERSIONS
+    assert report["scores"]["global"] == coord.data["global_score"]
+    assert report["scores"]["application"] == coord.data["application_score"]
+    assert report["score_deductions"] == coord.data["score_deductions"]
+    assert [row["source"] for row in report["gains"]["rows"]] == [
+        "zombies",
+        "repairs",
+        "updates",
+        "cpu",
+    ]
+    assert report["zombies"]["total"] == 4
+    assert report["zombies"]["truncated"] is False
+    assert "history" not in report
+    assert f"- global score: {coord.data['global_score']}/100" in markdown
+
+
+async def test_report_schema_is_a_valid_draft_2020_12_schema() -> None:
+    jsonschema.Draft202012Validator.check_schema(pf.load_schema("export/report"))
+
+
+async def test_names_cannot_break_the_markdown_or_the_data_block(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Line breaks, pipes and backticks in names: the headings stay exact and the JSON block whole."""
+    freezer.move_to(pf.FROZEN)
+    coord, _ = await scenario_private(hass)
+    markdown = (await build(hass, coord, anonymize=False))["markdown"]
+    assert headings(markdown) == HEADINGS_WITHOUT_HISTORY
+    report = data_block(markdown)
+    validate(report)
+    names = {item["name"] for item in report["zombies"]["items"]}
+    assert {ODD_NAME, FENCE_NAME} <= names
+    assert "Fence \\`\\`\\` breaker ## Data" in markdown
+
+
+async def test_long_lists_are_capped_in_the_report_and_complete_in_the_csv(
+    hass: HomeAssistant, freezer
+) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf.scenario_many_zombies(hass)
+    markdown = (await build(hass, coord))["markdown"]
+    report = data_block(markdown)
+    validate(report)
+    assert report["zombies"]["total"] == 1200
+    assert len(report["zombies"]["items"]) == export.REPORT_LIST_CAP == 100
+    assert report["zombies"]["truncated"] is True
+    assert "- more: 1100 (zombie CSV)" in markdown
+    rows = csv_rows(export.build_zombies_csv(hass, coord, anonymize=True)["csv"])
+    assert len(rows) == 1201
+
+
+# --- Anonymization -----------------------------------------------------------------------------------------
+
+
+async def test_anonymized_exports_contain_no_original_name(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord, originals = await scenario_private(hass)
+    markdown = (await build(hass, coord))["markdown"]
+    table = export.build_zombies_csv(hass, coord, anonymize=True)["csv"]
+    report = data_block(markdown)
+    assert report["exclusions"]["counts"] == {
+        "disabled_config_entry": 1,
+        "disabled_device": 1,
+        "disabled_entity": 1,
+        "conditional_label": 1,
+        "ignored_integration_entry": 1,
+        "label": 3,
+        "pattern": 1,
+    }
+    for kind, values in originals.items():
+        for value in values:
+            for text, where in ((markdown, "report"), (table, "csv")):
+                assert value not in text, f"{kind}: {value!r} in the {where}"
+            object_id = value.split(".", 1)[1] if kind == "entity ids" else None
+            if object_id:
+                assert object_id not in markdown
+                assert object_id not in table
+    # Domains, integration domains, reasons and numbers stay.
+    assert "binary_sensor.entity_" in markdown
+    assert "test_platform" in table
+    assert "integration_not_loaded" in table or "unavailable" in table
+
+
+async def test_pseudonyms_are_stable_within_one_export_and_between_report_and_csv(
+    hass: HomeAssistant, freezer
+) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord, _ = await scenario_private(hass)
+    markdown = (await build(hass, coord))["markdown"]
+    report = data_block(markdown)
+    rows = csv_rows(export.build_zombies_csv(hass, coord, anonymize=True)["csv"])
+    header, body = rows[0], rows[1:]
+    by_csv = {row[header.index("entity_id")]: row for row in body}
+    items = report["zombies"]["items"]
+    assert [item["entity_id"] for item in items] == [row[0] for row in body]
+    for item in items:
+        number = item["entity_id"].split("_")[-1]
+        assert item["name"] == f"Entity {number}"
+        row = by_csv[item["entity_id"]]
+        assert row[1:6] == [
+            item["name"],
+            item["domain"],
+            item["integration"],
+            item["device"] or "",
+            item["area"] or "",
+        ]
+        assert f"`{item['entity_id']}` {item['name']} (" in markdown
+    # The same device always gets the same pseudonym: both heater zombies, their group and the markdown agree.
+    devices = {item["device"] for item in items if item["domain"] == "sensor" and item["device"]}
+    groups = {group["name"]: group["count"] for group in report["zombies"]["groups"]["device"]}
+    heater = next(name for name, count in groups.items() if count == 2)
+    assert heater in devices
+    assert sum(1 for item in items if item["device"] == heater) == 2
+    assert f"- device {heater}: 2," in markdown
+    # One original, one pseudonym: different originals never share one.
+    entity_ids = [item["entity_id"] for item in items]
+    assert len(set(entity_ids)) == len(entity_ids)
+    # A second export of the same cycle numbers the same way.
+    assert data_block((await build(hass, coord))["markdown"])["zombies"] == report["zombies"]
+
+
+async def test_without_anonymize_the_real_names_stay(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord, _ = await scenario_private(hass)
+    markdown = (await build(hass, coord, anonymize=False))["markdown"]
+    report = data_block(markdown)
+    assert report["anonymized"] is False
+    assert "sensor.heater_delta_energy" in markdown
+    assert "Heater Delta, Hall" in markdown
+    assert "Secret Laboratory" in markdown
+    assert "Old Cloud Sigma" in markdown
+    assert "Hush Quokka" in markdown
+    assert "sensor.private_*" in markdown
+    notes = (await export.async_notes(hass))[export.NOTE_KEY_PSEUDONYMS]
+    assert notes not in markdown
+
+
+# --- CSV ---------------------------------------------------------------------------------------------------
+
+
+async def test_csv_quotes_commas_quotes_and_line_breaks(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord, _ = await scenario_private(hass)
+    text = export.build_zombies_csv(hass, coord, anonymize=False)["csv"]
+    assert text.startswith(
+        "entity_id,name,domain,integration,device,area,reason,since,group_gain\r\n"
+    )
+    assert '"Bob\'s ""heater"", hall\nline two"' in text
+    assert '"Heater Delta, Hall"' in text
+    rows = csv_rows(text)
+    assert rows[0] == list(export.CSV_HEADER)
+    assert all(len(row) == len(export.CSV_HEADER) for row in rows)
+    by_id = {row[0]: row for row in rows[1:]}
+    assert by_id["sensor.heater_delta_power"][1] == ODD_NAME
+    assert by_id["binary_sensor.fence_theta"][1] == FENCE_NAME
+    assert by_id["sensor.heater_delta_power"][4] == "Heater Delta, Hall"
+    assert by_id["sensor.heater_delta_power"][5] == "Secret Laboratory"
+    assert by_id["sensor.heater_delta_power"][8] == by_id["sensor.heater_delta_energy"][8]
+
+
+async def test_csv_since_is_iso_8601_with_offset(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf.scenario_sample(hass)
+    rows = csv_rows(export.build_zombies_csv(hass, coord, anonymize=True)["csv"])
+    since = [row[export.CSV_HEADER.index("since")] for row in rows[1:]]
+    assert len(since) == 4
+    for value in since:
+        parsed = datetime.fromisoformat(value)
+        assert parsed.utcoffset() is not None
+        assert value == parsed.isoformat(timespec="seconds")
+    lamp = next(row for row in rows[1:] if row[2] == "light")
+    assert datetime.fromisoformat(lamp[7]) == datetime.fromisoformat(
+        "2026-12-09T10:00:00+00:00"
+    )  # floored at the boot
+
+
+async def test_filenames_carry_the_local_date(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf.scenario_sample(hass)
+    await hass.config.async_set_time_zone("Pacific/Kiritimati")  # UTC+14: already the next day
+    assert (await build(hass, coord))["filename"] == "haghs-report-2026-12-10.md"
+    assert (
+        export.build_zombies_csv(hass, coord, anonymize=True)["filename"]
+        == "haghs-zombies-2026-12-10.csv"
+    )
+
+
+# --- History, notes, incomplete ----------------------------------------------------------------------------
+
+
+async def test_history_section_is_left_out_without_the_history_module(
+    hass: HomeAssistant, freezer
+) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf.scenario_sample(hass)
+    assert await export.async_history(hass, pf.HAGHS_ENTRY) is None
+    markdown = (await build(hass, coord, history=None))["markdown"]
+    assert "## History (30 days)" not in markdown
+    assert "history" not in data_block(markdown)
+
+
+async def test_a_history_module_without_the_provider_is_ignored(hass: HomeAssistant) -> None:
+    with patch.dict(
+        sys.modules, {"custom_components.haghs.panel.history": types.ModuleType("history")}
+    ):
+        assert await export.async_history(hass, pf.HAGHS_ENTRY) is None
+
+
+async def test_a_broken_history_module_is_not_mistaken_for_a_missing_one(
+    hass: HomeAssistant,
+) -> None:
+    """Only the history module itself may be missing; a missing import inside it is a real error."""
+    broken = ModuleNotFoundError("No module named 'somewhere'", name="somewhere")
+    with (
+        patch.object(export.importlib, "import_module", Mock(side_effect=broken)),
+        pytest.raises(ModuleNotFoundError),
+    ):
+        await export.async_history(hass, pf.HAGHS_ENTRY)
+
+
+async def test_a_history_without_moves_says_so(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf.scenario_sample(hass)
+    markdown = (await build(hass, coord, history={"points": [], "moves": []}))["markdown"]
+    assert "## History (30 days)\n\n- no moves\n" in markdown
+
+
+async def test_the_held_bonus_is_listed(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf.scenario_cap99(hass)
+    markdown = (await build(hass, coord))["markdown"]
+    report = data_block(markdown)
+    validate(report)
+    assert [held["source"] for held in report["gains"]["held"]] == ["config_bonus"]
+    assert "- held: config_bonus +" in markdown
+
+
+async def test_history_section_comes_with_a_history_module(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf.scenario_sample(hass)
+    module = types.ModuleType("history")
+    payload = {
+        "points": [
+            {"t": "2026-12-08T10:00:00+00:00", "global": 92, "hardware": 98, "application": 88}
+        ],
+        "moves": [
+            {
+                "t": "2026-12-09T10:00:00+00:00",
+                "from": 92,
+                "to": 89,
+                "kind": "move",
+                "reasons": [{"source": "zombies", "before": -10, "after": -20}],
+            }
+        ],
+    }
+    module.async_report_history = AsyncMock(return_value=payload)
+    with patch.dict(sys.modules, {"custom_components.haghs.panel.history": module}):
+        history = await export.async_history(hass, pf.HAGHS_ENTRY)
+    module.async_report_history.assert_awaited_once_with(hass, pf.HAGHS_ENTRY, 30)
+    markdown = (await build(hass, coord, history=history))["markdown"]
+    assert headings(markdown) == [
+        *HEADINGS_WITHOUT_HISTORY[:7],
+        "## History (30 days)",
+        *HEADINGS_WITHOUT_HISTORY[7:],
+    ]
+    assert "- 2026-12-09T10:00:00+00:00: 92 to 89 (move: zombies)" in markdown
+    report = data_block(markdown)
+    validate(report)
+    assert report["history"] == {"days": 30, **payload}
+
+
+async def test_notes_for_ai_follow_the_instance_language(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf.scenario_sample(hass)
+    english = await export.async_notes(hass)
+    hass.config.language = "de"
+    german = await export.async_notes(hass)
+    hass.config.language = "ja"
+    japanese = await export.async_notes(hass)
+    keys = (*export.NOTE_KEYS, export.NOTE_KEY_PSEUDONYMS)
+    for key in keys:
+        assert english[key]
+        assert german[key]
+        assert german[key] != english[key]
+        assert japanese[key] == english[key]
+    hass.config.language = "de"
+    markdown = (await build(hass, coord))["markdown"]
+    notes = markdown.split("## Notes for AI\n\n", 1)[1].split("\n\n## Data", 1)[0]
+    assert notes.splitlines() == [f"- {german[key]}" for key in keys]
+    assert "## Notes for AI" in markdown  # the headings stay English
+
+
+async def test_a_missing_note_text_shows_its_key(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf.scenario_sample(hass)
+    markdown = (await build(hass, coord, anonymize=False, notes={}))["markdown"]
+    assert "- export_note_computed\n" in markdown
+
+
+async def test_failing_translations_leave_the_notes_as_keys(hass: HomeAssistant) -> None:
+    with patch.object(export, "async_get_translations", AsyncMock(side_effect=RuntimeError("x"))):
+        assert await export.async_notes(hass) == {}
+
+
+async def test_versions_name_haghs_and_home_assistant(hass: HomeAssistant) -> None:
+    from homeassistant.const import __version__
+
+    versions = await export.async_versions(hass)
+    assert versions["home_assistant"] == __version__
+    manifest = json.loads(
+        (pf.FIXTURES.parents[2] / "custom_components/haghs/manifest.json").read_text("utf-8")
+    )
+    assert versions["haghs"] == manifest["version"]
+    with patch.object(export, "async_get_integration", AsyncMock(side_effect=RuntimeError("x"))):
+        assert (await export.async_versions(hass))["haghs"] is None
+
+
+async def test_an_incomplete_cycle_is_refused(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf.scenario_incomplete(hass)
+    with pytest.raises(actions.ActionError) as report_error:
+        await build(hass, coord)
+    with pytest.raises(actions.ActionError) as csv_error:
+        export.build_zombies_csv(hass, coord, anonymize=True)
+    assert report_error.value.code == csv_error.value.code == "incomplete"
+
+
+# --- WebSocket commands --------------------------------------------------------------------------------------
+
+
+async def _client(hass: HomeAssistant, hass_ws_client, token: str | None = None) -> Any:
+    from homeassistant.components import websocket_api
+
+    from tests.test_panel_api import _client as panel_client
+
+    client = await panel_client(hass, hass_ws_client, token)
+    for command in export.COMMANDS:
+        websocket_api.async_register_command(hass, command)
+    return client
+
+
+async def _ask(client: Any, kind: str, entry_id: str, **params: Any) -> dict[str, Any]:
+    await client.send_json_auto_id({"type": f"haghs/export/{kind}", "entry_id": entry_id, **params})
+    return await client.receive_json()
+
+
+def test_commands_are_the_two_exports() -> None:
+    assert export.COMMANDS == (export.ws_report, export.ws_zombies_csv)
+
+
+async def test_admin_gets_both_exports_anonymized_by_default(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    from tests.test_panel_api import _loaded_entry
+
+    client = await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    response = await _ask(client, "report", entry.entry_id)
+    assert response["success"] is True
+    assert set(response["result"]) == {"markdown", "filename"}
+    report = data_block(response["result"]["markdown"])
+    validate(report)
+    assert report["anonymized"] is True
+    assert response["result"]["filename"].startswith("haghs-report-")
+    plain = await _ask(client, "report", entry.entry_id, anonymize=False)
+    assert data_block(plain["result"]["markdown"])["anonymized"] is False
+    table = await _ask(client, "zombies_csv", entry.entry_id)
+    assert table["success"] is True
+    assert set(table["result"]) == {"csv", "filename"}
+    assert csv_rows(table["result"]["csv"])[0] == list(export.CSV_HEADER)
+
+
+@pytest.mark.parametrize("kind", ["report", "zombies_csv"])
+async def test_a_user_without_admin_rights_is_refused(
+    hass: HomeAssistant, hass_ws_client, hass_read_only_access_token: str, kind: str
+) -> None:
+    from tests.test_panel_api import _loaded_entry
+
+    client = await _client(hass, hass_ws_client, hass_read_only_access_token)
+    entry = await _loaded_entry(hass)
+    response = await _ask(client, kind, entry.entry_id)
+    assert response["success"] is False
+    assert response["error"]["code"] == "unauthorized"
+
+
+@pytest.mark.parametrize("kind", ["report", "zombies_csv"])
+async def test_unknown_foreign_and_unloaded_entries(
+    hass: HomeAssistant, hass_ws_client, kind: str
+) -> None:
+    from tests.test_panel_api import _loaded_entry
+
+    client = await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    other = MockConfigEntry(domain="test_platform")
+    other.add_to_hass(hass)
+    for entry_id in ("no_such_entry", other.entry_id):
+        response = await _ask(client, kind, entry_id)
+        assert response["error"] == {"code": "not_found", "message": "No HAGHS entry with this ID"}
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    response = await _ask(client, kind, entry.entry_id)
+    assert response["error"] == {"code": "not_loaded", "message": "The HAGHS entry is not loaded"}
+    jsonschema.Draft202012Validator(pf.load_schema("error")).validate(response["error"])
+
+
+@pytest.mark.parametrize("kind", ["report", "zombies_csv"])
+async def test_an_incomplete_cycle_answers_incomplete(
+    hass: HomeAssistant, hass_ws_client, kind: str
+) -> None:
+    from tests.test_panel_api import _loaded_entry
+
+    client = await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    coord = entry.runtime_data
+    coord.data = {**coord.data, "update_cycle_failed": True}
+    response = await _ask(client, kind, entry.entry_id)
+    assert response["error"] == {"code": "incomplete", "message": "No complete HAGHS cycle yet"}
+    jsonschema.Draft202012Validator(pf.load_schema("error")).validate(response["error"])

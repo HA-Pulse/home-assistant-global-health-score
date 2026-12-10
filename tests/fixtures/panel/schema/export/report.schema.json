@@ -1,0 +1,798 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "haghs-report/1 (the JSON block under ## Data)",
+ "type": "object",
+ "properties": {
+  "format": {
+   "enum": [
+    "haghs-report/1"
+   ]
+  },
+  "generated_at": {
+   "type": "string"
+  },
+  "anonymized": {
+   "type": "boolean"
+  },
+  "versions": {
+   "type": "object",
+   "properties": {
+    "haghs": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "home_assistant": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "haghs",
+    "home_assistant"
+   ],
+   "additionalProperties": false
+  },
+  "computed_at": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "scores": {
+   "type": "object",
+   "properties": {
+    "global": {
+     "type": "integer"
+    },
+    "hardware": {
+     "type": "number"
+    },
+    "application": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "application",
+    "global",
+    "hardware"
+   ],
+   "additionalProperties": false
+  },
+  "formula": {
+   "type": "string"
+  },
+  "score_deductions": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "source": {
+      "enum": [
+       "cpu",
+       "ram",
+       "io",
+       "disk",
+       "power",
+       "floor_0",
+       "zombies",
+       "integrations",
+       "backup",
+       "backup_missing",
+       "updates",
+       "core_lag",
+       "database",
+       "repairs",
+       "stale",
+       "config_bonus",
+       "cap_100",
+       "cap_99"
+      ]
+     },
+     "pillar": {
+      "enum": [
+       "hardware",
+       "application"
+      ]
+     },
+     "points": {
+      "type": "number"
+     },
+     "count": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "count",
+     "pillar",
+     "points",
+     "source"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "informational": {
+   "type": "object",
+   "properties": {
+    "dead_devices": {
+     "type": "integer"
+    },
+    "empty_devices": {
+     "type": "integer"
+    },
+    "unregistered": {
+     "type": "integer"
+    },
+    "stale_candidates": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "dead_devices",
+    "empty_devices",
+    "stale_candidates",
+    "unregistered"
+   ],
+   "additionalProperties": false
+  },
+  "gains": {
+   "type": "object",
+   "properties": {
+    "rows": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "source": {
+        "enum": [
+         "cpu",
+         "ram",
+         "io",
+         "disk",
+         "power",
+         "zombies",
+         "integrations",
+         "backup",
+         "backup_missing",
+         "updates",
+         "core_lag",
+         "database",
+         "repairs",
+         "stale",
+         "config_bonus"
+        ]
+       },
+       "pillar": {
+        "enum": [
+         "hardware",
+         "application"
+        ]
+       },
+       "points": {
+        "type": "number"
+       },
+       "count": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "volatile": {
+        "type": "boolean"
+       },
+       "gain": {
+        "type": "integer"
+       },
+       "score_after": {
+        "type": "integer"
+       },
+       "blocked_by": {
+        "enum": [
+         null,
+         "cap_99",
+         "cap_100",
+         "floor_0",
+         "penalty_cap",
+         "rounding"
+        ]
+       },
+       "blockers": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "blocked_by",
+       "blockers",
+       "count",
+       "gain",
+       "pillar",
+       "points",
+       "score_after",
+       "source",
+       "volatile"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "together": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "properties": {
+      "gain": {
+       "type": "integer"
+      },
+      "score_after": {
+       "type": "integer"
+      },
+      "blocked_by": {
+       "enum": [
+        null,
+        "cap_99",
+        "cap_100",
+        "floor_0",
+        "penalty_cap",
+        "rounding"
+       ]
+      },
+      "blockers": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "blocked_by",
+      "blockers",
+      "gain",
+      "score_after"
+     ],
+     "additionalProperties": false
+    },
+    "held": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "source": {
+        "enum": [
+         "cpu",
+         "ram",
+         "io",
+         "disk",
+         "power",
+         "zombies",
+         "integrations",
+         "backup",
+         "backup_missing",
+         "updates",
+         "core_lag",
+         "database",
+         "repairs",
+         "stale",
+         "config_bonus"
+        ]
+       },
+       "pillar": {
+        "enum": [
+         "hardware",
+         "application"
+        ]
+       },
+       "points": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "pillar",
+       "points",
+       "source"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "held",
+    "rows",
+    "together"
+   ],
+   "additionalProperties": false
+  },
+  "zombies": {
+   "type": "object",
+   "properties": {
+    "total": {
+     "type": "integer"
+    },
+    "denominator": {
+     "type": "integer"
+    },
+    "truncated": {
+     "type": "boolean"
+    },
+    "items": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "entity_id": {
+        "type": "string"
+       },
+       "name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "domain": {
+        "type": "string"
+       },
+       "integration": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "device": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "area": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "reason": {
+        "enum": [
+         null,
+         "config_entry_missing",
+         "integration_not_loaded",
+         "not_provided",
+         "unavailable"
+        ]
+       },
+       "since": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "group_gain": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "area",
+       "device",
+       "domain",
+       "entity_id",
+       "group_gain",
+       "integration",
+       "name",
+       "reason",
+       "since"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "groups": {
+     "type": "object",
+     "properties": {
+      "device": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "count": {
+          "type": "integer"
+         },
+         "gain": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "blocked_by": {
+          "enum": [
+           null,
+           "cap_99",
+           "cap_100",
+           "floor_0",
+           "penalty_cap",
+           "rounding"
+          ]
+         }
+        },
+        "required": [
+         "blocked_by",
+         "count",
+         "gain",
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "integration": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "count": {
+          "type": "integer"
+         },
+         "gain": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "blocked_by": {
+          "enum": [
+           null,
+           "cap_99",
+           "cap_100",
+           "floor_0",
+           "penalty_cap",
+           "rounding"
+          ]
+         }
+        },
+        "required": [
+         "blocked_by",
+         "count",
+         "gain",
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "area": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "count": {
+          "type": "integer"
+         },
+         "gain": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "blocked_by": {
+          "enum": [
+           null,
+           "cap_99",
+           "cap_100",
+           "floor_0",
+           "penalty_cap",
+           "rounding"
+          ]
+         }
+        },
+        "required": [
+         "blocked_by",
+         "count",
+         "gain",
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "area",
+      "device",
+      "integration"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "denominator",
+    "groups",
+    "items",
+    "total",
+    "truncated"
+   ],
+   "additionalProperties": false
+  },
+  "exclusions": {
+   "type": "object",
+   "properties": {
+    "counts": {
+     "type": "object"
+    },
+    "truncated": {
+     "type": "boolean"
+    },
+    "items": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "enum": [
+         "label",
+         "conditional_label",
+         "pattern",
+         "disabled_entity",
+         "disabled_device",
+         "disabled_config_entry",
+         "ignored_integration_entry",
+         "core_lag_ignored"
+        ]
+       },
+       "via": {
+        "enum": [
+         null,
+         "entity",
+         "device",
+         "parent_device",
+         "area"
+        ]
+       },
+       "name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "entity_ids": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "label": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "pattern": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "helper": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "target": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "would_count": {
+        "type": "boolean"
+       },
+       "set_by": {
+        "enum": [
+         "haghs",
+         "home_assistant"
+        ]
+       }
+      },
+      "required": [
+       "entity_ids",
+       "helper",
+       "kind",
+       "label",
+       "name",
+       "pattern",
+       "set_by",
+       "target",
+       "via",
+       "would_count"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "counts",
+    "items",
+    "truncated"
+   ],
+   "additionalProperties": false
+  },
+  "coverage": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "check": {
+      "enum": [
+       "cpu",
+       "ram",
+       "io",
+       "disk",
+       "power",
+       "zombies",
+       "integrations",
+       "backup",
+       "updates",
+       "database",
+       "repairs",
+       "stale",
+       "dead_devices",
+       "empty_devices",
+       "zombie_reasons"
+      ]
+     },
+     "status": {
+      "enum": [
+       "measured",
+       "not_measured",
+       "deferred",
+       "failed",
+       "off"
+      ]
+     },
+     "detail": {
+      "type": [
+       "string",
+       "number",
+       "null"
+      ]
+     },
+     "reason_key": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "check",
+     "detail",
+     "reason_key",
+     "status"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "updates": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "entity_id": {
+      "type": "string"
+     },
+     "title": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "installed": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "latest": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "counted": {
+      "type": "boolean"
+     },
+     "core": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "core",
+     "counted",
+     "entity_id",
+     "installed",
+     "latest",
+     "title"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "backup": {
+   "type": "object",
+   "properties": {
+    "status": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "status"
+   ],
+   "additionalProperties": false
+  },
+  "history": {
+   "type": "object",
+   "properties": {
+    "days": {
+     "type": "integer"
+    },
+    "points": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     }
+    },
+    "moves": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     }
+    }
+   },
+   "required": [
+    "days",
+    "moves",
+    "points"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "required": [
+  "anonymized",
+  "backup",
+  "computed_at",
+  "coverage",
+  "exclusions",
+  "format",
+  "formula",
+  "gains",
+  "generated_at",
+  "informational",
+  "score_deductions",
+  "scores",
+  "updates",
+  "versions",
+  "zombies"
+ ],
+ "additionalProperties": false
+}

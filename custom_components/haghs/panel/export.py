@@ -1,0 +1,662 @@
+"""The panel's exports (SPEC item 9): the AI report (`haghs-report/1`) and the zombie CSV.
+
+Both are built in Home Assistant from the last cycle and returned over WebSocket; the browser copies or downloads
+them, nothing leaves the instance. The report body is a fixed format (English headings and field names, like the CSV
+header); only "Notes for AI" is prose and comes from the translations (category "common"). With ``anonymize`` (the
+default) entity IDs, names, devices, areas, integration titles, labels and patterns become pseudonyms that are stable
+within one export; domains, integration domains, reasons and numbers stay.
+"""
+
+from __future__ import annotations
+
+import csv
+import importlib
+import io
+import json
+import logging
+from collections.abc import Awaitable, Callable
+from datetime import datetime
+from typing import TYPE_CHECKING, Any
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import __version__ as HA_VERSION
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.translation import async_get_translations
+from homeassistant.loader import async_get_integration
+from homeassistant.util import dt as dt_util
+
+from ..const import DOMAIN
+from .actions import ActionError, async_get_action_log
+from .api import _haghs_entry, _is_loaded
+from .snapshot import build_snapshot, zombies
+
+if TYPE_CHECKING:
+    from ..coordinator import HaghsDataUpdateCoordinator
+    from .actions import ActionLog
+
+_LOGGER = logging.getLogger(__name__)
+
+REPORT_FORMAT = "haghs-report/1"
+# The fixed headings of the report, in this order (SPEC item 9). History only while a history module provides it.
+HISTORY_HEADING = "## History (30 days)"
+HEADINGS: tuple[str, ...] = (
+    "# HAGHS report",
+    "## Summary",
+    "## What moves the score",
+    "## What helps most",
+    "## Zombies",
+    "## Excluded",
+    "## Coverage",
+    HISTORY_HEADING,
+    "## Notes for AI",
+    "## Data",
+)
+HISTORY_DAYS = 30
+# Zombies and exclusion rows listed in the report (markdown and JSON); the totals stay complete, the zombie CSV
+# carries every zombie.
+REPORT_LIST_CAP = 100
+CSV_HEADER: tuple[str, ...] = (
+    "entity_id",
+    "name",
+    "domain",
+    "integration",
+    "device",
+    "area",
+    "reason",
+    "since",
+    "group_gain",
+)
+# "Notes for AI": translation keys of the category "common", in this order; the last one only when anonymized.
+NOTE_KEYS: tuple[str, ...] = (
+    "export_note_computed",
+    "export_note_informational",
+    "export_note_zombie",
+    "export_note_disable",
+    "export_note_integration",
+    "export_note_updates",
+    "export_note_secrets",
+)
+NOTE_KEY_PSEUDONYMS = "export_note_pseudonyms"
+# Counts of what only informs (no points).
+_INFORMATIONAL = (
+    ("dead_devices", "dead_device_count"),
+    ("empty_devices", "empty_device_count"),
+    ("unregistered", "unregistered_count"),
+    ("stale_candidates", "stale_candidate_count"),
+)
+# Exclusion kinds whose row names a device or an integration entry instead of one entity.
+_DEVICE_ROWS = frozenset({"disabled_device"})
+_INTEGRATION_ROWS = frozenset({"disabled_config_entry", "ignored_integration_entry"})
+_HISTORY_MODULE = "history"
+# What a history module (P3) offers the report: ``async_report_history(hass, entry_id, days)`` returning
+# ``{"points": [...], "moves": [...]}`` of `haghs-history/1`, or None.
+HISTORY_PROVIDER = "async_report_history"
+
+
+class Names:
+    """Originals or stable pseudonyms; the same original always gets the same pseudonym within one export."""
+
+    def __init__(self, anonymize: bool) -> None:
+        self.anonymize = anonymize
+        self._numbers: dict[str, dict[str, int]] = {}
+
+    def _number(self, kind: str, original: str) -> int:
+        numbers = self._numbers.setdefault(kind, {})
+        return numbers.setdefault(original, len(numbers) + 1)
+
+    def entity_id(self, entity_id: str) -> str:
+        if not self.anonymize:
+            return entity_id
+        domain = entity_id.split(".", 1)[0]
+        return f"{domain}.entity_{self._number('entity', entity_id):03d}"
+
+    def entity_name(self, entity_id: str, name: str | None) -> str | None:
+        """The name of one entity; anonymized it carries the number of the entity's pseudonym."""
+        if not self.anonymize:
+            return name
+        return f"Entity {self._number('entity', entity_id):03d}"
+
+    def _other(self, kind: str, original: str | None, name: str | None) -> str | None:
+        if not self.anonymize:
+            return name
+        if original is None:
+            return None
+        return f"{kind}_{self._number(kind, original):03d}"
+
+    def device(self, device_id: str | None, name: str | None) -> str | None:
+        return self._other("device", device_id, name)
+
+    def area(self, area_id: str | None, name: str | None) -> str | None:
+        return self._other("area", area_id, name)
+
+    def integration(self, entry_id: str | None, title: str | None) -> str | None:
+        return self._other("integration", entry_id, title)
+
+    def label(self, label_id: str | None, name: str | None) -> str | None:
+        return self._other("label", label_id, name)
+
+    def pattern(self, pattern: str | None) -> str | None:
+        return self._other("pattern", pattern, pattern)
+
+    def prime(self, items: list[dict[str, Any]]) -> None:
+        """Number the zombies first, in the snapshot's order, so the report and the CSV of one cycle agree."""
+        for item in items:
+            self.entity_id(item["entity_id"])
+            self.device(item["device_id"], item["device_name"])
+            self.area(item["area_id"], item["area_name"])
+
+
+def _complete(coord: HaghsDataUpdateCoordinator) -> bool:
+    """A complete cycle, as the snapshot's ``complete``."""
+    data = coord.data or {}
+    return coord.score_inputs.complete and bool(data) and not data.get("update_cycle_failed")
+
+
+def _local_iso(value: str | None) -> str | None:
+    """ISO 8601 in the instance's time zone, to the second (unparsable values stay as they are)."""
+    if not value:
+        return None
+    parsed = dt_util.parse_datetime(value)
+    if parsed is None:
+        return value
+    return dt_util.as_local(parsed).isoformat(timespec="seconds")
+
+
+def _filename(kind: str, extension: str, now: datetime) -> str:
+    return f"haghs-{kind}-{dt_util.as_local(now).date().isoformat()}.{extension}"
+
+
+# --- Data ------------------------------------------------------------------------------------------------------
+
+
+def _zombie(item: dict[str, Any], names: Names, gain: int | None) -> dict[str, Any]:
+    return {
+        "entity_id": names.entity_id(item["entity_id"]),
+        "name": names.entity_name(item["entity_id"], item["name"]),
+        "domain": item["domain"],
+        "integration": item["integration"],
+        "device": names.device(item["device_id"], item["device_name"]),
+        "area": names.area(item["area_id"], item["area_name"]),
+        "reason": item["reason"],
+        "since": _local_iso(item["since"]),
+        "group_gain": gain,
+    }
+
+
+def _device_gains(snapshot_zombies: dict[str, Any]) -> dict[str | None, int | None]:
+    """The gain of each device group (key None: the zombies without a device), as the Zombies tab shows it."""
+    return {group["key"]: group["gain"] for group in snapshot_zombies["groups"]["device"]}
+
+
+def _groups(snapshot_zombies: dict[str, Any], names: Names) -> dict[str, list[dict[str, Any]]]:
+    def rename(kind: str, group: dict[str, Any]) -> str | None:
+        if kind == "device":
+            return names.device(group["key"], group["name"])
+        if kind == "area":
+            return names.area(group["key"], group["name"])
+        return group["key"]  # the integration domain
+
+    return {
+        kind: [
+            {
+                "name": rename(kind, group),
+                "count": group["count"],
+                "gain": group["gain"],
+                "blocked_by": group["blocked_by"],
+            }
+            for group in groups
+        ]
+        for kind, groups in snapshot_zombies["groups"].items()
+    }
+
+
+def _target(hass: HomeAssistant, row: dict[str, Any], names: Names) -> str | None:
+    """The device or area that carries the label of a row (None for the other rows)."""
+    target = row["target_id"]
+    if target is None:
+        return None
+    if row["via"] in ("device", "parent_device"):
+        device = dr.async_get(hass).async_get(target)
+        name = (device.name_by_user or device.name) if device is not None else None
+        return names.device(target, name)
+    if row["via"] == "area":
+        area = ar.async_get(hass).async_get_area(target)
+        return names.area(target, area.name if area is not None else None)
+    return None
+
+
+def _exclusion(hass: HomeAssistant, row: dict[str, Any], names: Names) -> dict[str, Any]:
+    kind = row["kind"]
+    if kind in _DEVICE_ROWS:
+        name = names.device(row["target_id"], row["name"])
+    elif kind in _INTEGRATION_ROWS:
+        name = names.integration(row["target_id"], row["name"])
+    elif row["entity_ids"]:
+        name = names.entity_name(row["entity_ids"][0], row["name"])
+    else:  # pragma: no cover - every other kind names exactly one entity
+        name = None
+    return {
+        "kind": kind,
+        "via": row["via"],
+        "name": name,
+        "entity_ids": [names.entity_id(entity_id) for entity_id in row["entity_ids"]],
+        "label": names.label(row["label_id"], row["label_name"]),
+        "pattern": names.pattern(row["pattern"]),
+        "helper": names.entity_id(row["helper"]) if row["helper"] else None,
+        "target": _target(hass, row, names),
+        "would_count": row["would_count"],
+        "set_by": row["set_by"],
+    }
+
+
+def _update(row: dict[str, Any], names: Names) -> dict[str, Any]:
+    return {
+        "entity_id": names.entity_id(row["entity_id"]),
+        "title": names.entity_name(row["entity_id"], row["title"]),
+        "installed": row["installed"],
+        "latest": row["latest"],
+        "counted": row["counted"],
+        "core": row["core"],
+    }
+
+
+def report_data(
+    hass: HomeAssistant,
+    snapshot: dict[str, Any],
+    data: dict[str, Any],
+    names: Names,
+    *,
+    versions: dict[str, str | None],
+    generated_at: str,
+    history: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """The JSON block of the report: the same numbers the markdown shows, with the lists as data."""
+    snapshot_zombies = snapshot["zombies"]
+    names.prime(snapshot_zombies["items"])
+    gains = _device_gains(snapshot_zombies)
+    items = snapshot_zombies["items"]
+    exclusions = snapshot["exclusions"]["items"]
+    result: dict[str, Any] = {
+        "format": REPORT_FORMAT,
+        "generated_at": generated_at,
+        "anonymized": names.anonymize,
+        "versions": versions,
+        "computed_at": _local_iso(snapshot["computed_at"]),
+        "scores": snapshot["scores"],
+        "formula": snapshot["formula"],
+        "score_deductions": list(data.get("score_deductions") or []),
+        "informational": {name: int(data.get(key) or 0) for name, key in _INFORMATIONAL},
+        "gains": {
+            "rows": [
+                {key: value for key, value in row.items() if key != "fix"}
+                for row in snapshot["gains"]["rows"]
+            ],
+            "together": snapshot["gains"]["together"],
+            "held": snapshot["gains"]["held"],
+        },
+        "zombies": {
+            "total": snapshot_zombies["total"],
+            "denominator": snapshot_zombies["denominator"],
+            "truncated": len(items) > REPORT_LIST_CAP,
+            "items": [
+                _zombie(item, names, gains.get(item["device_id"]))
+                for item in items[:REPORT_LIST_CAP]
+            ],
+            "groups": _groups(snapshot_zombies, names),
+        },
+        "exclusions": {
+            "counts": snapshot["exclusions"]["counts"],
+            "truncated": snapshot["exclusions"]["truncated"] or len(exclusions) > REPORT_LIST_CAP,
+            "items": [_exclusion(hass, row, names) for row in exclusions[:REPORT_LIST_CAP]],
+        },
+        "coverage": snapshot["coverage"],
+        "updates": [_update(row, names) for row in snapshot["updates"]],
+        "backup": {"status": snapshot["backup"]["status"]},
+    }
+    if history is not None:
+        result["history"] = {
+            "days": HISTORY_DAYS,
+            "points": list(history.get("points") or []),
+            "moves": list(history.get("moves") or []),
+        }
+    return result
+
+
+# --- Markdown --------------------------------------------------------------------------------------------------
+
+
+def _text(value: Any) -> str:
+    """One line of markdown: no line breaks, no table or code breakers from names."""
+    if value is None:
+        return "-"
+    text = " ".join(str(value).split())
+    return text.replace("\\", "\\\\").replace("|", "\\|").replace("`", "\\`")
+
+
+def _signed(value: float | None) -> str:
+    if value is None:
+        return "-"
+    return f"+{value}" if value > 0 else str(value)
+
+
+def _table(header: tuple[str, ...], rows: list[tuple[Any, ...]]) -> list[str]:
+    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    lines += ["| " + " | ".join(_text(cell) for cell in row) + " |" for row in rows]
+    return lines
+
+
+def _section_summary(report: dict[str, Any]) -> list[str]:
+    scores = report["scores"]
+    zombie_data = report["zombies"]
+    versions = report["versions"]
+    return [
+        f"- global score: {scores['global']}/100",
+        f"- hardware: {_text(scores['hardware'])}/100",
+        f"- application: {scores['application']}/100",
+        f"- formula: {_text(report['formula'])}",
+        f"- computed at: {_text(report['computed_at'])}",
+        f"- zombies: {zombie_data['total']} of {zombie_data['denominator']} entities",
+        f"- pending updates: {len(report['updates'])}",
+        f"- backup: {_text(report['backup']['status'])}",
+        f"- versions: HAGHS {_text(versions['haghs'])}, Home Assistant {_text(versions['home_assistant'])}",
+        f"- names anonymized: {'yes' if report['anonymized'] else 'no'}",
+    ]
+
+
+def _section_moves(report: dict[str, Any]) -> list[str]:
+    deductions = report["score_deductions"]
+    lines = (
+        _table(
+            ("source", "pillar", "points", "count"),
+            [(d["source"], d["pillar"], _signed(d["points"]), d["count"]) for d in deductions],
+        )
+        if deductions
+        else ["- none"]
+    )
+    informational = ", ".join(f"{name} {count}" for name, count in report["informational"].items())
+    return [*lines, "", f"- informational, no points: {informational}"]
+
+
+def _section_gains(report: dict[str, Any]) -> list[str]:
+    gains = report["gains"]
+    if not gains["rows"]:
+        lines = ["- none"]
+    else:
+        lines = _table(
+            ("source", "pillar", "points", "gain", "score after", "blocked by"),
+            [
+                (
+                    row["source"],
+                    row["pillar"],
+                    _signed(row["points"]),
+                    _signed(row["gain"]),
+                    row["score_after"],
+                    row["blocked_by"],
+                )
+                for row in gains["rows"]
+            ],
+        )
+    together = gains["together"]
+    if together is not None:
+        lines += [
+            "",
+            f"- all together: {_signed(together['gain'])} to {together['score_after']}"
+            + (f" (blocked by {_text(together['blocked_by'])})" if together["blocked_by"] else ""),
+        ]
+    for held in gains["held"]:
+        lines.append(f"- held: {_text(held['source'])} {_signed(held['points'])}")
+    return lines
+
+
+def _section_zombies(report: dict[str, Any]) -> list[str]:
+    data = report["zombies"]
+    lines = [f"- total: {data['total']} of {data['denominator']} entities"]
+    for group in data["groups"]["device"]:
+        name = f"device {_text(group['name'])}" if group["name"] is not None else "no device"
+        blocked = f" (blocked by {group['blocked_by']})" if group["blocked_by"] else ""
+        lines.append(f"- {name}: {group['count']}, gain {_signed(group['gain'])}{blocked}")
+    for item in data["items"]:
+        where = ", ".join(f"{key} {_text(item[key])}" for key in ("integration", "device", "area"))
+        lines.append(
+            f"- `{_text(item['entity_id'])}` {_text(item['name'])} ({where}):"
+            f" {_text(item['reason'])} since {_text(item['since'])}"
+        )
+    if data["truncated"]:
+        lines.append(f"- more: {data['total'] - len(data['items'])} (zombie CSV)")
+    return lines
+
+
+def _section_excluded(report: dict[str, Any]) -> list[str]:
+    data = report["exclusions"]
+    if not data["counts"]:
+        return ["- none"]
+    counts = ", ".join(f"{kind} {count}" for kind, count in sorted(data["counts"].items()))
+    lines = [f"- counts: {counts}"]
+    for row in data["items"]:
+        details = [f"set by {row['set_by']}"]
+        for key in ("via", "label", "pattern", "helper", "target"):
+            if row[key] is not None:
+                details.append(f"{key} {_text(row[key])}")
+        entities = ", ".join(f"`{_text(entity_id)}`" for entity_id in row["entity_ids"])
+        lines.append(
+            f"- {row['kind']}: {_text(row['name'])}"
+            + (f" ({entities})" if entities else "")
+            + f"; {', '.join(details)}"
+        )
+    if data["truncated"]:
+        lines.append(f"- more: {sum(data['counts'].values()) - len(data['items'])}")
+    return lines
+
+
+def _section_coverage(report: dict[str, Any]) -> list[str]:
+    return _table(
+        ("check", "status", "detail"),
+        [(tile["check"], tile["status"], tile["detail"]) for tile in report["coverage"]],
+    )
+
+
+def _section_history(report: dict[str, Any]) -> list[str]:
+    moves = report["history"]["moves"]
+    if not moves:
+        return ["- no moves"]
+    lines = []
+    for move in moves:
+        sources = ", ".join(_text(reason.get("source")) for reason in move.get("reasons") or [])
+        lines.append(
+            f"- {_text(move.get('t'))}: {_text(move.get('from'))} to {_text(move.get('to'))}"
+            f" ({_text(move.get('kind'))}{': ' + sources if sources else ''})"
+        )
+    return lines
+
+
+def _json_block(report: dict[str, Any]) -> str:
+    """Indented JSON; a backtick (only possible inside a string) is escaped so no name can close the fence."""
+    return json.dumps(report, indent=1, ensure_ascii=False).replace("`", "\\u0060")
+
+
+def render_markdown(report: dict[str, Any], notes: list[str]) -> str:
+    """The report: the fixed headings in order, each with its section (history only with data)."""
+    sections: dict[str, list[str]] = {
+        "## Summary": _section_summary(report),
+        "## What moves the score": _section_moves(report),
+        "## What helps most": _section_gains(report),
+        "## Zombies": _section_zombies(report),
+        "## Excluded": _section_excluded(report),
+        "## Coverage": _section_coverage(report),
+        "## Notes for AI": [f"- {_text(note)}" for note in notes],
+        "## Data": ["```json", _json_block(report), "```"],
+    }
+    if "history" in report:
+        sections[HISTORY_HEADING] = _section_history(report)
+    lines = [HEADINGS[0]]
+    for heading in HEADINGS[1:]:
+        if heading in sections:
+            lines += ["", heading, "", *sections[heading]]
+    return "\n".join(lines) + "\n"
+
+
+def build_report(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    coord: HaghsDataUpdateCoordinator,
+    log: ActionLog | None,
+    *,
+    anonymize: bool,
+    notes: dict[str, str],
+    versions: dict[str, str | None],
+    history: dict[str, Any] | None = None,
+) -> dict[str, str]:
+    """`{markdown, filename}` of the last complete cycle; ``incomplete`` before the first one."""
+    if not _complete(coord):
+        raise ActionError("incomplete", "No complete HAGHS cycle yet")
+    now = dt_util.now()
+    names = Names(anonymize)
+    snapshot = build_snapshot(hass, entry, coord, log)
+    report = report_data(
+        hass,
+        snapshot,
+        coord.data or {},
+        names,
+        versions=versions,
+        generated_at=now.isoformat(timespec="seconds"),
+        history=history,
+    )
+    keys = NOTE_KEYS + ((NOTE_KEY_PSEUDONYMS,) if anonymize else ())
+    markdown = render_markdown(report, [notes.get(key, key) for key in keys])
+    return {"markdown": markdown, "filename": _filename("report", "md", now)}
+
+
+def build_zombies_csv(
+    hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, *, anonymize: bool
+) -> dict[str, str]:
+    """`{csv, filename}`: every zombie of the last complete cycle, RFC 4180 (CRLF, quoted where needed)."""
+    if not _complete(coord):
+        raise ActionError("incomplete", "No complete HAGHS cycle yet")
+    snapshot_zombies = zombies(hass, coord)
+    names = Names(anonymize)
+    names.prime(snapshot_zombies["items"])
+    gains = _device_gains(snapshot_zombies)
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    writer.writerow(CSV_HEADER)
+    for item in snapshot_zombies["items"]:
+        row = _zombie(item, names, gains.get(item["device_id"]))
+        writer.writerow(["" if row[key] is None else row[key] for key in CSV_HEADER])
+    return {"csv": buffer.getvalue(), "filename": _filename("zombies", "csv", dt_util.now())}
+
+
+# --- Inputs that need the event loop ------------------------------------------------------------------------
+
+
+async def async_notes(hass: HomeAssistant) -> dict[str, str]:
+    """The "Notes for AI" texts in the instance language (HA fills missing keys with English)."""
+    try:
+        raw = await async_get_translations(
+            hass, hass.config.language, "common", integrations=[DOMAIN]
+        )
+    except Exception:
+        _LOGGER.warning("HAGHS: Failed to load the export texts", exc_info=True)
+        return {}
+    prefix = f"component.{DOMAIN}.common."
+    return {key.removeprefix(prefix): value for key, value in raw.items() if key.startswith(prefix)}
+
+
+async def async_versions(hass: HomeAssistant) -> dict[str, str | None]:
+    try:
+        integration = await async_get_integration(hass, DOMAIN)
+        haghs = str(integration.version) if integration.version is not None else None
+    except Exception:  # the report is still useful without the version
+        _LOGGER.debug("HAGHS: integration version not available", exc_info=True)
+        haghs = None
+    return {"haghs": haghs, "home_assistant": HA_VERSION}
+
+
+async def async_history(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
+    """The one switch for "## History (30 days)": data only while a history module provides it (P3)."""
+    name = f"{__package__}.{_HISTORY_MODULE}"
+    try:
+        module = importlib.import_module(name)
+    except ModuleNotFoundError as err:
+        if err.name != name:
+            raise
+        return None
+    provider: Callable[..., Awaitable[dict[str, Any] | None]] | None = getattr(
+        module, HISTORY_PROVIDER, None
+    )
+    if provider is None:
+        return None
+    return await provider(hass, entry_id, HISTORY_DAYS)
+
+
+# --- WebSocket commands ------------------------------------------------------------------------------------------
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "haghs/export/report",
+        vol.Required("entry_id"): str,
+        vol.Optional("anonymize", default=True): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_report(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The AI report (`haghs-report/1`) as markdown with its file name."""
+    entry = _haghs_entry(hass, connection, msg)
+    if entry is None:
+        return
+    # Everything that awaits before the loaded check: the entry could unload meanwhile.
+    log = await async_get_action_log(hass, entry.entry_id)
+    notes = await async_notes(hass)
+    versions = await async_versions(hass)
+    history = await async_history(hass, entry.entry_id)
+    if not _is_loaded(connection, msg, entry):
+        return
+    try:
+        result = build_report(
+            hass,
+            entry,
+            entry.runtime_data,
+            log,
+            anonymize=msg["anonymize"],
+            notes=notes,
+            versions=versions,
+            history=history,
+        )
+    except ActionError as err:
+        connection.send_error(msg["id"], err.code, str(err))
+        return
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "haghs/export/zombies_csv",
+        vol.Required("entry_id"): str,
+        vol.Optional("anonymize", default=True): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_zombies_csv(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Every zombie as CSV with its file name."""
+    entry = _haghs_entry(hass, connection, msg)
+    if entry is None or not _is_loaded(connection, msg, entry):
+        return
+    try:
+        result = build_zombies_csv(hass, entry.runtime_data, anonymize=msg["anonymize"])
+    except ActionError as err:
+        connection.send_error(msg["id"], err.code, str(err))
+        return
+    connection.send_result(msg["id"], result)
+
+
+COMMANDS: tuple[Callable[..., Any], ...] = (ws_report, ws_zombies_csv)

@@ -164,6 +164,29 @@ banner for an entry that is not loaded),
 `tests/test_panel_options_gear.py` (new),
 `tests/test_panel_options_review.py` (new), `CHANGELOG.md`.
 
+### Panel export: report for an AI assistant and zombie CSV
+
+Two new administrator-only WebSocket commands build exports from the last
+complete calculation, in Home Assistant and without any outbound call (the
+Export page follows with the panel shell). `haghs/export/report` returns a
+markdown report (`haghs-report/1`) with fixed English headings (summary,
+what moves the score, what helps most, zombies, excluded, coverage, notes for
+AI, data); the history section follows with the History tab. The notes for
+AI are translated (English, German; Portuguese and Japanese English for now),
+and the data section is one JSON block with the scores, `score_deductions`,
+gains, lists and versions. `haghs/export/zombies_csv` returns every zombie as
+CSV (RFC 4180, `since` in ISO 8601, the device group's gain). Both anonymize
+by default: entity IDs, names, devices, areas, integration titles, labels and
+patterns become stable pseudonyms (`sensor.entity_001`, `device_001`,
+`area_001`); domains, reasons and numbers stay. No score, attribute or option
+changes.
+Files changed: `custom_components/haghs/panel/export.py` (new),
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/panel_fixtures.py`, `tests/fixtures/panel/schema/export/report.schema.json`
+(new), `tests/fixtures/panel/report-sample*.md`,
+`tests/fixtures/panel/zombies-sample*.csv` (new), `tests/test_panel_export.py`,
+`tests/test_panel_export_fixtures.py` (new), `CHANGELOG.md`.
+
 ### Release v2.6.0b1
 
 Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with
