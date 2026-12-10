@@ -4,3 +4,4 @@ homeassistant==2026.6.0
 pytest-homeassistant-custom-component==0.13.336
 pytest-cov==7.1.0
 freezegun==1.5.5
+jsonschema==4.25.1

@@ -1,0 +1,412 @@
+{
+ "actions_enabled": {
+  "delete_device": false,
+  "delete_entity": false,
+  "disable": false,
+  "enable": false,
+  "ignore": false,
+  "install_update": false,
+  "recalculate": false,
+  "start_backup": false,
+  "unignore": false
+ },
+ "backup": {
+  "can_start": false,
+  "reason": "no_backup_service",
+  "status": "user_confirmed"
+ },
+ "complete": true,
+ "computed_at": "2026-12-09T12:00:00+00:00",
+ "coverage": [
+  {
+   "check": "cpu",
+   "detail": "psi",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "ram",
+   "detail": "psi",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "io",
+   "detail": "psi",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "disk",
+   "detail": "sd-card",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "power",
+   "detail": null,
+   "reason_key": "power_not_measured",
+   "status": "not_measured"
+  },
+  {
+   "check": "zombies",
+   "detail": 50,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "integrations",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "backup",
+   "detail": "none",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "updates",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "database",
+   "detail": "auto",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "repairs",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "stale",
+   "detail": 24,
+   "reason_key": "no_watch_labels",
+   "status": "off"
+  },
+  {
+   "check": "dead_devices",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "empty_devices",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "zombie_reasons",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  }
+ ],
+ "exclusions": {
+  "counts": {
+   "conditional_label": 1,
+   "core_lag_ignored": 1,
+   "disabled_config_entry": 1,
+   "disabled_device": 1,
+   "disabled_entity": 1,
+   "ignored_integration_entry": 1,
+   "label": 4,
+   "pattern": 1
+  },
+  "items": [
+   {
+    "entity_id": null,
+    "entity_ids": [
+     "sensor.old_hub_one",
+     "sensor.old_hub_two"
+    ],
+    "helper": null,
+    "kind": "disabled_device",
+    "label_id": null,
+    "label_name": null,
+    "name": "Old Hub",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": "device_old_hub",
+    "undo": {
+     "kind": "link",
+     "path": "/config/devices/device/device_old_hub"
+    },
+    "via": null,
+    "would_count": true
+   },
+   {
+    "entity_id": "sensor.on_disabled_entry",
+    "entity_ids": [
+     "sensor.on_disabled_entry"
+    ],
+    "helper": null,
+    "kind": "disabled_config_entry",
+    "label_id": null,
+    "label_name": null,
+    "name": "Disabled hub",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": "disabled_entry",
+    "undo": {
+     "kind": "link",
+     "path": "/config/integrations/integration/test_platform"
+    },
+    "via": null,
+    "would_count": true
+   },
+   {
+    "entity_id": null,
+    "entity_ids": [],
+    "helper": null,
+    "kind": "ignored_integration_entry",
+    "label_id": null,
+    "label_name": null,
+    "name": "Old cloud",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": "ignored_entry",
+    "undo": {
+     "key": "ignored_integration_entries",
+     "kind": "options"
+    },
+    "via": null,
+    "would_count": false
+   },
+   {
+    "entity_id": "update.home_assistant_core_update",
+    "entity_ids": [
+     "update.home_assistant_core_update"
+    ],
+    "helper": null,
+    "kind": "core_lag_ignored",
+    "label_id": "ignore",
+    "label_name": "Ignore",
+    "name": "update.home_assistant_core_update",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": null,
+    "undo": {
+     "kind": "remove_label",
+     "label_id": "ignore"
+    },
+    "via": "entity",
+    "would_count": true
+   },
+   {
+    "entity_id": "sensor.away_sensor",
+    "entity_ids": [
+     "sensor.away_sensor"
+    ],
+    "helper": "input_boolean.vacation",
+    "kind": "conditional_label",
+    "label_id": "away",
+    "label_name": "Away",
+    "name": "sensor.away_sensor",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": null,
+    "undo": {
+     "kind": "remove_label",
+     "label_id": "away"
+    },
+    "via": "entity",
+    "would_count": true
+   },
+   {
+    "entity_id": "sensor.in_garage",
+    "entity_ids": [
+     "sensor.in_garage"
+    ],
+    "helper": null,
+    "kind": "label",
+    "label_id": "ignore",
+    "label_name": "Ignore",
+    "name": "sensor.in_garage",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": "garage",
+    "undo": {
+     "kind": "link",
+     "path": "/config/areas/area/garage"
+    },
+    "via": "area",
+    "would_count": true
+   },
+   {
+    "entity_id": "sensor.labelled_entity",
+    "entity_ids": [
+     "sensor.labelled_entity"
+    ],
+    "helper": null,
+    "kind": "label",
+    "label_id": "ignore",
+    "label_name": "Ignore",
+    "name": "sensor.labelled_entity",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": null,
+    "undo": {
+     "kind": "remove_label",
+     "label_id": "ignore"
+    },
+    "via": "entity",
+    "would_count": true
+   },
+   {
+    "entity_id": "sensor.on_labelled_device",
+    "entity_ids": [
+     "sensor.on_labelled_device"
+    ],
+    "helper": null,
+    "kind": "label",
+    "label_id": "ignore",
+    "label_name": "Ignore",
+    "name": "sensor.on_labelled_device",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": "device_labelled_device",
+    "undo": {
+     "kind": "link",
+     "path": "/config/devices/device/device_labelled_device"
+    },
+    "via": "device",
+    "would_count": true
+   },
+   {
+    "entity_id": "sensor.temp_kitchen",
+    "entity_ids": [
+     "sensor.temp_kitchen"
+    ],
+    "helper": null,
+    "kind": "pattern",
+    "label_id": null,
+    "label_name": null,
+    "name": "sensor.temp_kitchen",
+    "pattern": "sensor.temp_*",
+    "set_by": "home_assistant",
+    "target_id": null,
+    "undo": {
+     "key": "ignore_patterns",
+     "kind": "options"
+    },
+    "via": null,
+    "would_count": true
+   },
+   {
+    "entity_id": "sensor.user_disabled",
+    "entity_ids": [
+     "sensor.user_disabled"
+    ],
+    "helper": null,
+    "kind": "disabled_entity",
+    "label_id": null,
+    "label_name": null,
+    "name": "sensor.user_disabled",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": null,
+    "undo": {
+     "kind": "enable_entity"
+    },
+    "via": null,
+    "would_count": true
+   },
+   {
+    "entity_id": "update.ignored_firmware",
+    "entity_ids": [
+     "update.ignored_firmware"
+    ],
+    "helper": null,
+    "kind": "label",
+    "label_id": "ignore",
+    "label_name": "Ignore",
+    "name": "update.ignored_firmware",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": null,
+    "undo": {
+     "kind": "remove_label",
+     "label_id": "ignore"
+    },
+    "via": "entity",
+    "would_count": true
+   }
+  ],
+  "truncated": false
+ },
+ "format": "haghs-snapshot/1",
+ "formula": "(97.5 × 0.4) + (95 × 0.6) → 96",
+ "gains": {
+  "held": [],
+  "rows": [
+   {
+    "blocked_by": null,
+    "blockers": [],
+    "count": 1,
+    "fix": "/config/updates",
+    "gain": 3,
+    "pillar": "application",
+    "points": -5,
+    "score_after": 99,
+    "source": "updates",
+    "volatile": false
+   },
+   {
+    "blocked_by": null,
+    "blockers": [],
+    "count": null,
+    "fix": "/config/hardware",
+    "gain": 1,
+    "pillar": "hardware",
+    "points": -2.5,
+    "score_after": 97,
+    "source": "cpu",
+    "volatile": true
+   }
+  ],
+  "together": {
+   "blocked_by": null,
+   "blockers": [],
+   "gain": 4,
+   "score_after": 100
+  }
+ },
+ "rev": 1,
+ "scores": {
+  "application": 95,
+  "global": 96,
+  "hardware": 97.5
+ },
+ "updates": [
+  {
+   "core": false,
+   "counted": true,
+   "entity_id": "update.temp_sensor_firmware",
+   "has_release_notes": true,
+   "installed": "1.0",
+   "latest": "1.1",
+   "release_url": "https://example.invalid/update.temp_sensor_firmware",
+   "supports_backup": true,
+   "supports_progress": true,
+   "title": "Temp Sensor Firmware"
+  }
+ ],
+ "zombies": {
+  "denominator": 50,
+  "groups": {
+   "area": [],
+   "device": [],
+   "integration": []
+  },
+  "items": [],
+  "total": 0
+ }
+}

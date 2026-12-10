@@ -1,0 +1,570 @@
+"""The panel snapshot (`haghs-snapshot/1`): everything the panel draws, computed in Python from the last cycle.
+
+The panel never evaluates a rule. Scores, gains, groups, exclusions and coverage come from here; the page only
+switches views and words. Built on request (one read per cycle while a panel is open), never stored and never an
+attribute, so the recorder and the sensor stay as they are.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.components.update import UpdateEntityFeature
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_FRIENDLY_NAME, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import label_registry as lr
+from homeassistant.util import dt as dt_util
+
+from ..const import CONF_IGNORED_INTEGRATION_ENTRIES, ZOMBIE_REASONS
+from ..coordinator import ZOMBIE_DOMAINS
+from ..exclusions import Exclusion
+from ..scoring import (
+    APPLICATION_SOURCES,
+    HARDWARE_SOURCES,
+    Change,
+    GainResult,
+    ScoreInputs,
+    gain,
+)
+
+if TYPE_CHECKING:
+    from ..coordinator import HaghsDataUpdateCoordinator
+    from .actions import ActionLog
+
+SNAPSHOT_FORMAT = "haghs-snapshot/1"
+EXCLUSION_ITEMS_CAP = 2000
+# `score_deductions` sources that are not a row of "What helps most": the formula's own adjustments.
+_FORMULA_SOURCES = frozenset({"cap_100", "cap_99", "floor_0"})
+# A deduction source -> the gain engine source it is removed by.
+_GAIN_SOURCE = {"backup_missing": "backup"}
+# Where the user can act on a source (spec 12-09 §5.4); the panel adds its own actions from P4/P7.
+FIX_LINKS: dict[str, str] = {
+    "updates": "/config/updates",
+    "core_lag": "/config/updates",
+    "repairs": "/config/repairs",
+    "integrations": "/config/integrations/dashboard",
+    "backup": "/config/backup",
+    "backup_missing": "/config/backup",
+    "zombies": "/config/entities",
+    "stale": "/config/entities",
+    "cpu": "/config/hardware",
+    "ram": "/config/hardware",
+    "io": "/config/hardware",
+    "disk": "/config/storage",
+    "power": "/config/hardware",
+    "database": "/config/system_health",
+}
+# Zombie reasons after which Home Assistant lets the entity be deleted: no running integration provides it (its
+# entry is gone or not loaded, or HA only restored the state). P7 checks the exact condition again before deleting.
+_REMOVABLE_REASONS = frozenset(ZOMBIE_REASONS) - {"unavailable"}
+
+
+def _hardware_text(hardware: float) -> str:
+    """Two decimals, without trailing zeros (96.67, 100)."""
+    return f"{round(hardware, 2):.2f}".rstrip("0").rstrip(".")
+
+
+def formula_line(hardware: float, application: int, score: int) -> str:
+    """The footer line, e.g. ``(96.67 \u00d7 0.4) + (84 \u00d7 0.6) \u2192 89`` (multiplication sign, arrow)."""
+    return f"({_hardware_text(hardware)} \u00d7 0.4) + ({application} \u00d7 0.6) \u2192 {score}"
+
+
+def _gain_dict(result: GainResult) -> dict[str, Any]:
+    return {
+        "gain": result.points,
+        "score_after": result.score_after,
+        "blocked_by": result.blocked_by,
+        "blockers": list(result.blockers),
+    }
+
+
+def gains(inputs: ScoreInputs, deductions: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """ "What helps most": one row per deduction with its gain, sorted by gain then points; the bonus as held."""
+    if not inputs.complete:
+        return {"rows": [], "together": None, "held": []}
+    rows: list[dict[str, Any]] = []
+    held: list[dict[str, Any]] = []
+    sources: list[str] = []
+    for entry in deductions:
+        source = entry["source"]
+        if source in _FORMULA_SOURCES:
+            continue
+        if entry["points"] > 0:
+            held.append({"source": source, "pillar": entry["pillar"], "points": entry["points"]})
+            continue
+        engine_source = _GAIN_SOURCE.get(source, source)
+        if engine_source not in HARDWARE_SOURCES and engine_source not in APPLICATION_SOURCES:
+            continue
+        sources.append(engine_source)
+        rows.append(
+            {
+                "source": source,
+                "pillar": entry["pillar"],
+                "points": entry["points"],
+                "count": entry["count"],
+                "volatile": entry["pillar"] == "hardware" and source != "power",
+                "fix": FIX_LINKS.get(source),
+                **_gain_dict(gain(inputs, Change.source(engine_source))),
+            }
+        )
+    rows.sort(key=lambda row: (-row["gain"], row["points"], row["source"]))
+    together = _gain_dict(gain(inputs, Change.all_of(sources))) if sources else None
+    return {"rows": rows, "together": together, "held": held}
+
+
+def _name(state: Any, entry: er.RegistryEntry | None, entity_id: str) -> str:
+    """The name HA shows (friendly name), else the registry name, else the entity ID."""
+    if state is not None and state.attributes.get(ATTR_FRIENDLY_NAME):
+        return str(state.attributes[ATTR_FRIENDLY_NAME])
+    if entry is not None and (entry.name or entry.original_name):
+        return str(entry.name or entry.original_name)
+    return entity_id
+
+
+def _device_name(device: Any) -> str | None:
+    if device is None:
+        return None
+    return device.name_by_user or device.name
+
+
+def _area_id(hass: HomeAssistant, entry: er.RegistryEntry | None, device: Any) -> str | None:
+    if entry is None:
+        return None
+    resolve = getattr(er, "async_get_effective_area_id", None)
+    if resolve is not None:
+        return resolve(hass, entry)
+    return entry.area_id or (device.area_id if device is not None else None)
+
+
+def _device_removable(ent_reg: er.EntityRegistry, device: Any, zombie_ids: set[str]) -> bool:
+    """Every enabled entity of the device is a zombie (P7 adds whether its integration lets it go)."""
+    if device is None:
+        return False
+    enabled = [
+        e.entity_id
+        for e in er.async_entries_for_device(ent_reg, device.id, include_disabled_entities=False)
+    ]
+    return bool(enabled) and all(entity_id in zombie_ids for entity_id in enabled)
+
+
+def zombies(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str, Any]:
+    """Every zombie of the last cycle with its device, integration and area, and the groups with their gains."""
+    ent_reg = er.async_get(hass)
+    dev_reg = dr.async_get(hass)
+    area_reg = ar.async_get(hass)
+    items: list[dict[str, Any]] = []
+    zombie_ids = set(coord.cycle_zombies)
+    for entity_id, facts in coord.cycle_zombies.items():
+        entry = ent_reg.async_get(entity_id)
+        state = hass.states.get(entity_id)
+        device = (
+            dev_reg.async_get(entry.device_id) if entry is not None and entry.device_id else None
+        )
+        area_id = _area_id(hass, entry, device)
+        area = area_reg.async_get_area(area_id) if area_id else None
+        reason = facts.get("reason")
+        items.append(
+            {
+                "entity_id": entity_id,
+                "name": _name(state, entry, entity_id),
+                "domain": entity_id.split(".", 1)[0],
+                "integration": entry.platform if entry is not None else None,
+                "device_id": device.id if device is not None else None,
+                "device_name": _device_name(device),
+                "area_id": area_id if area is not None else None,
+                "area_name": area.name if area is not None else None,
+                "reason": reason,
+                "since": facts.get("since"),
+                "removable": reason in _REMOVABLE_REASONS,
+                # Why not: a running integration still provides it, or the reason is unknown this cycle.
+                "removable_reason": None
+                if reason in _REMOVABLE_REASONS
+                else ("still_provided" if reason == "unavailable" else "reason_unknown"),
+                "device_removable": _device_removable(ent_reg, device, zombie_ids),
+            }
+        )
+    items.sort(key=lambda item: (item["name"].lower(), item["entity_id"]))
+    return {
+        "total": len(items),
+        "denominator": coord.cycle_zombie_denominator,
+        "items": items,
+        "groups": {
+            "device": _groups(coord.score_inputs, items, "device_id", "device_name"),
+            "integration": _groups(coord.score_inputs, items, "integration", "integration"),
+            "area": _groups(coord.score_inputs, items, "area_id", "area_name"),
+        },
+    }
+
+
+def _groups(
+    inputs: ScoreInputs, items: list[dict[str, Any]], key: str, name: str
+) -> list[dict[str, Any]]:
+    """Zombies grouped by one key (None = without one), each with the gain of making the whole group go away."""
+    groups: dict[str | None, dict[str, Any]] = {}
+    for item in items:
+        group = groups.setdefault(item[key], {"key": item[key], "name": item[name], "count": 0})
+        group["count"] += 1
+    result = []
+    for group in groups.values():
+        if inputs.complete:
+            found = gain(inputs, Change.zombie_subset(group["count"]))
+            group.update(
+                gain=found.points, blocked_by=found.blocked_by, blockers=list(found.blockers)
+            )
+        else:
+            group.update(gain=None, blocked_by=None, blockers=[])
+        result.append(group)
+    result.sort(key=lambda g: (-g["count"], g["name"] is None, str(g["name"] or "")))
+    return result
+
+
+def _undo(exclusion: Exclusion, entry: er.RegistryEntry | None) -> dict[str, Any]:
+    """How the row can be undone: in the panel (P4/P5), or a link to the place in HA."""
+    kind = exclusion.kind
+    if kind in ("label", "conditional_label"):
+        if exclusion.via == "entity":
+            return {"kind": "remove_label", "label_id": exclusion.label_id}
+        if exclusion.via in ("device", "parent_device"):
+            return {"kind": "link", "path": f"/config/devices/device/{exclusion.target_id}"}
+        return {"kind": "link", "path": f"/config/areas/area/{exclusion.target_id}"}
+    if kind == "pattern":
+        return {"kind": "options", "key": "ignore_patterns"}
+    if kind == "disabled_entity":
+        return {"kind": "enable_entity"}
+    if kind == "disabled_device" and entry is not None and entry.device_id:
+        return {"kind": "link", "path": f"/config/devices/device/{entry.device_id}"}
+    if kind == "disabled_config_entry" and entry is not None:
+        return {"kind": "link", "path": f"/config/integrations/integration/{entry.platform}"}
+    return {"kind": "none", "reason": kind}
+
+
+def exclusions(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    coord: HaghsDataUpdateCoordinator,
+    log: ActionLog | None,
+) -> dict[str, Any]:
+    """What is not counted and why (SPEC B): entities of the zombie domains and pending updates that ignore labels
+    or patterns exclude, what the user disabled, ignored integration entries and an ignored Core lag. Disabled by an
+    integration and hidden entities are not listed."""
+    ent_reg = er.async_get(hass)
+    label_reg = lr.async_get(hass)
+    now = dt_util.utcnow()
+    set_by_haghs = log.active_targets() if log is not None else set()
+    items: list[dict[str, Any]] = []
+    grouped: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def label_name(label_id: str | None) -> str | None:
+        label = label_reg.async_get_label(label_id) if label_id else None
+        return label.name if label is not None else None
+
+    def would_count(entity_id: str) -> bool:
+        state = hass.states.get(entity_id)
+        return (
+            state is not None
+            and state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+            and coord._past_grace(state, now)
+            and "integration_health" not in entity_id  # skipped by the zombie check too
+        )
+
+    def row(
+        found: Exclusion | None,
+        kind: str,
+        name: str,
+        entity_ids: list[str],
+        target_id: str | None,
+        undo: dict[str, Any],
+        counts_if_included: bool,
+        set_by_key: str | None,
+    ) -> dict[str, Any]:
+        """One row; every kind has the same fields (None where a field does not apply)."""
+        label_id = found.label_id if found is not None else None
+        return {
+            "kind": kind,
+            "via": found.via if found is not None else None,
+            "entity_id": entity_ids[0] if len(entity_ids) == 1 else None,
+            "entity_ids": entity_ids,
+            "name": name,
+            "label_id": label_id,
+            "label_name": label_name(label_id),
+            "pattern": found.pattern if found is not None else None,
+            "helper": found.helper if found is not None else None,
+            "target_id": target_id,
+            "would_count": counts_if_included,
+            "set_by": "haghs" if set_by_key in set_by_haghs else "home_assistant",
+            "undo": undo,
+        }
+
+    dev_reg = dr.async_get(hass)
+    # Registered entities of the zombie domains, plus states without a registry entry (patterns can match them).
+    candidates: list[tuple[str, er.RegistryEntry | None]] = [
+        (reg_entry.entity_id, reg_entry)
+        for reg_entry in ent_reg.entities.values()
+        if reg_entry.domain in ZOMBIE_DOMAINS
+    ]
+    candidates += [
+        (state.entity_id, None)
+        for state in hass.states.async_all()
+        if state.domain in ZOMBIE_DOMAINS and ent_reg.async_get(state.entity_id) is None
+    ]
+    # Pending updates (the update check skips ignored ones); the Core lag has its own row below.
+    core_lag_ignored = bool(coord.data and coord.data.get("rec_core_lag_ignored"))
+    core = coord._detect_core_update_entity() if core_lag_ignored else None
+    candidates += [
+        (state.entity_id, ent_reg.async_get(state.entity_id))
+        for state in hass.states.async_all("update")
+        if state.state == "on" and state.entity_id != core
+    ]
+    for entity_id, reg_entry in sorted(candidates, key=lambda pair: pair[0]):
+        found = coord.exclusion_for(entity_id, reg_entry)
+        if found is None:
+            continue
+        if found.kind == "disabled_entity" and found.disabled_by != "user":
+            continue  # an integration's default, not the user's choice
+        if found.kind in ("disabled_device", "disabled_config_entry") and reg_entry is not None:
+            # One row per disabled device or integration entry, listing its entities.
+            if found.kind == "disabled_device":
+                target = reg_entry.device_id
+                device = dev_reg.async_get(target) if target else None
+                name = _device_name(device) or str(target)
+            else:
+                target = reg_entry.config_entry_id
+                config_entry = hass.config_entries.async_get_entry(target) if target else None
+                name = (config_entry.title or config_entry.domain) if config_entry else str(target)
+            group = grouped.get((found.kind, str(target)))
+            if group is None:
+                group = grouped[(found.kind, str(target))] = row(
+                    None, found.kind, name, [], target, _undo(found, reg_entry), False, None
+                )
+            group["entity_ids"].append(entity_id)
+            group["entity_id"] = group["entity_ids"][0] if len(group["entity_ids"]) == 1 else None
+            group["would_count"] = group["would_count"] or would_count(entity_id)
+            continue
+        items.append(
+            row(
+                found,
+                found.kind,
+                _name(hass.states.get(entity_id), reg_entry, entity_id),
+                [entity_id],
+                found.target_id,
+                _undo(found, reg_entry),
+                # A pending update would count (after its grace period); a registered entity while unavailable or
+                # unknown; an unregistered one never (it only shows as unregistered, #98).
+                entity_id.startswith("update.")
+                or (reg_entry is not None and would_count(entity_id)),
+                entity_id,
+            )
+        )
+    # Grouped and special rows first, so the cap at EXCLUSION_ITEMS_CAP only ever cuts single-entity rows.
+    special: list[dict[str, Any]] = list(grouped.values())
+    options = {**entry.data, **entry.options}
+    for entry_id in options.get(CONF_IGNORED_INTEGRATION_ENTRIES) or []:
+        config_entry = hass.config_entries.async_get_entry(entry_id)
+        if config_entry is None:
+            continue
+        special.append(
+            row(
+                None,
+                "ignored_integration_entry",
+                config_entry.title or config_entry.domain,
+                [],
+                entry_id,
+                {"kind": "options", "key": CONF_IGNORED_INTEGRATION_ENTRIES},
+                False,
+                entry_id,
+            )
+        )
+    if core_lag_ignored and core is not None:
+        core_entry = ent_reg.async_get(core)
+        reason = coord.exclusion_for(core, core_entry)
+        special.append(
+            row(
+                reason,
+                "core_lag_ignored",
+                _name(hass.states.get(core), core_entry, core),
+                [core],
+                reason.target_id if reason is not None else None,
+                _undo(reason, core_entry)
+                if reason is not None
+                else {"kind": "none", "reason": "core"},
+                True,
+                core,
+            )
+        )
+    items = special + items
+    counts: dict[str, int] = {}
+    for item in items:
+        counts[item["kind"]] = counts.get(item["kind"], 0) + 1
+    return {
+        "counts": counts,
+        "items": items[:EXCLUSION_ITEMS_CAP],
+        "truncated": len(items) > EXCLUSION_ITEMS_CAP,
+    }
+
+
+def coverage(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dict[str, Any]]:
+    """One tile per check: measured, not measured, deferred (no result yet, or zombies during the start), failed
+    (the pillar fell back or the cycle failed) or switched off."""
+    data = coord.data or {}
+    measured = coord.cycle_measured
+
+    def pillar_status(pillar: str) -> str | None:
+        if not data:
+            return "deferred"
+        if data.get("update_cycle_failed") or pillar in coord.cycle_fallbacks:
+            return "failed"
+        return None
+
+    def tile(
+        check: str, status: str, detail: Any = None, reason_key: str | None = None
+    ) -> dict[str, Any]:
+        return {"check": check, "status": status, "detail": detail, "reason_key": reason_key}
+
+    def hardware(name: str, detail: Any) -> dict[str, Any]:
+        status = pillar_status("hardware")
+        if status is not None:
+            return tile(name, status)
+        if measured.get(name):
+            return tile(name, "measured", detail)
+        return tile(name, "not_measured", None, f"{name}_not_measured")
+
+    def application(name: str, detail: Any = None) -> dict[str, Any]:
+        status = pillar_status("application")
+        return tile(name, status, None) if status is not None else tile(name, "measured", detail)
+
+    def zombies() -> dict[str, Any]:
+        status = pillar_status("application")
+        if status is not None:
+            return tile("zombies", status)
+        if coord.cycle_zombies_deferred:
+            return tile("zombies", "deferred", None, "start")
+        return tile("zombies", "measured", coord.cycle_zombie_denominator)
+
+    def power() -> dict[str, Any]:
+        status = pillar_status("hardware")
+        if status is not None:
+            return tile("power", status)
+        if hass.states.get("binary_sensor.rpi_power_status"):
+            return tile("power", "measured")
+        return tile("power", "not_measured", None, "power_not_measured")
+
+    def stale() -> dict[str, Any]:
+        status = pillar_status("application")
+        if status is not None:
+            return tile("stale", status)
+        if coord.stale_watch_labels:
+            return tile("stale", "measured", coord.stale_threshold_hours)
+        return tile("stale", "off", coord.stale_threshold_hours, "no_watch_labels")
+
+    def informational(name: str, label: str) -> dict[str, Any]:
+        status = pillar_status("application")
+        if status is not None:
+            return tile(name, status)
+        return tile(name, "failed" if label in coord._failed_informational else "measured")
+
+    psi = bool(data.get("psi_available"))
+    return [
+        hardware("cpu", "psi" if psi else "sensor"),
+        hardware("ram", "psi" if psi else "sensor"),
+        hardware("io", "psi"),
+        hardware("disk", coord._storage_type),
+        power(),
+        zombies(),
+        application("integrations"),
+        application("backup", data.get("backup_source")),
+        application("updates"),
+        application("database", "sensor" if coord.db_sensor_id else "auto"),
+        application("repairs"),
+        stale(),
+        informational("dead_devices", "dead devices"),
+        informational("empty_devices", "empty devices"),
+        informational("zombie_reasons", "zombie reasons"),
+    ]
+
+
+def updates(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dict[str, Any]]:
+    """The pending updates HAGHS looked at (not ignored), with what the panel may offer for each."""
+    core = coord._detect_core_update_entity()
+    result = []
+    for entity_id, counted in sorted(coord.cycle_updates.items()):
+        state = hass.states.get(entity_id)
+        if state is None:
+            continue
+        features = int(state.attributes.get("supported_features") or 0)
+        result.append(
+            {
+                "entity_id": entity_id,
+                "title": state.attributes.get("title") or state.attributes.get(ATTR_FRIENDLY_NAME),
+                "installed": state.attributes.get("installed_version"),
+                "latest": state.attributes.get("latest_version"),
+                "counted": counted,
+                "core": entity_id == core,
+                "supports_backup": bool(features & UpdateEntityFeature.BACKUP),
+                "supports_progress": bool(features & UpdateEntityFeature.PROGRESS),
+                "release_url": state.attributes.get("release_url"),
+                "has_release_notes": bool(features & UpdateEntityFeature.RELEASE_NOTES),
+            }
+        )
+    return result
+
+
+def backup(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str, Any]:
+    """The backup status and whether Home Assistant offers its automatic backup service here."""
+    can_start = hass.services.has_service("backup", "create_automatic")
+    return {
+        "status": (coord.data or {}).get("backup_status"),
+        "can_start": can_start,
+        "reason": None if can_start else "no_backup_service",
+    }
+
+
+ACTIONS: tuple[str, ...] = (
+    "recalculate",
+    "ignore",
+    "unignore",
+    "disable",
+    "enable",
+    "delete_entity",
+    "delete_device",
+    "install_update",
+    "start_backup",
+)
+
+
+def build_snapshot(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    coord: HaghsDataUpdateCoordinator,
+    log: ActionLog | None = None,
+    enabled: Callable[[str], bool] = lambda _action: False,
+) -> dict[str, Any]:
+    """The whole snapshot of the last result (`haghs-snapshot/1`)."""
+    data = coord.data or {}
+    inputs = coord.score_inputs
+    complete = inputs.complete and bool(data) and not data.get("update_cycle_failed")
+    hardware = inputs.hardware if inputs.complete else float(data.get("hardware_score", 100))
+    application = int(data.get("application_score", 100))
+    score = int(data.get("global_score", 100))
+    computed = coord.result_at
+    return {
+        "format": SNAPSHOT_FORMAT,
+        "rev": coord.result_rev,
+        "computed_at": computed.isoformat() if computed else None,
+        "complete": complete,
+        "scores": {"global": score, "hardware": round(hardware, 2), "application": application},
+        "formula": formula_line(hardware, application, score),
+        "gains": gains(
+            inputs if complete else ScoreInputs(complete=False), data.get("score_deductions") or []
+        ),
+        "zombies": zombies(hass, coord),
+        "exclusions": exclusions(hass, entry, coord, log),
+        "coverage": coverage(hass, coord),
+        "updates": updates(hass, coord),
+        "backup": backup(hass, coord),
+        "actions_enabled": {action: enabled(action) for action in ACTIONS},
+    }

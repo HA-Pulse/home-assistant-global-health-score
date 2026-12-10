@@ -1,9 +1,9 @@
-"""The HAGHS panel: one read-only page at /haghs for administrators.
+"""The HAGHS panel: one page at /haghs for administrators.
 
 Removable as a whole: the integration imports this package through a guarded import, so deleting
-`panel/` leaves the score sensor untouched. The page reads only what the browser already has (the
-score sensor's state and attributes) plus the panel config below; it adds no WebSocket command, no
-REST endpoint and no write path.
+`panel/` leaves the score sensor untouched. The page reads the score sensor's state and attributes, the
+panel config below and the admin-only WebSocket commands of `api.py` (v2.6.0b2: the read command
+`haghs/panel/snapshot`). The write layer in `actions.py` has no command yet; there is no REST endpoint.
 """
 
 from __future__ import annotations
@@ -23,6 +23,8 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util.hass_dict import HassKey
 
 from ..const import CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR, DOMAIN
+from . import api
+from .actions import async_remove_action_log
 
 PANEL_URL_PATH = "haghs"
 PANEL_ELEMENT = "haghs-panel"
@@ -39,6 +41,7 @@ class _PanelState:
 
     static_registered: bool = False
     watching_entries: bool = False  # listens for a HAGHS entry being disabled (once per process)
+    commands_registered: bool = False  # the WebSocket commands (once per process)
     registered: bool = False  # the panel at /haghs is HAGHS's own
     version: str = ""
     # entry_id -> show the sidebar item, in setup order
@@ -112,6 +115,10 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         return
     state = hass.data.setdefault(DATA_PANEL, _PanelState())
     async with state.lock:  # entries set up at the same time register the static path once
+        if not state.commands_registered:
+            # First: the commands need no static file, so a failing static path never takes them along.
+            api.async_register_commands(hass)
+            state.commands_registered = True
         if not state.static_registered:
             # HA cannot take a static route back, so it is registered once per process. The files hash is part
             # of the path, so the relative imports of the entry module are versioned too: after an update the
@@ -174,6 +181,11 @@ def async_unload_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     # The last entry leaving keeps the page: saving options reloads the entry, and an open /haghs page must not
     # be sent away meanwhile. Without entries the sidebar item hides and the page points to the integration.
     _async_register(hass, state)
+
+
+async def async_remove_entry_data(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """A deleted entry's panel data (its action log) goes with it."""
+    await async_remove_action_log(hass, entry.entry_id)
 
 
 @callback
