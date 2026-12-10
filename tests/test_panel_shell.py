@@ -20,7 +20,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.haghs import panel
 from custom_components.haghs.const import DOMAIN
 from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator, _PsiData
-from custom_components.haghs.panel import api, export, options_api, snapshot
+from custom_components.haghs.panel import actions_api, api, export, options_api, snapshot
 from tests import panel_fixtures as pf
 from tests.test_panel import _patches
 from tests.test_panel_api import _client, _loaded_entry
@@ -354,7 +354,8 @@ async def test_register_imports_the_packages_in_the_import_executor(hass: HomeAs
 
 
 async def test_register_runs_the_real_imports_in_the_executor(hass: HomeAssistant) -> None:
-    """With the real executor: the shell's commands, then the package modules shipped so far (P5 settings)."""
+    """With the real executor: the shell's commands, then the package modules shipped so far (P4 actions, P5
+    settings, P6 export), in the order of `api.PACKAGE_MODULES`."""
     register = Mock(return_value=None)
     importer = Mock(wraps=hass.async_add_import_executor_job)
     with (
@@ -366,6 +367,11 @@ async def test_register_runs_the_real_imports_in_the_executor(hass: HomeAssistan
     assert [call.args for call in register.call_args_list] == [
         (hass, api.ws_snapshot),
         (hass, api.ws_subscribe),
+        (hass, actions_api.ws_recalculate),
+        (hass, actions_api.ws_ignore),
+        (hass, actions_api.ws_unignore),
+        (hass, actions_api.ws_disable),
+        (hass, actions_api.ws_enable),
         (hass, options_api.ws_options_get),
         (hass, options_api.ws_options_set),
         (hass, export.ws_report),
@@ -500,8 +506,14 @@ async def test_a_package_command_that_cannot_register_keeps_the_panel(
 
 
 def test_no_package_module_ships_yet() -> None:
-    """The list is in place, the modules come with their packages: so far P5 (settings) and P6 (export)."""
+    """The package modules shipped so far: P4 (actions), P5 (settings) and P6 (export); later packages add
+    theirs here."""
     assert api.package_commands() == [
+        actions_api.ws_recalculate,
+        actions_api.ws_ignore,
+        actions_api.ws_unignore,
+        actions_api.ws_disable,
+        actions_api.ws_enable,
         options_api.ws_options_get,
         options_api.ws_options_set,
         export.ws_report,
