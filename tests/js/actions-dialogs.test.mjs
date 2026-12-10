@@ -1,0 +1,165 @@
+// node --test: the shared dialog (dialogs.js) and what each reversible action's dialog says (row-actions.js,
+// dialogContent / gainLine / errorText / doneNote). The previews follow the schema Python validates its real
+// previews against (tests/fixtures/panel/schema/actions_api/preview.schema.json).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { DIALOG_STYLES, DialogError, openDialog, openErrorDialog } from "../../custom_components/haghs/panel/frontend/dialogs.js";
+import {
+  dialogContent, doneNote, errorText, gainLine,
+} from "../../custom_components/haghs/panel/frontend/row-actions.js";
+import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
+import { all, button, byTag, fakeDocument, preview, settle } from "./actions-support.mjs";
+
+const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
+const t = (key, values) => format(EN, key, values);
+
+const GAIN = {
+  points: 1, score_before: 89, score_after: 90, application_before: 84, application_after: 86, blocked_by: null,
+  blockers: [],
+};
+const HAGHS_IGNORE = { label_id: "haghs_ignore", name: "haghs_ignore" };
+
+test("disable: the sketch's dialog (gain, target, undo, 'hides the problem'), not destructive", () => {
+  const content = dialogContent("disable", preview("disable", { gain: GAIN }), t);
+  assert.equal(content.title, "Disable \"Garage door battery\"?");
+  assert.deepEqual(content.lines, ["Home Assistant stops this entity. HAGHS no longer counts it as a zombie."]);
+  assert.deepEqual(content.box, {
+    main: "Gain: application 84 → 86, global 89 → 90 (+1)",
+    mono: "sensor.garage_door_battery · zha · Garage",
+  });
+  assert.deepEqual(content.notes, [EN.panel_dialog_disable_undo, EN.panel_dialog_disable_hides]);
+  assert.equal(content.confirm, "Disable");
+  assert.equal(content.destructive, false);
+});
+
+test("ignore: one label is named; several are a choice; none means the label is created", () => {
+  const one = dialogContent("ignore", preview("ignore", { gain: GAIN, label: HAGHS_IGNORE, labels: [HAGHS_IGNORE] }), t);
+  assert.deepEqual(one.lines, ["HAGHS adds the label haghs_ignore to this entity and stops counting it."]);
+  assert.equal(one.choice, null);
+  const second = { label_id: "away", name: "Away" };
+  const several = dialogContent("ignore", preview("ignore", { label: HAGHS_IGNORE, labels: [HAGHS_IGNORE, second] }), t);
+  assert.deepEqual(several.choice, {
+    label: "Ignore label",
+    options: [{ value: "haghs_ignore", label: "haghs_ignore" }, { value: "away", label: "Away" }],
+    value: "haghs_ignore",
+  });
+  const create = dialogContent("ignore", preview("ignore", { create_label: "haghs_ignore" }), t);
+  assert.deepEqual(create.lines, [EN.panel_dialog_ignore_create]);
+  assert.equal(create.box.main, EN.panel_dialog_gain_unknown); // no complete calculation: no gain
+});
+
+test("unignore says when the entity counts again; enable names the reload or the restart", () => {
+  const unignore = dialogContent("unignore", preview("unignore", { label: HAGHS_IGNORE, would_count: true }), t);
+  assert.equal(unignore.title, "Stop ignoring \"Garage door battery\"?");
+  assert.deepEqual(unignore.notes, [EN.panel_dialog_would_count]);
+  assert.equal(unignore.confirm, "Undo");
+  assert.deepEqual(dialogContent("unignore", preview("unignore", { label: HAGHS_IGNORE, would_count: false }), t).notes,
+    []);
+  const reload = dialogContent("enable", preview("enable", { reload_after_s: 30 }), t);
+  assert.deepEqual(reload.notes, ["After enabling, Home Assistant reloads the integration (about 30 s)."]);
+  assert.equal(reload.confirm, "Enable");
+  assert.deepEqual(dialogContent("enable", preview("enable"), t).notes, [EN.panel_dialog_enable_restart]);
+  assert.throws(() => dialogContent("delete_entity", preview("enable"), t), /unknown action/);
+});
+
+test("a gain of 0 names why (the gain engine's reason)", () => {
+  const blocked = { ...GAIN, points: 0, score_after: 89, application_after: 85, blocked_by: "rounding" };
+  assert.equal(gainLine(blocked, t), `Gain: application 84 → 85, global 89 → 89 (0) · ${EN.panel_blocked_rounding}`);
+});
+
+test("errors: the panel's text, Home Assistant's message only where it has one", () => {
+  assert.equal(errorText({ code: "device_disabled", message: "device_disabled" }, t), EN.panel_error_device_disabled);
+  assert.equal(errorText({ code: "ha_refused", message: "Config entry is disabled" }, t),
+    `${EN.panel_error_ha_refused} Home Assistant says: Config entry is disabled`);
+  assert.equal(errorText({}, t), EN.panel_error_error);
+});
+
+test("after enabling the dialog says when Home Assistant reloads; the other actions just close", () => {
+  assert.equal(doneNote("enable", { ok: true, reload_after_s: 30 }, t),
+    "Enabled. Home Assistant reloads the integration in about 30 s; the entity is back after that.");
+  assert.equal(doneNote("enable", { ok: true, reload_after_s: null }, t), EN.panel_enable_done_restart);
+  assert.equal(doneNote("disable", { ok: true }, t), null);
+});
+
+test("the dialog lives on document.body, outside the panel's redrawn page", async () => {
+  const doc = fakeDocument();
+  const opened = openDialog({ title: "T", lines: ["L"], confirm: "Go", cancel: "Cancel", close: "Close" },
+    () => undefined, { doc, dark: false });
+  assert.equal(opened.host.parent, doc.body);
+  assert.equal(opened.dialog.open, true);
+  assert.equal(opened.dialog.getAttribute("aria-labelledby"), "haghs-dialog-title");
+  await button(doc.body, "Cancel").click();
+  assert.equal(await opened.done, false);
+  assert.equal(doc.body.children.length, 0);
+});
+
+test("destructive confirmations use the theme's error colour and never take the first focus", () => {
+  const doc = fakeDocument();
+  const destructive = openDialog({ title: "Delete?", confirm: "Delete", cancel: "Cancel", close: "Close",
+    destructive: true }, () => undefined, { doc, dark: true });
+  const confirm = button(doc.body, "Delete");
+  assert.equal(confirm.className, "danger");
+  assert.notEqual(confirm.autofocus, true);
+  assert.equal(destructive.host.classList.contains("dark"), true);
+  assert.match(DIALOG_STYLES, /button\.danger \{[^}]*background: var\(--error-color/);
+  const plain = openDialog({ title: "Disable?", confirm: "Disable", cancel: "Cancel", close: "Close" },
+    () => undefined, { doc, dark: false });
+  assert.equal(button(plain.host, "Disable").className, "primary");
+  assert.equal(button(plain.host, "Disable").autofocus, true);
+});
+
+test("a refusal stays in the dialog for another try; a done note replaces the content", async () => {
+  const doc = fakeDocument();
+  let attempts = 0;
+  const opened = openDialog({ title: "Enable?", lines: ["Body"], confirm: "Enable", cancel: "Cancel", close: "Close",
+    working: "Working…" }, async () => {
+    attempts += 1;
+    if (attempts === 1) throw new DialogError("The device is disabled.");
+    return "Enabled. Reload in 30 s.";
+  }, { doc, dark: false });
+  await button(doc.body, "Enable").click();
+  const error = all(doc.body, (item) => item.className === "error")[0];
+  assert.equal(error.textContent, "The device is disabled.");
+  assert.equal(button(doc.body, "Cancel").disabled, false);
+  await button(doc.body, "Enable").click();
+  await settle();
+  const texts = byTag(opened.dialog, "p").map((item) => item.textContent);
+  assert.deepEqual(texts, ["Enabled. Reload in 30 s."]);
+  assert.throws(() => button(doc.body, "Cancel"));
+  await button(doc.body, "Close").click();
+  assert.equal(await opened.done, true);
+  assert.equal(doc.body.children.length, 0);
+});
+
+test("the error dialog has one Close button", async () => {
+  const doc = fakeDocument();
+  const opened = openErrorDialog("Ignore", "This entity is no longer a zombie.", "Close", { doc, dark: false });
+  assert.deepEqual(byTag(doc.body, "button").map((item) => item.textContent), ["Close"]);
+  const texts = byTag(doc.body, "p").filter((item) => item.className !== "error").map((item) => item.textContent);
+  assert.deepEqual(texts, ["This entity is no longer a zombie."]);
+  await button(doc.body, "Close").click();
+  await opened.done;
+  assert.equal(doc.body.children.length, 0);
+});
+
+test("Escape closes like Cancel", async () => {
+  const doc = fakeDocument();
+  let prevented = false;
+  const opened = openDialog({ title: "T", confirm: "Go", cancel: "Cancel", close: "Close" }, () => undefined,
+    { doc, dark: false });
+  await opened.dialog.dispatch("cancel", { preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(await opened.done, false);
+});
+
+test("every panel_* key named in the action modules exists in English", () => {
+  for (const file of ["dialogs.js", "row-actions.js"]) {
+    const source = readFileSync(new URL(file, FRONTEND), "utf8");
+    for (const [key] of source.matchAll(/(?<=["`])panel_[a-z0-9_]+(?=["`])/g)) {
+      if (!key.endsWith("_")) assert.ok(key in EN, `${file}: ${key}`);
+    }
+  }
+});

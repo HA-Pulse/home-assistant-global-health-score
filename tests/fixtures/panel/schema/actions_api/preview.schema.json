@@ -1,0 +1,154 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "haghs-action-preview/1",
+ "type": "object",
+ "properties": {
+  "format": {
+   "enum": [
+    "haghs-action-preview/1"
+   ]
+  },
+  "action": {
+   "enum": [
+    "ignore",
+    "unignore",
+    "disable",
+    "enable"
+   ]
+  },
+  "entity_id": {
+   "type": "string"
+  },
+  "name": {
+   "type": "string"
+  },
+  "integration": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "area_name": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "gain": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "points": {
+     "type": "integer"
+    },
+    "score_before": {
+     "type": "integer"
+    },
+    "score_after": {
+     "type": "integer"
+    },
+    "application_before": {
+     "type": "integer"
+    },
+    "application_after": {
+     "type": "integer"
+    },
+    "blocked_by": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "blockers": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "points",
+    "score_before",
+    "score_after",
+    "application_before",
+    "application_after",
+    "blocked_by",
+    "blockers"
+   ],
+   "additionalProperties": false
+  },
+  "label": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "label_id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "label_id",
+    "name"
+   ],
+   "additionalProperties": false
+  },
+  "labels": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "label_id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "label_id",
+     "name"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "create_label": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "would_count": {
+   "type": [
+    "boolean",
+    "null"
+   ]
+  },
+  "reload_after_s": {
+   "type": [
+    "integer",
+    "null"
+   ]
+  }
+ },
+ "required": [
+  "format",
+  "action",
+  "entity_id",
+  "name",
+  "integration",
+  "area_name",
+  "gain",
+  "label",
+  "labels",
+  "create_label",
+  "would_count",
+  "reload_after_s"
+ ],
+ "additionalProperties": false
+}

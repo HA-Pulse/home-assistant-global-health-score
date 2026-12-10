@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib
 import logging
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -26,10 +27,11 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.util.hass_dict import HassKey
 
 from ..const import DOMAIN
 from .actions import ActionLog, async_get_action_log
-from .snapshot import build_snapshot
+from .snapshot import ACTIONS, build_snapshot
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
@@ -45,6 +47,25 @@ PACKAGE_MODULES: tuple[str, ...] = (
     "export",
     "actions_irreversible",
 )
+
+
+# The actions the registered package modules offer (each module's `ACTIONS`); the snapshot's `actions_enabled`.
+DATA_ENABLED_ACTIONS: HassKey[frozenset[str]] = HassKey(f"{DOMAIN}_panel_enabled_actions")
+
+
+def enabled_actions(hass: HomeAssistant) -> frozenset[str]:
+    """The actions of the package modules whose commands are registered in this process (none before)."""
+    return hass.data.get(DATA_ENABLED_ACTIONS, frozenset())
+
+
+def _module_actions(module_names: set[str]) -> frozenset[str]:
+    """The union of `ACTIONS` of these (imported) modules, limited to the actions the snapshot knows."""
+    found: set[str] = set()
+    for name in module_names:
+        offered = getattr(sys.modules.get(name), "ACTIONS", ())
+        if isinstance(offered, tuple):
+            found.update(action for action in offered if action in ACTIONS)
+    return frozenset(found)
 
 
 def _haghs_entry(
@@ -119,7 +140,14 @@ async def ws_snapshot(
     if context is None:
         return
     connection.send_result(
-        msg["id"], build_snapshot(hass, context.entry, context.coordinator, context.log)
+        msg["id"],
+        build_snapshot(
+            hass,
+            context.entry,
+            context.coordinator,
+            context.log,
+            enabled=enabled_actions(hass).__contains__,
+        ),
     )
 
 
@@ -259,6 +287,9 @@ def package_commands(modules: tuple[str, ...] = PACKAGE_MODULES) -> list[Callabl
 async def async_register_commands(hass: HomeAssistant) -> None:
     """Once per process: HA keeps a WebSocket command until it stops.
 
+    Afterwards the snapshot's `actions_enabled` lists the `ACTIONS` of every package module with a registered
+    command.
+
     The package modules are imported in HA's import executor, never in the event loop (HA reports an import of a
     module not yet loaded there as a blocking call). A package command that cannot be registered (e.g. a handler
     without `websocket_command`) is logged and skipped like a module that fails to import.
@@ -266,6 +297,7 @@ async def async_register_commands(hass: HomeAssistant) -> None:
     for command in (*_COMMANDS, *_SHELL_COMMANDS):
         websocket_api.async_register_command(hass, command)
     # A package module that fails to import is logged and skipped there; the shell's own commands are in place.
+    registered: set[str] = set()
     for command in await hass.async_add_import_executor_job(package_commands):
         try:
             websocket_api.async_register_command(hass, command)
@@ -275,3 +307,7 @@ async def async_register_commands(hass: HomeAssistant) -> None:
                 getattr(command, "__qualname__", repr(command)),
                 getattr(command, "__module__", "?"),
             )
+            continue
+        registered.add(str(getattr(command, "__module__", "")))
+    # A package's actions are on in the snapshot once its commands are registered (P4 onwards).
+    hass.data[DATA_ENABLED_ACTIONS] = _module_actions(registered)

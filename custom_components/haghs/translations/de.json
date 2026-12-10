@@ -230,6 +230,18 @@
     "panel_dialog_disable_body": "Home Assistant stoppt diese Entität. HAGHS zählt sie nicht mehr als Zombie.",
     "panel_dialog_disable_undo": "Rückgängig: Ausgenommen › Aktivieren. Danach lädt Home Assistant die Integration neu (etwa 30 s).",
     "panel_dialog_disable_hides": "Das Gerät bleibt offline: Deaktivieren versteckt das Problem, es behebt es nicht.",
+    "panel_dialog_gain_full": "Gewinn: Anwendung {app_before} → {app_after}, gesamt {before} → {after} ({gain})",
+    "panel_dialog_gain_unknown": "Der Gewinn erscheint nach der nächsten vollständigen Berechnung.",
+    "panel_dialog_unignore_title": "\"{name}\" nicht mehr ignorieren?",
+    "panel_dialog_unignore_body": "HAGHS entfernt das Label {label} von dieser Entität. Ab der nächsten Berechnung zählt sie wieder.",
+    "panel_dialog_would_count": "Sie ist gerade nicht verfügbar und zählt deshalb wieder als Zombie.",
+    "panel_dialog_enable_title": "\"{name}\" aktivieren?",
+    "panel_dialog_enable_body": "Home Assistant führt diese Entität wieder aus. Bleibt sie nicht verfügbar, zählt HAGHS sie wieder als Zombie.",
+    "panel_dialog_enable_reload": "Nach dem Aktivieren lädt Home Assistant die Integration neu (etwa {seconds} s).",
+    "panel_dialog_enable_restart": "Home Assistant übernimmt das beim nächsten Neustart.",
+    "panel_enable_done_reload": "Aktiviert. Home Assistant lädt die Integration in etwa {seconds} s neu; danach ist die Entität wieder da.",
+    "panel_enable_done_restart": "Aktiviert. Die Entität ist nach dem nächsten Neustart von Home Assistant wieder da.",
+    "panel_dialog_working": "Wird ausgeführt…",
     "panel_dialog_delete_entity_title": "„{name}“ löschen?",
     "panel_dialog_delete_device_title": "Gerät „{name}“ löschen?",
     "panel_dialog_delete_softer": "Der sanftere Weg ist, es zu deaktivieren.",
@@ -437,6 +449,28 @@
     "backup_missing_unreadable": {
       "title": "Gespeicherte Backup-Zeit nicht lesbar",
       "description": "HAGHS konnte die für „kein Backup erkannt“ gespeicherte Zeit nicht lesen oder verwenden ({path}). Die {days} Tage, bevor das Punkte kostet, beginnen ab jetzt neu; ein schon fälliger Abzug kommt also später. Diese Reparatur verschwindet von selbst, sobald ein funktionierendes Backup zu sehen ist, und beim nächsten Neustart von Home Assistant."
+    },
+    "action_log_unreadable": {
+      "title": "HAGHS konnte das Aktionsprotokoll seines Panels nicht lesen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Bestätigen",
+            "description": "HAGHS konnte das Protokoll der Aktionen aus seinem Panel nicht lesen. Die Datei wurde aufbewahrt und in {aside_path} umbenannt; ein neues Protokoll hat begonnen. Das Panel zeigt die früheren Aktionen nicht mehr an; in Home Assistant hat sich nichts geändert. Du kannst die Datei aus einer Sicherung wiederherstellen, wenn du die Liste brauchst. Sende ab, um diese Meldung zu bestätigen."
+          }
+        }
+      }
+    },
+    "action_log_unreadable_not_moved": {
+      "title": "HAGHS konnte das Aktionsprotokoll seines Panels nicht lesen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Bestätigen",
+            "description": "HAGHS konnte das Protokoll der Aktionen aus seinem Panel nicht lesen und die Datei nicht umbenennen ({store_path}). Damit sie erhalten bleibt, schreibt HAGHS bis zum nächsten Neustart von Home Assistant nicht in die Datei: Aktionen im Panel funktionieren weiter, werden aber nicht aufbewahrt. Prüfe die Datei und das Log und sende dann ab, um diese Meldung zu bestätigen."
+          }
+        }
+      }
     }
   },
   "options": {

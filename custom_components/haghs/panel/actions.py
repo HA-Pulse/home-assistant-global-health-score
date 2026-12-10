@@ -2,14 +2,15 @@
 
 Every write the panel can make goes through `async_run_action`: admin, parameters and target checked against the
 current cycle, confirmation, one call to Home Assistant's own API, an entry in the action log (also for refusals and
-errors), a fresh calculation, and the result. P1b provides the runner and the log; the commands that use it come
-with P4 (reversible) and P7 (irreversible).
+errors), a fresh calculation, and the result. The commands that use it: `actions_api.py` (reversible: recalculate,
+ignore, unignore, disable, enable) and, later, the irreversible ones.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from typing import Any, Literal
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
@@ -54,8 +56,38 @@ ERROR_CODES: tuple[str, ...] = (
 )
 
 
+# The repair of an unreadable action log (one per entry; its own repairs never count in the score, see
+# `HaghsDataUpdateCoordinator._calc_repairs`). The issue id is also the translation key of the moved-aside case.
+ACTION_LOG_UNREADABLE = "action_log_unreadable"
+ACTION_LOG_UNREADABLE_NOT_MOVED = "action_log_unreadable_not_moved"
+
+
 def action_log_key(entry_id: str) -> str:
     return f"{DOMAIN}.actions.{entry_id}"
+
+
+def action_log_issue_id(entry_id: str) -> str:
+    return f"{ACTION_LOG_UNREADABLE}_{entry_id}"
+
+
+class _UnreadableLog(Exception):
+    """The stored log is there but is not a log this version wrote (not ``{"entries": [...]}``)."""
+
+
+def _move_aside(path: str, stamp: str) -> str | None:
+    """Rename the file to ``<path>.unreadable-<stamp>`` (never over an existing file); None when there is no file.
+
+    Runs in the executor. Raises OSError when the file is there but cannot be moved.
+    """
+    if not os.path.exists(path):
+        return None
+    target = f"{path}.unreadable-{stamp}"
+    number = 1
+    while os.path.exists(target):
+        number += 1
+        target = f"{path}.unreadable-{stamp}-{number}"
+    os.rename(path, target)
+    return target
 
 
 class ActionError(Exception):
@@ -73,31 +105,92 @@ class ActionError(Exception):
 
 
 class ActionLog:
-    """The last 500 actions of one entry, nothing older than 365 days, kept in the entry's own Store."""
+    """The last 500 actions of one entry, nothing older than 365 days, kept in the entry's own Store.
+
+    An unreadable log is never overwritten: it is renamed aside with the date and time, a WARNING and a repair say
+    so, and a new log starts. When it cannot be renamed, nothing is saved until Home Assistant restarts.
+    """
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+        self._hass = hass
+        self._entry_id = entry_id
         self._store: Store[dict[str, Any]] = Store(
             hass, ACTION_LOG_VERSION, action_log_key(entry_id)
         )
         self._entries: list[dict[str, Any]] = []
         self._loaded = False
+        self._save_blocked = (
+            False  # the unreadable file could not be moved aside: never write over it
+        )
         self._load_lock = asyncio.Lock()  # two first reads at once load once
 
     async def async_load(self) -> None:
         async with self._load_lock:
             if self._loaded:
                 return
+            entries: list[Any] = []
             try:
                 stored = await self._store.async_load()
-            except Exception:  # an unreadable log must never block the panel; it starts empty
-                _LOGGER.warning(
-                    "HAGHS: The panel action log could not be read; it starts empty", exc_info=True
-                )
-                stored = None
-            entries = stored.get("entries") if isinstance(stored, dict) else None
-            self._entries = [e for e in entries or [] if isinstance(e, dict)]
+                if stored is not None:
+                    found = stored.get("entries") if isinstance(stored, dict) else None
+                    if not isinstance(found, list):
+                        raise _UnreadableLog(f"unexpected content: {type(stored).__name__}")
+                    entries = found
+            except (
+                Exception
+            ) as err:  # an unreadable log must never block the panel; it starts empty
+                await self._async_set_aside(err)
+                entries = []
+            self._entries = [e for e in entries if isinstance(e, dict)]
             self._prune(dt_util.utcnow())
             self._loaded = True
+
+    async def _async_set_aside(self, err: Exception) -> None:
+        """Keep the unreadable file under a new name, warn, raise the repair; or stop saving when it cannot move."""
+        path = self._store.path
+        stamp = dt_util.utcnow().strftime("%Y%m%d-%H%M%S")
+        try:
+            moved = await self._hass.async_add_executor_job(_move_aside, path, stamp)
+        except OSError as move_err:
+            self._save_blocked = True
+            _LOGGER.warning(
+                "HAGHS: The panel action log could not be read and could not be moved aside (%s); it is kept"
+                " as it is and panel actions are not saved until Home Assistant restarts: %s",
+                move_err,
+                path,
+                exc_info=err,
+            )
+            self._async_raise_issue(ACTION_LOG_UNREADABLE_NOT_MOVED, {"store_path": path})
+            return
+        if moved is None:  # nothing on disk to keep (the read failed without a file)
+            _LOGGER.warning(
+                "HAGHS: The panel action log could not be read; it starts empty", exc_info=err
+            )
+            return
+        _LOGGER.warning(
+            "HAGHS: The panel action log could not be read; it was moved aside to %s and a new log starts",
+            moved,
+            exc_info=err,
+        )
+        self._async_raise_issue(ACTION_LOG_UNREADABLE, {"aside_path": moved})
+
+    def _async_raise_issue(self, translation_key: str, placeholders: dict[str, str]) -> None:
+        try:
+            ir.async_create_issue(
+                self._hass,
+                DOMAIN,
+                action_log_issue_id(self._entry_id),
+                is_fixable=True,
+                is_persistent=True,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=translation_key,
+                translation_placeholders=placeholders,
+            )
+        except Exception:  # the repair is a notice only; the panel keeps working
+            _LOGGER.warning(
+                "HAGHS: Could not raise the repair for the unreadable panel action log",
+                exc_info=True,
+            )
 
     def _prune(self, now: datetime) -> None:
         cutoff = now - ACTION_LOG_MAX_AGE
@@ -112,6 +205,7 @@ class ActionLog:
     async def async_remove(self) -> None:
         self._entries = []
         await self._store.async_remove()
+        ir.async_delete_issue(self._hass, DOMAIN, action_log_issue_id(self._entry_id))
 
     def entries(self) -> list[dict[str, Any]]:
         """Oldest first."""
@@ -124,7 +218,8 @@ class ActionLog:
     def append(self, entry: dict[str, Any]) -> None:
         self._entries.append(entry)
         self._prune(dt_util.utcnow())
-        self._store.async_delay_save(lambda: {"entries": self._entries}, 1)
+        if not self._save_blocked:
+            self._store.async_delay_save(lambda: {"entries": self._entries}, 1)
 
     def active_targets(self) -> set[str]:
         """Targets whose last successful lasting action (ignore, disable) was not undone afterwards."""
@@ -199,7 +294,7 @@ async def async_run_action(
     confirmed: Callable[[ActionContext], bool],
     preview: Callable[[ActionContext], Mapping[str, Any]],
     execute: Callable[[ActionContext], Awaitable[None]],
-    refresh: Callable[[], Awaitable[int]],
+    refresh: Callable[[], Awaitable[int | None]],
 ) -> dict[str, Any]:
     """Run one write: check, confirm, execute once, log, recalculate. Returns ``{ok, log_id, rev}``.
 

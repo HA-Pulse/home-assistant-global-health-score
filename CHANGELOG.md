@@ -207,6 +207,47 @@ Files changed: `custom_components/haghs/panel/export.py` (new),
 `tests/js/export-page.test.mjs` (new), `tests/test_panel_shell.py`,
 `tests/js/shell-pages.test.mjs`, `CHANGELOG.md`.
 
+### Panel actions: recalculate, ignore, disable, undo
+
+The first writes of the panel, all reversible and for administrators only.
+Recalculate in the toolbar (at most every 10 seconds per entry); Ignore and
+Disable per zombie; Undo (remove exactly that label) and Enable for the rows
+of one entity in the Excluded list, also for ignores and disables made in
+Home Assistant before. Each action shows a dialog with what changes, the gain
+for the global score (from the score formula) and the way back, and runs only
+after it is confirmed. HAGHS changes the entity's labels or its disabled state
+through Home Assistant's entity registry, the same change Home Assistant's own
+entity settings make; Ignore and Disable only for an entity of the current
+zombie list, Undo and Enable only for a row of the Excluded list; Enable is
+refused while the device is disabled and says that Home Assistant reloads the
+integration about 30 seconds later. Without any ignore label, Ignore creates
+the label `haghs_ignore` and adds it to the ignore labels of the entry (as the
+setup does). Every action, also a refused one, goes into the entry's action
+log, and HAGHS calculates again right after it. An action log that cannot be
+read is no longer started over in place: it is renamed with the date and
+time, a warning and a repair say so, and a new log starts; when it cannot be
+renamed, it is not written until Home Assistant restarts. The repair does not
+count in the score. New administrator-only WebSocket commands
+`haghs/recalculate` and `haghs/action/ignore`, `unignore`, `disable`,
+`enable`; with them the snapshot's `actions_enabled` turns these five on. The
+shared dialog of the panel (confirmation, preview, error, destructive style
+in the theme's error colour) and the row hooks the zombie and Excluded pages
+use. Texts in English and German.
+Files changed: `custom_components/haghs/panel/actions_api.py` (new),
+`custom_components/haghs/panel/actions.py`,
+`custom_components/haghs/panel/api.py`,
+`custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/frontend/dialogs.js` (new),
+`custom_components/haghs/panel/frontend/row-actions.js` (new),
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`, `docs/cards.md`,
+`tests/test_panel_actions_api.py`,
+`tests/test_panel_action_log_unreadable.py`,
+`tests/fixtures/panel/schema/actions_api/*.schema.json`,
+`tests/js/actions-dialogs.test.mjs`, `tests/js/actions-row.test.mjs`,
+`tests/js/actions-support.mjs` (all new), `CHANGELOG.md`.
+
 ### Release v2.6.0b1
 
 Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with

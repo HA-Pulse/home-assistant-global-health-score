@@ -230,6 +230,18 @@
     "panel_dialog_disable_body": "Home Assistant stops this entity. HAGHS no longer counts it as a zombie.",
     "panel_dialog_disable_undo": "Undo: Excluded › Enable. After enabling, Home Assistant reloads the integration (about 30 s).",
     "panel_dialog_disable_hides": "The device stays offline: disabling hides the problem, it does not fix it.",
+    "panel_dialog_gain_full": "Gain: application {app_before} → {app_after}, global {before} → {after} ({gain})",
+    "panel_dialog_gain_unknown": "The gain shows after the next complete calculation.",
+    "panel_dialog_unignore_title": "Stop ignoring \"{name}\"?",
+    "panel_dialog_unignore_body": "HAGHS removes the label {label} from this entity. From the next calculation it counts again.",
+    "panel_dialog_would_count": "It is unavailable right now, so it counts as a zombie again.",
+    "panel_dialog_enable_title": "Enable \"{name}\"?",
+    "panel_dialog_enable_body": "Home Assistant runs this entity again. If it stays unavailable, HAGHS counts it as a zombie again.",
+    "panel_dialog_enable_reload": "After enabling, Home Assistant reloads the integration (about {seconds} s).",
+    "panel_dialog_enable_restart": "Home Assistant applies this after its next restart.",
+    "panel_enable_done_reload": "Enabled. Home Assistant reloads the integration in about {seconds} s; the entity is back after that.",
+    "panel_enable_done_restart": "Enabled. The entity is back after the next restart of Home Assistant.",
+    "panel_dialog_working": "Working…",
     "panel_dialog_delete_entity_title": "Delete \"{name}\"?",
     "panel_dialog_delete_device_title": "Delete device \"{name}\"?",
     "panel_dialog_delete_softer": "The softer way is to disable it.",
@@ -437,6 +449,28 @@
     "backup_missing_unreadable": {
       "title": "保存されたバックアップ時刻を読み取れません",
       "description": "HAGHS は「バックアップが検出されません」用に保存した時刻を読み取れないか使用できませんでした ({path})。減点までの {days} 日間は今から再開するため、すでに発生していた減点は後になります。この修復は、正常なバックアップが確認されるか、Home Assistant を次に再起動すると自動的に消えます。"
+    },
+    "action_log_unreadable": {
+      "title": "HAGHS could not read the action log of its panel",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Confirm",
+            "description": "HAGHS could not read the log of the actions made in its panel. The file was kept and renamed to {aside_path}; a new log has started. The panel no longer lists the earlier actions; nothing in Home Assistant changed. You can restore the file from a backup if you need the list. Submit to confirm this message."
+          }
+        }
+      }
+    },
+    "action_log_unreadable_not_moved": {
+      "title": "HAGHS could not read the action log of its panel",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Confirm",
+            "description": "HAGHS could not read the log of the actions made in its panel and could not rename the file ({store_path}). To keep it, HAGHS does not write to the file until Home Assistant restarts: panel actions still work, but they are not kept. Check the file and the log, then submit to confirm this message."
+          }
+        }
+      }
     }
   },
   "options": {

@@ -105,7 +105,49 @@ What helps most, zombie groups, the Excluded list, history and coverage. Planned
 
 ### Actions
 
-Recalculate, ignore, disable and undo, all reversible. Planned for v2.6.0b2.
+Recalculate, Ignore, Disable and their undo. Every action can be taken back, asks for confirmation (except
+Recalculate, which changes no data) and goes through Home Assistant's own entity registry, the same change Home
+Assistant's entity settings make. Only administrators can run them.
+
+- **Recalculate** (the toolbar icon): calculates the score now instead of at the next interval. At most once every
+  10 seconds per HAGHS entry; a recalculation is not a move of the score by itself.
+- **Ignore** (per zombie): adds the ignore label to the entity, so HAGHS stops counting it. The label is the first of
+  your ignore labels; with several, the dialog lets you pick one. Without any ignore label, the dialog says that HAGHS
+  creates the label `haghs_ignore` and adds it to the ignore labels of this entry (the entry reloads); undoing the
+  Ignore later leaves that label and the setting in place.
+- **Disable** (per zombie): disables the entity in Home Assistant (`disabled by: user`). The dialog says that this
+  hides the problem and does not fix it: the device stays offline.
+- **Undo** in the Excluded list, only for rows of exactly one entity, also for ignores and disables made in Home
+  Assistant before HAGHS: **Undo** removes exactly the row's label from the entity; **Enable** enables the entity
+  again. Home Assistant then reloads the entity's integration after about 30 seconds (the dialog says so; an
+  integration that cannot reload needs a restart). Enable is refused while the entity's device or integration entry
+  is disabled. Labels on a device or area, patterns and disabled devices or entries link to their place instead.
+- **Only what HAGHS shows:** Ignore and Disable work only on an entity of the current zombie list that is still
+  counted, Undo and Enable only on a row of the Excluded list. Ignore and Disable wait for a complete calculation
+  (`incomplete` until then). The dialog shows what changes and the gain for the global score, computed with the
+  score formula itself.
+- **One at a time:** one action per HAGHS entry runs at a time (`busy` otherwise). After each action HAGHS
+  calculates again, so the page shows the new score at once.
+- **Action log:** every action, also a refused or failed one, is kept in the entry's action log (the last 500, at
+  most one year; removed with the entry). The Excluded list marks rows set in HAGHS. A log that cannot be read is
+  never overwritten: HAGHS renames it to `haghs.actions.<entry id>.unreadable-<date>-<time>` in Home Assistant's
+  `.storage` folder, logs a warning, raises a repair and starts a new log; if the file cannot be renamed, HAGHS
+  does not write to it until Home Assistant restarts. This repair is HAGHS's own and does not count in the score.
+
+**WebSocket commands of the actions** (administrators only; each takes the `entry_id` of a loaded HAGHS entry).
+Without `confirm: true` a write changes nothing and answers `{"ok": false, "code": "confirm_required",
+"preview": …}` with what the dialog shows (`haghs-action-preview/1`); with it, `{"ok": true, "log_id", "rev"}`.
+
+| Command | Parameters | Result |
+|---|---|---|
+| `haghs/recalculate` | – | `{ok, log_id, rev}`; `rate_limited` within 10 s |
+| `haghs/action/ignore` | `entity_id`, `label_id` (optional), `confirm` | `{ok, log_id, rev}` (`rev` is `null` when the entry reloads for a new ignore label) |
+| `haghs/action/unignore` | `entity_id`, `label_id`, `confirm` | `{ok, log_id, rev}` |
+| `haghs/action/disable` | `entity_id`, `confirm` | `{ok, log_id, rev}` |
+| `haghs/action/enable` | `entity_id`, `confirm` | `{ok, log_id, rev, reload_after_s}` (30, or `null` when Home Assistant needs a restart) |
+
+With these commands the snapshot's `actions_enabled` turns on `recalculate`, `ignore`, `unignore`, `disable` and
+`enable`.
 
 ### Settings
 
