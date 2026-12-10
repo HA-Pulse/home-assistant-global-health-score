@@ -100,6 +100,10 @@ def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
             "entries": entries,
         },
         require_admin=True,
+        # The gear on a HAGHS entry opens the panel (`/haghs?config_entry=<id>`) instead of the options dialog; only
+        # while this registration stands (without it the gear opens the options flow as before; HA's frontend also
+        # keeps the options dialog for an entry with a setup problem).
+        config_panel_domain=DOMAIN,
         # The first registration never takes over a panel someone else put at /haghs (it raises instead).
         update=state.registered,
         show_in_sidebar=any(state.entries.values()),

@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, patch
 import jsonschema
 import pytest
 from homeassistant.components import websocket_api
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant.common import MockConfigEntry, MockUser
@@ -378,18 +378,21 @@ async def test_unknown_and_foreign_entries_are_not_found(
         {"type": "haghs/options/set", "changes": {CONF_STALE_THRESHOLD_HOURS: 48}},
     ],
 )
-async def test_an_entry_that_is_not_loaded_says_so(
+async def test_a_disabled_entry_is_not_loaded(
     hass: HomeAssistant, hass_ws_client, message: dict[str, Any]
 ) -> None:
+    """Home Assistant offers no options for a disabled entry either (its row shows "Enable")."""
     client = await _client(hass, hass_ws_client)
     entry = await _entry(hass)
-    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
     options = dict(entry.options)
     await client.send_json_auto_id({**message, "entry_id": entry.entry_id})
     response = await client.receive_json()
-    assert response["error"] == {"code": "not_loaded", "message": "The HAGHS entry is not loaded"}
+    assert response["error"] == {"code": "not_loaded", "message": "The HAGHS entry is disabled"}
     ERROR.validate(response["error"])
     assert dict(entry.options) == options
+    assert entry.entry_id not in hass.data.get(actions.DATA_ACTION_LOGS, {})  # nothing logged
 
 
 async def test_a_change_during_a_reload_waits_for_it(hass: HomeAssistant, hass_ws_client) -> None:

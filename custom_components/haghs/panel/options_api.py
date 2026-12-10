@@ -4,8 +4,8 @@
 ``changes`` dict, merges it with the stored values and runs it through the options flow's own form schema (the type
 and range checks of HA's data-entry flows) and then `options_schema.validate_options`, so the panel refuses exactly
 what the options flow refuses, with the flow's error keys. A valid change is saved as the options flow saves it
-(`async_update_entry(options=...)`, the update listener reloads the entry) through the write runner, so it lands in the
-action log like every other panel write.
+(`async_update_entry(options=...)`, the update listener reloads a loaded entry) through the write runner, so it lands
+in the action log like every other panel write. Both commands also work for an entry that is not loaded.
 """
 
 from __future__ import annotations
@@ -35,23 +35,26 @@ from .actions import (
     async_run_action,
 )
 
-# P2 makes these public as `api.async_entry_context`; switch at the rebase onto P2.
-from .api import _haghs_entry, _is_loaded
+# P2 makes the entry lookup public (`api.async_entry_context`); switch at the rebase onto P2.
+from .api import _haghs_entry
 
 ACTION = "options"
 # A field the form schema refuses (wrong type, out of range, unknown key): the fixed error code of SPEC D.2.
 INVALID = "invalid_format"
-# How long a command waits for a reload of the entry (saving options reloads it) before it answers `not_loaded`.
+# How long a command waits for a running setup or reload of the entry (saving options reloads it).
 RELOAD_WAIT_S = 30
 
 
 async def _async_entry_context(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> tuple[ConfigEntry, ActionLog] | None:
-    """The loaded HAGHS entry of the message and its action log, or None after sending the error.
+    """The HAGHS entry of the message and its action log, or None after sending the error.
 
+    Unlike the other panel commands, the settings work for an entry that is not loaded (setup error, setup retry,
+    unloaded), as the options flow does: the settings are how a user repairs such an entry. A disabled entry is
+    `not_loaded`: Home Assistant offers no options for it either (its row shows "Enable" instead of the gear).
     Saving reloads the entry in a task of its own; a command that arrives meanwhile (the next field the user changed)
-    waits for that reload instead of answering `not_loaded`.
+    waits for that reload, so no change lands between the unload and the new setup.
     """
     entry = _haghs_entry(hass, connection, msg)
     if entry is None:
@@ -61,11 +64,11 @@ async def _async_entry_context(
             async with asyncio.timeout(RELOAD_WAIT_S), entry.setup_lock:
                 pass
         except TimeoutError:
-            pass  # still reloading: the loaded check below answers
-    log = await async_get_action_log(hass, entry.entry_id)
-    if not _is_loaded(connection, msg, entry):
+            pass  # still reloading: answer with the entry as it is
+    if entry.disabled_by is not None:
+        connection.send_error(msg["id"], "not_loaded", "The HAGHS entry is disabled")
         return None
-    return entry, log
+    return entry, await async_get_action_log(hass, entry.entry_id)
 
 
 def _form_input(values: Mapping[str, Any]) -> dict[str, Any]:
@@ -170,12 +173,14 @@ async def ws_options_set(
         ctx.before, ctx.after = _changed(stored, values)
 
     async def execute(ctx: ActionContext) -> None:
-        # As the options flow saves: the update listener reloads the entry.
+        # As the options flow saves: a loaded entry's update listener reloads it; an entry that is not loaded has no
+        # listener and takes the options at its next setup (a setup retry, or the user's reload), as after the flow.
         hass.config_entries.async_update_entry(entry, options=ctx.extra["values"])
 
     async def refresh() -> int:
-        # The reload the save starts recalculates; nothing to do before it.
-        return entry.runtime_data.result_rev
+        # The reload the save starts recalculates; nothing to do before it (and nothing to do without a coordinator).
+        coordinator = getattr(entry, "runtime_data", None)
+        return coordinator.result_rev if coordinator is not None else 0
 
     try:
         await async_run_action(
