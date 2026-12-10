@@ -217,7 +217,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     "rec_power_unstable": ("bool", "RPi under-voltage detected"),
     "rec_backup_stale": (
         "bool",
-        "`binary_sensor.backups_stale` is on, a schedule is set and the last successful automatic backup is older than `backup_max_age_hours`, or the last backup of the external backup sensor is older than `backup_external_max_age_hours` (`backup_status` is `stale`)",
+        "`binary_sensor.backups_stale` is on, or a schedule is set and the last successful automatic backup is older than `backup_max_age_hours`, or the last backup of the external backup sensor is older than `backup_external_max_age_hours` (`backup_status` is `stale`)",
     ),
     "rec_updates_pending": (
         "bool",
