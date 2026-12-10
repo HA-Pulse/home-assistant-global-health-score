@@ -131,7 +131,33 @@ The Settings tab shows every option of the HAGHS options dialog, with the dialog
 
 ### Export
 
-AI report and zombie CSV. Planned for v2.6.0b2.
+The Export page (the download icon in the top bar) has two cards: a report for an AI assistant and the zombie list as CSV. Home Assistant builds both files from the last complete calculation; the page shows a preview, **Copy** puts the whole file on the clipboard and **Download** saves it under the file name Home Assistant gives (`haghs-report-YYYY-MM-DD.md`, `haghs-zombies-YYYY-MM-DD.csv`). Nothing is sent anywhere. In the companion app, Copy works where a download does not; where the browser offers no clipboard access (Home Assistant without HTTPS), Copy falls back to the browser's copy command and says so if that fails too. Each card reads its file again after every new calculation. Before the first complete calculation after a start, both cards say that there is no complete calculation yet (`incomplete`); other errors show their text with **Try again**.
+
+**Anonymize names** is on by default in both cards. Entity IDs, names, devices, areas, integration titles, labels and ignore patterns become pseudonyms: `sensor.entity_001` and `Entity 001`, `device_001`, `area_001`, `integration_001`, `label_001`, `pattern_001`. Within one file the same original always gets the same pseudonym, and the report and the CSV of the same calculation number the zombies the same way. Domains (`sensor`), integration domains (`zha`), reasons and all numbers stay, so advice still fits. Switch it off to see your real names, for example before you act on the CSV yourself.
+
+**Report for an AI assistant** (format `haghs-report/1`): fixed headings, always English, in this order:
+
+| Heading | Content |
+|---|---|
+| `# HAGHS report` | |
+| `## Summary` | global, hardware and application score, the formula line, when it was computed, zombies, pending updates, backup status, HAGHS and Home Assistant version, whether names are anonymized |
+| `## What moves the score` | every entry of the `score_deductions` attribute (source, pillar, points, count), plus the counts that only inform (dead and empty devices, entities without a unique ID, sensors that have not reported for a while) |
+| `## What helps most` | the gain of each row for the global score and of all rows together; a held bonus |
+| `## Zombies` | total, the device groups with their gain, then the zombies with integration, device, area, reason and since when |
+| `## Excluded` | what is not counted and why (label, pattern, disabled, ignored integration entry, Core lag), with who set it |
+| `## Coverage` | each check: measured, not measured, deferred, failed or off |
+| `## History (30 days)` | the moves of the last 30 days; only once the History page is there (until then the heading is left out) |
+| `## Notes for AI` | fixed notes in the language of Home Assistant: HAGHS computed the score, do not recompute it; what only informs; a zombie is not a deletion order; prefer disabling over deleting; never advise removing an integration a device still uses; check release notes before updates; the report holds no secrets |
+| `## Data` | one JSON block with the same data (scores, `score_deductions`, gains, lists, versions, format id) |
+
+The report lists at most 100 zombies and 100 exclusion rows; the totals stay complete, and the CSV has every zombie. The body is a fixed format: field names stay English like the headings, only the notes are translated. Names show as plain text (no links, images or HTML), entity IDs as code.
+
+**Zombie list (CSV):** every zombie of the last calculation, one row each. Columns (fixed English names): `entity_id`, `name`, `domain`, `integration` (the integration domain), `device`, `area`, `reason`, `since` (ISO 8601 in the time zone of Home Assistant), `group_gain` (what removing every zombie of the same device would bring for the global score). Quoted as RFC 4180 describes: a name with a comma, a quote or a line break stays one field. A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading apostrophe, so a spreadsheet shows it instead of running it as a formula; numbers and times stay as they are. The downloaded file starts with a UTF-8 byte order mark, so spreadsheets read umlauts and accents correctly; the copied text has none.
+
+| Command | Parameters | Result |
+|---|---|---|
+| `haghs/export/report` | `anonymize` (default `true`) | `{markdown, filename}` |
+| `haghs/export/zombies_csv` | `anonymize` (default `true`) | `{csv, filename}` |
 
 ### Delete, install, back up
 

@@ -32,8 +32,8 @@ from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN
-from .actions import ActionError, async_get_action_log
-from .api import _haghs_entry, _is_loaded
+from .actions import ActionError
+from .api import async_entry_context
 from .snapshot import build_snapshot, zombies
 
 if TYPE_CHECKING:
@@ -694,22 +694,21 @@ async def ws_report(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """The AI report (`haghs-report/1`) as markdown with its file name."""
-    entry = _haghs_entry(hass, connection, msg)
-    if entry is None:
-        return
-    # Everything that awaits before the loaded check: the entry could unload meanwhile.
-    log = await async_get_action_log(hass, entry.entry_id)
+    # What does not depend on the entry first; then the entry, its coordinator and its action log.
     notes = await async_notes(hass)
     versions = await async_versions(hass)
-    history = await async_history(hass, entry.entry_id)
-    if not _is_loaded(connection, msg, entry):
+    context = await async_entry_context(hass, connection, msg)
+    if context is None:
         return
+    # Built from the coordinator found loaded above (its last result), even if the entry starts to unload while
+    # the history is read.
+    history = await async_history(hass, context.entry.entry_id)
     try:
         result = build_report(
             hass,
-            entry,
-            entry.runtime_data,
-            log,
+            context.entry,
+            context.coordinator,
+            context.log,
             anonymize=msg["anonymize"],
             notes=notes,
             versions=versions,
@@ -734,11 +733,11 @@ async def ws_zombies_csv(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Every zombie as CSV with its file name."""
-    entry = _haghs_entry(hass, connection, msg)
-    if entry is None or not _is_loaded(connection, msg, entry):
+    context = await async_entry_context(hass, connection, msg)
+    if context is None:
         return
     try:
-        result = build_zombies_csv(hass, entry.runtime_data, anonymize=msg["anonymize"])
+        result = build_zombies_csv(hass, context.coordinator, anonymize=msg["anonymize"])
     except ActionError as err:
         connection.send_error(msg["id"], err.code, str(err))
         return

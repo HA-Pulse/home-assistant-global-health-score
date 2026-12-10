@@ -166,9 +166,13 @@ banner for an entry that is not loaded),
 
 ### Panel export: report for an AI assistant and zombie CSV
 
-Two new administrator-only WebSocket commands build exports from the last
-complete calculation, in Home Assistant and without any outbound call (the
-Export page follows with the panel shell). `haghs/export/report` returns a
+The panel's Export page (download icon in the top bar) shows both files with
+a preview, an anonymize switch per card (on by default), Copy (clipboard,
+with a fallback where Home Assistant runs without HTTPS) and Download (file
+name with the date); in the companion app Copy is the reliable way. Two new
+administrator-only WebSocket commands build the files from the last complete
+calculation, in Home Assistant and without any outbound call.
+`haghs/export/report` returns a
 markdown report (`haghs-report/1`) with fixed English headings (summary,
 what moves the score, what helps most, zombies, excluded, coverage, notes for
 AI, data); the history section follows with the History tab. The notes for
@@ -178,14 +182,21 @@ gains, lists and versions. `haghs/export/zombies_csv` returns every zombie as
 CSV (RFC 4180, `since` in ISO 8601, the device group's gain). Both anonymize
 by default: entity IDs, names, devices, areas, integration titles, labels and
 patterns become stable pseudonyms (`sensor.entity_001`, `device_001`,
-`area_001`); domains, reasons and numbers stay. No score, attribute or option
-changes.
+`area_001`); domains, reasons and numbers stay. A CSV text cell that would
+start a formula gets an apostrophe; names in the report show as plain text.
+No score, attribute or option changes.
 Files changed: `custom_components/haghs/panel/export.py` (new),
+`custom_components/haghs/panel/frontend/pages/export.js`,
+`custom_components/haghs/panel/frontend/pages/export-model.js` (new),
+`custom_components/haghs/panel/frontend/texts.js`,
 `custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
-`tests/panel_fixtures.py`, `tests/fixtures/panel/schema/export/report.schema.json`
-(new), `tests/fixtures/panel/report-sample*.md`,
+`docs/cards.md`, `tests/panel_fixtures.py`,
+`tests/fixtures/panel/schema/export/report.schema.json` (new),
+`tests/fixtures/panel/report-sample*.md`,
 `tests/fixtures/panel/zombies-sample*.csv` (new), `tests/test_panel_export.py`,
-`tests/test_panel_export_fixtures.py` (new), `CHANGELOG.md`.
+`tests/test_panel_export_fixtures.py`, `tests/js/export-model.test.mjs`,
+`tests/js/export-page.test.mjs` (new), `tests/test_panel_shell.py`,
+`tests/js/shell-pages.test.mjs`, `CHANGELOG.md`.
 
 ### Release v2.6.0b1
 
