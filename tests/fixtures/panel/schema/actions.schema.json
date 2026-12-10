@@ -1,0 +1,119 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "haghs-actions/1",
+ "type": "object",
+ "properties": {
+  "format": {
+   "enum": [
+    "haghs-actions/1"
+   ]
+  },
+  "entries": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "ts": {
+      "type": "string"
+     },
+     "user_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "action": {
+      "enum": [
+       "recalculate",
+       "ignore",
+       "unignore",
+       "disable",
+       "enable",
+       "delete_entity",
+       "delete_device",
+       "install_update",
+       "start_backup"
+      ]
+     },
+     "target": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "before": {
+      "type": [
+       "object",
+       "array",
+       "string",
+       "null"
+      ]
+     },
+     "after": {
+      "type": [
+       "object",
+       "array",
+       "string",
+       "null"
+      ]
+     },
+     "result": {
+      "enum": [
+       "ok",
+       "refused",
+       "error",
+       "pending"
+      ]
+     },
+     "error_code": {
+      "enum": [
+       null,
+       "not_found",
+       "not_loaded",
+       "incomplete",
+       "invalid_format",
+       "confirm_required",
+       "not_a_zombie",
+       "not_excluded",
+       "not_removable",
+       "device_disabled",
+       "no_ignore_label",
+       "changed",
+       "rate_limited",
+       "busy",
+       "ha_refused",
+       "error"
+      ]
+     },
+     "undo_of": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "action",
+     "after",
+     "before",
+     "error_code",
+     "id",
+     "result",
+     "target",
+     "ts",
+     "undo_of",
+     "user_id"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "required": [
+  "entries",
+  "format"
+ ],
+ "additionalProperties": false
+}

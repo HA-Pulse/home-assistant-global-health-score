@@ -1,0 +1,66 @@
+[
+ {
+  "code": "not_found",
+  "message": "not_found"
+ },
+ {
+  "code": "not_loaded",
+  "message": "not_loaded"
+ },
+ {
+  "code": "incomplete",
+  "message": "incomplete"
+ },
+ {
+  "code": "invalid_format",
+  "message": "invalid_format"
+ },
+ {
+  "code": "confirm_required",
+  "message": "confirm_required"
+ },
+ {
+  "code": "not_a_zombie",
+  "message": "not_a_zombie"
+ },
+ {
+  "code": "not_excluded",
+  "message": "not_excluded"
+ },
+ {
+  "code": "not_removable",
+  "message": "not_removable"
+ },
+ {
+  "code": "device_disabled",
+  "message": "device_disabled"
+ },
+ {
+  "code": "no_ignore_label",
+  "message": "no_ignore_label"
+ },
+ {
+  "code": "changed",
+  "message": "changed"
+ },
+ {
+  "code": "rate_limited",
+  "message": "rate_limited"
+ },
+ {
+  "code": "busy",
+  "message": "busy"
+ },
+ {
+  "code": "ha_refused",
+  "message": "ha_refused"
+ },
+ {
+  "code": "error",
+  "message": "error"
+ },
+ {
+  "code": "unauthorized",
+  "message": "Unauthorized"
+ }
+]

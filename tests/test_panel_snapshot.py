@@ -1,0 +1,239 @@
+"""The panel snapshot's parts (SPEC D.2) beyond the fixtures: gains, names, groups, exclusions, coverage, updates."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import Mock, patch
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+
+from custom_components.haghs.const import CONF_IGNORED_INTEGRATION_ENTRIES
+from custom_components.haghs.exclusions import Exclusion
+from custom_components.haghs.panel import actions, snapshot
+from custom_components.haghs.scoring import AppTerms, Component, ScoreInputs
+from tests import panel_fixtures as pf
+from tests.factories import deduction
+
+
+def _inputs(**app: Any) -> ScoreInputs:
+    return ScoreInputs(
+        components=(Component("cpu", 90.0), Component("ram", 100.0), Component("disk", 100.0)),
+        app=AppTerms(**app),
+    )
+
+
+def test_formula_line() -> None:
+    assert (
+        snapshot.formula_line(96.666, 84, 89)
+        == "(96.67 \N{MULTIPLICATION SIGN} 0.4) + (84 \N{MULTIPLICATION SIGN} 0.6) \N{RIGHTWARDS ARROW} 89"
+    )
+    assert (
+        snapshot.formula_line(100.0, 99, 99)
+        == "(100 \N{MULTIPLICATION SIGN} 0.4) + (99 \N{MULTIPLICATION SIGN} 0.6) \N{RIGHTWARDS ARROW} 99"
+    )
+    assert (
+        snapshot.formula_line(97.5, 70, 81)
+        == "(97.5 \N{MULTIPLICATION SIGN} 0.4) + (70 \N{MULTIPLICATION SIGN} 0.6) \N{RIGHTWARDS ARROW} 81"
+    )
+
+
+def test_gains_skip_the_formula_terms_and_hold_the_bonus() -> None:
+    inputs = _inputs(repair_count=1, backup_penalty=10, config_bonus=5)
+    found = snapshot.gains(
+        inputs,
+        [
+            deduction("cpu", "hardware", -3.3),
+            deduction("backup_missing", "application", -10),
+            deduction("repairs", "application", -5, 1),
+            deduction("config_bonus", "application", 5),
+            deduction("cap_99", "application", -1),
+            deduction("something_new", "application", -2),
+        ],
+    )
+    assert [(r["source"], r["gain"], r["fix"], r["volatile"]) for r in found["rows"]] == [
+        ("backup_missing", 6, "/config/backup", False),
+        ("repairs", 3, "/config/repairs", False),
+        ("cpu", 2, "/config/hardware", True),
+    ]
+    assert found["held"] == [{"source": "config_bonus", "pillar": "application", "points": 5}]
+    assert (found["together"]["gain"], found["together"]["score_after"]) == (8, 100)
+    assert snapshot.gains(ScoreInputs(complete=False), [deduction("cpu", "hardware", -3)]) == {
+        "rows": [],
+        "together": None,
+        "held": [],
+    }
+
+
+def test_names_prefer_what_home_assistant_shows() -> None:
+    state = SimpleNamespace(attributes={"friendly_name": "Kitchen plug"})
+    entry = SimpleNamespace(name=None, original_name="Plug")
+    assert snapshot._name(state, entry, "sensor.plug") == "Kitchen plug"
+    assert snapshot._name(None, entry, "sensor.plug") == "Plug"
+    assert snapshot._name(SimpleNamespace(attributes={}), None, "sensor.plug") == "sensor.plug"
+
+
+def test_area_without_the_effective_area_helper(hass: HomeAssistant) -> None:
+    """Home Assistant before the helper existed: the entity's area, else its device's."""
+    device = SimpleNamespace(area_id="garage")
+    with patch.object(er, "async_get_effective_area_id", None, create=True):
+        assert snapshot._area_id(hass, SimpleNamespace(area_id=None), device) == "garage"
+        assert snapshot._area_id(hass, SimpleNamespace(area_id="attic"), device) == "attic"
+        assert snapshot._area_id(hass, SimpleNamespace(area_id=None), None) is None
+    assert snapshot._area_id(hass, None, device) is None
+
+
+def test_undo_without_a_device_or_entry() -> None:
+    assert snapshot._undo(Exclusion("disabled_device"), None) == {
+        "kind": "none",
+        "reason": "disabled_device",
+    }
+    assert snapshot._undo(Exclusion("disabled_config_entry"), None) == {
+        "kind": "none",
+        "reason": "disabled_config_entry",
+    }
+    assert snapshot._undo(Exclusion("label", "parent_device", target_id="hub"), None) == {
+        "kind": "link",
+        "path": "/config/devices/device/hub",
+    }
+
+
+async def test_zombie_items_and_groups(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(hass, healthy=60)
+    plug = pf._device(hass, "plug")
+    pf.zombie(hass, "sensor.plug_power", plug.id)
+    pf.zombie(hass, "sensor.plug_energy", plug.id)
+    hub = pf._device(hass, "hub")
+    pf.zombie(hass, "sensor.hub_status", hub.id)
+    er.async_get(hass).async_get_or_create(
+        "sensor", "test_platform", "uid_hub_ok", suggested_object_id="hub_ok", device_id=hub.id
+    )
+    hass.states.async_set("sensor.hub_ok", "1")
+    await pf.cycle(coord)
+    found = snapshot.zombies(hass, coord)
+    by_id = {item["entity_id"]: item for item in found["items"]}
+    assert by_id["sensor.plug_power"]["device_removable"] is True
+    assert by_id["sensor.hub_status"]["device_removable"] is False  # a working entity on the device
+    assert {item["removable"] for item in found["items"]} == {True}  # its entry is not loaded
+    assert [(g["name"], g["count"]) for g in found["groups"]["device"]] == [("Plug", 2), ("Hub", 1)]
+
+    coord.cycle_zombies["sensor.gone"] = {"since": None, "reason": "unavailable"}
+    coord.cycle_zombies["sensor.unknown_reason"] = {"since": None, "reason": None}
+    coord.score_inputs = ScoreInputs(complete=False)
+    found = snapshot.zombies(hass, coord)
+    by_id = {item["entity_id"]: item for item in found["items"]}
+    assert (by_id["sensor.gone"]["removable"], by_id["sensor.gone"]["removable_reason"]) == (
+        False,
+        "still_provided",
+    )
+    assert by_id["sensor.unknown_reason"]["removable_reason"] == "reason_unknown"
+    assert by_id["sensor.gone"]["device_removable"] is False
+    assert {(g["gain"], g["blocked_by"]) for g in found["groups"]["device"]} == {(None, None)}
+
+
+async def test_exclusions_mark_what_haghs_set_and_cap_the_list(
+    hass: HomeAssistant, freezer
+) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf.scenario_exclusions(hass)
+    entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
+    log = actions.ActionLog(hass, pf.HAGHS_ENTRY)
+    await log.async_load()
+    log.append(
+        {
+            "id": "1",
+            "ts": pf.FROZEN,
+            "action": "disable",
+            "result": "ok",
+            "target": "sensor.user_disabled",
+        }
+    )
+    found = snapshot.exclusions(hass, entry, coord, log)
+    set_by = {item["name"]: item["set_by"] for item in found["items"]}
+    assert set_by["sensor.user_disabled"] == "haghs"
+    assert {value for name, value in set_by.items() if name != "sensor.user_disabled"} == {
+        "home_assistant"
+    }
+    total = len(found["items"])
+    with patch.object(snapshot, "EXCLUSION_ITEMS_CAP", 3):
+        capped = snapshot.exclusions(hass, entry, coord, None)
+    assert (len(capped["items"]), capped["truncated"]) == (3, True)
+    assert sum(capped["counts"].values()) == total  # counts stay complete
+
+
+async def test_exclusions_skip_what_is_gone(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(
+        hass, healthy=5, options={CONF_IGNORED_INTEGRATION_ENTRIES: ["deleted"]}
+    )
+    await pf.cycle(coord)
+    coord.data = {
+        **coord.data,
+        "rec_core_lag_ignored": True,
+    }  # the Core update entity left since the cycle
+    entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
+    assert snapshot.exclusions(hass, entry, coord, None) == {
+        "counts": {},
+        "items": [],
+        "truncated": False,
+    }
+
+
+async def test_coverage_tiles(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(hass, healthy=5)
+    hass.states.async_set("binary_sensor.rpi_power_status", "on")
+    coord._failed_informational.add("dead devices")
+    from tests.factories import patch_disk, patch_psi
+
+    with patch_psi(cpu=0.0, memory=0.0, io=None), patch_disk():
+        coord.data = await coord._async_update_data()
+    tiles = {tile["check"]: tile for tile in snapshot.coverage(hass, coord)}
+    assert tiles["io"] == {
+        "check": "io",
+        "status": "not_measured",
+        "detail": None,
+        "reason_key": "io_not_measured",
+    }
+    assert tiles["power"]["status"] == "measured"
+    coord._registries_ready = False
+    coord.score_inputs = ScoreInputs(complete=False)
+    tiles = {tile["check"]: tile for tile in snapshot.coverage(hass, coord)}
+    assert tiles["cpu"]["status"] == "deferred"
+    assert tiles["zombies"] == {
+        "check": "zombies",
+        "status": "deferred",
+        "detail": None,
+        "reason_key": "start",
+    }
+
+
+async def test_updates_and_backup(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(hass, healthy=5)
+    pf.pending_update(hass, "update.home_assistant_core_update", "2026.11.0", "2026.12.0", coord)
+    await pf.cycle(coord)
+    (core,) = snapshot.updates(hass, coord)
+    assert (core["core"], core["counted"], core["supports_backup"]) == (True, True, True)
+    hass.states.async_remove("update.home_assistant_core_update")
+    assert snapshot.updates(hass, coord) == []
+
+    assert snapshot.backup(hass, coord)["can_start"] is False
+    hass.services.async_register("backup", "create_automatic", Mock(return_value=None))
+    assert snapshot.backup(hass, coord) == {
+        "status": coord.data.get("backup_status"),
+        "can_start": True,
+        "reason": None,
+    }
+
+
+async def test_snapshot_of_a_coordinator_without_a_result(hass: HomeAssistant) -> None:
+    coord = await pf._instance(hass, healthy=0)
+    entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
+    found = snapshot.build_snapshot(hass, entry, coord)
+    assert (found["complete"], found["rev"], found["computed_at"]) == (False, 0, None)
+    assert found["scores"] == {"global": 100, "hardware": 100, "application": 100}
+    assert dr.async_get(hass) is not None

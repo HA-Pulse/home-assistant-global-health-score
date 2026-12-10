@@ -1,0 +1,141 @@
+{
+ "actions_enabled": {
+  "delete_device": false,
+  "delete_entity": false,
+  "disable": false,
+  "enable": false,
+  "ignore": false,
+  "install_update": false,
+  "recalculate": false,
+  "start_backup": false,
+  "unignore": false
+ },
+ "backup": {
+  "can_start": false,
+  "reason": "no_backup_service",
+  "status": "unavailable"
+ },
+ "complete": false,
+ "computed_at": "2026-12-09T12:00:00+00:00",
+ "coverage": [
+  {
+   "check": "cpu",
+   "detail": null,
+   "reason_key": null,
+   "status": "deferred"
+  },
+  {
+   "check": "ram",
+   "detail": null,
+   "reason_key": null,
+   "status": "deferred"
+  },
+  {
+   "check": "io",
+   "detail": null,
+   "reason_key": null,
+   "status": "deferred"
+  },
+  {
+   "check": "disk",
+   "detail": null,
+   "reason_key": null,
+   "status": "deferred"
+  },
+  {
+   "check": "power",
+   "detail": null,
+   "reason_key": "power_not_measured",
+   "status": "not_measured"
+  },
+  {
+   "check": "zombies",
+   "detail": 0,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "integrations",
+   "detail": null,
+   "reason_key": null,
+   "status": "deferred"
+  },
+  {
+   "check": "backup",
+   "detail": "none",
+   "reason_key": null,
+   "status": "deferred"
+  },
+  {
+   "check": "updates",
+   "detail": null,
+   "reason_key": null,
+   "status": "deferred"
+  },
+  {
+   "check": "database",
+   "detail": "auto",
+   "reason_key": null,
+   "status": "deferred"
+  },
+  {
+   "check": "repairs",
+   "detail": null,
+   "reason_key": null,
+   "status": "deferred"
+  },
+  {
+   "check": "stale",
+   "detail": 24,
+   "reason_key": "no_watch_labels",
+   "status": "off"
+  },
+  {
+   "check": "dead_devices",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "empty_devices",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "zombie_reasons",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  }
+ ],
+ "exclusions": {
+  "counts": {},
+  "items": [],
+  "truncated": false
+ },
+ "format": "haghs-snapshot/1",
+ "formula": "(100 × 0.4) + (100 × 0.6) → 100",
+ "gains": {
+  "held": [],
+  "rows": [],
+  "together": null
+ },
+ "rev": 2,
+ "scores": {
+  "application": 100,
+  "global": 100,
+  "hardware": 100.0
+ },
+ "updates": [],
+ "zombies": {
+  "denominator": 0,
+  "groups": {
+   "area": [],
+   "device": [],
+   "integration": []
+  },
+  "items": [],
+  "total": 0
+ }
+}

@@ -6,8 +6,9 @@ import voluptuous as vol
 from homeassistant.components.repairs import ConfirmRepairFlow, RepairsFlow
 from homeassistant.core import HomeAssistant
 
-from .config_flow import FALLBACK_SENSORS_SCHEMA, system_monitor_suggestion
+from .config_flow import system_monitor_suggestion
 from .const import IssueIds
+from .options_schema import FALLBACK_SENSORS_SCHEMA
 
 if TYPE_CHECKING:  # type only; not needed at runtime
     from homeassistant.components.repairs import RepairsFlowResult

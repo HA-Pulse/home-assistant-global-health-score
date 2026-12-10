@@ -17,6 +17,43 @@ Files changed: `custom_components/haghs/scoring.py` (new),
 `custom_components/haghs/coordinator.py`, `docs/scoring.md`, `CHANGELOG.md`,
 `tests/test_global_score_rounding.py` (new).
 
+### Panel foundations (no visible change)
+
+Groundwork for the panel of v2.6.0b2; scores, attributes, recommendations and
+the options form stay as they are. The pillar formulas live in one module that
+the coordinator and a new gain engine share ("what does fixing this bring":
+the change of the global score, with the reason when it is 0); why an entity
+is not counted is one exclusion model behind the existing ignore check; the
+options form is built from one option table, which also gives the panel its
+settings schema and the same checks. The coordinator keeps the facts of its
+last cycle in memory (every zombie, every pending update), and the new
+administrator-only WebSocket command `haghs/panel/snapshot` returns them with
+the gains, the exclusions and the coverage of each check. The write layer the
+panel actions will use (one runner, an action log per entry kept for 365 days
+and 500 entries, removed with the entry) has no command yet. Shared test data:
+JSON Schemas and payload fixtures from real coordinator runs, checked in
+Python and JavaScript.
+Files changed: `custom_components/haghs/__init__.py`,
+`custom_components/haghs/config_flow.py`,
+`custom_components/haghs/coordinator.py`,
+`custom_components/haghs/exclusions.py` (new),
+`custom_components/haghs/options_schema.py` (new),
+`custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/actions.py` (new),
+`custom_components/haghs/panel/api.py` (new),
+`custom_components/haghs/panel/snapshot.py` (new),
+`custom_components/haghs/repairs.py`, `custom_components/haghs/scoring.py`,
+`script/gen_docs.py`, `requirements_test.txt`, `requirements_test_min.txt`,
+`tests/fixtures/panel/schema/*.schema.json` (new),
+`tests/fixtures/panel/*.json` (new payload fixtures), `tests/js/schema.mjs`
+(new), `tests/js/panel-payloads.test.mjs` (new), `tests/panel_fixtures.py`
+(new), `tests/test_scoring_formulas.py`, `tests/test_gain_engine.py`,
+`tests/test_gain_invariant_e2e.py`, `tests/test_exclusion_model.py`,
+`tests/test_options_schema.py`, `tests/test_panel_actions.py`,
+`tests/test_panel_api.py`, `tests/test_panel_cycle_facts.py`,
+`tests/test_panel_payloads.py`, `tests/test_panel_snapshot.py` (all new),
+`CHANGELOG.md`.
+
 ### Release v2.6.0b1
 
 Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with

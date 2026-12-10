@@ -1,0 +1,99 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "haghs-options/1",
+ "type": "object",
+ "properties": {
+  "format": {
+   "enum": [
+    "haghs-options/1"
+   ]
+  },
+  "values": {
+   "type": "object"
+  },
+  "schema": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "required": {
+      "type": "boolean"
+     },
+     "section": {
+      "type": "string"
+     },
+     "nullable": {
+      "type": "boolean"
+     },
+     "list": {
+      "type": "boolean"
+     },
+     "selector": {
+      "type": "object"
+     },
+     "default": {
+      "type": [
+       "string",
+       "number",
+       "boolean",
+       "array",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "name",
+     "required",
+     "section",
+     "nullable",
+     "list",
+     "selector"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "sections": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "enum": [
+       "ignore",
+       "zombies_stale",
+       "backup",
+       "measurement",
+       "integrations",
+       "panel"
+      ]
+     },
+     "keys": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "id",
+     "keys"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "ok": {
+   "type": "boolean"
+  },
+  "errors": {
+   "type": "object"
+  }
+ },
+ "required": [
+  "format",
+  "values"
+ ],
+ "additionalProperties": false
+}
