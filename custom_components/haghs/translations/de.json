@@ -242,6 +242,8 @@
     "panel_enable_done_reload": "Aktiviert. Home Assistant lädt die Integration in etwa {seconds} s neu; danach ist die Entität wieder da.",
     "panel_enable_done_restart": "Aktiviert. Die Entität ist nach dem nächsten Neustart von Home Assistant wieder da.",
     "panel_dialog_working": "Wird ausgeführt…",
+    "panel_dialog_unignore_still_excluded": "HAGHS entfernt das Label {label} von dieser Entität. Sie bleibt ausgeschlossen: {reason}.",
+    "panel_ignore_done_reload": "Ignoriert. HAGHS lädt seinen Eintrag mit dem neuen Ignorier-Label neu; danach aktualisiert sich die Seite.",
     "panel_dialog_delete_entity_title": "„{name}“ löschen?",
     "panel_dialog_delete_device_title": "Gerät „{name}“ löschen?",
     "panel_dialog_delete_softer": "Der sanftere Weg ist, es zu deaktivieren.",
@@ -468,6 +470,17 @@
           "confirm": {
             "title": "Bestätigen",
             "description": "HAGHS konnte das Protokoll der Aktionen aus seinem Panel nicht lesen und die Datei nicht umbenennen ({store_path}). Damit sie erhalten bleibt, schreibt HAGHS bis zum nächsten Neustart von Home Assistant nicht in die Datei: Aktionen im Panel funktionieren weiter, werden aber nicht aufbewahrt. Prüfe die Datei und das Log und sende dann ab, um diese Meldung zu bestätigen."
+          }
+        }
+      }
+    },
+    "action_log_newer_version": {
+      "title": "Das Aktionsprotokoll des HAGHS-Panels stammt von einer neueren Version",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Bestätigen",
+            "description": "Das Protokoll der Aktionen aus dem HAGHS-Panel ({store_path}) wurde von einer neueren HAGHS-Version geschrieben und kann von dieser nicht gelesen werden. Es bleibt unverändert: HAGHS schreibt nicht hinein, Aktionen im Panel funktionieren weiter, werden aber erst nach dem nächsten Update von HAGHS wieder aufbewahrt. Sende ab, um diese Meldung zu bestätigen."
           }
         }
       }

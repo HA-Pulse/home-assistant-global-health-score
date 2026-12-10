@@ -137,16 +137,35 @@ async def test_content_this_version_did_not_write_is_unreadable(
     assert _issue(hass) is not None
 
 
-async def test_a_log_of_a_newer_version_is_moved_aside(
-    hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path, freezer
+async def test_a_log_of_a_newer_version_stays_in_place_and_is_never_written_over(
+    hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path, freezer, caplog
 ) -> None:
-    """A downgrade: Home Assistant cannot read a newer store version; it is kept for the newer HAGHS."""
+    """A downgrade: the store of a newer HAGHS stays where it is for that version (review round 1, 3c)."""
     freezer.move_to(NOW)
-    _unreadable(hass_storage, storage_dir)
-    hass_storage[KEY] = {"version": 9, "key": KEY, "data": {"entries": []}}
-    await _load(hass)
-    assert (storage_dir / f"{KEY}.unreadable-20261210-120000").exists()
-    assert _issue(hass).translation_key == "action_log_unreadable"
+    path = _unreadable(hass_storage, storage_dir)
+    hass_storage[KEY] = {"version": 9, "key": KEY, "data": {"entries": [{"id": "newer"}]}}
+    stored = json.loads(json.dumps(hass_storage[KEY]))
+    with caplog.at_level(logging.WARNING):
+        log = await _load(hass)
+    assert log.entries() == []
+    assert path.read_bytes() == UNREADABLE
+    assert _set_aside(storage_dir) == []
+    record = next(r for r in caplog.records if "written by a newer HAGHS version" in r.getMessage())
+    assert record.levelname == "WARNING"
+    issue = _issue(hass)
+    assert (issue.translation_key, issue.translation_placeholders) == (
+        "action_log_newer_version",
+        {"store_path": str(path)},
+    )
+    assert (issue.severity, issue.is_fixable, issue.is_persistent) == (
+        ir.IssueSeverity.WARNING,
+        True,
+        True,
+    )
+    log.append({"id": "1", "ts": NOW, "action": "recalculate", "result": "ok"})
+    await _saved(hass)
+    assert [e["id"] for e in log.entries()] == ["1"]
+    assert hass_storage[KEY] == stored
 
 
 async def test_a_log_that_cannot_be_moved_is_never_written_over(
@@ -237,6 +256,7 @@ def test_the_repair_texts_are_translated() -> None:
     for key, placeholder in (
         (actions.ACTION_LOG_UNREADABLE, "{aside_path}"),
         (actions.ACTION_LOG_UNREADABLE_NOT_MOVED, "{store_path}"),
+        (actions.ACTION_LOG_NEWER_VERSION, "{store_path}"),
     ):
         assert english[key] == strings[key]
         description = english[key]["fix_flow"]["step"]["confirm"]["description"]
@@ -246,3 +266,45 @@ def test_the_repair_texts_are_translated() -> None:
         for language in ("pt-BR", "ja"):
             other = json.loads((folder / "translations" / f"{language}.json").read_text("utf-8"))
             assert other["issues"][key] == english[key], language
+
+
+# --- Review round 1 (P4 code review, 2026-12-10) ----------------------------------------------------------------
+
+
+async def test_a_corrupt_log_home_assistant_set_aside_starts_empty_without_a_rename(
+    hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path, caplog
+) -> None:
+    """Invalid JSON is Home Assistant's case: its Store moves the file to `.corrupt.<time>`, raises its own repair
+    and loads None. HAGHS then starts an empty log and renames nothing (the file below stands for anything left)."""
+    path = storage_dir / KEY
+    path.write_bytes(
+        b'{"version": 1, "data": {"entr'
+    )  # what HA's Store finds unreadable; it loads None
+    assert KEY not in hass_storage
+    with caplog.at_level(logging.WARNING):
+        log = await _load(hass)
+    assert log.entries() == []
+    assert path.read_bytes() == b'{"version": 1, "data": {"entr'
+    assert _set_aside(storage_dir) == []
+    assert _issue(hass) is None
+    assert "action log" not in caplog.text
+    log.append({"id": "1", "ts": NOW, "action": "recalculate", "result": "ok"})
+    await _saved(hass)
+    assert hass_storage[KEY]["data"] == {"entries": log.entries()}
+
+
+@pytest.mark.parametrize("case", ["not-moved", "newer-version"])
+async def test_removing_the_entry_keeps_a_log_file_that_was_kept_for_the_user(
+    hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path, case: str
+) -> None:
+    """The repair asked the user to keep the file: deleting the entry does not delete it (review round 1, 3d)."""
+    path = _unreadable(hass_storage, storage_dir)
+    if case == "newer-version":
+        hass_storage[KEY] = {"version": 9, "key": KEY, "data": {"entries": []}}
+    stored = json.loads(json.dumps(hass_storage[KEY]))
+    with patch.object(actions.os, "rename", side_effect=PermissionError("read-only")):
+        await actions.async_get_action_log(hass, ENTRY)
+    assert _issue(hass) is not None
+    await actions.async_remove_action_log(hass, ENTRY)
+    assert hass_storage[KEY] == stored
+    assert path.read_bytes() == UNREADABLE

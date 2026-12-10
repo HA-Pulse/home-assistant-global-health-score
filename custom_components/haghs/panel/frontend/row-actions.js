@@ -53,6 +53,14 @@ export function gainLine(gain, t) {
   return gain.points === 0 && gain.blocked_by ? `${line} · ${t(`panel_blocked_${gain.blocked_by}`)}` : line;
 }
 
+// What still excludes the entity after Unignore (the preview's `still_excluded`): the label and where it sits.
+export function remainingReason(remaining, t) {
+  const kind = t(`panel_kind_${remaining.kind}`);
+  const label = remaining.label ? ` "${remaining.label.name}"` : "";
+  const via = remaining.via ? ` ${t(`panel_via_${remaining.via}`)}` : "";
+  return `${kind}${label}${via}`;
+}
+
 function target(preview) {
   return [preview.entity_id, preview.integration, preview.area_name].filter(Boolean).join(" · ");
 }
@@ -92,10 +100,13 @@ export function dialogContent(action, preview, t) {
     };
   }
   if (action === "unignore") {
+    const label = preview.label?.name ?? "";
     return {
       ...common,
       title: t("panel_dialog_unignore_title", { name }),
-      lines: [t("panel_dialog_unignore_body", { label: preview.label?.name ?? "" })],
+      lines: [preview.still_excluded
+        ? t("panel_dialog_unignore_still_excluded", { label, reason: remainingReason(preview.still_excluded, t) })
+        : t("panel_dialog_unignore_body", { label })],
       box: { main: null, mono: target(preview) },
       notes: preview.would_count ? [t("panel_dialog_would_count")] : [],
       confirm: t("panel_action_undo"),
@@ -116,8 +127,15 @@ export function dialogContent(action, preview, t) {
   throw new Error(`unknown action ${action}`);
 }
 
-// What the dialog says once the action is done (only Enable: Home Assistant reloads the integration later).
+// Ignore that added a new ignore label to the entry: the entry reloads and calculates then (`rev` null).
+function reloadsEntry(action, result) {
+  return action === "ignore" && result?.rev === null;
+}
+
+// What the dialog says once the action is done: Enable (Home Assistant reloads the integration later) and an Ignore
+// that reloads the HAGHS entry.
 export function doneNote(action, result, t) {
+  if (reloadsEntry(action, result)) return t("panel_ignore_done_reload");
   if (action !== "enable") return null;
   return result?.reload_after_s
     ? t("panel_enable_done_reload", { seconds: result.reload_after_s })
@@ -159,7 +177,8 @@ export async function runAction(ctx, action, params, { doc = globalThis.document
     } catch (error) {
       throw new DialogError(errorText(error, t));
     }
-    ctx.refresh?.();
+    // While the entry reloads, the reload-aware snapshot source updates the page; a refresh now would meet it unloaded.
+    if (!reloadsEntry(action, result)) ctx.refresh?.();
     return doneNote(action, result, t) ?? undefined;
   }, options);
   const ran = await opened.done;

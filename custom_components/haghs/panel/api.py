@@ -49,7 +49,7 @@ PACKAGE_MODULES: tuple[str, ...] = (
 )
 
 
-# The actions the registered package modules offer (each module's `ACTIONS`); the snapshot's `actions_enabled`.
+# The actions whose own command is registered (the snapshot's `actions_enabled`).
 DATA_ENABLED_ACTIONS: HassKey[frozenset[str]] = HassKey(f"{DOMAIN}_panel_enabled_actions")
 
 
@@ -58,14 +58,17 @@ def enabled_actions(hass: HomeAssistant) -> frozenset[str]:
     return hass.data.get(DATA_ENABLED_ACTIONS, frozenset())
 
 
-def _module_actions(module_names: set[str]) -> frozenset[str]:
-    """The union of `ACTIONS` of these (imported) modules, limited to the actions the snapshot knows."""
-    found: set[str] = set()
-    for name in module_names:
-        offered = getattr(sys.modules.get(name), "ACTIONS", ())
-        if isinstance(offered, tuple):
-            found.update(action for action in offered if action in ACTIONS)
-    return frozenset(found)
+def _command_action(command: Callable[..., Any]) -> str | None:
+    """The action a registered command runs: the last part of its type (`haghs/action/ignore` -> `ignore`,
+    `haghs/recalculate` -> `recalculate`), if the snapshot knows it and the command's module offers it (`ACTIONS`)."""
+    command_type = getattr(command, "_ws_command", None)
+    if not isinstance(command_type, str):
+        return None
+    action = command_type.rsplit("/", 1)[-1]
+    offered = getattr(sys.modules.get(str(getattr(command, "__module__", ""))), "ACTIONS", ())
+    return (
+        action if action in ACTIONS and isinstance(offered, tuple) and action in offered else None
+    )
 
 
 def _haghs_entry(
@@ -287,8 +290,7 @@ def package_commands(modules: tuple[str, ...] = PACKAGE_MODULES) -> list[Callabl
 async def async_register_commands(hass: HomeAssistant) -> None:
     """Once per process: HA keeps a WebSocket command until it stops.
 
-    Afterwards the snapshot's `actions_enabled` lists the `ACTIONS` of every package module with a registered
-    command.
+    Afterwards the snapshot's `actions_enabled` turns on each action whose own command registered.
 
     The package modules are imported in HA's import executor, never in the event loop (HA reports an import of a
     module not yet loaded there as a blocking call). A package command that cannot be registered (e.g. a handler
@@ -297,7 +299,7 @@ async def async_register_commands(hass: HomeAssistant) -> None:
     for command in (*_COMMANDS, *_SHELL_COMMANDS):
         websocket_api.async_register_command(hass, command)
     # A package module that fails to import is logged and skipped there; the shell's own commands are in place.
-    registered: set[str] = set()
+    enabled: set[str] = set()
     for command in await hass.async_add_import_executor_job(package_commands):
         try:
             websocket_api.async_register_command(hass, command)
@@ -308,6 +310,7 @@ async def async_register_commands(hass: HomeAssistant) -> None:
                 getattr(command, "__module__", "?"),
             )
             continue
-        registered.add(str(getattr(command, "__module__", "")))
-    # A package's actions are on in the snapshot once its commands are registered (P4 onwards).
-    hass.data[DATA_ENABLED_ACTIONS] = _module_actions(registered)
+        if (action := _command_action(command)) is not None:
+            enabled.add(action)
+    # An action is on in the snapshot once its own command is registered (P4 onwards).
+    hass.data[DATA_ENABLED_ACTIONS] = frozenset(enabled)

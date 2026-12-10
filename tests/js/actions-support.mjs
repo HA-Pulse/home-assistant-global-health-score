@@ -14,7 +14,7 @@ export function preview(action, fields = {}) {
   const value = {
     format: "haghs-action-preview/1", action, entity_id: "sensor.garage_door_battery", name: "Garage door battery",
     integration: "zha", area_name: "Garage", gain: null, label: null, labels: [], create_label: null,
-    would_count: null, reload_after_s: null, ...fields,
+    would_count: null, still_excluded: null, reload_after_s: null, ...fields,
   };
   assert.deepEqual(validate(SCHEMA, value), []);
   return value;

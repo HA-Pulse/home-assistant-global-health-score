@@ -191,3 +191,22 @@ test("a row button runs its action (Undo removes exactly the row's label)", asyn
   assert.deepEqual(ctx.calls[1].params, { entity_id: ITEM.entity_id, label_id: "haghs_ignore", confirm: true });
   assert.equal(ctx.refreshed, 1);
 });
+
+test("an ignore that reloads the entry shows the reload note and leaves the refresh to the reload (review round 1, 3g)",
+  async () => {
+    const doc = fakeDocument();
+    const ctx = context({
+      [`${COMMANDS.ignore} false`]: asked("ignore", { create_label: "haghs_ignore" }),
+      [`${COMMANDS.ignore} true`]: { ok: true, log_id: "a5", rev: null },
+    });
+    const running = runAction(ctx, "ignore", { entity_id: ITEM.entity_id }, { doc });
+    await settle();
+    await button(doc.body, "Ignore").click();
+    await settle();
+    const texts = byTag(doc.body, "p").filter((item) => item.className !== "error").map((item) => item.textContent);
+    assert.deepEqual(texts, [EN.panel_ignore_done_reload]);
+    assert.equal(ctx.refreshed, 0);
+    await button(doc.body, "Close").click();
+    assert.deepEqual(await running, { ok: true, log_id: "a5", rev: null });
+    assert.equal(doc.body.children.length, 0);
+  });

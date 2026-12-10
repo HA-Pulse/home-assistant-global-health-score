@@ -163,3 +163,31 @@ test("every panel_* key named in the action modules exists in English", () => {
     }
   }
 });
+
+test("unignore names what still excludes the entity once its label is gone (review round 1, 3b)", () => {
+  const away = { label_id: "away", name: "Away" };
+  const stays = dialogContent("unignore", preview("unignore", {
+    label: HAGHS_IGNORE, would_count: false,
+    still_excluded: { kind: "label", via: "device", label: away },
+  }), t);
+  assert.deepEqual(stays.lines, [
+    "HAGHS removes the label haghs_ignore from this entity. It stays excluded: Ignore label \"Away\" on the device.",
+  ]);
+  assert.deepEqual(stays.notes, []);
+  const area = dialogContent("unignore", preview("unignore", {
+    label: HAGHS_IGNORE, would_count: false,
+    still_excluded: { kind: "conditional_label", via: "area", label: away },
+  }), t);
+  assert.deepEqual(area.lines, [
+    "HAGHS removes the label haghs_ignore from this entity. It stays excluded: Conditional label \"Away\" on the area.",
+  ]);
+  // Nothing else excludes it: the text stays as it was.
+  assert.deepEqual(dialogContent("unignore", preview("unignore", { label: HAGHS_IGNORE }), t).lines,
+    [format(EN, "panel_dialog_unignore_body", { label: "haghs_ignore" })]);
+});
+
+test("an ignore that reloads the entry says so; the others add no note (review round 1, 3g)", () => {
+  assert.equal(doneNote("ignore", { ok: true, log_id: "a", rev: null }, t), EN.panel_ignore_done_reload);
+  assert.equal(doneNote("ignore", { ok: true, log_id: "a", rev: 4 }, t), null);
+  assert.equal(doneNote("disable", { ok: true, log_id: "a", rev: null }, t), null);
+});

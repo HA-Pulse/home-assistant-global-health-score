@@ -11,7 +11,7 @@ import asyncio
 import json
 from datetime import timedelta
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import jsonschema
 import pytest
@@ -29,7 +29,8 @@ from custom_components.haghs.const import (
     DATA_BOOT_TIME,
     DOMAIN,
 )
-from custom_components.haghs.panel import actions, actions_api, api
+from custom_components.haghs.exclusions import Exclusion
+from custom_components.haghs.panel import actions, actions_api, api, snapshot
 from tests import panel_fixtures as pf
 from tests.test_panel import _patches
 from tests.test_panel_api import _client
@@ -584,22 +585,34 @@ async def test_snapshot_turns_on_the_actions_of_this_package(
     assert api.enabled_actions(hass) == frozenset(actions_api.ACTIONS)
 
 
-def test_enabled_actions_are_the_union_of_the_registered_modules() -> None:
-    """Only actions the snapshot knows; a module without a tuple of ACTIONS adds none."""
+def test_a_command_turns_on_only_its_own_action() -> None:
+    """The action is the last part of the command type, known to the snapshot and offered by the command's module."""
     import sys
     from types import ModuleType
 
-    first = ModuleType("pkg_first")
-    first.ACTIONS = ("ignore", "unknown_action")
-    second = ModuleType("pkg_second")
-    second.ACTIONS = ("delete_entity",)
-    broken = ModuleType("pkg_broken")
-    broken.ACTIONS = "ignore"  # not a tuple
-    with patch.dict(sys.modules, {m.__name__: m for m in (first, second, broken)}):
-        assert api._module_actions({"pkg_first", "pkg_second", "pkg_broken", "pkg_gone"}) == {
-            "ignore",
-            "delete_entity",
-        }
+    module = ModuleType("pkg_first")
+    module.ACTIONS = ("ignore", "unknown_action")
+
+    def command(command_type: Any, module_name: str = "pkg_first") -> Any:
+        handler = Mock(spec=["_ws_command", "__module__"])
+        handler._ws_command = command_type
+        handler.__module__ = module_name
+        return handler
+
+    with patch.dict(sys.modules, {module.__name__: module}):
+        assert api._command_action(command("haghs/action/ignore")) == "ignore"
+        assert (
+            api._command_action(command("haghs/action/unknown_action")) is None
+        )  # not in the snapshot
+        assert (
+            api._command_action(command("haghs/action/disable")) is None
+        )  # not offered by its module
+        assert api._command_action(command("haghs/action/ignore", "pkg_gone")) is None
+        assert api._command_action(command(None)) is None
+    assert api._command_action(actions_api.ws_recalculate) == "recalculate"
+    assert [api._command_action(handler) for handler in actions_api.COMMANDS] == list(
+        actions_api.ACTIONS
+    )
 
 
 async def test_no_actions_before_the_commands_are_registered(hass: HomeAssistant) -> None:
@@ -618,3 +631,120 @@ async def test_a_package_whose_commands_fail_to_register_enables_nothing(
     with patch.object(websocket_api, "async_register_command", side_effect=register):
         await api.async_register_commands(hass)
     assert api.enabled_actions(hass) == frozenset()
+
+
+async def test_an_action_whose_own_command_fails_to_register_stays_off(hass: HomeAssistant) -> None:
+    """One command that cannot register turns off only its own action (review round 1, 3f)."""
+    from homeassistant.components import websocket_api
+
+    def register(_hass: HomeAssistant, command: Any) -> None:
+        if command is actions_api.ws_enable:
+            raise ValueError("refused")
+
+    with patch.object(websocket_api, "async_register_command", side_effect=register):
+        await api.async_register_commands(hass)
+    assert api.enabled_actions(hass) == frozenset({"recalculate", "ignore", "unignore", "disable"})
+
+
+# --- Review round 1 (P4 code review, 2026-12-10) ----------------------------------------------------------------
+
+
+def test_only_an_entity_the_user_disabled_gets_the_enable_undo() -> None:
+    """Disabled by an integration or by Home Assistant: no Enable button (the server refuses it anyway)."""
+    assert snapshot._undo(Exclusion("disabled_entity", disabled_by="user"), None) == {
+        "kind": "enable_entity"
+    }
+    for disabler in ("integration", "hass", None):
+        assert snapshot._undo(Exclusion("disabled_entity", disabled_by=disabler), None) == {
+            "kind": "none",
+            "reason": "disabled_entity",
+        }, disabler
+
+
+async def test_a_preview_is_never_written_to_the_action_log(
+    hass: HomeAssistant, client: Any
+) -> None:
+    """Opening a dialog is no attempt: a refused preview (also busy) leaves the log as it was (review round 1, 3a)."""
+    entry = await _setup(hass)
+    for command, target, params, code in (
+        ("ignore", HEALTHY, {}, "not_a_zombie"),
+        ("disable", HEALTHY, {"confirm": False}, "not_a_zombie"),
+        ("unignore", ZOMBIE, {"label_id": "haghs_ignore"}, "not_excluded"),
+        ("enable", ZOMBIE, {}, "not_excluded"),
+    ):
+        response = await _call(client, command, entry, entity_id=target, **params)
+        assert response["error"]["code"] == code, command
+    lock = actions._writes(hass, entry.entry_id).lock
+    await lock.acquire()
+    try:
+        response = await _call(client, "disable", entry, entity_id=ZOMBIE)
+        assert response["error"]["code"] == "busy"
+    finally:
+        lock.release()
+    assert _log(hass, entry) == []
+    # The same refusal, confirmed, is an attempt and is logged.
+    response = await _call(client, "ignore", entry, entity_id=HEALTHY, confirm=True)
+    assert response["error"]["code"] == "not_a_zombie"
+    assert [(r["action"], r["result"], r["error_code"]) for r in _log(hass, entry)] == [
+        ("ignore", "refused", "not_a_zombie")
+    ]
+
+
+async def test_unignore_names_what_still_excludes_the_entity(
+    hass: HomeAssistant, client: Any
+) -> None:
+    """Another ignore label on the entity or its device keeps it excluded: the preview says so (review round 1, 3b)."""
+    entry = await _setup(hass, zombies=(), labels=("haghs_ignore", "away"))
+    device = pf._device(hass, "garage")
+    pf.zombie(hass, ZOMBIE, device.id, labels={"haghs_ignore", "away"})
+    await entry.runtime_data.async_refresh()
+
+    async def preview() -> dict[str, Any]:
+        found = (await _call(client, "unignore", entry, entity_id=ZOMBIE, label_id="haghs_ignore"))[
+            "result"
+        ]["preview"]
+        _validate(found, "preview")
+        return found
+
+    away = {"label_id": "away", "name": "away"}
+    found = await preview()
+    assert (found["would_count"], found["still_excluded"]) == (
+        False,
+        {"kind": "label", "via": "entity", "label": away},
+    )
+    er.async_get(hass).async_update_entity(ZOMBIE, labels={"haghs_ignore"})
+    dr.async_get(hass).async_update_device(device.id, labels={"away"})
+    found = await preview()
+    assert (found["would_count"], found["still_excluded"]) == (
+        False,
+        {"kind": "label", "via": "device", "label": away},
+    )
+    # Nothing else excludes it: it counts again (unavailable for hours), as before.
+    dr.async_get(hass).async_update_device(device.id, labels=set())
+    found = await preview()
+    assert (found["would_count"], found["still_excluded"]) == (True, None)
+    # The write itself is unchanged: exactly the row's label goes.
+    er.async_get(hass).async_update_entity(ZOMBIE, labels={"haghs_ignore", "away"})
+    await _do(client, "unignore", entry, entity_id=ZOMBIE, label_id="haghs_ignore")
+    assert _labels(hass) == {"away"}
+
+
+async def test_the_dialog_takes_the_area_of_the_device_on_older_home_assistant(
+    hass: HomeAssistant, client: Any
+) -> None:
+    """Without `async_get_effective_area_id`: the entity's own area, else its device's (review round 1, 3e)."""
+    from homeassistant.helpers import area_registry as ar
+
+    entry = await _setup(hass, zombies=())
+    garage = ar.async_get(hass).async_create("Garage")
+    attic = ar.async_get(hass).async_create("Attic")
+    device = pf._device(hass, "garage")
+    dr.async_get(hass).async_update_device(device.id, area_id=garage.id)
+    pf.zombie(hass, ZOMBIE, device.id)
+    await entry.runtime_data.async_refresh()
+    with patch.object(er, "async_get_effective_area_id", None, create=True):
+        found = (await _call(client, "disable", entry, entity_id=ZOMBIE))["result"]["preview"]
+        assert found["area_name"] == "Garage"
+        er.async_get(hass).async_update_entity(ZOMBIE, name="Garage door battery", area_id=attic.id)
+        found = (await _call(client, "disable", entry, entity_id=ZOMBIE))["result"]["preview"]
+        assert found["area_name"] == "Attic"

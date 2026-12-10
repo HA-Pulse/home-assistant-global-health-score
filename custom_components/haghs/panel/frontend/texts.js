@@ -214,6 +214,8 @@ export const EN = Object.freeze({
   panel_enable_done_reload: "Enabled. Home Assistant reloads the integration in about {seconds} s; the entity is back after that.",
   panel_enable_done_restart: "Enabled. The entity is back after the next restart of Home Assistant.",
   panel_dialog_working: "Working…",
+  panel_dialog_unignore_still_excluded: "HAGHS removes the label {label} from this entity. It stays excluded: {reason}.",
+  panel_ignore_done_reload: "Ignored. HAGHS reloads its entry with the new ignore label; the page updates after that.",
   panel_dialog_delete_entity_title: "Delete \"{name}\"?",
   panel_dialog_delete_device_title: "Delete device \"{name}\"?",
   panel_dialog_delete_softer: "The softer way is to disable it.",

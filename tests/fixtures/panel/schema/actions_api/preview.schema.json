@@ -129,6 +129,54 @@
     "null"
    ]
   },
+  "still_excluded": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "kind": {
+     "enum": [
+      "label",
+      "conditional_label"
+     ]
+    },
+    "via": {
+     "enum": [
+      "entity",
+      "device",
+      "parent_device",
+      "area",
+      null
+     ]
+    },
+    "label": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "properties": {
+      "label_id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "label_id",
+      "name"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "kind",
+    "via",
+    "label"
+   ],
+   "additionalProperties": false
+  },
   "reload_after_s": {
    "type": [
     "integer",
@@ -148,6 +196,7 @@
   "labels",
   "create_label",
   "would_count",
+  "still_excluded",
   "reload_after_s"
  ],
  "additionalProperties": false

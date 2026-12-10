@@ -18,7 +18,11 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    Unauthorized,
+    UnsupportedStorageVersionError,
+)
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -60,6 +64,7 @@ ERROR_CODES: tuple[str, ...] = (
 # `HaghsDataUpdateCoordinator._calc_repairs`). The issue id is also the translation key of the moved-aside case.
 ACTION_LOG_UNREADABLE = "action_log_unreadable"
 ACTION_LOG_UNREADABLE_NOT_MOVED = "action_log_unreadable_not_moved"
+ACTION_LOG_NEWER_VERSION = "action_log_newer_version"
 
 
 def action_log_key(entry_id: str) -> str:
@@ -107,8 +112,11 @@ class ActionError(Exception):
 class ActionLog:
     """The last 500 actions of one entry, nothing older than 365 days, kept in the entry's own Store.
 
-    An unreadable log is never overwritten: it is renamed aside with the date and time, a WARNING and a repair say
-    so, and a new log starts. When it cannot be renamed, nothing is saved until Home Assistant restarts.
+    A log that loads but is not one this version wrote (wrong shape or type) is never overwritten: it is renamed
+    aside with the date and time, a WARNING and a repair say so, and a new log starts. When it cannot be renamed,
+    nothing is saved until Home Assistant restarts. A log of a newer HAGHS (a downgrade) stays where it is and
+    nothing is saved over it. Invalid JSON never gets here: Home Assistant's Store moves the file to
+    ``.corrupt.<time>`` itself, raises its own repair and loads nothing, so the log starts empty.
     """
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
@@ -137,6 +145,11 @@ class ActionLog:
                         raise _UnreadableLog(f"unexpected content: {type(stored).__name__}")
                     entries = found
             except (
+                UnsupportedStorageVersionError
+            ) as err:  # a downgrade: the newer HAGHS needs the file again
+                self._keep_newer(err)
+                entries = []
+            except (
                 Exception
             ) as err:  # an unreadable log must never block the panel; it starts empty
                 await self._async_set_aside(err)
@@ -144,6 +157,18 @@ class ActionLog:
             self._entries = [e for e in entries if isinstance(e, dict)]
             self._prune(dt_util.utcnow())
             self._loaded = True
+
+    def _keep_newer(self, err: UnsupportedStorageVersionError) -> None:
+        """Leave the log of a newer HAGHS in place, never write over it, warn and raise the repair."""
+        self._save_blocked = True
+        path = self._store.path
+        _LOGGER.warning(
+            "HAGHS: The panel action log was written by a newer HAGHS version (%s); it is kept as it is and"
+            " panel actions are not saved until HAGHS is updated again: %s",
+            err,
+            path,
+        )
+        self._async_raise_issue(ACTION_LOG_NEWER_VERSION, {"store_path": path})
 
     async def _async_set_aside(self, err: Exception) -> None:
         """Keep the unreadable file under a new name, warn, raise the repair; or stop saving when it cannot move."""
@@ -204,7 +229,10 @@ class ActionLog:
 
     async def async_remove(self) -> None:
         self._entries = []
-        await self._store.async_remove()
+        if (
+            not self._save_blocked
+        ):  # a file kept for the user (not moved, newer version) stays on disk
+            await self._store.async_remove()
         ir.async_delete_issue(self._hass, DOMAIN, action_log_issue_id(self._entry_id))
 
     def entries(self) -> list[dict[str, Any]]:
@@ -298,12 +326,18 @@ async def async_run_action(
 ) -> dict[str, Any]:
     """Run one write: check, confirm, execute once, log, recalculate. Returns ``{ok, log_id, rev}``.
 
-    Raises `ActionError` for every refusal (also logged, except the ``confirm_required`` preview); an unexpected
+    Raises `ActionError` for every refusal (logged for confirmed calls only: a preview is no attempt); an unexpected
     exception is logged with its traceback and becomes ``error``. Only one write per entry runs at a time (``busy``
     otherwise); ``recalculate`` at most every 10 seconds (``rate_limited``). A recalculation that fails after a
     successful write leaves the write ``ok`` and returns ``rev`` None.
     """
     writes = _writes(hass, entry_id)
+    # Only a confirmed call is an attempt; a preview (the dialog opening) never writes to the action log.
+    attempt = confirmed(context)
+
+    def log_attempt(record: dict[str, Any]) -> None:
+        if attempt:
+            log.append(record)
 
     def new_record() -> dict[str, Any]:
         return {
@@ -320,7 +354,7 @@ async def async_run_action(
         }
 
     if writes.lock.locked():
-        log.append({**new_record(), "result": "refused", "error_code": "busy"})
+        log_attempt({**new_record(), "result": "refused", "error_code": "busy"})
         _LOGGER.info("HAGHS: Panel action %s refused (busy)", context.action)
         raise ActionError("busy")
     async with writes.lock:
@@ -333,26 +367,26 @@ async def async_run_action(
                 if last is not None and now - last < RECALCULATE_INTERVAL:
                     raise ActionError("rate_limited")
             await check(context)
-            if not confirmed(context):
+            if not attempt:
                 raise ActionError("confirm_required", preview=preview(context))
             await execute(context)
         except ActionError as err:
             if err.code == "confirm_required":
                 raise  # a preview, not an attempt: not logged
             record.update(result="refused", error_code=err.code, before=context.before)
-            log.append(record)
+            log_attempt(record)
             _LOGGER.info("HAGHS: Panel action %s refused (%s)", context.action, err.code)
             raise
         except (HomeAssistantError, ValueError, Unauthorized) as err:
             record.update(result="refused", error_code="ha_refused", before=context.before)
-            log.append(record)
+            log_attempt(record)
             _LOGGER.info(
                 "HAGHS: Home Assistant refused the panel action %s: %s", context.action, err
             )
             raise ActionError("ha_refused", str(err)) from err
         except Exception as err:
             record.update(result="error", error_code="error", before=context.before)
-            log.append(record)
+            log_attempt(record)
             _LOGGER.exception("HAGHS: Panel action %s failed", context.action)
             raise ActionError("error") from err
         if context.action == "recalculate":

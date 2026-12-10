@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+import attr
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import RELOAD_AFTER_UPDATE_DELAY, ConfigEntry
@@ -37,6 +38,7 @@ from ..scoring import Change, apply_change, gain
 from . import actions
 from .actions import ActionContext, ActionError, ActionLog
 from .api import async_entry_context
+from .snapshot import _area_id
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
@@ -87,11 +89,8 @@ def _where(hass: HomeAssistant, reg_entry: er.RegistryEntry) -> dict[str, Any]:
         or reg_entry.original_name
         or reg_entry.entity_id
     )
-    area_id = (
-        er.async_get_effective_area_id(hass, reg_entry)
-        if hasattr(er, "async_get_effective_area_id")
-        else reg_entry.area_id
-    )
+    device = dr.async_get(hass).async_get(reg_entry.device_id) if reg_entry.device_id else None
+    area_id = _area_id(hass, reg_entry, device)  # older cores: the entity's area, else its device's
     area = ar.async_get(hass).async_get_area(area_id) if area_id else None
     return {
         "name": str(name),
@@ -146,6 +145,7 @@ def _preview(context: ActionContext, **fields: Any) -> dict[str, Any]:
         "labels": [],
         "create_label": None,
         "would_count": None,
+        "still_excluded": None,
         "reload_after_s": None,
     }
     base.update(context.extra.get("where", {}))
@@ -350,14 +350,31 @@ class _Unignore(_Action):
             or label_id not in reg_entry.labels
         ):
             raise _refused("not_excluded")
-        context.extra.update(where=_where(self.hass, reg_entry), label_id=label_id)
+        # What still excludes the entity once this label is gone: another ignore label on it, its device, parent
+        # device or area (a pattern or a disabled entity would have made this row a different kind).
+        without = attr.evolve(reg_entry, labels=set(reg_entry.labels) - {label_id})
+        context.extra.update(
+            where=_where(self.hass, reg_entry),
+            label_id=label_id,
+            remaining=self.coord.exclusion_for(entity_id, without),
+        )
         context.before = {"labels": sorted(reg_entry.labels)}
 
     def preview(self, context: ActionContext) -> dict[str, Any]:
+        remaining = context.extra["remaining"]
         return _preview(
             context,
             label=_label_info(self.hass, context.extra["label_id"]),
-            would_count=_would_count(self.hass, self.coord, str(context.target)),
+            would_count=False
+            if remaining is not None
+            else _would_count(self.hass, self.coord, str(context.target)),
+            still_excluded=None
+            if remaining is None
+            else {
+                "kind": remaining.kind,
+                "via": remaining.via,
+                "label": _label_info(self.hass, remaining.label_id),
+            },
         )
 
     async def execute(self, context: ActionContext) -> None:

@@ -234,8 +234,10 @@ def _undo(exclusion: Exclusion, entry: er.RegistryEntry | None) -> dict[str, Any
         return {"kind": "link", "path": f"/config/areas/area/{exclusion.target_id}"}
     if kind == "pattern":
         return {"kind": "options", "key": "ignore_patterns"}
-    if kind == "disabled_entity":
-        return {"kind": "enable_entity"}
+    if kind == "disabled_entity" and exclusion.disabled_by == "user":
+        return {
+            "kind": "enable_entity"
+        }  # only what the user disabled; P4's Enable refuses the rest
     if kind == "disabled_device" and entry is not None and entry.device_id:
         return {"kind": "link", "path": f"/config/devices/device/{entry.device_id}"}
     if kind == "disabled_config_entry" and entry is not None:

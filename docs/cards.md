@@ -121,18 +121,28 @@ Assistant's entity settings make. Only administrators can run them.
   Assistant before HAGHS: **Undo** removes exactly the row's label from the entity; **Enable** enables the entity
   again. Home Assistant then reloads the entity's integration after about 30 seconds (the dialog says so; an
   integration that cannot reload needs a restart). Enable is refused while the entity's device or integration entry
-  is disabled. Labels on a device or area, patterns and disabled devices or entries link to their place instead.
+  is disabled, and is offered only for an entity you disabled (not one an integration or Home Assistant disabled).
+  When another ignore label on the entity, its device or its area still excludes it, the Undo dialog names it.
+  Labels on a device or area, patterns and disabled devices or entries link to their place instead.
 - **Only what HAGHS shows:** Ignore and Disable work only on an entity of the current zombie list that is still
   counted, Undo and Enable only on a row of the Excluded list. Ignore and Disable wait for a complete calculation
   (`incomplete` until then). The dialog shows what changes and the gain for the global score, computed with the
   score formula itself.
 - **One at a time:** one action per HAGHS entry runs at a time (`busy` otherwise). After each action HAGHS
-  calculates again, so the page shows the new score at once.
-- **Action log:** every action, also a refused or failed one, is kept in the entry's action log (the last 500, at
-  most one year; removed with the entry). The Excluded list marks rows set in HAGHS. A log that cannot be read is
-  never overwritten: HAGHS renames it to `haghs.actions.<entry id>.unreadable-<date>-<time>` in Home Assistant's
-  `.storage` folder, logs a warning, raises a repair and starts a new log; if the file cannot be renamed, HAGHS
-  does not write to it until Home Assistant restarts. This repair is HAGHS's own and does not count in the score.
+  calculates again, so the page shows the new score at once. An Ignore that adds a new ignore label reloads the
+  entry instead; the dialog says so and the page updates after the reload.
+- **Action log:** every confirmed action, also a refused or failed one, is kept in the entry's action log (the last
+  500, at most one year; removed with the entry). Opening a dialog (the preview) is not logged. The Excluded list
+  marks rows set in HAGHS.
+- **A damaged action log:** a log that is no valid JSON (for example after an unclean shutdown) is handled by Home
+  Assistant itself: it renames the file to `haghs.actions.<entry id>.corrupt.<time>`, raises its own repair and
+  HAGHS starts an empty log. That repair is Home Assistant's and counts in the score like any other repair. A log
+  that loads but is not one HAGHS wrote (wrong shape or type) is never overwritten: HAGHS renames it to
+  `haghs.actions.<entry id>.unreadable-<date>-<time>` in the `.storage` folder, logs a warning, raises its own repair
+  and starts a new log; if the file cannot be renamed, HAGHS does not write to it until Home Assistant restarts. A
+  log written by a newer HAGHS (after going back a version) stays where it is and is not written until HAGHS is
+  updated again; a repair says so. HAGHS's own repairs do not count in the score. Removing the entry leaves a file
+  that HAGHS kept this way in place.
 
 **WebSocket commands of the actions** (administrators only; each takes the `entry_id` of a loaded HAGHS entry).
 Without `confirm: true` a write changes nothing and answers `{"ok": false, "code": "confirm_required",
