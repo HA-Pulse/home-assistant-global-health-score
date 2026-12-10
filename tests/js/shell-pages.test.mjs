@@ -23,11 +23,11 @@ test("every route has its page module with available and render(ctx)", async () 
 test("P2 ships the overview; the other pages stay hidden until their package", async () => {
   const modules = {};
   for (const page of PAGES) modules[page.id] = await pageModule(page.id);
-  assert.deepEqual(availablePages(modules), ["overview"]);
+  assert.deepEqual(availablePages(modules), ["overview", "settings"]); // P5: settings
 });
 
 test("the stubs say that their content comes later", async () => {
-  for (const id of ["zombies", "excluded", "history", "settings", "export"]) {
+  for (const id of ["zombies", "excluded", "history", "export"]) {
     const source = readFileSync(new URL(`pages/${id}.js`, FRONTEND), "utf8");
     assert.match(source, /export const available = false;/, id);
     assert.match(source, /pendingPage\(ctx, "panel_tab_/, id);
