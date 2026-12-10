@@ -3,7 +3,15 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## Unreleased
+## v2.6.0 (beta v2.6.0b1, 2026-12-11)
+
+### Release v2.6.0b1
+
+Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with
+upgrade notes in `docs/changelog.md`; the FAQ names v2.6.0 among the releases
+with upgrade notes; the README section "UI Integration" names the HAGHS panel.
+Files changed: `custom_components/haghs/manifest.json`, `README.md`,
+`docs/changelog.md`, `docs/faq.md`, `CHANGELOG.md`.
 
 ### Documentation follows v2.6 (doc audit before the beta)
 

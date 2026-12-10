@@ -173,9 +173,11 @@ Planned features, declined items, and completed milestones live in [`ROADMAP.md`
 
 ## UI Integration
 
-> **Short version.** Installation, entity ID and the Lite vs. Pro comparison are in [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
+> **Short version.** Installation, entity ID, the Lite vs. Pro comparison and the HAGHS panel are in [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
 
 HAGHS provides all data as sensor attributes; two ready-to-use dashboard cards show them. Both are wired to `sensor.system_ha_global_health_score`.
+
+Since v2.6.0 HAGHS also brings its own read-only page at `/haghs` for administrators (sidebar item optional), see [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md#the-haghs-panel).
 
 **HAGHS Lite v1.4 (Quick Check):** a compact card for a fast overview, score, sub-scores, and actionable links. Configuration: [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml).
 
