@@ -125,7 +125,7 @@ test("install phases from the update entity", () => {
   assert.deepEqual(installPhase(at({ in_progress: true }), "2", false), { phase: "running", percent: null });
   assert.deepEqual(installPhase(at({ in_progress: 15 }), "2", false), { phase: "running", percent: 15 });
   assert.deepEqual(installPhase(at({ in_progress: false, installed_version: "1" }), "2", false), { phase: "starting", percent: null });
-  assert.deepEqual(installPhase(at({ in_progress: false, installed_version: "1" }), "2", true), { phase: "failed", percent: null });
+  assert.deepEqual(installPhase(at({ in_progress: false, installed_version: "1" }), "2", true), { phase: "unknown", percent: null });
   assert.deepEqual(installPhase(at({ in_progress: false, installed_version: "2" }), "2", true), { phase: "done", percent: 100 });
   assert.deepEqual(installPhase(null, "2", false), { phase: "starting", percent: null });
 });
@@ -138,11 +138,11 @@ test("install phases: a restart (entity unavailable, without attributes or gone)
   assert.deepEqual(installPhase(null, "2", true), running);
   assert.deepEqual(installPhase(undefined, "2", true), running);
   assert.deepEqual(installPhase({ state: "unavailable", attributes: {} }, "2", false), { phase: "starting", percent: null });
-  // Back after the restart: the new version is done, another one (the entity reports again) is a failure.
+  // Back after the restart: the new version is done, another one (the entity reports again) is unknown.
   assert.deepEqual(installPhase({ state: "off", attributes: { installed_version: "2", in_progress: false } }, "2", true),
     { phase: "done", percent: 100 });
   assert.deepEqual(installPhase({ state: "on", attributes: { installed_version: "1", in_progress: false } }, "2", true),
-    { phase: "failed", percent: null });
+    { phase: "unknown", percent: null });
   // Through the subscription: the entity removed (`r`) mid-install, then added back unavailable.
   let states = applyEntityMessage({}, { a: { "update.core": { s: "on", a: { in_progress: true, installed_version: "1" } } } });
   states = applyEntityMessage(states, { r: ["update.core"] });
@@ -208,4 +208,18 @@ test("an action-log entry with the result unknown: 'Result unknown' with a link 
   }
   assert.equal(P7.resultRow(ctx, null), null);
   assert.equal(typeof P7.resultNode, "function");
+});
+
+test("an install with the result unknown: 'Result unknown' with a link to HA's updates page", () => {
+  assert.deepEqual(P7.resultRow(ctx, { action: "install_update", result: "unknown" }), {
+    text: "Result unknown", link: { text: "Open updates", href: "/config/updates" },
+  });
+  for (const result of ["ok", "error", "pending", "refused"]) {
+    assert.equal(P7.resultRow(ctx, { action: "install_update", result }), null);
+  }
+  // The install dialog links to the same page when the update finished without the new version.
+  assert.deepEqual(P7.unknownLink(ctx, "install_update"), { text: "Open updates", href: "/config/updates" });
+  assert.deepEqual(P7.unknownLink(ctx, "start_backup"), { text: "Open backups", href: "/config/backup" });
+  // The dialog no longer calls it a failure: the module has no failure text for an install.
+  assert.ok(!readFileSync(SOURCE, "utf-8").includes("panel_dialog_update_failed"));
 });

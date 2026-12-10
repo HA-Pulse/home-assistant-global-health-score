@@ -336,6 +336,10 @@ automatic backup after it started and `error` only when Home Assistant
 reported it as failed (its backup event); otherwise the new log result
 `unknown` shows "Result unknown" with a link to the backup page, also when
 the backup still ran after two hours.
+An install is `error` only when Home Assistant's call failed; when the new
+version does not show (within a minute, or after a restart) it is `unknown`
+with a link to the updates page, and it turns `ok` once the version shows
+later.
 The snapshot offers each action only while it has a target in the last cycle,
 and its zombie rows (`removable`, `device_removable`) now apply the same Home
 Assistant rules the delete commands check: an entity only when no integration

@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, get_args
 from unittest.mock import AsyncMock, Mock, patch
@@ -284,9 +284,11 @@ async def test_install_unexpected_error_after_the_start(
     assert (record["result"], record["error_code"]) == ("error", "error")
 
 
-async def test_install_error_when_the_version_does_not_arrive(
+async def test_install_unknown_when_the_version_does_not_arrive(
     hass: HomeAssistant, hass_ws_client, measured, quick
 ) -> None:
+    """HA's call returned without an error, but the new version did not show within VERSION_GRACE: unknown, not an
+    error (Deniz, 2026-12-11: an error only when HA reports a failure, like a backup)."""
     client, entry = await setup(hass, hass_ws_client)
     update = await add_update(hass, entry, FakeUpdate("update.zigbee_firmware"))
     with patch.object(FakeUpdate, "async_install", AsyncMock(return_value=None)):
@@ -301,8 +303,8 @@ async def test_install_error_when_the_version_does_not_arrive(
         await settle(hass)
     (record,) = await log_entries(hass, entry)
     assert (record["result"], record["error_code"], record["after"]) == (
-        "error",
-        "error",
+        "unknown",
+        None,
         {"version": "1.3.0", "installed": "1.2.0"},
     )
 
@@ -443,9 +445,10 @@ async def test_core_install_pending_after_restart(
     await settle(hass)
 
 
-async def test_lost_install_with_another_version_is_an_error(
+async def test_lost_install_with_another_version_is_unknown(
     hass: HomeAssistant, hass_ws_client, measured
 ) -> None:
+    """Back after the restart with another version and no install running: HA reported no failure, so unknown."""
     _client, entry = await setup(hass, hass_ws_client)
     log = await actions.async_get_action_log(hass, entry.entry_id)
     log.append(
@@ -468,7 +471,8 @@ async def test_lost_install_with_another_version_is_an_error(
         CORE, "on", {"installed_version": "1.0", "latest_version": "2.0", "in_progress": False}
     )
     irr.resolve_lost(hass, entry.entry_id, log)
-    assert (log.entries()[0]["result"], log.entries()[0]["error_code"]) == ("error", "error")
+    assert (log.entries()[0]["result"], log.entries()[0]["error_code"]) == ("unknown", None)
+    assert log.entries()[0]["after"] == {"version": "2.0", "installed": "1.0"}
 
 
 # --- start_backup ------------------------------------------------------------------------------------------------
@@ -1044,3 +1048,293 @@ async def test_install_sends_the_backup_only_as_ticked(
     assert [install[1] for install in update.installs] == [sent]
     (record,) = await log_entries(hass, entry)
     assert record["before"]["backup"] is sent
+
+
+# --- review round 2: backup times in whole seconds, an install HA reported no failure for is unknown -----------
+
+
+@pytest.mark.parametrize(
+    ("success", "failed", "result"),
+    [
+        (0, None, "ok"),  # HA's success at the attempt time
+        (2, None, "ok"),  # and after it
+        (None, 0, "error"),  # HA's failed event at the attempt time
+        (None, 2, "error"),  # and after it
+    ],
+)
+def test_a_backup_attempt_in_the_start_second_is_the_panels(
+    success: int | None, failed: int | None, result: str
+) -> None:
+    """HA writes the attempt time in whole seconds (`isoformat(timespec="seconds")`); the start has microseconds.
+    An attempt in the same second is the panel's run."""
+    started = datetime(2026, 12, 11, 10, 0, 0, 734512, tzinfo=UTC)
+    attempt = started.replace(microsecond=0)
+
+    def at(seconds: int | None) -> Any:
+        return None if seconds is None else attempt + timedelta(seconds=seconds)
+
+    assert irr._lost_backup_result(started, attempt, at(success), at(failed)) == result
+
+
+@pytest.mark.parametrize(
+    ("succeeds", "result", "error_code"), [(True, "ok", None), (False, "error", "error")]
+)
+async def test_a_lost_backup_whose_attempt_has_whole_seconds_is_finished(
+    hass: HomeAssistant, hass_ws_client, measured, succeeds: bool, result: str, error_code: Any
+) -> None:
+    """The log entry's time has microseconds, HA's sensors only whole seconds, both in the same second."""
+    _client, entry = await setup(hass, hass_ws_client)
+    log = await actions.async_get_action_log(hass, entry.entry_id)
+    start = dt_util.utcnow().replace(microsecond=734512)
+    log.append(
+        {
+            "id": "p",
+            "ts": start.isoformat(),
+            "action": "start_backup",
+            "target": None,
+            "result": "pending",
+        }
+    )
+    attempt = start.replace(microsecond=0)
+    done = attempt + timedelta(seconds=3)
+    backup_sensors(hass, attempt=attempt, success=done if succeeds else start - timedelta(days=1))
+    backup_event(hass, "completed" if succeeds else "failed", done)
+    assert "." not in hass.states.get("sensor.backup_last_attempted_automatic_backup").state
+    irr.resolve_lost(hass, entry.entry_id, log)
+    (record,) = log.entries()
+    assert (record["result"], record["error_code"]) == (result, error_code)
+
+
+async def test_an_unknown_install_turns_ok_when_the_version_shows_later(
+    hass: HomeAssistant, hass_ws_client, measured, quick, caplog
+) -> None:
+    """HA's call returned, the version did not show within VERSION_GRACE: unknown. It shows later: the next
+    snapshot sets the entry to ok (Deniz, 2026-12-11)."""
+    client, entry = await setup(hass, hass_ws_client)
+    update = await add_update(
+        hass, entry, LateUpdate("update.zigbee_firmware", features=UpdateEntityFeature.INSTALL)
+    )
+    response = await ask(
+        client, entry, "install_update", entity_id=update.entity_id, version="1.3.0", confirm=True
+    )
+    assert response["result"]["ok"] is True, response
+    await settle(hass)
+    (record,) = await log_entries(hass, entry)
+    assert (record["result"], record["error_code"]) == ("unknown", None)
+
+    caplog.set_level(logging.INFO)
+    update._attr_installed_version = "1.3.0"
+    update.async_write_ha_state()
+    await client.send_json_auto_id({"type": "haghs/panel/snapshot", "entry_id": entry.entry_id})
+    assert (await client.receive_json())["success"] is True
+    (record,) = await log_entries(hass, entry)
+    assert (record["result"], record["error_code"], record["after"]) == (
+        "ok",
+        None,
+        {"version": "1.3.0", "installed": "1.3.0"},
+    )
+    line = next(r for r in caplog.records if "showed later" in r.getMessage())
+    assert (line.levelno, record["id"] in line.getMessage()) == (logging.INFO, True)
+
+
+async def test_a_lost_install_turns_ok_when_the_version_shows_after_the_restart(
+    hass: HomeAssistant, hass_ws_client, measured
+) -> None:
+    """No follower in this process (HA restarted): back with the old version it is unknown; once the entity
+    reports the target version (a later cycle or the next restart) it is ok."""
+    _client, entry = await setup(hass, hass_ws_client)
+    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log.append(
+        {
+            "id": "a",
+            "ts": dt_util.utcnow().isoformat(),
+            "action": "install_update",
+            "target": CORE,
+            "result": "pending",
+            "after": {"version": "2.0"},
+            "error_code": None,
+        }
+    )
+    hass.states.async_set(
+        CORE, "on", {"installed_version": "1.0", "latest_version": "2.0", "in_progress": False}
+    )
+    irr.resolve_lost(hass, entry.entry_id, log)
+    assert (log.entries()[0]["result"], log.entries()[0]["error_code"]) == ("unknown", None)
+    irr.resolve_lost(hass, entry.entry_id, log)  # nothing new: stays unknown
+    assert log.entries()[0]["result"] == "unknown"
+    hass.states.async_set(CORE, STATE_UNAVAILABLE, {"restored": True})  # the next restart
+    irr.resolve_lost(hass, entry.entry_id, log)
+    assert log.entries()[0]["result"] == "unknown"
+    hass.states.async_set(
+        CORE, "off", {"installed_version": "2.0", "latest_version": "2.0", "in_progress": False}
+    )
+    irr.resolve_lost(hass, entry.entry_id, log)
+    (record,) = log.entries()
+    assert (record["result"], record["error_code"], record["after"]) == (
+        "ok",
+        None,
+        {"version": "2.0", "installed": "2.0"},
+    )
+
+
+async def test_an_unknown_backup_is_never_turned_ok_later(
+    hass: HomeAssistant, hass_ws_client, measured
+) -> None:
+    """Only an install turns from unknown to ok; a backup keeps its rule."""
+    _client, entry = await setup(hass, hass_ws_client)
+    log = await actions.async_get_action_log(hass, entry.entry_id)
+    start = dt_util.utcnow()
+    log.append(
+        {
+            "id": "b",
+            "ts": start.isoformat(),
+            "action": "start_backup",
+            "target": None,
+            "result": "unknown",
+            "after": None,
+            "error_code": None,
+        }
+    )
+    attempt = start + timedelta(seconds=1)
+    backup_sensors(hass, attempt=attempt, success=attempt + timedelta(minutes=2))
+    backup_event(hass, "completed", attempt + timedelta(minutes=2))
+    assert irr.backup_outcome(hass, start) == "ok"  # it would count as ok if it were pending
+    irr.resolve_lost(hass, entry.entry_id, log)
+    (record,) = log.entries()
+    assert (record["result"], record["error_code"]) == ("unknown", None)
+
+
+@pytest.mark.parametrize(
+    ("result", "error_code", "installed"),
+    [
+        ("ok", None, "1.0"),  # another version now: an ok stays ok
+        ("error", "ha_refused", "2.0"),  # the target version now: an error stays an error
+        ("error", "error", "2.0"),
+        ("refused", "ha_refused", "2.0"),
+    ],
+)
+async def test_a_finished_install_is_never_changed_later(
+    hass: HomeAssistant,
+    hass_ws_client,
+    measured,
+    result: str,
+    error_code: Any,
+    installed: str,
+) -> None:
+    _client, entry = await setup(hass, hass_ws_client)
+    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log.append(
+        {
+            "id": "f",
+            "ts": dt_util.utcnow().isoformat(),
+            "action": "install_update",
+            "target": CORE,
+            "result": result,
+            "after": {"version": "2.0", "installed": "x"},
+            "error_code": error_code,
+        }
+    )
+    before = dict(log.entries()[0])
+    hass.states.async_set(
+        CORE, "off", {"installed_version": installed, "latest_version": "2.0", "in_progress": False}
+    )
+    irr.resolve_lost(hass, entry.entry_id, log)
+    assert log.entries()[0] == before
+
+
+async def test_confirm_install_changes_only_an_unknown_install(hass: HomeAssistant) -> None:
+    log = actions.ActionLog(hass, "e")
+    await log.async_load()
+    now = dt_util.utcnow().isoformat()
+    for log_id, action, result, error_code in (
+        ("u", "install_update", "unknown", None),
+        ("b", "start_backup", "unknown", None),
+        ("o", "install_update", "ok", None),
+        ("x", "install_update", "error", "error"),
+        ("p", "install_update", "pending", None),
+    ):
+        log.append(
+            {
+                "id": log_id,
+                "ts": now,
+                "action": action,
+                "result": result,
+                "after": None,
+                "error_code": error_code,
+            }
+        )
+    for log_id in ("b", "o", "x", "p", "missing"):
+        assert log.confirm_install(log_id, after={"changed": True}) is False
+    assert log.confirm_install("u", after={"version": "2", "installed": "2"}) is True
+    assert log.confirm_install("u", after={"changed": True}) is False  # ok now: no further change
+    assert [(e["id"], e["result"], e["error_code"], e["after"]) for e in log.entries()] == [
+        ("u", "ok", None, {"version": "2", "installed": "2"}),
+        ("b", "unknown", None, None),
+        ("o", "ok", None, None),
+        ("x", "error", "error", None),
+        ("p", "pending", None, None),
+    ]
+
+
+async def test_a_backup_that_fails_unexpectedly_after_the_start_is_an_error(
+    hass: HomeAssistant, hass_ws_client, measured, quick, caplog
+) -> None:
+    """HA's call raises something other than HA's own errors after the start: error/error and a warning with the
+    traceback."""
+    client, entry = await setup(hass, hass_ws_client)
+    gate = asyncio.Event()
+
+    async def fail_later() -> None:
+        await gate.wait()
+        raise RuntimeError("bug")
+
+    backup_service(hass, fail_later)
+    response = await ask(client, entry, "start_backup", confirm=True)
+    assert response["result"]["ok"] is True
+    assert (await log_entries(hass, entry))[0]["result"] == "pending"
+    gate.set()
+    await settle(hass)
+    (record,) = await log_entries(hass, entry)
+    assert (record["result"], record["error_code"], record["after"]) == (
+        "error",
+        "error",
+        {"message": "bug"},
+    )
+    line = next(
+        r for r in caplog.records if "The backup started from the panel failed" in r.getMessage()
+    )
+    assert (line.levelno, line.exc_info is not None) == (logging.WARNING, True)
+
+
+async def test_a_follower_that_fails_is_logged_and_its_entry_stays_pending(
+    hass: HomeAssistant, hass_ws_client, measured, quick, caplog
+) -> None:
+    """A bug in the follower itself: logged with the traceback, the follower is gone, the entry stays pending and
+    the next snapshot finishes it from the entity like a lost one."""
+    client, entry = await setup(hass, hass_ws_client)
+    gate = asyncio.Event()
+    update = await add_update(hass, entry, FakeUpdate("update.zigbee_firmware", gate=gate))
+    with patch.object(irr, "_wait_version", AsyncMock(side_effect=RuntimeError("bug"))):
+        response = await ask(
+            client,
+            entry,
+            "install_update",
+            entity_id=update.entity_id,
+            version="1.3.0",
+            confirm=True,
+        )
+        assert response["result"]["ok"] is True, response
+        gate.set()
+        await settle(hass)
+    log_id = response["result"]["log_id"]
+    (record,) = await log_entries(hass, entry)
+    assert (record["id"], record["result"]) == (log_id, "pending")
+    assert irr._followers(hass) == {}
+    line = next(r for r in caplog.records if "Following the panel action" in r.getMessage())
+    assert (line.levelno, line.exc_info is not None, log_id in line.getMessage()) == (
+        logging.ERROR,
+        True,
+        True,
+    )
+    irr.resolve_lost(hass, entry.entry_id, await actions.async_get_action_log(hass, entry.entry_id))
+    assert (await log_entries(hass, entry))[0]["result"] == "ok"

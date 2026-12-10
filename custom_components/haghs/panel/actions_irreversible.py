@@ -391,10 +391,9 @@ async def _follow_install(
         return
     installed = await _wait_version(hass, entity_id, version)
     after = {"version": version, "installed": installed}
-    if installed == version:
-        await _finish(hass, entry_id, log, log_id, "ok", after)
-    else:
-        await _finish(hass, entry_id, log, log_id, "error", after, "error")
+    # HA's call returned without an error: ok once the entity reports the new version, else unknown (an error only
+    # when HA's call failed, like a backup). A version that shows later turns it ok (`resolve_lost`).
+    await _finish(hass, entry_id, log, log_id, "ok" if installed == version else "unknown", after)
 
 
 async def _follow_backup(
@@ -505,36 +504,50 @@ async def _wait_backup_outcome(hass: HomeAssistant, started: datetime) -> Result
 def resolve_lost(hass: HomeAssistant, entry_id: str, log: ActionLog) -> None:
     """Finish pending installs and backups nobody follows in this process (Home Assistant restarted meanwhile).
 
-    An install is ok when the entity now reports the target version, an error when it reports another one and no
-    install runs; anything else stays pending (the entity is not back yet). A backup as `backup_outcome` reads HA's
-    backup entities: ok, error or unknown; pending only while those entities are not back yet.
+    An install is ok when the entity now reports the target version, unknown when it reports another one and no
+    install runs (HA reported no failure); anything else stays pending (the entity is not back yet). An install
+    that ended unknown turns ok once its entity reports the target version (later cycles, or after a restart). A
+    backup as `backup_outcome` reads HA's backup entities: ok, error or unknown; pending only while those entities
+    are not back yet. Nothing else changes a finished entry.
     """
     followers = _followers(hass)
     for record in log.entries():
-        if record.get("result") != "pending" or record.get("id") in followers:
+        if record.get("id") in followers:
             continue
-        started = dt_util.parse_datetime(str(record.get("ts", "")))
-        if record.get("action") == "install_update":
-            state = hass.states.get(str(record.get("target")))
-            if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-                continue
-            if state.attributes.get("in_progress") not in (None, False):
-                continue
-            version = (record.get("after") or {}).get("version")
-            installed = state.attributes.get("installed_version")
-            result: Result = "ok" if installed == version else "error"
-            log.resolve(
-                record["id"],
-                result,
-                after={"version": version, "installed": installed},
-                error_code=None if result == "ok" else "error",
-            )
-        elif record.get("action") == "start_backup" and started is not None:
-            outcome = backup_outcome(hass, started)
+        result = record.get("result")
+        if record.get("action") == "install_update" and result in ("pending", "unknown"):
+            _resolve_install(hass, log, record)
+        elif record.get("action") == "start_backup" and result == "pending":
+            started = dt_util.parse_datetime(str(record.get("ts", "")))
+            outcome = backup_outcome(hass, started) if started is not None else None
             if outcome is not None:
                 log.resolve(
                     record["id"], outcome, error_code="error" if outcome == "error" else None
                 )
+
+
+def _resolve_install(hass: HomeAssistant, log: ActionLog, record: dict[str, Any]) -> None:
+    """A pending install nobody follows: ok or unknown once its entity is back and not installing. An unknown one:
+    ok once its entity reports the target version."""
+    state = hass.states.get(str(record.get("target")))
+    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return
+    version = (record.get("after") or {}).get("version")
+    installed = state.attributes.get("installed_version")
+    after = {"version": version, "installed": installed}
+    if record.get("result") == "unknown":
+        if (
+            version is not None
+            and installed == version
+            and log.confirm_install(record["id"], after=after)
+        ):
+            _LOGGER.info(
+                "HAGHS: Panel action %s finished (ok, the new version showed later)", record["id"]
+            )
+        return
+    if state.attributes.get("in_progress") not in (None, False):
+        return
+    log.resolve(record["id"], "ok" if installed == version else "unknown", after=after)
 
 
 def _lost_backup_result(
@@ -552,8 +565,13 @@ def _lost_backup_result(
     proof: a success at or after that attempt. Error only when HA reported the failure: a `failed` event at or
     after that attempt. Everything else is unknown: no attempt since the start, a later automatic backup (a nightly
     success says nothing about the panel's run), or no report either way.
+
+    HA writes the attempt time in whole seconds (its timestamp sensors use `isoformat(timespec="seconds")`), while
+    the start carries microseconds: the start counts from its whole second, so an attempt in the same second is the
+    panel's.
     """
-    ours = attempt is not None and started <= attempt <= started + BACKUP_ATTEMPT_WINDOW
+    since = started.replace(microsecond=0)
+    ours = attempt is not None and since <= attempt <= started + BACKUP_ATTEMPT_WINDOW
     if ours and success is not None and success >= attempt:
         return "ok"
     if ours and failed_at is not None and failed_at >= attempt:

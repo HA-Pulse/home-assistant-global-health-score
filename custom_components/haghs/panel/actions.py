@@ -40,7 +40,8 @@ ACTION_LOG_MAX_AGE = timedelta(days=365)
 _LASTING = {"ignore": "unignore", "disable": "enable"}
 
 # `unknown`: an action HA went on with whose outcome nobody could follow and HA did not report (a backup the panel
-# started while Home Assistant restarted); never written as a refusal or an error.
+# started while Home Assistant restarted, an update whose new version did not show); never written as a refusal or
+# an error.
 Result = Literal["ok", "refused", "error", "pending", "unknown"]
 # What a pending entry can end as.
 RESOLVED_RESULTS: frozenset[str] = frozenset({"ok", "error", "unknown"})
@@ -345,6 +346,22 @@ class ActionLog:
         for entry in self._entries:
             if entry.get("id") == log_id and entry.get("result") == "pending":
                 entry.update(result=result, after=after, error_code=error_code)
+                self._store.async_delay_save(lambda: {"entries": self._entries}, 1)
+                return True
+        return False
+
+    def confirm_install(self, log_id: str, *, after: Any) -> bool:
+        """Turn an update install that ended ``unknown`` into ``ok``: its entity reports the target version later
+        (a later cycle, or after a restart). The only change a finished entry can get; a backup, an ``ok``, an
+        ``error`` or any other entry stays as it is. Returns whether the entry changed.
+        """
+        for entry in self._entries:
+            if (
+                entry.get("id") == log_id
+                and entry.get("action") == "install_update"
+                and entry.get("result") == "unknown"
+            ):
+                entry.update(result="ok", after=after, error_code=None)
                 self._store.async_delay_save(lambda: {"entries": self._entries}, 1)
                 return True
         return False
