@@ -19,7 +19,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import coordinator as coordinator_module
-from custom_components.haghs.const import DATA_BOOT_TIME, DOMAIN
+from custom_components.haghs.const import CONF_BACKUP_OUTSIDE_HA, DATA_BOOT_TIME, DOMAIN
 from custom_components.haghs.coordinator import (
     HaghsDataUpdateCoordinator,
     _PsiData,
@@ -30,16 +30,40 @@ GB = 1024**3
 DiskUsage = namedtuple("DiskUsage", ["total", "used", "free", "percent"])
 
 
-# Backup Health keys (#218) on an instance without the add-on and without the built-in backup integration:
-# no source, no deduction, no recommendation. Tests that pin the full attribute set add exactly these.
-BACKUP_WITHOUT_SOURCE: dict[str, Any] = {
+# Since #254 (v2.6) an instance without any backup source gets the "no backup detected" recommendation, a repair
+# and, 14 days later, the backup deduction. Pin tests captured before v2.6 keep their exact comparison with dev by
+# setting the switch "backups are made outside Home Assistant" (status user_confirmed: no recommendation, no
+# deduction, as an instance without a source before v2.6); tests/test_backup_health_v26*.py test the new behaviour.
+BACKUP_CONFIRMED_OPTIONS: dict[str, Any] = {CONF_BACKUP_OUTSIDE_HA: True}
+# Backup Health keys (#218, #254) on such an instance: no source, confirmed by the user, no external sensor, no
+# missing time. Tests that pin the full attribute set add exactly these.
+BACKUP_CONFIRMED_ELSEWHERE: dict[str, Any] = {
     "backup_source": "none",
-    "backup_status": "no_source",
+    "backup_status": "user_confirmed",
     "backup_last_success": None,
     "backup_age_hours": None,
     "backup_max_age_hours": None,
     "rec_backup_unverified": False,
+    "backup_missing_since": None,
+    "backup_external_last_success": None,
+    "backup_external_age_hours": None,
+    "backup_external_max_age_hours": None,
 }
+# #256 (v2.6): the Core lag an ignore label or pattern switched off. False on every pinned instance (no Core update
+# entity); tests that pin the full attribute set add exactly this key. tests/test_core_lag_ignore_pins.py tests it.
+CORE_LAG_V26_UNSET: dict[str, Any] = {"rec_core_lag_ignored": False}
+# The #254 keys alone, unset: for pin tests that replace the backup calculation with a plain _BackupResult.
+BACKUP_V26_UNSET: dict[str, Any] = {
+    "backup_missing_since": None,
+    "backup_external_last_success": None,
+    "backup_external_age_hours": None,
+    "backup_external_max_age_hours": None,
+}
+
+
+def deduction(source: str, pillar: str, points: float, count: int | None = None) -> dict[str, Any]:
+    """One expected `score_deductions` entry, written out so pin tests compare the attribute exactly."""
+    return {"source": source, "pillar": pillar, "points": points, "count": count}
 
 
 def make_coordinator(
@@ -132,3 +156,8 @@ def via(parent: dr.DeviceEntry) -> dict[str, Any]:
     if _HAS_VIA_DEVICE_ID:
         return {"via_device_id": parent.id}
     return {"via_device": next(iter(parent.identifiers))}
+
+
+def device_check(result: Any) -> tuple[list[str], int]:
+    """``(names, count)`` of a dead or empty device check result (``_DeviceList``), compared exactly."""
+    return (result.names, result.count)

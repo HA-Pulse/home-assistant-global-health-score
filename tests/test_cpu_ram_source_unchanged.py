@@ -2,7 +2,8 @@
 
 The pins in tests/data/cpu_ram_source_dev.json are the complete results of the same scenarios on dev
 bcc2e46 before this change, captured on a clean checkout of that commit without PR code, clock frozen at
-FROZEN. Only the two new keys are added; their values are compared exactly.
+FROZEN. Only the two new keys are added; their values are compared exactly. Keys added later (Backup Health,
+`score_deductions`) are compared exactly too.
 """
 
 from __future__ import annotations
@@ -14,13 +15,50 @@ import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.haghs.const import CONF_CPU_SENSOR, CONF_RAM_SENSOR, CONF_STORAGE_TYPE
-from tests.factories import BACKUP_WITHOUT_SOURCE, GB, make_coordinator, patch_disk, patch_psi
+from tests.factories import (
+    BACKUP_CONFIRMED_ELSEWHERE,
+    BACKUP_CONFIRMED_OPTIONS,
+    CORE_LAG_V26_UNSET,
+    GB,
+    deduction,
+    make_coordinator,
+    patch_disk,
+    patch_psi,
+)
 
 FROZEN = "2026-11-01T08:00:00+00:00"
 PINS = json.loads(
     (Path(__file__).parent / "data" / "cpu_ram_source_dev.json").read_text(encoding="utf-8")
 )
-NEW_KEYS = {"cpu_ram_source", "rec_cpu_ram_unmeasured"} | set(BACKUP_WITHOUT_SOURCE)
+NEW_KEYS = (
+    {"cpu_ram_source", "rec_cpu_ram_unmeasured", "score_deductions"}
+    | set(BACKUP_CONFIRMED_ELSEWHERE)
+    | set(CORE_LAG_V26_UNSET)
+)
+# score_deductions per scenario: each averaged component's gap to 100 divided by the number averaged (disk 8 %
+# free on an SSD scores 80); the pinned hardware score is 100 plus these points, truncated.
+DEDUCTIONS = {
+    "psi": [  # (90 + 75 + 100 + 80) / 4 = 86.25
+        deduction("cpu", "hardware", -2.5),
+        deduction("ram", "hardware", -6.2),
+        deduction("disk", "hardware", -5),
+    ],
+    "psi_without_io": [  # (90 + 75 + 80) / 3 = 81.67
+        deduction("cpu", "hardware", -3.3),
+        deduction("ram", "hardware", -8.3),
+        deduction("disk", "hardware", -6.7),
+    ],
+    "sensors": [  # (90 + 84 + 80) / 3 = 84.67
+        deduction("cpu", "hardware", -3.3),
+        deduction("ram", "hardware", -5.3),
+        deduction("disk", "hardware", -6.7),
+    ],
+    "sensors_with_io": [  # (90 + 84 + 100 + 80) / 4 = 88.5
+        deduction("cpu", "hardware", -2.5),
+        deduction("ram", "hardware", -4),
+        deduction("disk", "hardware", -5),
+    ],
+}
 
 # name -> (PSI values, configured sensors with their states)
 SCENARIOS = {
@@ -36,7 +74,7 @@ async def scenario_result(hass: HomeAssistant, name: str) -> dict:
     data = {CONF_STORAGE_TYPE: "ssd"}
     if sensors:
         data |= {CONF_CPU_SENSOR: "sensor.cpu", CONF_RAM_SENSOR: "sensor.ram"}
-    coord = make_coordinator(hass, data=data)
+    coord = make_coordinator(hass, data=data, options=BACKUP_CONFIRMED_OPTIONS)
     for entity_id, state in sensors.items():
         hass.states.async_set(entity_id, state)
     with patch_psi(**psi), patch_disk(total=100 * GB, free=8 * GB, percent=92.0):
@@ -54,4 +92,6 @@ async def test_score_and_every_attribute_unchanged(hass: HomeAssistant, freezer,
     assert {key: value for key, value in result.items() if key not in NEW_KEYS} == PINS[name]
     expected = "psi" if name.startswith("psi") else "sensors"
     assert (result["cpu_ram_source"], result["rec_cpu_ram_unmeasured"]) == (expected, False)
-    assert {key: result[key] for key in BACKUP_WITHOUT_SOURCE} == BACKUP_WITHOUT_SOURCE
+    assert {key: result[key] for key in BACKUP_CONFIRMED_ELSEWHERE} == BACKUP_CONFIRMED_ELSEWHERE
+    assert {key: result[key] for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
+    assert result["score_deductions"] == DEDUCTIONS[name]

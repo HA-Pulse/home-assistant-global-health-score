@@ -96,7 +96,7 @@ Measures "maintenance debt". Every missing point prints a recommendation line an
 | Repairs | −5 each, at most −10, caps at 99 | Open repairs of other integrations; Home Assistant's "Ignore" takes one out. |
 | Watched entities | −5 each, at most −10, caps at 99 | Opt-in: entities labelled directly with a stale watch label that have not reported for longer than the stale threshold (default 24 h). |
 | Database | −10, or −30 | Above `1000 MB + 2.5 MB × entities`, or above 2.5 times that limit. |
-| Backup | −30 | Stale backup: a scheduled automatic backup older than 8 days, or the Google Drive Backup add-on's `binary_sensor.backups_stale` on; 30 points once. |
+| Backup | −30 | Stale backup (scheduled backup older than 8 days, external backup sensor past its maximum age, or the add-on's `backups_stale` on), or no working backup seen for 14 days; 30 points once. |
 | Config audit | up to +10 | Recorder keeps at most 10 days (+5); user-set entity filter (+5). |
 | Dead and empty devices | none | Informational: devices whose monitored entities are all unavailable, or that have no entity. |
 
@@ -173,9 +173,11 @@ Planned features, declined items, and completed milestones live in [`ROADMAP.md`
 
 ## UI Integration
 
-> **Short version.** Installation, entity ID and the Lite vs. Pro comparison are in [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
+> **Short version.** Installation, entity ID, the Lite vs. Pro comparison and the HAGHS panel are in [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
 
 HAGHS provides all data as sensor attributes; two ready-to-use dashboard cards show them. Both are wired to `sensor.system_ha_global_health_score`.
+
+Since v2.6.0 HAGHS also brings its own read-only page at `/haghs` for administrators (sidebar item optional), see [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md#the-haghs-panel).
 
 **HAGHS Lite v1.4 (Quick Check):** a compact card for a fast overview, score, sub-scores, and actionable links. Configuration: [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml).
 

@@ -2,11 +2,11 @@
 
 # Dashboard cards
 
-Installation, entity ID and the Lite vs. Pro comparison. The card configurations are [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml) and [docs/cards/pro.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/pro.yaml): open the file, copy its content into a manual card (Edit dashboard → Add card → Manual; see the [dashboard docs](https://www.home-assistant.io/dashboards/cards/)).
+Installation, entity ID, the Lite vs. Pro comparison and the HAGHS panel. The card configurations are [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml) and [docs/cards/pro.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/pro.yaml): open the file, copy its content into a manual card (Edit dashboard → Add card → Manual; see the [dashboard docs](https://www.home-assistant.io/dashboards/cards/)).
 
 ## UI Integration
 
-HAGHS provides all data as sensor attributes. Dashboard visualization happens entirely in Lovelace, keeping a clean separation between backend (sensor) and frontend (UI).
+HAGHS provides all data as sensor attributes. The dashboard cards below are Lovelace configurations, keeping a clean separation between backend (sensor) and frontend (UI); since v2.6.0 HAGHS also brings its own read-only page, see [The HAGHS panel](#the-haghs-panel).
 
 Below are two ready-to-use card configurations:
 
@@ -41,7 +41,7 @@ Configuration: [docs/cards/pro.yaml](https://github.com/HA-Pulse/home-assistant-
 | Advisor recommendations (CPU, RAM, I/O, ...) | Inline | Dedicated card |
 | Pending updates (by name) | Count + link | Full list + deep-link |
 | Stale backup | Status line + link | Status line + link |
-| No automatic backup schedule, or no successful automatic backup reported | Status line + link | Status line + link |
+| No backup detected, no automatic backup schedule, no successful automatic backup reported, or a silent external backup sensor (links to the HAGHS options) | Status line + link | Status line + link |
 | Zombie details | Count by reason + link | Grouped by domain, reason and "for" per entity, breakdown by reason and integration |
 | Stale reporting (watched and passive) | Advisor line (watched only) | Watched list with a link per entity, passive list expandable |
 | Repairs & unhealthy integrations | Count + link | Count + list + deep-link per integration |
@@ -53,3 +53,16 @@ Configuration: [docs/cards/pro.yaml](https://github.com/HA-Pulse/home-assistant-
 | Recorder health (purge + filter) | Tips + docs link | Yes + docs link |
 | Metric source (PSI vs. Classic, CPU/RAM not measured) | Yes (detailed) | Yes (detailed) |
 | Deep-links to HA settings | Yes | Yes |
+
+## The HAGHS panel
+
+Since v2.6.0 HAGHS brings its own page at `/haghs`, without a card to install. It shows the score with its band, both pillars with what lowers them (up to four rows per pillar; with more, three rows and "+N more", which opens the rest) and, under "what moves the score", every deduction and bonus with its points, largest first; where you can act, a link opens the matching Home Assistant page (the "no backup detected" row opens the HAGHS integration page), the database and the Config-Audit bonus link to the scoring docs, and the hardware rows and formula adjustments have no link. Notes that cost no points (dead devices, devices without entities, sensors that have not reported for a while and are not watched, entities without a unique ID, CPU/RAM not measured, backup not verified, no backup detected during the 14 days before its points, Core lag ignored by label or pattern) follow without points. The page reads the same score sensor as the cards and changes nothing.
+
+- **Who sees it:** administrators only, like the HAGHS options.
+- **Sidebar:** the option **Show HAGHS in the sidebar** (on by default, see [Configuration](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md#3-options-flow-runtime-settings)) adds the item "HAGHS". Switched off, the page stays reachable through the link at the top of the HAGHS options or directly at `/haghs`. With several HAGHS entries the item shows while at least one of them has the option on.
+- **Several HAGHS entries:** a selector in the top bar switches between them; `/haghs?config_entry=<entry id>` opens one directly.
+- **Light and dark:** colours follow your Home Assistant theme; the gauge arc and the advisor icons use the theme's warning and error colours, the status word below the score is green when healthy and in the text colour in the attention and critical bands, so it stays readable.
+- **Removing HAGHS:** the page goes when the last enabled HAGHS entry is deleted or disabled, and comes back when an entry is enabled again.
+- **Languages:** English and German. In other languages the panel texts are English for now; names HAGHS already translates, such as the pillar names, keep their translation.
+- **Renamed score entity:** the page follows the new entity ID without a restart.
+- **Local only:** the page is served by Home Assistant itself and loads nothing from the internet.

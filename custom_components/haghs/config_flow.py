@@ -14,7 +14,12 @@ from homeassistant.helpers import selector
 
 from .const import (
     _CONFIG_VERSION,
+    BACKUP_EXTERNAL_DOMAINS,
+    BACKUP_EXTERNAL_MAX_AGE_DAYS_MAX,
     CONDITIONAL_IGNORE_DOMAINS,
+    CONF_BACKUP_EXTERNAL_MAX_AGE_DAYS,
+    CONF_BACKUP_EXTERNAL_SENSOR,
+    CONF_BACKUP_OUTSIDE_HA,
     CONF_BATTERY_GRACE_MINUTES,
     CONF_CONDITIONAL_IGNORE_ENTITY,
     CONF_CONDITIONAL_IGNORE_LABELS,
@@ -24,13 +29,16 @@ from .const import (
     CONF_IGNORE_PATTERNS,
     CONF_IGNORED_INTEGRATION_ENTRIES,
     CONF_RAM_SENSOR,
+    CONF_SHOW_PANEL_IN_SIDEBAR,
     CONF_STALE_THRESHOLD_HOURS,
     CONF_STALE_WATCH_LABELS,
     CONF_STORAGE_TYPE,
     CONF_UPDATE_INTERVAL,
     CONF_ZOMBIE_GRACE_MINUTES,
+    DEFAULT_BACKUP_EXTERNAL_MAX_AGE_DAYS,
     DEFAULT_BATTERY_GRACE_MINUTES,
     DEFAULT_IGNORE_LABEL_NAME,
+    DEFAULT_SHOW_PANEL_IN_SIDEBAR,
     DEFAULT_STALE_THRESHOLD_HOURS,
     DEFAULT_STORAGE_TYPE,
     DEFAULT_UPDATE_INTERVAL,
@@ -111,6 +119,7 @@ _NULLABLE_OPTIONAL_KEYS: tuple[str, ...] = (
     CONF_IGNORE_LABELS,
     CONF_IGNORE_PATTERNS,
     CONF_IGNORED_INTEGRATION_ENTRIES,
+    CONF_BACKUP_EXTERNAL_SENSOR,
 )
 _LIST_OPTIONAL_KEYS: frozenset[str] = frozenset(
     {CONF_IGNORE_LABELS, CONF_IGNORE_PATTERNS, CONF_IGNORED_INTEGRATION_ENTRIES}
@@ -183,6 +192,31 @@ _EXTRA_OPTIONS_SCHEMA = {
             mode=selector.NumberSelectorMode.BOX,
         )
     ),
+    # Backup Health v2.6 (#254): backups made outside Home Assistant.
+    vol.Optional(CONF_BACKUP_EXTERNAL_SENSOR): selector.EntitySelector(
+        selector.EntitySelectorConfig(
+            filter=[
+                {"domain": "sensor", "device_class": "timestamp"},
+                {"domain": "input_datetime"},
+            ]
+        )
+    ),
+    vol.Optional(
+        CONF_BACKUP_EXTERNAL_MAX_AGE_DAYS, default=DEFAULT_BACKUP_EXTERNAL_MAX_AGE_DAYS
+    ): selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=1,
+            max=BACKUP_EXTERNAL_MAX_AGE_DAYS_MAX,
+            step=1,
+            unit_of_measurement="d",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    ),
+    vol.Optional(CONF_BACKUP_OUTSIDE_HA, default=False): selector.BooleanSelector(),
+    vol.Optional(
+        CONF_SHOW_PANEL_IN_SIDEBAR,
+        default=DEFAULT_SHOW_PANEL_IN_SIDEBAR,
+    ): selector.BooleanSelector(),
 }
 
 
@@ -266,6 +300,19 @@ class HaghsOptionsFlowHandler(config_entries.OptionsFlow):
                 or threshold != int(threshold)
             ):
                 errors[CONF_STALE_THRESHOLD_HOURS] = "invalid_stale_threshold"
+            max_age = user_input.get(
+                CONF_BACKUP_EXTERNAL_MAX_AGE_DAYS, DEFAULT_BACKUP_EXTERNAL_MAX_AGE_DAYS
+            )
+            if (
+                isinstance(max_age, bool)
+                or not isinstance(max_age, (int, float))
+                or not 1 <= max_age <= BACKUP_EXTERNAL_MAX_AGE_DAYS_MAX
+                or max_age != int(max_age)
+            ):
+                errors[CONF_BACKUP_EXTERNAL_MAX_AGE_DAYS] = "invalid_backup_max_age"
+            external = user_input.get(CONF_BACKUP_EXTERNAL_SENSOR) or None
+            if external is not None and external.split(".", 1)[0] not in BACKUP_EXTERNAL_DOMAINS:
+                errors[CONF_BACKUP_EXTERNAL_SENSOR] = "invalid_backup_sensor"
             labels = list(user_input.get(CONF_CONDITIONAL_IGNORE_LABELS) or [])
             helper = user_input.get(CONF_CONDITIONAL_IGNORE_ENTITY) or None
             if bool(labels) != bool(helper):
@@ -274,6 +321,7 @@ class HaghsOptionsFlowHandler(config_entries.OptionsFlow):
                 user_input[CONF_CONDITIONAL_IGNORE_LABELS] = labels
                 user_input[CONF_CONDITIONAL_IGNORE_ENTITY] = helper
                 user_input[CONF_STALE_THRESHOLD_HOURS] = int(threshold)
+                user_input[CONF_BACKUP_EXTERNAL_MAX_AGE_DAYS] = int(max_age)
                 user_input[CONF_STALE_WATCH_LABELS] = list(
                     user_input.get(CONF_STALE_WATCH_LABELS) or []
                 )
@@ -327,6 +375,9 @@ class HaghsOptionsFlowHandler(config_entries.OptionsFlow):
         return self.async_show_form(
             step_id="init",
             errors=errors,
+            description_placeholders={
+                "panel_url": f"/haghs?config_entry={self._config_entry.entry_id}"
+            },
             # Two voluptuous type sources (stub and package) in the environment; same class at runtime.
             data_schema=self.add_suggested_values_to_schema(
                 schema,  # pyright: ignore[reportArgumentType]

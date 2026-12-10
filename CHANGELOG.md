@@ -3,14 +3,208 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## Unreleased
+## v2.6.0 (beta v2.6.0b1, 2026-12-11)
+
+### Release v2.6.0b1
+
+Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with
+upgrade notes in `docs/changelog.md`; the FAQ names v2.6.0 among the releases
+with upgrade notes; the README section "UI Integration" names the HAGHS panel; the upgrade notes
+name the points of the application score and of the total.
+Files changed: `custom_components/haghs/manifest.json`, `README.md`,
+`docs/changelog.md`, `docs/faq.md`, `CHANGELOG.md`.
+
+### Documentation follows v2.6 (doc audit before the beta)
+
+The docs and two option texts now say what the code of v2.6 does: a backup
+sensor hidden only by a conditional ignore label is not read, like a missing
+one, and does not confirm backups made elsewhere (options, configuration, FAQ);
+a silent external backup sensor starts the 14 days only while no other source
+reports a working backup; `user_confirmed`, `backup_missing_since`,
+`backup_external_max_age_hours`, `rec_backup_stale` and `rec_core_lag_ignored`
+name every case; Backup Health names the start delay, a built-in backup sensor
+that cannot say as a cause, and ignore labels on the parent device or area; the
+panel section names which rows link where, every note without points and the
+sidebar item with several entries. No change to the score, the attributes or the
+recommendations. Files changed: `custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`, `script/docs_attributes.py`,
+`docs/attributes.md`, `docs/cards.md`, `docs/configuration.md`, `docs/faq.md`,
+`docs/scoring.md`, `CHANGELOG.md`.
+
+### Core lag follows the ignore rules (#256)
+
+**Behaviour change:** an ignore label (on the entity, its device or its area,
+conditional labels included) or an ignore pattern on the Home Assistant Core
+update entity now switches Core lag off too, the same way it already removes
+that entity from the pending updates. Until v2.5.0 Core lag kept its 20 points
+unless the entity was disabled. So the 20 points do not vanish silently, a Core
+3 or more months behind is then shown without points: the new flag
+`rec_core_lag_ignored`, the recommendation "Core version is ≥3 months old; Core
+lag is ignored by label or pattern (no points)", which both dashboard cards
+show in the Advisor, and a note in the HAGHS panel that links to the updates
+page. `score_deductions` has no `core_lag` entry then, and `rec_core_lag` stays
+false. Upgrade note: the application score rises by up to 20 points (the total
+by up to 12) on instances whose Core
+update entity carries an ignore label or matches an ignore pattern while Core
+is 3 or more months behind; remove the label or pattern to count Core lag
+again. The setup and option texts for ignore labels and patterns say so in all
+languages. Files changed: `custom_components/haghs/const.py`,
+`custom_components/haghs/coordinator.py`, `custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/panel/frontend/view-model.js`,
+`script/docs_attributes.py`, `docs/attributes.md`, `docs/cards.md`,
+`docs/configuration.md`, `docs/faq.md`, `docs/scoring.md`, `tests/factories.py`,
+`tests/fixtures/panel/*.json`, `tests/js/core-lag-ignored.test.mjs`,
+`tests/test_core_lag_ignore_v26.py`, `tests/test_core_lag_ignore_pins.py`,
+`tests/test_option_texts_core_lag_battery.py`, `tests/test_cpu_ram_source_unchanged.py`,
+`tests/test_recorder_attribute_size.py`, `tests/test_score_deductions_unchanged.py`,
+`tests/test_score_state_class.py`, `tests/test_update_grace_restart_pins.py`,
+`tests/test_zombie_reasons.py`, `tests/test_zombie_since.py`, `CHANGELOG.md`.
+
+### The HAGHS panel
+
+HAGHS brings its own page at `/haghs` for administrators: the score with its
+band, both pillars with what lowers them, and under "what moves the score"
+every deduction and bonus from `score_deductions` with its points and a link to
+the Home Assistant page where you can act. Notes that cost no points follow
+without points. The page reads the score sensor and changes nothing; it is
+served by Home Assistant itself, follows the light or dark theme and comes in
+English and German (other languages show the panel texts in English for now). The new option
+**Show HAGHS in the sidebar** (on by default) adds the sidebar item; switched
+off, the page stays reachable through a link at the top of the HAGHS options.
+The band colour marks the gauge arc; the status word below the score is green
+when healthy and in the text colour in the attention and critical bands, so it
+stays readable. The page goes when the last enabled HAGHS
+entry is deleted or disabled, and comes back when an entry is enabled again.
+Score, partial scores, attributes and recommendations are unchanged. Details:
+[docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md#the-haghs-panel).
+Files changed: `custom_components/haghs/__init__.py`,
+`custom_components/haghs/config_flow.py`, `custom_components/haghs/const.py`,
+`custom_components/haghs/manifest.json`,
+`custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/package.json`,
+`custom_components/haghs/panel/frontend/styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/panel/frontend/view-model.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/de.json`,
+`custom_components/haghs/translations/en.json`,
+`custom_components/haghs/translations/ja.json`,
+`custom_components/haghs/translations/pt-BR.json`, `docs/cards.md`,
+`docs/configuration.md`, `tests/fixtures/panel/*.json`,
+`tests/js/view-model.test.mjs`, `tests/test_panel.py`,
+`tests/test_panel_js.py`, `CHANGELOG.md`. The two score deduction tests
+replace sub-calculations with `return_value` instead of `lambda`, no
+expected value changed: `tests/test_score_deductions.py`,
+`tests/test_score_deductions_unchanged.py`.
+
+### Backup Health: no backup detected, backups outside Home Assistant (#254)
+
+An instance without a working backup no longer passes silently. Every state
+that is not ok, stale or confirmed by the user (no source, no automatic backup
+schedule, a source that cannot say) counts as "no backup detected": once it has lasted 5 minutes, HAGHS shows
+a recommendation and a repair, both with the day the backup source went
+silent and the day the points start, and deducts the 30 backup points 14 days
+after the last ok, stale or confirmed state it saw (new attribute
+`backup_missing_since`, stored per entry, so a restart, a disabled entry or a
+switched-off Home Assistant neither resets nor pauses it; a new installation or the update to v2.6.0 starts with these 14
+days; a stored time that cannot be read or used starts them again and raises a
+repair). A working backup that shows up ends it. Backups made elsewhere count in
+two ways: an **external backup sensor** in the options (a timestamp sensor or a
+date-and-time helper with the time of the last backup, stale after a maximum
+age of 8 days by default, 1-60 days; attributes `backup_external_last_success`,
+`backup_external_age_hours`, `backup_external_max_age_hours`), or the switch
+**Backups are made outside Home Assistant** (new `backup_status`
+`user_confirmed`, no recommendation, no deduction, a due deduction ends at
+once). A backup sensor you disabled or ignored by label or pattern, the
+documented way in v2.5, counts as `user_confirmed` too, unless another source
+names a cause (no schedule, a silent external backup sensor). The start delay for
+backup recommendations drops from 15 to 5 minutes; a deduction that was already
+due keeps counting during it. `score_deductions` names the new deduction
+`backup_missing` (never together with `backup`); the panel shows "Backup source
+silent since …" as its own row and, during the 14 days, as a note with the day
+the points start and the way to confirm external backups; the Lite and Pro
+cards show "No backup detected", or "External backup sensor silent" with a
+link to the HAGHS options. Upgrade note: instances without a working
+backup lose 30 application points (18 of the total) 14 days after the update
+unless they confirm their
+backups in the HAGHS options (external backup sensor or the switch).
+Files changed:
+`custom_components/haghs/__init__.py`, `custom_components/haghs/config_flow.py`,
+`custom_components/haghs/const.py`, `custom_components/haghs/coordinator.py`,
+`custom_components/haghs/sensor.py`, `custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/panel/frontend/view-model.js`, `README.md`,
+`script/docs_attributes.py`, `docs/attributes.md`, `docs/configuration.md`,
+`docs/scoring.md`, `docs/cards.md`, `docs/cards/lite.yaml`,
+`docs/cards/pro.yaml`, `tests/factories.py`, `tests/fixtures/panel/*.json`,
+`tests/js/backup-missing.test.mjs`, `tests/test_backup_health_core.py`,
+`tests/test_backup_health_v26.py`, `tests/test_backup_health_v26_cards.py`,
+`tests/test_cpu_ram_source_unchanged.py`, `tests/test_recommendations_i18n.py`,
+`tests/test_recorder_attribute_size.py`, `tests/test_score_deductions_unchanged.py`,
+`tests/test_score_state_class.py`, `tests/test_update_grace_restart_pins.py`,
+`tests/test_zombie_reasons.py`, `tests/test_zombie_since.py`, `CHANGELOG.md`.
+
+### Score deductions as an attribute
+
+New sensor attribute `score_deductions`: what moved each pillar away from 100,
+one entry per source with its points (deduction negative, bonus positive) and,
+where there is one, the number behind them. Hardware lists each measured
+component's share of the average, the power deduction and the floor at 0;
+application lists zombies, integration health, backup, updates (with the
+35-point cap), Core lag, database, repairs, stale reporting, the Config-Audit
+bonus and what the formula adjusted (cap at 100, hard cap at 99, floor at 0).
+100 plus the points of a pillar gives the application score exactly and the
+hardware score before its decimals are dropped, within the rounding of each
+entry to one decimal. Built from the values the
+score is calculated with: score, partial scores, the other attributes and the
+recommendations stay the same. The list is small and stays in the recorder
+history. The dashboard cards are unchanged. Files changed:
+`custom_components/haghs/const.py`, `custom_components/haghs/coordinator.py`,
+`custom_components/haghs/sensor.py`, `script/docs_attributes.py`,
+`docs/attributes.md`, `docs/scoring.md`, `tests/factories.py`,
+`tests/test_score_deductions.py`, `tests/test_score_deductions_unchanged.py`,
+`tests/data/score_deductions_dev.json`, `tests/test_cpu_ram_source_unchanged.py`,
+`tests/test_update_grace_restart_pins.py`, `tests/test_recorder_attribute_size.py`,
+`tests/test_score_state_class.py`, `tests/test_zombie_reasons.py`,
+`tests/test_zombie_since.py`, `CHANGELOG.md`.
 
 ### Roadmap: v2.6 issues
 
-The roadmap lists the two issues of the v2.6 milestone: Backup Health when no
-backup is detected (#254) and the question whether ignore rules on the Core
-update entity switch off Core lag (#256). Documentation only. Files changed:
+The roadmap lists the issues of the v2.6 milestone: Backup Health when no
+backup is detected (#254), the question whether ignore rules on the Core
+update entity switch off Core lag (#256), score deductions as an attribute
+(#266) and the HAGHS panel (#267). Documentation only. Files changed:
 `ROADMAP.md`, `CHANGELOG.md`.
+
+### Code cleanup before v2.6
+
+Internal refactoring ahead of the Backup Health work (#254). Each HAGHS entry
+now keeps its coordinator on the config entry (`entry.runtime_data`) instead of
+in `hass.data`; the boot time and the update first-seen records that must
+outlive a reload stay in `hass.data`. The dead and empty device checks return a
+small frozen dataclass (names, count, ids) instead of a tuple subclass. Which
+pillar fell back to its neutral result is reset in one place per update and
+read through two helpers. No behavior change: score, partial scores,
+attributes and recommendations stay the same. Files changed:
+`custom_components/haghs/__init__.py`, `custom_components/haghs/sensor.py`,
+`custom_components/haghs/coordinator.py`, `tests/factories.py`,
+`tests/test_child_device_via_warning.py`, `tests/test_child_devices_empty.py`,
+`tests/test_child_devices_ignore.py`, `tests/test_dead_devices.py`,
+`tests/test_device_ids_for_cards.py`, `tests/test_device_registry_iteration.py`,
+`tests/test_empty_devices.py`, `tests/test_empty_devices_child_parents.py`,
+`tests/test_repair_optional_sensors.py`, `tests/test_runtime_data.py`,
+`tests/test_pillar_fallback_state.py`, `tests/test_device_list.py`,
+`CHANGELOG.md`.
+
+### Release notes workflow
+
+The release notes workflow no longer runs when a release is edited (#262).
+Files changed: `.github/workflows/release-notes.yml`.
 
 ## v2.5.0 - 2026-12-03
 

@@ -20,7 +20,9 @@ from custom_components.haghs.const import DOMAIN
 from custom_components.haghs.sensor import HaghsSensor
 from tests import test_recorder_attribute_size as attribute_size
 from tests.factories import (
-    BACKUP_WITHOUT_SOURCE,
+    BACKUP_CONFIRMED_ELSEWHERE,
+    BACKUP_CONFIRMED_OPTIONS,
+    CORE_LAG_V26_UNSET,
     device_entries,
     make_coordinator,
     patch_disk,
@@ -45,7 +47,7 @@ async def added_sensor(recorder_mock, hass: HomeAssistant):
 
 
 async def _added_sensor(hass: HomeAssistant) -> HaghsSensor:
-    coordinator = make_coordinator(hass)
+    coordinator = make_coordinator(hass, options=BACKUP_CONFIRMED_OPTIONS)
     with patch_psi(cpu=1.0, memory=1.0, io=1.0), patch_disk():
         await coordinator.async_refresh()
     entry = hass.config_entries.async_get_entry(coordinator._entry_id)
@@ -116,7 +118,9 @@ async def test_state_attributes_match_the_dev_pins_plus_state_class(
         "empty_device_ids": [],
         "cpu_ram_source": "psi",
         "rec_cpu_ram_unmeasured": False,
-        **BACKUP_WITHOUT_SOURCE,
+        **BACKUP_CONFIRMED_ELSEWHERE,
+        **CORE_LAG_V26_UNSET,
+        "score_deductions": attribute_size.WORST_CASE_DEDUCTIONS,
     }
     assert {key: value for key, value in state.attributes.items() if key not in HA_META} == expected
     assert {key: state.attributes[key] for key in HA_META} == {

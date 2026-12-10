@@ -19,7 +19,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import coordinator as coordinator_module
 from custom_components.haghs.const import DOMAIN
-from tests.factories import HAS_CHILD_DEVICES, device_entries, make_coordinator, via
+from tests.factories import HAS_CHILD_DEVICES, device_check, device_entries, make_coordinator, via
 
 
 @pytest.fixture(autouse=True)
@@ -66,7 +66,7 @@ def _entity(hass: HomeAssistant, device_id: str, object_id: str) -> None:
 def _empty(hass: HomeAssistant):
     coord = make_coordinator(hass)
     coord._registries_ready = True
-    return coord._calc_empty_devices()
+    return device_check(coord._calc_empty_devices())
 
 
 @pytest.mark.skipif(not HAS_CHILD_DEVICES, reason="child devices need Home Assistant 2026.11")

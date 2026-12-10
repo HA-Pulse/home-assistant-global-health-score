@@ -1,8 +1,9 @@
-"""Core lag and ignore rules, as the option texts describe them (v2.5.0).
+"""Core lag and ignore rules, as the option texts describe them (v2.6.0, #256).
 
-An ignore label or ignore pattern on the Home Assistant Core update entity removes it from the pending updates but
-not from Core lag; only a disabled entity (no state) switches Core lag off. Issue #256 asks whether this should
-change in v2.6; these tests pin today's behaviour so the texts and the code cannot drift apart unnoticed.
+An ignore label or ignore pattern on the Home Assistant Core update entity removes it from the pending updates and,
+since v2.6.0, from Core lag too: the lag costs no points and is flagged instead (`rec_core_lag_ignored`). A disabled
+entity (no state) switches Core lag off without the flag. Until v2.5.0 the label and the pattern did not switch it
+off; these tests pin the new behaviour so the texts and the code cannot drift apart unnoticed.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ def _core_lagging(hass: HomeAssistant) -> None:
     )
 
 
-async def test_core_lag_counts_with_an_ignore_label_on_the_core_update_entity(
+async def test_an_ignore_label_on_the_core_update_entity_switches_core_lag_off(
     hass: HomeAssistant,
 ) -> None:
     label = lr.async_get(hass).async_create("Core update ignored")
@@ -51,11 +52,12 @@ async def test_core_lag_counts_with_an_ignore_label_on_the_core_update_entity(
     _p_backup, update_count, p_updates, p_core_lag, pending = coord._calc_updates()
 
     assert (update_count, pending) == (0, [])
-    assert p_core_lag == 20
-    assert p_updates == 20
+    assert p_core_lag == 0
+    assert p_updates == 0
+    assert coord._core_lag_ignored is True
 
 
-async def test_core_lag_counts_with_an_ignore_pattern_on_the_core_update_entity(
+async def test_an_ignore_pattern_on_the_core_update_entity_switches_core_lag_off(
     hass: HomeAssistant,
 ) -> None:
     _core_entry(hass)
@@ -65,8 +67,9 @@ async def test_core_lag_counts_with_an_ignore_pattern_on_the_core_update_entity(
     _p_backup, update_count, p_updates, p_core_lag, pending = coord._calc_updates()
 
     assert (update_count, pending) == (0, [])
-    assert p_core_lag == 20
-    assert p_updates == 20
+    assert p_core_lag == 0
+    assert p_updates == 0
+    assert coord._core_lag_ignored is True
 
 
 async def test_core_lag_off_when_the_core_update_entity_is_disabled(hass: HomeAssistant) -> None:
@@ -74,6 +77,7 @@ async def test_core_lag_off_when_the_core_update_entity_is_disabled(hass: HomeAs
     coord = make_coordinator(hass)
     _core_lagging(hass)
     assert coord._calc_updates()[3] == 20  # lagging while enabled
+    assert coord._core_lag_ignored is False
 
     er.async_get(hass).async_update_entity(
         entry.entity_id, disabled_by=er.RegistryEntryDisabler.USER
@@ -84,3 +88,4 @@ async def test_core_lag_off_when_the_core_update_entity_is_disabled(hass: HomeAs
     _p_backup, update_count, p_updates, p_core_lag, pending = coord._calc_updates()
 
     assert (update_count, pending, p_core_lag, p_updates) == (0, [], 0, 0)
+    assert coord._core_lag_ignored is False  # no state: nothing to show

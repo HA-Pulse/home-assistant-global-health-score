@@ -24,7 +24,10 @@ from custom_components.haghs.const import (
 )
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import (
-    BACKUP_WITHOUT_SOURCE,
+    BACKUP_CONFIRMED_ELSEWHERE,
+    BACKUP_CONFIRMED_OPTIONS,
+    CORE_LAG_V26_UNSET,
+    deduction,
     device_entries,
     make_coordinator,
     patch_disk,
@@ -34,17 +37,22 @@ from tests.factories import (
 NEW_KEYS = {"zombie_count_per_reason", "zombie_reasons"}
 # Added after #154-d by later plans (#134, #93, conditional ignore labels, #123 CPU/RAM source);
 # compared exactly below.
-ADDED_LATER = set(BACKUP_WITHOUT_SOURCE) | {
-    "integration_unhealthy_entries",
-    "empty_device_count",
-    "empty_devices",
-    "rec_empty_devices",
-    "conditional_ignore_active",
-    "dead_device_ids",
-    "empty_device_ids",
-    "cpu_ram_source",
-    "rec_cpu_ram_unmeasured",
-}
+ADDED_LATER = (
+    set(BACKUP_CONFIRMED_ELSEWHERE)
+    | set(CORE_LAG_V26_UNSET)
+    | {
+        "score_deductions",
+        "integration_unhealthy_entries",
+        "empty_device_count",
+        "empty_devices",
+        "rec_empty_devices",
+        "conditional_ignore_active",
+        "dead_device_ids",
+        "empty_device_ids",
+        "cpu_ram_source",
+        "rec_cpu_ram_unmeasured",
+    }
+)
 FROZEN = "2026-10-24T08:00:00+00:00"  # clock of the dev capture
 # Complete results of the same scenarios on dev 1a6de2c before this change, captured on a
 # clean checkout of that commit without PR code, clock frozen at FROZEN: 8 zombies (one per
@@ -90,7 +98,7 @@ async def _scenario_result(hass, monkeypatch, extra=0, *, long_ids=False):
     long_ids gives the extra zombies long entity ids (worst case for attribute size); the
     pinned dev scenarios use the short ids.
     """
-    coord = make_coordinator(hass)
+    coord = make_coordinator(hass, options=BACKUP_CONFIRMED_OPTIONS)
     coord._registries_ready = True
     devices = dr.async_get(hass)
     registry = er.async_get(hass)
@@ -172,7 +180,8 @@ async def test_score_and_existing_attributes_are_unchanged(
     assert set(result) == set(DEV_RESULTS[extra]) | NEW_KEYS | ADDED_LATER
     added = NEW_KEYS | ADDED_LATER
     assert {key: value for key, value in result.items() if key not in added} == _expected(extra)
-    assert {key: result[key] for key in BACKUP_WITHOUT_SOURCE} == BACKUP_WITHOUT_SOURCE
+    assert {key: result[key] for key in BACKUP_CONFIRMED_ELSEWHERE} == BACKUP_CONFIRMED_ELSEWHERE
+    assert {key: result[key] for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
     # The SETUP_ERROR and SETUP_RETRY entries; NOT_LOADED and LOADED entries are not counted.
     assert result["integration_unhealthy_entries"] == ["brokenint: brokenint", "retryint: retryint"]
     assert (result["empty_device_count"], result["empty_devices"]) == (0, [])
@@ -183,6 +192,11 @@ async def test_score_and_existing_attributes_are_unchanged(
     assert result["dead_device_ids"] == [by_name[name] for name in result["dead_devices"]]
     assert result["empty_device_ids"] == []
     assert list(result["zombie_since"]) == result["zombie_entities"]
+    # 100 - 20 (zombie cap) - 10 (two unhealthy entries) = the pinned application score of 70.
+    assert result["score_deductions"] == [
+        deduction("zombies", "application", -20, 8 + extra),
+        deduction("integrations", "application", -10, 2),
+    ]
 
 
 async def test_every_reason_from_home_assistant_facts(

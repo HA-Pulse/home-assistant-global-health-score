@@ -3,8 +3,9 @@
 The built-in integration's sensors (last success, next scheduled run) are found in the entity registry by platform
 ``backup`` and their unique ids, so translated or renamed entity ids still work; the check runs only when both are
 readable. While a schedule is set, an automatic backup is stale when the last successful one is older than 8 days.
-No schedule, no successful automatic backup known, or unavailable sensors: a recommendation only (not in the first
-15 minutes after a start). Stale from either source costs 30 points once.
+No schedule, no successful automatic backup known, or unavailable sensors: a recommendation (not in the first
+5 minutes after a start, #254). Stale from either source costs 30 points once. "No backup detected" (#254) and a
+source the user switched off: tests/test_backup_health_v26*.py.
 """
 
 from __future__ import annotations
@@ -131,10 +132,10 @@ async def test_the_age_is_never_negative(hass) -> None:
     assert _backup(hass).age_hours == 0
 
 
-async def test_no_recommendation_in_the_first_15_minutes_after_a_start(hass) -> None:
+async def test_no_recommendation_in_the_first_5_minutes_after_a_start(hass) -> None:
     _core(hass, success="unavailable", next_run="unknown")
-    assert _summary(_backup(hass, boot_age_minutes=14)) == (0, "core", "not_configured", False)
-    assert _summary(_backup(hass, boot_age_minutes=16)) == (0, "core", "not_configured", True)
+    assert _summary(_backup(hass, boot_age_minutes=4)) == (0, "core", "not_configured", False)
+    assert _summary(_backup(hass, boot_age_minutes=6)) == (0, "core", "not_configured", True)
 
 
 @pytest.mark.parametrize(("success", "next_run"), [(None, 21), (-480, None), (None, None)])
@@ -150,7 +151,7 @@ async def test_an_ignore_label_on_a_backup_sensor_switches_the_check_off(hass, i
     _core(hass, success=-480, next_run=23)
     er.async_get(hass).async_update_entity(ENTITY_IDS[ignored], labels={label.label_id})
     result = _backup(hass, options={"ignore_labels": [label.label_id]})
-    assert _summary(result) == (0, "none", "no_source", False)
+    assert _summary(result) == (0, "none", "user_confirmed", False)
 
 
 async def test_an_ignore_label_on_the_backup_device_switches_the_check_off(hass) -> None:
@@ -175,13 +176,13 @@ async def test_an_ignore_label_on_the_backup_device_switches_the_check_off(hass)
     )
     dr.async_get(hass).async_update_device(device.id, labels={label.label_id})
     result = _backup(hass, options={"ignore_labels": [label.label_id]})
-    assert _summary(result) == (0, "none", "no_source", False)
+    assert _summary(result) == (0, "none", "user_confirmed", False)
 
 
 async def test_an_ignore_pattern_also_switches_the_check_off(hass) -> None:
     _core(hass, success=-480, next_run=23)
     result = _backup(hass, options={"ignore_patterns": ["sensor.naechste_*"]})
-    assert _summary(result) == (0, "none", "no_source", False)
+    assert _summary(result) == (0, "none", "user_confirmed", False)
 
 
 @pytest.mark.parametrize(
@@ -235,7 +236,7 @@ async def test_addon_alone_costs_the_points_as_before(hass, addon, expected) -> 
 async def test_an_ignored_addon_sensor_is_not_read(hass) -> None:
     hass.states.async_set(BACKUP_ADDON_ENTITY, "on")
     result = _backup(hass, options={"ignore_patterns": ["binary_sensor.backups_*"]})
-    assert _summary(result) == (0, "none", "no_source", False)
+    assert _summary(result) == (0, "none", "user_confirmed", False)
 
 
 async def test_entity_with_the_right_id_but_another_platform_is_ignored(hass) -> None:

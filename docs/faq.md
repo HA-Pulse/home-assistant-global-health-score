@@ -10,7 +10,7 @@ The integration-entry exclusion only changes Integration Health. It does not sup
 
 ## How do I hide entities during a vacation without Spook?
 
-Use the **Conditional ignore labels** with a helper such as `input_boolean.vacation_mode`. While the helper is `on`, the labels act as ignore labels; switch it from your vacation automation. Details in [Dynamic exclusions via automation](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md#dynamic-exclusions-via-automation).
+Use the **Conditional ignore labels** with a helper such as `input_boolean.vacation_mode`. While the helper is `on`, the labels act as ignore labels (a backup sensor hidden only by them is not read, like a missing one, see [Backup Health](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md#pillar-2-application-hygiene-60)); switch it from your vacation automation. Details in [Dynamic exclusions via automation](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md#dynamic-exclusions-via-automation).
 
 ## Can I delete all zombie entities?
 
@@ -53,7 +53,7 @@ See [External Database](https://github.com/HA-Pulse/home-assistant-global-health
 No. HAGHS reads disk usage directly via `psutil`. No manual sensor selection required.
 
 ## How are update penalties calculated?
-Each update whose offered version HAGHS has seen pending for at least 7 days (also across restarts) costs **5 pts**. A Core version lag (≥3 months behind) adds **20 pts**; it still counts when the Core update entity carries an ignore label or matches an ignore pattern, and only disabling that entity switches it off. The combined penalty is capped at **35 pts**.
+Each update whose offered version HAGHS has seen pending for at least 7 days (also across restarts) costs **5 pts**. A Core version lag (≥3 months behind) adds **20 pts**; since v2.6.0 an ignore label or ignore pattern on the Core update entity switches it off like disabling that entity, and the lag is then shown as a note without points. The combined penalty is capped at **35 pts**.
 
 ## How does the zombie grace period work?
 Entities that just became `unavailable` or `unknown` are ignored for **5 minutes by default**, configurable in the Options Flow from 1 to 240 minutes. This prevents your score from dropping during brief network hiccups or device reboots. Battery-class entities (`device_class: battery`) get a separate, longer window (default 60 minutes).
@@ -65,7 +65,7 @@ A cap at 99 means a zombie, an open repair or an overdue watched entity is repor
 No. Config entries of every older version (1.x, 2.x, 3.0–3.4) are migrated to the current layout automatically on the next restart, also for users who saw the *"Migration handler not found"* warning on v2.2.x (#75).
 
 ## Why did my score change after an update?
-The [release summaries](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md) list the behavior changes per release; v2.3.0, v2.4.0 and v2.5.0 include upgrade notes. The recommendations and `rec_*` flags show which factors cost points right now.
+The [release summaries](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md) list the behavior changes per release; v2.3.0, v2.4.0, v2.5.0 and v2.6.0 include upgrade notes. The recommendations and `rec_*` flags show which factors cost points right now.
 
 ## A pending update from yesterday is in the list but doesn't change my score yet. Why?
 Because of the 7-day update grace period. The list is informational and shows every pending update that is not ignored or disabled; the **score** only deducts after HAGHS has seen that version pending for at least 7 days, also across restarts. If HAGHS cannot read its stored times, pending updates count from that moment and a HAGHS repair names the copy it kept of the unreadable file (if no copy could be kept, the repair says so and HAGHS does not overwrite the file).

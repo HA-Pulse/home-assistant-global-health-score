@@ -230,6 +230,13 @@ show the live state between releases.
 - **Core lag and ignore labels (#256)**: open question, to be decided for
   v2.6: whether an ignore label or pattern on the Core update entity also
   switches off the Core lag deduction.
+- **Score deductions as an attribute (#266)**: a new sensor attribute lists
+  what moved each pillar away from 100, with the points of every source, so
+  every point of the score can be traced.
+- **HAGHS panel (#267)**: the score on its own page in Home Assistant, with
+  the big number, the two pillar tiles and an advisor list that links to where
+  each point can be won back; if it is not ready for the 2.6.0 beta, it moves
+  to v2.7.
 
 ### v3.0
 

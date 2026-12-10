@@ -1,6 +1,7 @@
 {
   "domain": "haghs",
   "name": "Home Assistant Global Health Score",
+  "after_dependencies": ["frontend", "http"],
   "codeowners": ["@d-n91"],
   "config_flow": true,
   "dependencies": [],
@@ -8,5 +9,5 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/HA-Pulse/home-assistant-global-health-score/issues",
   "requirements": ["psutil>=5.9.0"],
-  "version": "2.5.0"
+  "version": "2.6.0"
 }

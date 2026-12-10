@@ -20,7 +20,10 @@ from custom_components.haghs.const import (
 )
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import (
-    BACKUP_WITHOUT_SOURCE,
+    BACKUP_CONFIRMED_ELSEWHERE,
+    BACKUP_CONFIRMED_OPTIONS,
+    CORE_LAG_V26_UNSET,
+    deduction,
     device_entries,
     make_coordinator,
     patch_disk,
@@ -32,19 +35,24 @@ from tests.factories import (
 # 0 extra zombies: 3 zombies; 105 extra: 108 zombies, the list capped at ZOMBIE_LIST_CAP.
 # Keys added after #154-c by later plans (#154-d, #134, #93, conditional ignore labels); they have
 # their own pinned tests.
-ADDED_LATER = set(BACKUP_WITHOUT_SOURCE) | {
-    "zombie_count_per_reason",
-    "zombie_reasons",
-    "integration_unhealthy_entries",
-    "empty_device_count",
-    "empty_devices",
-    "rec_empty_devices",
-    "conditional_ignore_active",
-    "dead_device_ids",
-    "empty_device_ids",
-    "cpu_ram_source",
-    "rec_cpu_ram_unmeasured",
-}
+ADDED_LATER = (
+    set(BACKUP_CONFIRMED_ELSEWHERE)
+    | set(CORE_LAG_V26_UNSET)
+    | {
+        "score_deductions",
+        "zombie_count_per_reason",
+        "zombie_reasons",
+        "integration_unhealthy_entries",
+        "empty_device_count",
+        "empty_devices",
+        "rec_empty_devices",
+        "conditional_ignore_active",
+        "dead_device_ids",
+        "empty_device_ids",
+        "cpu_ram_source",
+        "rec_cpu_ram_unmeasured",
+    }
+)
 DEV_RESULTS = {
     0: {
         "application_score": 80,
@@ -260,7 +268,9 @@ DEV_RESULTS = {
 
 async def _scenario_result(hass, extra=0):
     label = lr.async_get(hass).async_create("Vacation")
-    coord = make_coordinator(hass, options={CONF_IGNORE_LABELS: [label.label_id]})
+    coord = make_coordinator(
+        hass, options={CONF_IGNORE_LABELS: [label.label_id], **BACKUP_CONFIRMED_OPTIONS}
+    )
     coord._registries_ready = True
     config_entry = hass.config_entries.async_entries(DOMAIN)[0]
     devices = dr.async_get(hass)
@@ -321,7 +331,10 @@ async def test_score_and_existing_attributes_are_unchanged(hass: HomeAssistant, 
     assert result["dead_device_ids"] == [by_name[name] for name in result["dead_devices"]]
     assert result["empty_device_ids"] == []
     assert (result["cpu_ram_source"], result["rec_cpu_ram_unmeasured"]) == ("psi", False)
-    assert {key: result[key] for key in BACKUP_WITHOUT_SOURCE} == BACKUP_WITHOUT_SOURCE
+    assert {key: result[key] for key in BACKUP_CONFIRMED_ELSEWHERE} == BACKUP_CONFIRMED_ELSEWHERE
+    assert {key: result[key] for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
+    # 100 - 20 (zombie cap) = the pinned application score of 80.
+    assert result["score_deductions"] == [deduction("zombies", "application", -20, 3 + extra)]
     added = {"zombie_since"} | ADDED_LATER
     assert {key: value for key, value in result.items() if key not in added} == DEV_RESULTS[extra]
 
