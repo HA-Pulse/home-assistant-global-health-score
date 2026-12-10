@@ -14,10 +14,10 @@ a silent external backup sensor starts the 14 days only while no other source
 reports a working backup; `user_confirmed`, `backup_missing_since`,
 `backup_external_max_age_hours`, `rec_backup_stale` and `rec_core_lag_ignored`
 name every case; Backup Health names the start delay, a built-in backup sensor
-that cannot say as a cause, and ignore labels on the parent device or area; the panel section names which rows link where, every note
-without points and the sidebar item with several entries. No change to the
-score, the attributes or the recommendations. Files changed:
-`custom_components/haghs/strings.json`,
+that cannot say as a cause, and ignore labels on the parent device or area; the
+panel section names which rows link where, every note without points and the
+sidebar item with several entries. No change to the score, the attributes or the
+recommendations. Files changed: `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/*.json`, `script/docs_attributes.py`,
 `docs/attributes.md`, `docs/cards.md`, `docs/configuration.md`, `docs/faq.md`,
 `docs/scoring.md`, `CHANGELOG.md`.
