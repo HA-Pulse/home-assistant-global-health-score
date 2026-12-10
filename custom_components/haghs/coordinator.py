@@ -114,6 +114,7 @@ from .const import (
     entry_issue_id,
     entry_store_key,
 )
+from .scoring import global_score
 
 if TYPE_CHECKING:  # type only; not needed at runtime
     from homeassistant.core import EventStateChangedData
@@ -859,15 +860,13 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         app: _ApplicationResult,
     ) -> dict[str, Any]:
         """Assemble the final result dict from the two pillar results."""
-        global_score = max(
-            0, min(100, math.floor((hw.hardware_score * 0.4) + (app.app_score * 0.6)))
-        )
+        score = global_score(hw.hardware_score, app.app_score)
 
         advice = self._build_recommendations(hw, app)
         rec_flags = self._build_rec_flags(hw, app)
 
         return {
-            "global_score": int(global_score),
+            "global_score": score,
             "hardware_score": int(hw.hardware_score),
             "application_score": app.app_score,
             "score_deductions": hw.deductions + app.deductions,
@@ -964,11 +963,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         hw = _HardwareResult()
         app = _ApplicationResult()
-        global_score = max(
-            0, min(100, math.floor((hw.hardware_score * 0.4) + (app.app_score * 0.6)))
-        )
+        score = global_score(hw.hardware_score, app.app_score)
         return {
-            "global_score": int(global_score),
+            "global_score": score,
             "hardware_score": int(hw.hardware_score),
             "application_score": app.app_score,
             "score_deductions": hw.deductions + app.deductions,

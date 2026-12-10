@@ -5,6 +5,18 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (beta v2.6.0b1, 2026-12-11)
 
+### Global score without a lost point
+
+**Behaviour change:** the global score is now computed as
+`(hardware × 4 + application × 6) // 10` instead of `floor(hardware × 0.4 +
+application × 0.6)`. The weights stay 40/60 and the score is still rounded
+down, but 0.4 and 0.6 have no exact binary value, so a few pairs came out one
+point too low (hardware 3 and application 48 gave 29 instead of 30). All of
+them have a hardware score below 20; every other pair keeps its score.
+Files changed: `custom_components/haghs/scoring.py` (new),
+`custom_components/haghs/coordinator.py`, `docs/scoring.md`, `CHANGELOG.md`,
+`tests/test_global_score_rounding.py` (new).
+
 ### Release v2.6.0b1
 
 Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with
