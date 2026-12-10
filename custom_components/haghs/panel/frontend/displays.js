@@ -283,7 +283,8 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
     const parts = [plural(texts, "panel_entities", group.count)];
     if (mode !== "device" && devices > 0) parts.push(plural(texts, "panel_devices", devices));
     const id = `${mode}:${group.key ?? ""}`;
-    const isOpen = query ? true : open[id] ?? index === 0;
+    // A search opens every matching group, but a group closed during the search stays closed.
+    const isOpen = open[id] ?? (query ? true : index === 0);
     result.groups.push({
       id,
       name: group.name ?? format(texts, `panel_group_no_${mode}`),
@@ -416,11 +417,17 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
       }),
     });
   }
+  // A filter with a count whose rows all lie beyond the snapshot's limit: say so instead of an empty card.
+  const chosen = filters.find((item) => item.on);
+  const beyond = filter !== "all" && sections.length === 0 && chosen.count > 0
+    ? format(texts, "panel_excluded_filter_beyond", { count: chosen.count, shown: items.length })
+    : null;
   return {
     total,
     filters,
     filter,
     sections,
+    beyond,
     more: Math.min(PAGE_SIZE, rest),
     empty: items.length === 0,
     truncated: exclusions.truncated === true

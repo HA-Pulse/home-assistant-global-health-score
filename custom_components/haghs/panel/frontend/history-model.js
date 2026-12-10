@@ -3,6 +3,7 @@
 // Python; this module only words them and places them on the chart (a step line: the score holds until it moves).
 import { format, pointsLabel } from "./view-model.js";
 import { shortDate } from "./displays.js";
+import { ERROR_CODES } from "./ws.js";
 
 export const LIST = "haghs/history/list";
 export const RANGES = Object.freeze([
@@ -141,19 +142,36 @@ export function chartModel(payload, days, now, texts, { width = 700, height = 17
 
 // What the page keeps per entry and range: the answer, the snapshot rev it was read at, a running read, an error.
 // Another entry starts over (30 days); the chosen range stays across redraws (`state.days`).
-export function historyState(state, entryId) {
+// While the entry reloads (or is not loaded) every range is marked: the new coordinator counts its results from 1
+// again, so an equal rev afterwards is no proof that nothing moved (a reload with other options records a move).
+export function historyState(state, entryId, status = "ok", error = null) {
   if (state.entryId !== entryId) {
     state.entryId = entryId;
     state.data = {};
   }
   if (!RANGES.some((range) => range.days === state.days)) state.days = 30;
   state.data ??= {};
+  if (restarting(status, error)) {
+    for (const slot of Object.values(state.data)) slot.restarted = true;
+  }
   return state.data[state.days] ??= { payload: null, rev: undefined, loading: false, error: null };
 }
 
-// Whether to read again: never read yet, or a newer result came in since (a move may have been recorded).
-export function needsRead(slot, rev) {
+function restarting(status, error) {
+  return status === "reloading" || status === "loading" || (status === "error" && error?.code === "not_loaded");
+}
+
+// Whether to read again: never read yet, or a newer result came in since (a move may have been recorded), or the
+// first result after a reload (marked by historyState; not while the entry is still reloading).
+export function needsRead(slot, rev, status = "ok", error = null) {
   if (slot.loading) return false;
   if (slot.payload === null && slot.error === null) return true;
-  return rev !== undefined && rev !== null && slot.rev !== rev;
+  if (rev === undefined || rev === null || restarting(status, error)) return false;
+  return slot.rev !== rev || slot.restarted === true;
+}
+
+// The text key of a failed read: unknown codes (an unregistered command, a lost connection) show the general text.
+export function errorKey(error) {
+  const code = error?.code;
+  return ERROR_CODES.includes(code) ? `panel_error_${code}` : "panel_error_error";
 }

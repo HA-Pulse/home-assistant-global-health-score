@@ -142,6 +142,39 @@ async def test_a_refused_action_or_a_fall_is_no_exclusion(hass: HomeAssistant) -
     assert [move["kind"] for move in found.moves] == ["move", "move"]
 
 
+async def test_entities_excluded_while_settling_still_mark_the_rise_that_ends_it(
+    hass: HomeAssistant,
+) -> None:
+    """An update counted after the restart is excluded during the settling window: the cycle that ends the
+    settling still sees it gone and marks the rise as excluding (RED: `gone` only compared with the cycle just
+    before, so the move was a plain `move`; review round 1, finding 4d)."""
+    from dataclasses import replace
+    from unittest.mock import Mock, patch
+
+    found = await fresh(hass)
+    found.observe(cycle(0, 86), SETTLED, excluded=False)
+    boot = T0 + timedelta(hours=2)
+    found.start(boot=boot, options="o1")
+    coord = Mock(result_rev=0)
+    cycles = [
+        replace(cycle(121, 80), counted=frozenset({"update.router"})),
+        cycle(150, 80),  # the update was ignored meanwhile: no longer counted, still settling
+        cycle(181, 90),  # the settling is over
+    ]
+    excluded_now = Mock(return_value=True)
+    with (
+        patch.object(history, "cycle_of", Mock(side_effect=cycles)),
+        patch.object(history, "settling_of", Mock(return_value=Settling(boot, timedelta(hours=1)))),
+        patch.object(history, "_excluded_now", excluded_now),
+    ):
+        for rev in (1, 2, 3):
+            coord.result_rev = rev
+            history._async_observe(hass, found, coord)
+    assert [(m["kind"], m["from"], m["to"]) for m in found.moves] == [("exclusion", 86, 90)]
+    assert excluded_now.call_args.args[2] == "update.router"
+    assert found.runtime.gone_while_settling == frozenset()
+
+
 async def test_a_settings_change_marks_the_next_result_only(hass: HomeAssistant) -> None:
     found = await fresh(hass)
     found.observe(cycle(0, 86), SETTLED, excluded=False)
@@ -230,11 +263,42 @@ def test_settling_windows_follow_the_options() -> None:
     )
     assert history.settling_of(coord) == Settling(BOOT, timedelta(hours=1))
     coord.stale_watch_labels = {"watch"}
-    assert history.settling_of(coord).until == BOOT + timedelta(hours=24)
+    # The stale threshold (24 h) counts at most STALE_SETTLE_MAX (review round 1, finding 1).
+    assert history.settling_of(coord).until == BOOT + timedelta(hours=1)
     coord.stale_watch_labels, coord._battery_grace_seconds = set(), 0
     assert history.settling_of(coord).window == timedelta(
         minutes=5
     )  # zombie grace and backup start grace
+
+
+async def test_a_long_stale_threshold_holds_the_history_back_for_at_most_the_bound(
+    hass: HomeAssistant,
+) -> None:
+    """Watch labels with a 720 h stale threshold: after a restart the history records again once the bound (the
+    longest default grace, 60 min) is over, not after 30 days (RED: the window was the whole threshold)."""
+    from unittest.mock import Mock
+
+    boot = T0 + timedelta(hours=2)
+    coord = Mock(
+        _zombie_grace_seconds=300,
+        _battery_grace_seconds=0,
+        stale_watch_labels={"watch"},
+        stale_threshold_hours=720,
+        _boot_time=boot,
+    )
+    settling = history.settling_of(coord)
+    assert history.STALE_SETTLE_MAX == timedelta(minutes=60)
+    assert settling == Settling(boot, timedelta(minutes=60))
+    found = await fresh(hass)
+    found.observe(cycle(0, 86), SETTLED, excluded=False)
+    found.start(boot=boot, options="o1")
+    assert found.observe(cycle(150, 80), settling, excluded=False) is False  # inside the bound
+    assert found.observe(cycle(181, 80), settling, excluded=False) is True
+    assert found.observe(cycle(200, 75), settling, excluded=False) is True
+    assert [(m["kind"], m["from"], m["to"]) for m in found.moves] == [
+        ("move", 86, 80),
+        ("move", 80, 75),
+    ]
 
 
 # --- Limits and the store --------------------------------------------------------------------------------------
@@ -297,6 +361,40 @@ async def test_a_history_of_a_newer_version_starts_empty_with_a_warning(
         await found.async_load()
     assert found.points == []
     assert "panel history could not be read" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        pytest.param(
+            {"version": 2, "minor_version": 1, "data": {"points": ["kept"], "moves": []}},
+            id="newer-major",
+        ),
+        pytest.param({"version": 1, "minor_version": 1, "data": "damaged"}, id="not-a-dict"),
+    ],
+)
+async def test_an_unreadable_history_is_never_written_over(
+    hass: HomeAssistant, hass_storage, caplog: pytest.LogCaptureFixture, stored: dict[str, Any]
+) -> None:
+    """A failed load makes the history read-only for this run: no point, no save, the file as it was, and one
+    warning (RED: the first cycle saved an empty history over it; review round 1, finding 3)."""
+    from unittest.mock import Mock, patch
+
+    key = history.history_key(ENTRY)
+    hass_storage[key] = {**stored, "key": key}
+    original = {**hass_storage[key]}
+    with caplog.at_level(logging.WARNING):
+        found = await fresh(hass, options="o2")
+        with patch.object(found._store, "async_delay_save", Mock(return_value=None)) as delayed:
+            assert found.observe(cycle(0, 90), SETTLED, excluded=False) is False
+            assert found.observe(cycle(5, 80), SETTLED, excluded=False) is False
+            found.start(boot=BOOT + timedelta(hours=1), options="o3")
+            await found.async_flush()
+    delayed.assert_not_called()
+    assert found.read_only is True
+    assert (found.points, found.moves) == ([], [])
+    assert hass_storage[key] == original
+    assert caplog.text.count("panel history could not be read") == 1
 
 
 async def test_an_older_minor_version_is_migrated(hass: HomeAssistant, hass_storage) -> None:

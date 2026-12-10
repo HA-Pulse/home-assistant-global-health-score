@@ -188,6 +188,16 @@ test("zombies: search opens the matching groups; nothing found; no grouping", ()
   assert.equal(flat.flat.more, 0);
 });
 
+test("zombies: during a search a group can be closed and stays closed (review round 1, 4b)", () => {
+  const open = zombieView(sample, EN, { mode: "device", query: "LAMP" }, "en", "UTC");
+  const [lamp] = open.groups;
+  assert.equal(lamp.open, true);
+  const closed = zombieView(sample, EN, { mode: "device", query: "LAMP", open: { [lamp.id]: false } }, "en", "UTC");
+  assert.deepEqual(closed.groups.map((group) => [group.name, group.open, group.rows.length]), [["Desk Lamp", false, 0]]);
+  const reopened = zombieView(sample, EN, { mode: "device", query: "LAMP", open: { [lamp.id]: true } }, "en", "UTC");
+  assert.equal(reopened.groups[0].open, true);
+});
+
 test("zombies: one row says why, since when and whether it can be deleted (neutral chip)", () => {
   const [item] = sample.zombies.items;
   assert.deepEqual(zombieRow(item, EN, "en", "UTC"), {
@@ -297,6 +307,23 @@ test("excluded: pages by 100 across sections; the snapshot's cap is said", () =>
   assert.equal(last.sections[0].rows.length, 200);
   assert.equal(last.more, 50);
   assert.equal(excludedView({ exclusions: { counts: {}, items: [] } }, EN).empty, true);
+});
+
+test("excluded: a filter whose rows all lie beyond the cap says so (review round 1, 4c)", () => {
+  const item = (n) => ({
+    kind: "label", via: "entity", entity_id: `sensor.e${n}`, entity_ids: [`sensor.e${n}`], name: `E${n}`,
+    label_id: "ignore", label_name: "Ignore", would_count: false, set_by: "haghs", undo: { kind: "remove_label" },
+  });
+  const items = Array.from({ length: 250 }, (_, n) => item(n));
+  const snapshot = { exclusions: { counts: { label: 600, ignored_integration_entry: 3 }, items, truncated: true } };
+  const integrations = excludedView(snapshot, EN, { filter: "integrations" }, settings);
+  assert.equal(integrations.filter, "integrations");
+  assert.deepEqual(integrations.sections, []);
+  assert.equal(integrations.empty, false);
+  assert.equal(integrations.beyond, "None of these 3 are among the first 250 listed here.");
+  assert.equal(integrations.truncated, "Showing the first 250 of 603.");
+  assert.equal(excludedView(snapshot, EN, { filter: "label" }, settings).beyond, null);
+  assert.equal(excludedView(snapshot, EN, {}, settings).beyond, null);
 });
 
 test("excluded: undo kinds and where an option is changed", () => {

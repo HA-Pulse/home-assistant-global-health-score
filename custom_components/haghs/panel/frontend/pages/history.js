@@ -4,7 +4,7 @@
 // again when a newer result arrives (a move may have been recorded).
 import { el, svgEl } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
-import { LIST, RANGES, chartModel, historyState, moveRows, needsRead } from "../history-model.js";
+import { LIST, RANGES, chartModel, errorKey, historyState, moveRows, needsRead } from "../history-model.js";
 import { locale } from "./zombies.js";
 
 export const available = true;
@@ -12,9 +12,9 @@ export const available = true;
 export function render(ctx) {
   const state = ctx.state;
   const entryId = ctx.entry?.entry_id ?? null;
-  const slot = historyState(state, entryId);
+  const slot = historyState(state, entryId, ctx.status, ctx.error);
   const rev = ctx.snapshot?.rev;
-  if (entryId && needsRead(slot, rev)) read(ctx, state, slot, rev);
+  if (entryId && needsRead(slot, rev, ctx.status, ctx.error)) read(ctx, state, slot, rev);
 
   const page = el("div", "page");
   page.append(el("style", null, DISPLAY_STYLES));
@@ -67,6 +67,7 @@ function read(ctx, state, slot, rev) {
   const data = state.data;
   slot.loading = true;
   slot.rev = rev;
+  slot.restarted = false;
   ctx.call(LIST, { days: state.days })
     .then((payload) => {
       slot.payload = payload;
@@ -83,8 +84,7 @@ function read(ctx, state, slot, rev) {
 
 function errorBox(ctx, slot) {
   const box = el("div", "clear");
-  const code = slot.error?.code ?? "error";
-  box.append(el("p", null, ctx.t(`panel_error_${code}`)));
+  box.append(el("p", null, ctx.t(errorKey(slot.error))));
   if (slot.error?.message) box.append(el("p", null, ctx.t("panel_error_detail", { message: slot.error.message })));
   const retry = el("button", "btn small", ctx.t("panel_retry"));
   retry.type = "button";

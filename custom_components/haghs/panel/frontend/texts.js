@@ -280,6 +280,7 @@ export const EN = Object.freeze({
   panel_undo_edit_setting: "Edit setting",
   panel_excluded_truncated: "Showing the first {shown} of {total}.",
   panel_excluded_empty: "Nothing is excluded.",
+  panel_excluded_filter_beyond: "None of these {count} are among the first {shown} listed here.",
   panel_show_more: "Show {count} more",
   panel_history_title: "Score over time",
   panel_cap_history: "// moves with reasons",

@@ -11,9 +11,9 @@ per-source difference of `score_deductions` as its reasons and a kind:
 - ``move``: anything else.
 
 A restart is no move: after Home Assistant starts, nothing is recorded while a settling window counted from the start
-is open (zombie and battery grace, the stale threshold while watch labels are set, the backup start grace). The first
-complete result after that is compared with the last point before the restart: equal gives one ``restart`` marker,
-different a normal move. An entry reload is no restart (Home Assistant's start time is unchanged). A recalculation is
+is open (zombie and battery grace, the stale threshold while watch labels are set but at most 60 minutes, the backup
+start grace). The first complete result after that is compared with the last point before the restart: equal gives
+one ``restart`` marker, different a normal move. An entry reload is no restart (Home Assistant's start time is unchanged). A recalculation is
 no move by itself (SPEC §14 decision 10): it only shows a change that already happened. Plus one keep-alive point a
 day, so the chart reaches today. Newest 500 moves, nothing older than 365 days; the Store version carries migrations.
 
@@ -41,7 +41,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
-from ..const import BACKUP_STARTUP_GRACE_MINUTES, DOMAIN
+from ..const import BACKUP_STARTUP_GRACE_MINUTES, DEFAULT_BATTERY_GRACE_MINUTES, DOMAIN
+from . import HISTORY_STORE_KEY
 from .actions import ActionLog, async_get_action_log
 from .api import async_entry_context
 
@@ -61,6 +62,9 @@ MAX_AGE = timedelta(days=365)
 KEEP_ALIVE = timedelta(days=1)
 SAVE_DELAY = 10
 BACKUP_SETTLE = timedelta(minutes=BACKUP_STARTUP_GRACE_MINUTES)
+# The stale part of the settling window is capped at the longest default grace (the battery grace, 60 min): the
+# stale threshold can be up to a year, and the history must resume in bounded time after every restart.
+STALE_SETTLE_MAX = timedelta(minutes=DEFAULT_BATTERY_GRACE_MINUTES)
 MOVE_KINDS = ("move", "exclusion", "setting", "restart")
 # Panel actions that exclude something (P4) and the panel's options change (P5), as the action log names them.
 _EXCLUDING_ACTIONS = frozenset({"ignore", "disable"})
@@ -72,7 +76,7 @@ DATA_HISTORY: HassKey[dict[str, EntryHistory]] = HassKey(f"{DOMAIN}_panel_histor
 
 
 def history_key(entry_id: str) -> str:
-    return f"{DOMAIN}.history.{entry_id}"
+    return HISTORY_STORE_KEY.format(entry_id=entry_id)
 
 
 class _HistoryStore(Store[dict[str, Any]]):
@@ -193,6 +197,9 @@ class _Runtime:
     restart_pending: bool = False
     setting_pending: bool = False
     previous_counted: frozenset[str] | None = None
+    # Entities that left the counted set while the restart was still settling: the cycle that ends the settling
+    # still sees them for "rise by excluding".
+    gone_while_settling: frozenset[str] = frozenset()
     last_cycle_at: datetime | None = None
     last_rev: int | None = None
     detach: CALLBACK_TYPE | None = None
@@ -215,6 +222,8 @@ class EntryHistory:
         self._boot: str | None = None
         self._options: str | None = None
         self._loaded = False
+        # The stored history could not be read: it is never written over in this process (data-loss guard).
+        self.read_only = False
         self._load_lock = asyncio.Lock()
         self.runtime = _Runtime()
 
@@ -224,16 +233,25 @@ class EntryHistory:
         async with self._load_lock:
             if self._loaded:
                 return
+            error: Exception | None = None
             try:
                 stored = await self._store.async_load()
             except (
                 Exception
-            ):  # an unreadable history must never block the panel or the score; it starts empty
+            ) as err:  # an unreadable history must never block the panel or the score
+                stored, error = None, err
+                self.read_only = True
+            if stored is not None and not isinstance(stored, dict):
+                self.read_only = True
+            if self.read_only:
+                # Never write over it (a newer HAGHS or a damaged file): the file stays as it is, this run records
+                # nothing; the next start tries again.
                 _LOGGER.warning(
-                    "HAGHS: The panel history could not be read; it starts empty", exc_info=True
+                    "HAGHS: The panel history could not be read; it is left untouched and nothing is recorded "
+                    "until the next start",
+                    exc_info=error,
                 )
-                stored = None
-            if isinstance(stored, dict):
+            elif isinstance(stored, dict):
                 self.points = [p for p in stored.get("points") or [] if _valid_point(p)]
                 self.moves = [m for m in stored.get("moves") or [] if _valid_move(m)]
                 baseline = stored.get("baseline")
@@ -259,10 +277,14 @@ class EntryHistory:
         }
 
     def _save(self) -> None:
+        if self.read_only:
+            return
         self._store.async_delay_save(self._data, SAVE_DELAY)
 
     async def async_flush(self) -> None:
         """Write now (Home Assistant writes the delayed save itself when it stops)."""
+        if self.read_only:
+            return
         await self._store.async_save(self._data())
 
     async def async_remove(self) -> None:
@@ -311,6 +333,8 @@ class EntryHistory:
         the cycle before (Ignore, Disable or an options change in the panel mark the kind).
         """
         runtime = self.runtime
+        if self.read_only:
+            return False  # the stored history could not be read: nothing is recorded over it
         if not self.points:
             self._add_point(cycle)  # the first point is where the history starts, not a move
             return self._done(cycle)
@@ -430,14 +454,14 @@ async def async_get_history(hass: HomeAssistant, entry_id: str) -> EntryHistory:
 
 def settling_of(coord: HaghsDataUpdateCoordinator) -> Settling:
     """The settling windows after Home Assistant's start: zombie and battery grace, the stale threshold while watch
-    labels are set (without them stale costs nothing), and the backup start grace."""
+    labels are set (without them stale costs nothing; capped at `STALE_SETTLE_MAX`), and the backup start grace."""
     windows = [
         timedelta(seconds=coord._zombie_grace_seconds),
         timedelta(seconds=coord._battery_grace_seconds),
         BACKUP_SETTLE,
     ]
     if coord.stale_watch_labels:
-        windows.append(timedelta(hours=coord.stale_threshold_hours))
+        windows.append(min(timedelta(hours=coord.stale_threshold_hours), STALE_SETTLE_MAX))
     return Settling(boot=coord._boot_time, window=max(windows))
 
 
@@ -492,8 +516,8 @@ def _async_observe(
         cycle = cycle_of(coord)
         if cycle is None:
             return
-        previous = runtime.previous_counted
-        gone = (previous or frozenset()) - cycle.counted
+        previous = runtime.previous_counted or frozenset()
+        gone = (previous | runtime.gone_while_settling) - cycle.counted
         excluded = any(_excluded_now(hass, coord, entity_id) for entity_id in gone)
         since = runtime.last_cycle_at or (
             _parse(history.points[-1]["t"]) if history.points else None
@@ -505,6 +529,8 @@ def _async_observe(
             actions=_actions_since(runtime.log, since),
         )
         runtime.previous_counted = cycle.counted
+        # Still settling: keep what left the counted set, so the cycle that ends the settling can classify it.
+        runtime.gone_while_settling = gone if runtime.restart_pending else frozenset()
     except Exception:  # the history must never break the coordinator's listeners
         _LOGGER.exception("HAGHS: The panel history could not record a result")
 

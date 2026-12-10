@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from datetime import timedelta
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -166,6 +167,29 @@ async def test_the_history_goes_with_its_entry(
     await hass.async_block_till_done()
     assert history.history_key(entry.entry_id) not in hass_storage
     assert entry.entry_id not in hass.data.get(history.DATA_HISTORY, {})
+
+
+async def test_a_deleted_entry_takes_its_history_file_even_without_the_module(
+    hass: HomeAssistant, hass_storage
+) -> None:
+    """The entry never set up in this run (its setup failed), so the history module was never imported: deleting
+    the entry still removes `haghs.history.<entry_id>` (RED: the hook was skipped and the file stayed; review
+    round 1, finding 2)."""
+    entry = pf_entry(hass)
+    key = f"haghs.history.{entry.entry_id}"
+    assert history.history_key(entry.entry_id) == key
+    hass_storage[key] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": key,
+        "data": {"points": [], "moves": []},
+    }
+    with patch.dict(sys.modules):
+        sys.modules.pop(history.__name__)
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+        assert history.__name__ not in sys.modules
+    assert key not in hass_storage
 
 
 async def test_a_failing_package_hook_never_stops_the_entry(

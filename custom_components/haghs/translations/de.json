@@ -308,6 +308,7 @@
     "panel_undo_edit_setting": "Einstellung ändern",
     "panel_excluded_truncated": "Die ersten {shown} von {total} werden gezeigt.",
     "panel_excluded_empty": "Nichts ist ausgenommen.",
+    "panel_excluded_filter_beyond": "Keiner dieser {count} Einträge ist unter den ersten {shown}, die hier gelistet sind.",
     "panel_show_more": "{count} weitere zeigen",
     "panel_history_title": "Score im Verlauf",
     "panel_cap_history": "// Bewegungen mit Gründen",

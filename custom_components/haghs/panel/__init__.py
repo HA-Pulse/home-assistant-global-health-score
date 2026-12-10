@@ -27,6 +27,7 @@ from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntr
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
 
 from ..const import CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR, DOMAIN
@@ -42,6 +43,9 @@ PANEL_ICON = "mdi:heart-pulse"
 STATIC_URL = "/api/haghs/static"
 PANEL_MODULE = "haghs-panel.js"
 FRONTEND_DIR = Path(__file__).parent / "frontend"
+# The history's store key (`history.history_key`), here so a deleted entry's history goes without importing the
+# package module in the event loop.
+HISTORY_STORE_KEY = f"{DOMAIN}.history.{{entry_id}}"
 
 
 @dataclass
@@ -226,6 +230,9 @@ async def async_remove_entry_data(hass: HomeAssistant, entry: ConfigEntry) -> No
     """A deleted entry's panel data (its action log, and what the packages keep, e.g. the history) goes with it."""
     await async_remove_action_log(hass, entry.entry_id)
     await _async_package_hooks(hass, "async_remove_entry", entry.entry_id)
+    # The history module may never have been imported in this run (the entry's setup failed, or the panel did not
+    # register): its file goes anyway, like the action log's (a file already removed by the hook is no error).
+    await Store(hass, 1, HISTORY_STORE_KEY.format(entry_id=entry.entry_id)).async_remove()
 
 
 @callback

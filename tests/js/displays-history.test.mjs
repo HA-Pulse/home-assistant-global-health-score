@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  LIST, RANGES, chartModel, historyState, moveRows, needsRead, reasonText,
+  LIST, RANGES, chartModel, errorKey, historyState, moveRows, needsRead, reasonText,
 } from "../../custom_components/haghs/panel/frontend/history-model.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { validate } from "./schema.mjs";
@@ -116,4 +116,42 @@ test("the page state: one slot per range and entry, a read per newer result", ()
   assert.equal(state.days, 30);
   const failed = { payload: null, error: { code: "error" }, loading: false, rev: 5 };
   assert.equal(needsRead(failed, 5), false); // an error waits for Retry or a newer result
+});
+
+test("an entry reload reads again at the same rev, not before it is over (review round 1, 4a)", () => {
+  for (const [status, error] of [["reloading", null], ["loading", null], ["error", { code: "not_loaded" }]]) {
+    const state = {};
+    const slot = historyState(state, "e1");
+    Object.assign(slot, { payload: restart, rev: 3 });
+    state.days = 7;
+    const week = historyState(state, "e1");
+    Object.assign(week, { payload: restart, rev: 3 });
+    state.days = 30;
+    assert.equal(historyState(state, "e1", status, error), slot, status);
+    assert.equal(needsRead(slot, 3, status, error), false, status); // still reloading: wait
+    assert.equal(historyState(state, "e1", "ok"), slot);
+    // The new coordinator counts from 1 again: rev 3 is a new result.
+    assert.equal(needsRead(slot, 3, "ok"), true, status);
+    assert.equal(needsRead(week, 3, "ok"), true, status); // every range, not only the one shown
+    slot.restarted = false; // what the page's read sets
+    assert.equal(needsRead(slot, 3, "ok"), false, status);
+  }
+  const state = {};
+  const slot = historyState(state, "e1");
+  Object.assign(slot, { payload: restart, rev: 3 });
+  historyState(state, "e1", "error", { code: "busy" }); // another error is no reload
+  assert.equal(needsRead(slot, 3, "ok"), false);
+});
+
+test("a failed read shows its own text, an unknown code the general one (review round 1, 4e)", () => {
+  assert.equal(errorKey({ code: "not_loaded" }), "panel_error_not_loaded");
+  assert.equal(errorKey({ code: "unauthorized" }), "panel_error_unauthorized");
+  assert.equal(errorKey({ code: "unknown_command" }), "panel_error_error");
+  assert.equal(errorKey(null), "panel_error_error");
+  assert.ok(errorKey({ code: "unknown_command" }) in EN);
+  for (const page of ["history", "zombies", "excluded", "overview"]) {
+    const source = readFileSync(
+      new URL(`../../custom_components/haghs/panel/frontend/pages/${page}.js`, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /panel_error_\$\{/, page);
+  }
 });

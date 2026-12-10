@@ -56,6 +56,7 @@ export function render(ctx) {
   }
   filters.append(seg);
   card.append(filters);
+  if (model.beyond) card.append(el("div", "clear", model.beyond));
 
   const hookCtx = hookContext(ctx);
   for (const section of model.sections) {
