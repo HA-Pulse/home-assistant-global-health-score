@@ -120,6 +120,11 @@ in another tab or in the options dialog is never undone; a save refused
 because of a field in another section names that field and its section with
 a link. A key that is not an option is refused as `base` also when it is
 empty.
+Fixed: an error on the page while handling the answer to one save no longer
+stops the saves after it; that save's field shows the error and the next save
+runs. Fixed: a choice whose saved value is not in its list shows "Current
+value: … (not in the list)" instead of silently showing the first choice, so
+picking the first choice saves it.
 
 Two new administrator-only WebSocket commands for the settings page of the
 panel. `haghs/options/get` returns the options form of an entry (values,
@@ -158,6 +163,7 @@ banner for an entry that is not loaded),
 `tests/js/shell-pages.test.mjs`, `tests/js/settings.test.mjs` (new),
 `tests/js/settings-render.test.mjs` (new),
 `tests/js/settings-review.test.mjs` (new),
+`tests/js/settings-fix.test.mjs` (new),
 `tests/test_panel_options.py` (new),
 `tests/test_panel_options_flow_parity.py` (new),
 `tests/test_panel_options_states.py` (new),

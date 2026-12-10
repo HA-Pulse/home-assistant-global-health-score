@@ -177,11 +177,13 @@ export function notLoadedEntries(entries, currentId) {
 }
 
 // One request at a time: `push` queues an item, `send(item)` runs after the answer to the one before, and
-// `done(item, result, error)` gets every answer (`error` as toError gives it).
+// `done(item, result, error)` gets every answer (`error` as toError gives it). An exception in `done` never stops
+// the queue: it is logged, `failed(item, caught)` shows it, and the next item is sent.
 export class ChangeQueue {
-  constructor(send, done) {
+  constructor(send, done, failed = () => {}) {
     this._send = send;
     this._done = done;
+    this._failed = failed;
     this._items = [];
     this.running = null;
   }
@@ -207,8 +209,18 @@ export class ChangeQueue {
       error = toError(caught);
     }
     this.running = null;
-    this._done(item, result, error);
-    void this._next();
+    try {
+      this._done(item, result, error);
+    } catch (caught) {
+      console.error("HAGHS settings: handling the answer to a save failed", caught);
+      try {
+        this._failed(item, caught);
+      } catch (again) {
+        console.error("HAGHS settings: showing that failure failed as well", again);
+      }
+    } finally {
+      void this._next();
+    }
   }
 }
 
@@ -338,6 +350,17 @@ function newQueue(state, entryId, gen) {
   return new ChangeQueue(send, (item, result, error) => {
     if (state.gen !== gen) return; // another entry meanwhile: the answer belongs to the old one
     settle(state, item, result, error);
+    state.redraw?.();
+  }, (item) => {
+    // Handling the answer failed on the page: the item's fields say so, and the next send reads the saved values
+    // again (the answer may have saved them).
+    if (state.gen !== gen) return;
+    state.items = state.items.filter((other) => other !== item);
+    state.stale = true;
+    for (const key of item.keys) {
+      state.status[key] = { kind: "error", code: "page" };
+      delete state.tried[key];
+    }
     state.redraw?.();
   });
 }
@@ -713,7 +736,7 @@ function fieldControl(ctx, state, field, bad) {
   switch (fieldKind(field)) {
     case "switch": return switchControl(state, field);
     case "number": return numberControl(state, field, bad);
-    case "select": return selectControl(state, field, bad);
+    case "select": return selectControl(ctx, state, field, bad);
     case "entity": return entityControl(ctx, state, field, bad);
     case "labels": return chipsControl(ctx, state, field, bad, labelChoices(state));
     case "chips-select": return chipsControl(ctx, state, field, bad, selectChoices(field.selector));
@@ -748,11 +771,21 @@ function switchControl(state, field) {
   return input;
 }
 
-function selectControl(state, field, bad) {
+// A stored value that is not one of the choices shows as such and stays selected (the browser would show the first
+// choice instead, and picking that one would send nothing).
+function selectControl(ctx, state, field, bad) {
   const key = field.name;
   const select = described(el("select", "input"), key, bad);
   const current = String(shownValue(state, key) ?? "");
-  for (const choice of selectChoices(field.selector)) {
+  const choices = selectChoices(field.selector);
+  if (!choices.some((choice) => choice.value === current)) {
+    const option = el("option", null, current === ""
+      ? ctx.t("panel_settings_none") : ctx.t("panel_settings_not_listed", { value: current }));
+    option.value = current;
+    option.selected = true;
+    select.append(option);
+  }
+  for (const choice of choices) {
     const option = el("option", null, choice.label);
     option.value = choice.value;
     option.selected = choice.value === current;
