@@ -4,7 +4,7 @@
 // Data: the score sensor from `hass.states` (overview) and the snapshot of the chosen entry over the WebSocket
 // (ws.js: subscription, a new read after every cycle, reconnect). Pages get one `ctx` object (see `_context`) and
 // return a DOM node from `render(ctx)`; a page whose package is not shipped yet says `available = false` and stays
-// hidden. The panel itself never writes; write commands come with their packages.
+// hidden. The shell itself never writes; the pages send their write commands (Settings: haghs/options/set).
 import { el, icon, logo } from "./dom.js";
 import * as excluded from "./pages/excluded.js";
 import * as exportPage from "./pages/export.js";
@@ -357,7 +357,8 @@ class HaghsPanel extends HTMLElement {
     const { source } = view;
     if (!view.entry || view.notLoaded) return banners;
     if (source.offline) banners.push(el("div", "banner", this._t("panel_offline")));
-    else if (view.reloading) banners.push(el("div", "banner info", this._t("panel_reloading")));
+    // An entry that is not loaded answers like one that reloads; Settings says what that means for it.
+    else if (view.reloading && !view.unlisted) banners.push(el("div", "banner info", this._t("panel_reloading")));
     if (this._actionError) banners.push(this._actionErrorBanner(this._actionError.error));
     // A snapshot page without its snapshot shows the error as its content (_page); elsewhere it is a banner.
     const errorCard = PAGES.find((item) => item.id === view.page)?.snapshot && !source.snapshot;

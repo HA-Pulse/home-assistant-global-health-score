@@ -6,7 +6,7 @@ Installation, entity ID, the Lite vs. Pro comparison and the HAGHS panel. The ca
 
 ## UI Integration
 
-HAGHS provides all data as sensor attributes. The dashboard cards below are Lovelace configurations, keeping a clean separation between backend (sensor) and frontend (UI); since v2.6.0 HAGHS also brings its own read-only page, see [The HAGHS panel](#the-haghs-panel).
+HAGHS provides all data as sensor attributes. The dashboard cards below are Lovelace configurations, keeping a clean separation between backend (sensor) and frontend (UI); since v2.6.0 HAGHS also brings its own page, see [The HAGHS panel](#the-haghs-panel). It shows the score and, for administrators, changes the HAGHS options (the gear of the integration opens it, see [Settings](#settings)).
 
 Below are two ready-to-use card configurations:
 
@@ -94,6 +94,8 @@ The page is built in parts during the v2.6.0 betas. Each part below says what it
 |---|---|
 | `haghs/panel/snapshot` | the snapshot (`haghs-snapshot/1`) of the entry's last cycle: scores, formula line, gains, zombies with groups, exclusions, coverage, updates, backup and the allowed actions |
 | `haghs/panel/subscribe` | an event `{"rev": n}` at once and after every new result; `{"rev": null}` while the entry reloads, then the new result's rev. The page reads the snapshot again after each event. |
+| `haghs/options/get` | the options form of the entry (`haghs-options/1`), also for an entry that is not loaded; see [Settings](#settings) |
+| `haghs/options/set` | saves changed options with the options flow's checks; see [Settings](#settings) |
 
 The Excluded list is read live: the snapshot builds it from the entity, device, area and label registries at the time of the request, not from the last cycle. A label added a moment ago shows at once, while the score counts it from the next cycle.
 
@@ -107,7 +109,25 @@ Recalculate, ignore, disable and undo, all reversible. Planned for v2.6.0b2.
 
 ### Settings
 
-The HAGHS options in the panel. Planned for v2.6.0b2.
+The Settings tab shows every option of the HAGHS options dialog, with the dialog's names and descriptions (long descriptions start folded; "More" unfolds them), grouped in six sections: Ignore, Zombies & stale, Backup, Measurement, Integrations and Panel. Each section has its own address, `/haghs/settings?section=<id>` (`ignore`, `zombies_stale`, `backup`, `measurement`, `integrations`, `panel`), so you can bookmark it. On a desktop the sections are a list on the left, on a phone a row of chips above the fields.
+
+- **Saved at once.** A switch, a list (labels, patterns, integration entries) or a choice saves when you change it; a number or a text saves when you press Enter or leave the field. "saved ✓" or the error appears next to the field. Changes are sent one after the other: the next one waits for the answer to the one before, and each one changes only its own field on top of what is saved (adding a chip adds just that chip). After every new result and every reload of the entry the page reads the saved settings again, so a change made meanwhile in another tab or in the options dialog is kept. When a save is refused because of a field in another section, the page names that field and its section above the fields, with a link to it, and the changed field says "Not saved".
+- **Same checks as the options dialog.** The panel uses the same option table and the same checks, so it refuses exactly what the dialog refuses, with the same messages. A value of the wrong kind or outside the allowed range (for example an update interval below 10 seconds) is refused with the allowed range. Nothing is saved while a field is refused, and an emptied field that has a default is refused instead of being reset.
+- **Conditional ignore.** The conditional ignore labels and their helper only work together: while only one of them is set, the page shows "Choose a helper, or remove the conditional labels (both or neither)" at the empty one and saves nothing; once both are set, or both are empty again, it saves them together.
+- **Reload.** Saving reloads the HAGHS entry, as saving the options dialog does; the score is recalculated with the new settings. The page stays open. A change made while the entry is still reloading is saved right after the reload; if the reload has not ended after 30 seconds, the field says that another action is still running.
+- **Action log.** Every save, and every refused attempt, is written to the panel's action log (who, when, the fields before and after).
+- **Administrators only.** Like the whole panel, the settings can only be read and changed by Home Assistant administrators.
+- **Gear on the integration entry.** While the panel is registered, the gear of a HAGHS entry on Settings > Devices & services opens the panel's Settings for that entry instead of the options dialog. If the panel could not be registered, the gear opens the options dialog as before. For an entry with a setup problem (not loaded, setup error, retrying) Home Assistant itself keeps the options dialog behind the gear; the panel's Settings reach such an entry through the "Not loaded" list below.
+- **Entries that are not loaded.** The settings also work for an entry that failed to set up or is unloaded. Such entries are listed above the sections ("Not loaded:") and open their settings; the page says that the entry is not loaded. A change is saved as the options dialog saves it and takes effect at the entry's next setup (a retrying entry at its next attempt, otherwise when you reload it). A disabled entry has no settings.
+
+**For developers** (administrators only, each with the `entry_id` of an existing HAGHS entry; `not_found` for an unknown or foreign entry, `not_loaded` for a disabled one):
+
+| Command | Parameters | Result |
+|---|---|---|
+| `haghs/options/get` | – | `haghs-options/1`: `values`, `schema` (one field per option with the serialized selector), `sections` |
+| `haghs/options/set` | `changes`: the changed fields only | `{format, ok, values, errors}` |
+
+`haghs/options/set` refuses a key that is not a field of the options form as `base` (whatever its value, `null` included), merges `changes` with the stored values, applies the options flow's form schema (a refused field: `invalid_format`), then `options_schema.validate_options` (the options flow's error keys: `invalid_stale_threshold`, `invalid_backup_max_age`, `invalid_backup_sensor`, `conditional_ignore_incomplete`). `null` or `""` clears a field that may be empty (nullable, or without a default); for a field with a default it is `invalid_format` (unlike the options dialog, which fills an empty field with its default). With errors, `ok` is false, nothing is saved and `values` are the stored values. A change that leaves the shown values as they are saves, logs and reloads nothing. Send one change at a time and wait for its answer: a second write while one runs is refused as `busy`, and so is a save while the entry's setup or reload has not ended after 30 seconds. The page reads field names, descriptions and error texts with `frontend/get_translations` (category `options`), labels with `config/label_registry/list` and the entries that are not loaded with `config_entries/get`.
 
 ### Export
 

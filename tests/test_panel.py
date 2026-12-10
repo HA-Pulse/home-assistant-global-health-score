@@ -114,7 +114,7 @@ async def test_setup_registers_an_admin_only_custom_panel(hass: HomeAssistant) -
         },
         "url_path": "haghs",
         "require_admin": True,
-        "config_panel_domain": None,
+        "config_panel_domain": "haghs",
         "show_in_sidebar": True,
     }
     (configs,), _ = http.async_register_static_paths.call_args

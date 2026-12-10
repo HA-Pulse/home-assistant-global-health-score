@@ -137,6 +137,11 @@ class OptionSpec:
     is_list: bool = False
     flows: frozenset[Flow] = _BOTH
 
+    @property
+    def has_default(self) -> bool:
+        """Whether the form fills an empty field with a default."""
+        return self.default is not _NO_DEFAULT
+
 
 OPTIONS: tuple[OptionSpec, ...] = (
     OptionSpec(CONF_CPU_SENSOR, "measurement", _sensor, nullable=True),

@@ -3,9 +3,11 @@
 Removable as a whole: the integration imports this package through a guarded import, so deleting
 `panel/` leaves the score sensor untouched. The page reads the score sensor's state and attributes, the
 panel config below and the admin-only WebSocket commands of `api.py` (v2.6.0b2: `haghs/panel/snapshot` and the
-subscription `haghs/panel/subscribe`, plus the commands of the package modules `api.PACKAGE_MODULES` lists). The
-write layer in `actions.py` has no command yet; there is no REST endpoint. The page stays registered while an entry
-reloads (saving options); only disabling or deleting the last enabled entry takes it away.
+subscription `haghs/panel/subscribe`, plus the commands of the package modules `api.PACKAGE_MODULES` lists, such as
+`options_api.py` with `haghs/options/get` and `haghs/options/set`, the settings, which save through the write layer
+in `actions.py`). There is no REST endpoint. The page stays registered while an entry reloads (saving options); only
+disabling or deleting the last enabled entry takes it away. The panel is the config panel of the domain
+(`config_panel_domain`): while it is registered, the gear of a HAGHS entry opens it instead of the options dialog.
 """
 
 from __future__ import annotations
@@ -100,6 +102,10 @@ def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
             "entries": entries,
         },
         require_admin=True,
+        # The gear on a HAGHS entry opens the panel (`/haghs?config_entry=<id>`) instead of the options dialog; only
+        # while this registration stands (without it the gear opens the options flow as before; HA's frontend also
+        # keeps the options dialog for an entry with a setup problem).
+        config_panel_domain=DOMAIN,
         # The first registration never takes over a panel someone else put at /haghs (it raises instead).
         update=state.registered,
         show_in_sidebar=any(state.entries.values()),
