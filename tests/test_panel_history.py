@@ -251,6 +251,148 @@ async def test_a_restart_survives_a_reload_during_settling(hass: HomeAssistant) 
     assert [move["kind"] for move in found.moves] == ["restart"]
 
 
+async def test_the_first_point_of_a_fresh_history_waits_for_the_settling(
+    hass: HomeAssistant,
+) -> None:
+    """The update to this version restarts Home Assistant and there is no history yet: the first point waits for
+    the settling, so the end of the zombie grace is no move (RED: the first point was taken inside the grace;
+    review round 2, item 1)."""
+    boot = T0
+    found = await fresh(hass, boot=boot)
+    settling = Settling(boot=boot, window=timedelta(minutes=60))
+    assert found.observe(cycle(1, 100), settling, excluded=False) is False
+    assert found.observe(cycle(30, 95, {"zombies": (-5, 3)}), settling, excluded=False) is False
+    assert (found.points, found.moves) == ([], [])
+    assert found.observe(cycle(61, 86, {"zombies": (-16, 9)}), settling, excluded=False) is True
+    assert [point["global"] for point in found.points] == [86]
+    assert found.moves == []
+
+
+async def test_a_restart_marker_keeps_the_baseline_of_the_last_point(hass: HomeAssistant) -> None:
+    """Equal score over a restart, but the deductions moved between sources: the marker adds no point, so the next
+    move's reasons are measured from the last point (RED: the baseline was replaced without a point; review round
+    2, 6a)."""
+    found = await fresh(hass)
+    found.observe(cycle(0, 90, {"zombies": (-10, 2)}), SETTLED, excluded=False)
+    boot = T0 + timedelta(hours=2)
+    found.start(boot=boot, options="o1")
+    settling = Settling(boot=boot, window=timedelta(minutes=60))
+    shifted = {"zombies": (-5, 1), "updates": (-5, 1)}
+    assert found.observe(cycle(181, 90, shifted), settling, excluded=False) is True
+    assert [move["kind"] for move in found.moves] == ["restart"]
+    found.observe(cycle(200, 95, {"zombies": (-5, 1)}), settling, excluded=False)
+    move = found.moves[-1]
+    assert (move["kind"], move["from"], move["to"]) == ("move", 90, 95)
+    assert move["reasons"] == [
+        {"source": "zombies", "before": -10, "after": -5, "count_before": 2, "count_after": 1}
+    ]
+
+
+async def test_actions_before_the_first_cycle_of_a_run_never_mark_a_move(
+    hass: HomeAssistant, hass_storage
+) -> None:
+    """After a process restart the runtime is fresh: an Ignore logged before the restart (after the last stored
+    point) does not make a later rise "rise by excluding"; one after the first cycle of this run does (RED: the
+    stored point's time was used as "the cycle before"; review round 2, item 2)."""
+    from unittest.mock import Mock, patch
+
+    found = await fresh(hass)
+    found.observe(cycle(0, 86), SETTLED, excluded=False)
+    await found.async_flush()
+    again = EntryHistory(hass, ENTRY)  # the next process
+    await again.async_load()
+    boot = T0 + timedelta(hours=1)
+    again.start(boot=boot, options="o1")
+    entries = [
+        {
+            "id": "a",
+            "ts": (T0 + timedelta(minutes=30)).isoformat(),
+            "action": "ignore",
+            "result": "ok",
+        },
+        {
+            "id": "b",
+            "ts": (T0 + timedelta(minutes=200)).isoformat(),
+            "action": "ignore",
+            "result": "ok",
+        },
+    ]
+    again.runtime.log = Mock(entries=Mock(return_value=entries))
+    coord = Mock(result_rev=0)
+    with (
+        patch.object(history, "cycle_of", Mock(side_effect=[cycle(180, 90), cycle(210, 95)])),
+        patch.object(history, "settling_of", Mock(return_value=Settling(boot, timedelta(hours=1)))),
+        patch.object(history, "_excluded_now", Mock(return_value=False)),
+    ):
+        for rev in (1, 2):
+            coord.result_rev = rev
+            history._async_observe(hass, again, coord)
+    assert [(m["kind"], m["from"], m["to"]) for m in again.moves] == [
+        ("move", 86, 90),
+        ("exclusion", 90, 95),
+    ]
+
+
+async def test_a_failing_record_is_logged_and_the_next_cycle_records(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The broad except of `_async_observe`: an error while recording is logged with its traceback and never
+    reaches the coordinator; the next result is recorded (review round 2, item 4)."""
+    from unittest.mock import Mock, patch
+
+    found = await fresh(hass)
+    coord = Mock(result_rev=0)
+    with (
+        patch.object(history, "cycle_of", Mock(side_effect=[RuntimeError("boom"), cycle(5, 90)])),
+        patch.object(history, "settling_of", Mock(return_value=SETTLED)),
+        caplog.at_level(logging.ERROR),
+    ):
+        coord.result_rev = 1
+        history._async_observe(hass, found, coord)
+        assert found.points == []
+        coord.result_rev = 2
+        history._async_observe(hass, found, coord)
+    (record,) = [r for r in caplog.records if "could not record a result" in r.getMessage()]
+    assert record.levelno == logging.ERROR
+    assert record.exc_info is not None
+    assert isinstance(record.exc_info[1], RuntimeError)
+    assert [point["global"] for point in found.points] == [90]
+
+
+@pytest.mark.parametrize(
+    ("data", "complete"),
+    [
+        pytest.param({"global_score": 80}, False, id="fallback"),
+        pytest.param({"global_score": 80, "update_cycle_failed": True}, True, id="failed"),
+        pytest.param({}, True, id="no-data"),
+    ],
+)
+async def test_an_incomplete_cycle_is_not_recorded(
+    hass: HomeAssistant, data: dict[str, Any], complete: bool
+) -> None:
+    """`cycle_of` gives None for a fallback, a failed or an empty result: no point, no move (review round 2,
+    item 4)."""
+    from unittest.mock import Mock, patch
+
+    coord = Mock(
+        data=data,
+        score_inputs=Mock(complete=complete, hardware=100.0),
+        cycle_zombies=[],
+        cycle_updates={},
+        result_at=T0,
+        result_rev=1,
+    )
+    assert history.cycle_of(coord) is None
+    found = await fresh(hass)
+    with patch.object(history, "settling_of", Mock(return_value=SETTLED)):
+        history._async_observe(hass, found, coord)
+    assert (found.points, found.moves) == ([], [])
+    coord.data, coord.score_inputs.complete, coord.result_rev = {"global_score": 80}, True, 2
+    assert history.cycle_of(coord) == Cycle(
+        t=T0, score=80, hardware=100.0, application=100, deductions={}, counted=frozenset()
+    )
+
+
 def test_settling_windows_follow_the_options() -> None:
     from unittest.mock import Mock
 
@@ -434,12 +576,33 @@ async def test_the_window_and_the_payload(hass: HomeAssistant) -> None:
     )
     payload = history.history_payload(found, log, 7, now)
     assert payload["format"] == "haghs-history/1"
-    assert [point["global"] for point in payload["points"]] == [90]
+    # The last point before the range comes along (review round 2, 6b): the line starts at the left edge.
+    assert [point["global"] for point in payload["points"]] == [95, 90]
     assert [move["to"] for move in payload["moves"]] == [90]
     assert payload["actions"] == [
         {"id": "b", "ts": now.isoformat(), "action": "disable", "target": "y", "result": "ok"}
     ]
     assert len(history.history_payload(found, log, 30, now)["points"]) == 2
+
+
+async def test_the_window_starts_with_the_last_point_before_it(hass: HomeAssistant) -> None:
+    """Only the newest point before the range comes along, and moves stay inside the range (review round 2,
+    6b)."""
+    found = await fresh(hass)
+    found.observe(cycle(0, 95), SETTLED, excluded=False)
+    found.observe(cycle(2 * 24 * 60, 93), SETTLED, excluded=False)
+    found.observe(cycle(10 * 24 * 60, 90), SETTLED, excluded=False)
+    window = found.window(7, T0 + timedelta(days=12))
+    assert [(point["t"], point["global"]) for point in window["points"]] == [
+        ((T0 + timedelta(days=2)).isoformat(), 93),
+        ((T0 + timedelta(days=10)).isoformat(), 90),
+    ]
+    assert [move["to"] for move in window["moves"]] == [90]
+    assert [p["global"] for p in found.window(30, T0 + timedelta(days=12))["points"]] == [
+        95,
+        93,
+        90,
+    ]
 
 
 async def test_report_history_has_the_d2_fields_or_none(hass: HomeAssistant) -> None:

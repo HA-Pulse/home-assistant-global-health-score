@@ -140,14 +140,15 @@ export function chartModel(payload, days, now, texts, { width = 700, height = 17
   };
 }
 
-// What the page keeps per entry and range: the answer, the snapshot rev it was read at, a running read, an error.
-// Another entry starts over (30 days); the chosen range stays across redraws (`state.days`).
+// What the page keeps per entry and range: the answer, the result it was read at (readKey), a running read, an
+// error. Another entry starts over (30 days); the chosen range stays across redraws (`state.days`).
 // While the entry reloads (or is not loaded) every range is marked: the new coordinator counts its results from 1
 // again, so an equal rev afterwards is no proof that nothing moved (a reload with other options records a move).
 export function historyState(state, entryId, status = "ok", error = null) {
   if (state.entryId !== entryId) {
     state.entryId = entryId;
     state.data = {};
+    state.days = 30;
   }
   if (!RANGES.some((range) => range.days === state.days)) state.days = 30;
   state.data ??= {};
@@ -155,6 +156,15 @@ export function historyState(state, entryId, status = "ok", error = null) {
     for (const slot of Object.values(state.data)) slot.restarted = true;
   }
   return state.data[state.days] ??= { payload: null, rev: undefined, loading: false, error: null };
+}
+
+// Which result a read belongs to: the rev and the time it was computed. A new coordinator (an entry reload) counts
+// its revs from 1 again, but its results have new times, so a reload is noticed even when the History page was not
+// drawn during it.
+export function readKey(snapshot) {
+  const rev = snapshot?.rev;
+  if (rev === undefined || rev === null) return undefined;
+  return `${rev}@${snapshot.computed_at ?? ""}`;
 }
 
 function restarting(status, error) {

@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  LIST, RANGES, chartModel, errorKey, historyState, moveRows, needsRead, reasonText,
+  LIST, RANGES, chartModel, errorKey, historyState, moveRows, needsRead, readKey, reasonText,
 } from "../../custom_components/haghs/panel/frontend/history-model.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { validate } from "./schema.mjs";
@@ -154,4 +154,34 @@ test("a failed read shows its own text, an unknown code the general one (review 
       new URL(`../../custom_components/haghs/panel/frontend/pages/${page}.js`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /panel_error_\$\{/, page);
   }
+});
+
+test("a reload while another page was open: the same rev with a new time reads again (review round 2, item 3)", () => {
+  const before = { rev: 3, computed_at: "2026-12-10T10:00:00+00:00" };
+  const after = { rev: 3, computed_at: "2026-12-10T10:05:00+00:00" }; // the new coordinator's third result
+  assert.equal(readKey(before), "3@2026-12-10T10:00:00+00:00");
+  assert.equal(readKey(null), undefined);
+  assert.equal(readKey({ rev: null }), undefined);
+  const state = {};
+  const slot = historyState(state, "e1");
+  Object.assign(slot, { payload: restart, rev: readKey(before) });
+  // The History page was not drawn during the reload, so nothing marked the slot; it comes back with "ok".
+  assert.equal(historyState(state, "e1", "ok"), slot);
+  assert.equal(needsRead(slot, readKey(before), "ok"), false);
+  assert.equal(needsRead(slot, readKey(after), "ok"), true);
+  // The page source reads with the key, not with the bare rev.
+  const source = readFileSync(
+    new URL("../../custom_components/haghs/panel/frontend/pages/history.js", import.meta.url), "utf8");
+  assert.match(source, /const rev = readKey\(ctx\.snapshot\);/);
+});
+
+test("another entry starts on 30 days (review round 2, 6c)", () => {
+  const state = {};
+  historyState(state, "e1");
+  state.days = 365;
+  assert.equal(historyState(state, "e1"), state.data[365]);
+  assert.equal(state.days, 365);
+  historyState(state, "e2");
+  assert.equal(state.days, 30);
+  assert.deepEqual(Object.keys(state.data), ["30"]);
 });

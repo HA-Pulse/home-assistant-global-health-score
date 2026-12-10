@@ -201,6 +201,9 @@ class _Runtime:
     # still sees them for "rise by excluding".
     gone_while_settling: frozenset[str] = frozenset()
     last_cycle_at: datetime | None = None
+    # The first complete cycle this process saw: actions are matched from there on, never from a stored point (an
+    # action before the restart was already reflected, or not, before it).
+    first_cycle_at: datetime | None = None
     last_rev: int | None = None
     detach: CALLBACK_TYPE | None = None
     log: ActionLog | None = None
@@ -336,6 +339,10 @@ class EntryHistory:
         if self.read_only:
             return False  # the stored history could not be read: nothing is recorded over it
         if not self.points:
+            if cycle.t < settling.until:
+                # A fresh history (first install or update, a new entry, everything pruned) right after the start:
+                # the first point waits for the settling too, or the end of a grace would look like a move.
+                return False
             self._add_point(cycle)  # the first point is where the history starts, not a move
             return self._done(cycle)
         last = self.points[-1]
@@ -354,7 +361,8 @@ class EntryHistory:
                     },
                     cycle.t,
                 )
-                self._baseline = dict(cycle.deductions)
+                # No point here, so the baseline stays the last point's: a shift between sources over the restart
+                # shows in the reasons of the next move.
                 runtime.setting_pending = False
                 return self._done(cycle)
         if cycle.score != last["global"]:
@@ -412,18 +420,23 @@ class EntryHistory:
     # --- Reading ----------------------------------------------------------------------------------------------
 
     def window(self, days: int, now: datetime) -> dict[str, list[dict[str, Any]]]:
-        """Points and moves of the last ``days`` days, oldest first (`haghs-history/1` fields only)."""
+        """Points and moves of the last ``days`` days, oldest first (`haghs-history/1` fields only). The last point
+        before the range comes along: the score held from there, so the step line starts at the left edge."""
         cutoff = now - timedelta(days=days)
 
         def inside(item: dict[str, Any]) -> bool:
             when = _parse(item.get("t"))
             return when is not None and when >= cutoff
 
+        points = [p for p in self.points if inside(p)]
+        before = [
+            p for p in self.points if (when := _parse(p.get("t"))) is not None and when < cutoff
+        ]
+        if before:
+            points.insert(0, before[-1])
         return {
             "points": [
-                {key: p[key] for key in ("t", "global", "hardware", "application")}
-                for p in self.points
-                if inside(p)
+                {key: p[key] for key in ("t", "global", "hardware", "application")} for p in points
             ],
             "moves": [
                 {
@@ -519,15 +532,17 @@ def _async_observe(
         previous = runtime.previous_counted or frozenset()
         gone = (previous | runtime.gone_while_settling) - cycle.counted
         excluded = any(_excluded_now(hass, coord, entity_id) for entity_id in gone)
-        since = runtime.last_cycle_at or (
-            _parse(history.points[-1]["t"]) if history.points else None
-        )
+        # Actions since the last cycle of this run; the first cycle of a run takes none (an Ignore or options change
+        # before the restart was already reflected, or not, by the results before it).
+        since = runtime.last_cycle_at or runtime.first_cycle_at
         history.observe(
             cycle,
             settling_of(coord),
             excluded=excluded,
             actions=_actions_since(runtime.log, since),
         )
+        if runtime.first_cycle_at is None:
+            runtime.first_cycle_at = cycle.t
         runtime.previous_counted = cycle.counted
         # Still settling: keep what left the counted set, so the cycle that ends the settling can classify it.
         runtime.gone_while_settling = gone if runtime.restart_pending else frozenset()

@@ -429,7 +429,8 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
     sections,
     beyond,
     more: Math.min(PAGE_SIZE, rest),
-    empty: items.length === 0,
+    // "Nothing is excluded" only when the counts say so too (items can be capped while counts are not).
+    empty: total === 0 && items.length === 0,
     truncated: exclusions.truncated === true
       ? format(texts, "panel_excluded_truncated", { shown: items.length, total })
       : null,

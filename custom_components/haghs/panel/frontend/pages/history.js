@@ -4,7 +4,9 @@
 // again when a newer result arrives (a move may have been recorded).
 import { el, svgEl } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
-import { LIST, RANGES, chartModel, errorKey, historyState, moveRows, needsRead } from "../history-model.js";
+import {
+  LIST, RANGES, chartModel, errorKey, historyState, moveRows, needsRead, readKey,
+} from "../history-model.js";
 import { locale } from "./zombies.js";
 
 export const available = true;
@@ -13,7 +15,7 @@ export function render(ctx) {
   const state = ctx.state;
   const entryId = ctx.entry?.entry_id ?? null;
   const slot = historyState(state, entryId, ctx.status, ctx.error);
-  const rev = ctx.snapshot?.rev;
+  const rev = readKey(ctx.snapshot);
   if (entryId && needsRead(slot, rev, ctx.status, ctx.error)) read(ctx, state, slot, rev);
 
   const page = el("div", "page");

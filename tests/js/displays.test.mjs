@@ -326,6 +326,15 @@ test("excluded: a filter whose rows all lie beyond the cap says so (review round
   assert.equal(excludedView(snapshot, EN, {}, settings).beyond, null);
 });
 
+test("excluded: counts without items are not 'nothing is excluded' (review round 2, 6d)", () => {
+  const view = excludedView({ exclusions: { counts: { label: 5 }, items: [], truncated: true } }, EN, {}, settings);
+  assert.equal(view.empty, false);
+  assert.equal(view.total, 5);
+  assert.deepEqual(view.sections, []);
+  assert.equal(view.truncated, "Showing the first 0 of 5.");
+  assert.equal(excludedView({ exclusions: { counts: { label: 0 }, items: [] } }, EN, {}, settings).empty, true);
+});
+
 test("excluded: undo kinds and where an option is changed", () => {
   assert.deepEqual([...BUTTON_UNDO].sort(), ["enable_entity", "remove_label"]);
   assert.deepEqual(undoOf({ undo: { kind: "none" } }, EN, settings), { kind: "none" });

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import sys
 from datetime import timedelta
 from typing import Any
@@ -55,9 +56,19 @@ def _zombie(hass: HomeAssistant, entity_id: str) -> None:
     hass.states.get(entity_id).last_changed = dt_util.utcnow() - timedelta(hours=3)
 
 
+def _started_hours_ago(hass: HomeAssistant, hours: float) -> None:
+    """Home Assistant's start time as the coordinators read it (the history settles from there)."""
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.haghs.const import DATA_BOOT_TIME, DOMAIN
+
+    hass.data.setdefault(DOMAIN, {})[DATA_BOOT_TIME] = dt_util.utcnow() - timedelta(hours=hours)
+
+
 async def test_the_entry_history_starts_with_the_setup_and_follows_every_cycle(
     hass: HomeAssistant, hass_ws_client
 ) -> None:
+    _started_hours_ago(hass, 5)  # an entry added long after the start: nothing settles any more
     client = await _client(hass, hass_ws_client)
     for index in range(5):
         hass.states.async_set(f"sensor.ok_{index}", "1")
@@ -128,6 +139,7 @@ async def test_reloads_with_other_options_mark_excluding_and_settings(
 async def test_the_list_works_while_the_entry_is_not_loaded(
     hass: HomeAssistant, hass_ws_client
 ) -> None:
+    _started_hours_ago(hass, 5)
     client = await _client(hass, hass_ws_client)
     entry = await _loaded_entry(hass)
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -190,6 +202,54 @@ async def test_a_deleted_entry_takes_its_history_file_even_without_the_module(
         await hass.async_block_till_done()
         assert history.__name__ not in sys.modules
     assert key not in hass_storage
+
+
+async def test_a_failing_remove_hook_is_logged_and_the_file_still_goes(
+    hass: HomeAssistant, hass_storage, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The broad except of `_async_package_hooks` on the remove path: the hook's error is logged with its
+    traceback, and the direct removal still deletes `haghs.history.<entry_id>` (review round 2, item 5)."""
+    entry = pf_entry(hass)
+    key = history.history_key(entry.entry_id)
+    hass_storage[key] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": key,
+        "data": {"points": [], "moves": []},
+    }
+    hook = AsyncMock(side_effect=RuntimeError("remove failed"))
+    with patch.object(history, "async_remove_entry", hook):
+        await panel.async_remove_entry_data(hass, entry)
+    hook.assert_awaited_once_with(hass, entry.entry_id)
+    (record,) = [
+        r
+        for r in caplog.records
+        if "async_remove_entry of package module history failed" in r.getMessage()
+    ]
+    assert record.levelno == logging.ERROR
+    assert record.exc_info is not None
+    assert isinstance(record.exc_info[1], RuntimeError)
+    assert key not in hass_storage
+
+
+async def test_a_new_entry_right_after_the_start_waits_for_the_settling(
+    hass: HomeAssistant, hass_ws_client, hass_storage
+) -> None:
+    """A new entry set up right after Home Assistant started: its first point waits until the settling windows
+    are over (RED: the first result inside the grace became the first point; review round 2, item 1)."""
+    _started_hours_ago(hass, 0)
+    client = await _client(hass, hass_ws_client)
+    for index in range(5):
+        hass.states.async_set(f"sensor.ok_{index}", "1")
+    entry = await _loaded_entry(hass)
+    assert (await _list(client, entry.entry_id))["result"]["points"] == []
+    entry.runtime_data._boot_time -= timedelta(hours=2)  # the windows are over
+    await _refresh(hass, entry)
+    payload = (await _list(client, entry.entry_id))["result"]
+    assert [point["global"] for point in payload["points"]] == [
+        entry.runtime_data.data["global_score"]
+    ]
+    assert payload["moves"] == []
 
 
 async def test_a_failing_package_hook_never_stops_the_entry(
