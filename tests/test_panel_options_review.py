@@ -212,3 +212,39 @@ def test_the_fields_that_cannot_be_emptied() -> None:
         CONF_BACKUP_OUTSIDE_HA,
         CONF_SHOW_PANEL_IN_SIDEBAR,
     }
+
+
+@pytest.mark.parametrize("value", [None, "", 1, ["x"]])
+async def test_a_key_that_is_no_option_is_base_whatever_its_value(
+    hass: HomeAssistant, hass_ws_client, value: Any
+) -> None:
+    """An unknown key is refused before empty fields are dropped: also with null or "" it never passes unnoticed,
+    and the valid change next to it is not saved either."""
+    client = await _client(hass, hass_ws_client)
+    entry = await _entry(hass)
+    options = dict(entry.options)
+    stored = options_schema.panel_values(
+        entry, [other.entry_id for other in hass.config_entries.async_entries()]
+    )
+    response = await _set(
+        client, entry.entry_id, {"no_such_option": value, CONF_STALE_THRESHOLD_HOURS: 48}
+    )
+    await hass.async_block_till_done()
+    OPTIONS.validate(response["result"])
+    assert response["result"] == {
+        "format": "haghs-options/1",
+        "ok": False,
+        "values": stored,
+        "errors": {"base": "invalid_format"},
+    }
+    assert dict(entry.options) == options
+    (logged,) = _log(hass, entry)
+    assert (logged["result"], logged["error_code"]) == ("refused", "invalid_format")
+
+
+def test_check_changes_refuses_an_unknown_key_before_the_form() -> None:
+    """Without a config entry or schema: the unknown key alone decides."""
+    assert options_api.check_changes(None, {"no_such_option": None}, []) == (  # type: ignore[arg-type]
+        None,
+        {"base": "invalid_format"},
+    )

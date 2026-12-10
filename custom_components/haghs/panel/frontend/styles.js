@@ -164,6 +164,8 @@ details p { margin: 4px 0; }
 main:has(.settings-page) { max-width: 1040px; }
 .settings-banner { justify-content: flex-start; flex-wrap: nowrap; }
 .settings-banner svg { width: 20px; height: 20px; flex: none; color: var(--hg-accent-fg); }
+.settings-elsewhere { display: grid; gap: 6px; justify-content: stretch; }
+.settings-elsewhere .line { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .settings-others { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--hg-fg-2); }
 .settings { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 20px; align-items: start; }
 .settings-nav { display: grid; gap: 4px; }

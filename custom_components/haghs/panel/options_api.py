@@ -95,7 +95,12 @@ def check_changes(
     ``null`` or ``""`` clears a field that can be empty (nullable, or without a default: stored as None / []). For a
     field with a default that cannot be empty it is ``invalid_format``: the flow fills an empty field of that kind
     with its default, the panel does not reset a value the user did not ask to reset.
+
+    A key that is not a field of the options form is ``base`` before anything else, whatever its value (an empty one
+    would otherwise be dropped with the other empty fields and the change would pass unnoticed).
     """
+    if any(key not in OPTION_KEYS for key in changes):
+        return None, {"base": INVALID}
     entry_ids = [other.entry_id for other in entries]
     schema = build_schema("options", entries)
     errors: dict[str, str] = {

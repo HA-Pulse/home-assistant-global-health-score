@@ -10,7 +10,9 @@
 // request at a time (ChangeQueue): the next change waits for the answer to the one before. The conditional pair
 // (labels + helper) is saved together and only when both or neither are set; until then the page holds it with its
 // error and sends nothing. The shell draws the page anew on every update, so everything typed or held lives in
-// `ctx.state` (pageState). Requests name their entry themselves: a change still waiting when the user picks another
+// `ctx.state` (pageState). Each change is an operation (set, add, remove) applied to the saved values when its request
+// is sent; after a new result or a reload of the entry the page reads the saved values again first, so a change made
+// elsewhere is never undone. Requests name their entry themselves: a change still waiting when the user picks another
 // entry is saved for the entry it was made for.
 import { el, icon } from "../dom.js";
 import { toError } from "../ws.js";
@@ -45,6 +47,19 @@ export function sectionFields(payload, id) {
   const section = (payload?.sections ?? []).find((item) => item.id === id);
   const byName = new Map((payload?.schema ?? []).map((field) => [field.name, field]));
   return (section?.keys ?? []).map((key) => byName.get(key)).filter(Boolean);
+}
+
+// The section a field belongs to (null when none lists it).
+export function sectionOf(payload, key) {
+  return (payload?.sections ?? []).find((section) => section.keys.includes(key))?.id ?? null;
+}
+
+// The refused fields outside the section shown, with their section: the page names them above the section.
+export function errorsElsewhere(state, sectionId) {
+  return Object.entries(state.status ?? {})
+    .filter(([, status]) => status.kind === "error" && status.code !== "blocked")
+    .map(([key, status]) => ({ key, section: sectionOf(state.payload, key), code: status.code }))
+    .filter((item) => item.section !== sectionId);
 }
 
 // The control a field gets, from its selector.
@@ -161,7 +176,7 @@ export function notLoadedEntries(entries, currentId) {
     .map((item) => ({ entry_id: item.entry_id, title: item.title || item.entry_id }));
 }
 
-// One request at a time: `push` queues a change, `send(changes)` runs after the answer to the one before, and
+// One request at a time: `push` queues an item, `send(item)` runs after the answer to the one before, and
 // `done(item, result, error)` gets every answer (`error` as toError gives it).
 export class ChangeQueue {
   constructor(send, done) {
@@ -187,7 +202,7 @@ export class ChangeQueue {
     let result = null;
     let error = null;
     try {
-      result = await this._send(item.changes);
+      result = await this._send(item);
     } catch (caught) {
       error = toError(caught);
     }
@@ -197,10 +212,42 @@ export class ChangeQueue {
   }
 }
 
+// --- Changes as operations ---------------------------------------------------------------------------------------
+
+// One user action on one field: `set` a value, `add` an item to a list or `remove` one. A request applies its own
+// operations to the saved values when it is sent (not when the user acted), so a chip or the pair never sends a list
+// built from an old copy, and a change queued behind a refused one carries only its own delta.
+export function applyOp(values, op) {
+  const current = values?.[op.key];
+  const list = Array.isArray(current) ? current : [];
+  if (op.kind === "add") return op.value === null || list.includes(op.value) ? list : [...list, op.value];
+  if (op.kind === "remove") return list.filter((item) => item !== op.value);
+  return op.value;
+}
+
+export function applyOps(values, ops) {
+  const out = { ...values };
+  for (const op of ops) out[op.key] = applyOp(out, op);
+  return out;
+}
+
+function pairValue(key, value) {
+  if (isEmpty(value)) return key === PAIR[0] ? [] : null;
+  return value;
+}
+
+// What one queued item sends: its operations on top of `values` (the saved values when it is sent); a pair item
+// always sends both pair fields.
+export function itemChanges(values, item) {
+  const after = applyOps(values, item.ops);
+  if (item.pair) return Object.fromEntries(PAIR.map((key) => [key, pairValue(key, after[key])]));
+  return Object.fromEntries([...new Set(item.ops.map((op) => op.key))].map((key) => [key, after[key]]));
+}
+
 // --- Page state ---------------------------------------------------------------------------------------------------
 
-// ctx.state (kept per page by the shell). Per entry: the payload, drafts, held pair values, sent changes and the
-// status per field; another entry starts afresh. Translations and labels are kept.
+// ctx.state (kept per page by the shell). Per entry: the payload, drafts, held pair operations, the items sent or
+// waiting and the status per field; another entry starts afresh. Translations and labels are kept.
 export function pageState(ctx) {
   const state = ctx.state;
   const entryId = ctx.entry?.entry_id ?? null;
@@ -214,19 +261,68 @@ export function pageState(ctx) {
     state.loadError = null;
     state.drafts = {}; // key -> text typed in a number or text field, not saved yet
     state.tried = {}; // key -> the draft last sent or refused (Enter and leaving the field do not send it twice)
-    state.held = {}; // pair key -> value the page keeps until the pair is complete
-    state.pending = {}; // key -> value sent, waiting for the answer
-    state.status = {}; // key -> {kind: "saving" | "saved" | "error", code, message}
+    state.held = []; // operations on the pair, kept until the pair is complete
+    state.items = []; // items sent or waiting, oldest first (what the fields show until their answer)
+    state.status = {}; // key -> {kind: "saving" | "saved" | "error", code, message, field, server}
     state.baseError = null;
     state.open = new Set(); // unfolded descriptions
     state.others = null;
+    state.othersStale = false;
+    state.stale = false; // the payload may be older than the entry's last result or reload
+    state.refreshing = null;
+    state.seq = 0; // counts the answers that brought saved values (a read sent before one of them is older)
+    state.rev = undefined;
+    state.sawReload = false;
     state.queue = newQueue(state, entryId, state.gen);
   }
   return state;
 }
 
+// Follow the entry's results (ctx.snapshot.rev) and reloads (ctx.status): after either, the saved values may have
+// changed elsewhere (another tab, the options dialog), so the payload and the "Not loaded" list are read again.
+export function followSource(ctx, state) {
+  const reloading = ctx.status === "reloading";
+  const rev = ctx.snapshot?.rev ?? null;
+  if (reloading) state.sawReload = true;
+  const moved = rev !== null && state.rev !== undefined && rev !== state.rev;
+  if ((moved || (state.sawReload && !reloading)) && state.payload) {
+    state.stale = true;
+    state.othersStale = true;
+    state.sawReload = reloading;
+  }
+  if (rev !== null) state.rev = rev;
+}
+
+// Read the payload again (one read at a time). A read that started before an answer with saved values is older
+// than those values: it is dropped and the payload stays stale for the next read.
+export function refresh(state, gen = state.gen) {
+  if (state.refreshing) return state.refreshing;
+  const seq = state.seq;
+  state.stale = false;
+  state.refreshing = Promise.resolve(state.callWS({ type: GET, entry_id: state.entryId })).then((payload) => {
+    if (state.gen !== gen) return;
+    if (state.seq === seq && payload) state.payload = payload;
+    else state.stale = true;
+  }, () => {}).finally(() => {
+    if (state.gen !== gen) return;
+    state.refreshing = null;
+    state.redraw?.();
+  });
+  return state.refreshing;
+}
+
 function newQueue(state, entryId, gen) {
-  const send = (changes) => state.callWS({ type: SET, entry_id: entryId, changes });
+  const send = async (item) => {
+    let values;
+    if (state.gen === gen) {
+      if (state.stale || state.refreshing) await refresh(state, gen);
+      values = state.payload?.values ?? {};
+    } else {
+      // Another entry shows meanwhile: read this entry's saved values for its own change.
+      values = (await state.callWS({ type: GET, entry_id: entryId }))?.values ?? {};
+    }
+    return state.callWS({ type: SET, entry_id: entryId, changes: itemChanges(values, item) });
+  };
   return new ChangeQueue(send, (item, result, error) => {
     if (state.gen !== gen) return; // another entry meanwhile: the answer belongs to the old one
     settle(state, item, result, error);
@@ -234,15 +330,29 @@ function newQueue(state, entryId, gen) {
   });
 }
 
-// The answer to one change: the new values and "saved", or the errors per field.
+// The answer to one item: the new values and "saved", or the errors per field. A refused field outside the item
+// gets its error (shown above the section when it is in another one), and the item's own fields say why they were
+// not saved. A refused command (busy, lost connection, Home Assistant's refusal) may be sent again with the same
+// draft; a field the checks refused may not.
 export function settle(state, item, result, error) {
-  for (const key of item.keys) delete state.pending[key];
+  state.items = state.items.filter((other) => other !== item);
   if (error) {
-    for (const key of item.keys) state.status[key] = { kind: "error", code: error.code, message: error.message };
+    for (const key of item.keys) {
+      state.status[key] = { kind: "error", code: error.code, message: error.message };
+      delete state.tried[key];
+    }
     return;
   }
-  if (result?.values) state.payload = { ...state.payload, values: result.values };
+  if (result?.values) {
+    state.payload = { ...state.payload, values: result.values };
+    state.seq += 1;
+  }
   if (result?.ok) {
+    // The whole form passed the checks: no saved field is refused any more (a refused text still in its field keeps
+    // its error).
+    for (const [key, status] of Object.entries(state.status)) {
+      if ((status.server || status.code === "blocked") && !Object.hasOwn(state.drafts, key)) delete state.status[key];
+    }
     for (const key of item.keys) {
       delete state.drafts[key];
       delete state.tried[key];
@@ -252,9 +362,20 @@ export function settle(state, item, result, error) {
   }
   const names = new Set((state.payload?.schema ?? []).map((field) => field.name));
   for (const key of item.keys) delete state.status[key];
+  const refused = [];
   for (const [key, code] of Object.entries(result?.errors ?? {})) {
-    if (names.has(key)) state.status[key] = { kind: "error", code };
-    else state.baseError = code;
+    if (names.has(key)) {
+      state.status[key] = { kind: "error", code, server: true };
+      refused.push(key);
+    } else {
+      state.baseError = code;
+    }
+  }
+  for (const key of item.keys) {
+    if (state.status[key]) continue;
+    state.status[key] = refused.length
+      ? { kind: "error", code: "blocked", field: refused[0], server: true }
+      : { kind: "error", code: state.baseError ?? "invalid_format", server: true };
   }
 }
 
@@ -264,46 +385,58 @@ function redrawSoon(state) {
   setTimeout(() => state.redraw?.(), 0);
 }
 
-// Queue `changes`: "saving" shows next to its fields; "saved" stays only at the latest change.
-export function save(state, changes) {
-  const keys = Object.keys(changes);
+// Queue an item (`ops`, `pair`): "saving" shows next to its fields; "saved" stays only at the latest change.
+export function save(state, item) {
+  const keys = item.pair ? [...PAIR] : [...new Set(item.ops.map((op) => op.key))];
+  const queued = { ...item, keys };
   for (const [key, status] of Object.entries(state.status)) if (status.kind === "saved") delete state.status[key];
   state.baseError = null;
-  for (const key of keys) {
-    state.pending[key] = changes[key];
-    state.status[key] = { kind: "saving" };
-  }
-  state.queue.push({ changes, keys });
+  for (const key of keys) state.status[key] = { kind: "saving" };
+  state.items.push(queued);
+  state.queue.push(queued);
   redrawSoon(state);
 }
 
-// The value a control shows: sent and waiting, held (pair), else saved.
+function pendingOps(state) {
+  return state.items.flatMap((item) => item.ops);
+}
+
+// What the fields show: the saved values, then the items sent or waiting, then the held pair operations.
+export function shownValues(state) {
+  return applyOps(applyOps(state.payload?.values ?? {}, pendingOps(state)), state.held);
+}
+
 export function shownValue(state, key) {
-  if (Object.hasOwn(state.pending, key)) return state.pending[key];
-  if (Object.hasOwn(state.held, key)) return state.held[key];
-  return state.payload?.values?.[key];
+  return shownValues(state)[key];
 }
 
 function same(a, b) {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
 
-// A change from a control. The pair goes through pairChange (nothing is sent while it is incomplete, nor when it
-// ends up as saved); every other field is saved unless the value equals the one shown.
-export function change(state, key, value) {
+// A change from a control (`kind`: set, add, remove). The pair is held until both or neither are set and is not
+// sent when it ends up as the fields already show it (saved plus what is on its way); every other field is saved
+// unless the change leaves the shown value as it is.
+export function change(state, key, value, kind = "set") {
+  const op = { key, kind, value };
   if (PAIR.includes(key)) {
-    const result = pairChange({ ...state.payload?.values, ...state.pending }, state.held, key, value);
-    state.held = result.held;
+    const base = applyOps(state.payload?.values ?? {}, pendingOps(state));
+    const held = [...state.held, op];
+    const after = applyOps(base, held);
     for (const name of PAIR) if (state.status[name]?.kind === "error") delete state.status[name];
-    const saved = state.payload?.values ?? {};
-    const unchanged = (name) => same(result.send[name], isEmpty(saved[name]) ? (name === PAIR[0] ? [] : null)
-      : saved[name]);
-    if (result.send && !PAIR.every(unchanged)) save(state, result.send);
-    else redrawSoon(state);
+    if (pairMissing(after[PAIR[0]], after[PAIR[1]]) !== null) {
+      state.held = held;
+      redrawSoon(state);
+      return;
+    }
+    state.held = [];
+    if (PAIR.every((name) => same(pairValue(name, after[name]), pairValue(name, base[name])))) redrawSoon(state);
+    else save(state, { ops: held, pair: true });
     return;
   }
-  if (same(shownValue(state, key), value)) return;
-  save(state, { [key]: value });
+  const before = shownValues(state);
+  if (same(applyOp(before, op), before[key])) return;
+  save(state, { ops: [op], pair: false });
 }
 
 // --- Loading -----------------------------------------------------------------------------------------------------
@@ -313,6 +446,7 @@ function language(ctx) {
 }
 
 function load(ctx, state) {
+  followSource(ctx, state);
   if (!state.payload && !state.loading && !state.loadError && state.entryId) {
     state.loading = true;
     const gen = state.gen;
@@ -330,6 +464,8 @@ function load(ctx, state) {
         state.redraw?.();
       },
     );
+  } else if (state.payload && state.stale && !state.refreshing) {
+    void refresh(state);
   }
   const lang = language(ctx);
   if (state.textsFor !== lang) {
@@ -351,8 +487,10 @@ function load(ctx, state) {
       state.labels = []; // the chips show label ids
     });
   }
-  if (state.others === null) {
-    state.others = [];
+  // The "Not loaded" list: read for each entry shown and again after each result or reload of that entry.
+  if (state.others === null || state.othersStale) {
+    state.others ??= [];
+    state.othersStale = false;
     const gen = state.gen;
     state.callWS({ type: "config_entries/get", domain: "haghs" }).then((entries) => {
       if (state.gen !== gen) return;
@@ -401,10 +539,44 @@ export function render(ctx) {
     return page;
   }
   const id = currentSection(state.payload, ctx.section);
+  const away = errorsElsewhere(state, id);
+  if (away.length) page.append(elsewhereBanner(ctx, state, away));
   const layout = el("div", ctx.narrow ? "settings narrow" : "settings");
   layout.append(sectionNav(ctx, state, id), sectionCard(ctx, state, id));
   page.append(layout);
   return page;
+}
+
+function fieldLabel(state, key) {
+  return state.texts?.labels?.[key] ?? key;
+}
+
+function sectionLabel(ctx, id) {
+  return id ? ctx.t(`panel_settings_section_${id}`) : "";
+}
+
+// Refused fields in other sections: their error, their section and a link to it (else the user would only see the
+// changed field go back).
+function elsewhereBanner(ctx, state, away) {
+  const banner = el("div", "banner crit settings-elsewhere");
+  banner.setAttribute("role", "alert");
+  const base = ctx.href("settings");
+  for (const item of away) {
+    const field = (state.payload.schema ?? []).find((entry) => entry.name === item.key);
+    const section = sectionLabel(ctx, item.section);
+    const line = el("div", "line");
+    line.append(el("span", null, ctx.t("panel_settings_elsewhere", {
+      field: fieldLabel(state, item.key), section, error: errorText(ctx.t, state.texts, field, item.code),
+    })));
+    if (item.section) {
+      const link = ctx.link("sec-link", sectionHref(base, item.section), ctx.t("panel_settings_open_section", { section }));
+      link.dataset.focusKey = `open-${item.key}`;
+      afterNavigate(link, ctx);
+      line.append(link);
+    }
+    banner.append(line);
+  }
+  return banner;
 }
 
 function otherEntries(ctx, others) {
@@ -449,7 +621,7 @@ function sectionCard(ctx, state, id) {
   head.append(el("span", "t", ctx.t(`panel_settings_section_${id}`)), el("span", "cap", `/haghs/settings?section=${id}`));
   card.append(head);
   if (state.baseError) card.append(el("div", "field-err base", errorText(ctx.t, state.texts, null, state.baseError)));
-  const values = { ...state.payload.values, ...state.held, ...state.pending };
+  const values = shownValues(state);
   const missing = pairMissing(values[PAIR[0]], values[PAIR[1]]);
   for (const field of sectionFields(state.payload, id)) card.append(fieldRow(ctx, state, field, missing));
   return card;
@@ -464,7 +636,11 @@ function statusLine(ctx, state, field, pairError) {
   if (status?.kind === "saving") line.append(el("span", "saving", ctx.t("panel_settings_saving")));
   else if (status?.kind === "saved") line.append(el("span", "saved", ctx.t("panel_settings_saved")));
   else if (status?.kind === "error") {
-    const text = errorText(ctx.t, state.texts, field, status.code);
+    const text = status.code === "blocked"
+      ? ctx.t("panel_settings_blocked", {
+        field: fieldLabel(state, status.field), section: sectionLabel(ctx, sectionOf(state.payload, status.field)),
+      })
+      : errorText(ctx.t, state.texts, field, status.code);
     line.append(el("span", "field-err",
       status.message ? `${text} ${ctx.t("panel_error_detail", { message: status.message })}` : text));
   } else if (pairError) line.append(el("span", "field-err", ctx.t("panel_settings_pair")));
@@ -578,10 +754,11 @@ function entityControl(ctx, state, field, bad) {
   return select;
 }
 
-// What Enter or leaving a typed field does with its draft: `parse` turns the text into the value to save
-// (undefined: refused on the page). The same draft is never sent twice (Enter, then leaving the field); a field the
+// What Enter or leaving a typed field does with its draft: `parse` turns the text into the value (undefined: refused
+// on the page), `kind` says how it changes the field (set, or add to a list). The same draft is not sent twice
+// (Enter, then leaving the field) unless its request failed as a command (settle clears `tried` then); a field the
 // shell removes while drawing anew sends nothing, its text stays as a draft in the new field.
-export function commitDraft(state, key, input, parse) {
+export function commitDraft(state, key, input, parse, kind = "set") {
   if (state.drawing || !input.isConnected || !Object.hasOwn(state.drafts, key)) return;
   const draft = state.drafts[key];
   if (state.tried[key] === draft) return;
@@ -592,21 +769,22 @@ export function commitDraft(state, key, input, parse) {
     redrawSoon(state);
     return;
   }
-  if (same(value, shownValue(state, key))) {
+  const before = shownValues(state);
+  if (same(applyOp(before, { key, kind, value }), before[key])) {
     delete state.drafts[key];
     delete state.tried[key];
     if (state.status[key]?.kind === "error") delete state.status[key];
     redrawSoon(state);
     return;
   }
-  change(state, key, value);
+  change(state, key, value, kind);
 }
 
-function typed(state, key, input, parse) {
+function typed(state, key, input, parse, kind = "set") {
   input.addEventListener("input", () => {
     state.drafts[key] = input.value;
   });
-  const commit = () => commitDraft(state, key, input, parse);
+  const commit = () => commitDraft(state, key, input, parse, kind);
   input.addEventListener("keydown", (event) => {
     if (event.key === "Enter") commit();
   });
@@ -654,7 +832,7 @@ function chipsControl(ctx, state, field, bad, choices) {
     remove.type = "button";
     remove.dataset.focusKey = `remove-${key}-${index}`;
     remove.setAttribute("aria-label", ctx.t("panel_settings_remove", { value: name }));
-    remove.addEventListener("click", () => change(state, key, current.filter((item) => item !== value)));
+    remove.addEventListener("click", () => change(state, key, value, "remove"));
     chip.append(el("span", null, name), remove);
     box.append(chip);
   });
@@ -664,10 +842,7 @@ function chipsControl(ctx, state, field, bad, choices) {
     input.placeholder = ctx.t("panel_settings_add_text");
     input.value = state.drafts[key] ?? "";
     // An empty text or a pattern already in the list adds nothing (the draft is dropped).
-    typed(state, key, input, (text) => {
-      const value = text.trim();
-      return value === "" || current.includes(value) ? current : [...current, value];
-    });
+    typed(state, key, input, (text) => text.trim() || null, "add");
     box.append(input);
     return box;
   }
@@ -683,7 +858,7 @@ function chipsControl(ctx, state, field, bad, choices) {
     select.append(option);
   }
   select.addEventListener("change", () => {
-    if (select.value) change(state, key, [...current, select.value]);
+    if (select.value) change(state, key, select.value, "add");
   });
   box.append(select);
   return box;

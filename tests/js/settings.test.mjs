@@ -17,6 +17,7 @@ const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/${n
 const t = (key, values) => format(EN, key, values);
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const [LABELS, HELPER] = PAIR;
+const setItem = (key, value) => ({ ops: [{ key, kind: "set", value }], pair: false });
 
 // A page state as pageState builds it, with the payload loaded and a fake WebSocket that records the requests and
 // answers each one when the test says so.
@@ -99,7 +100,7 @@ test("change(): an incomplete pair sends nothing; completing it sends one reques
   assert.deepEqual(sent, [
     { type: SET, entry_id: "home", changes: { [LABELS]: ["away"], [HELPER]: "input_boolean.vacation" } },
   ]);
-  assert.deepEqual(state.held, {});
+  assert.deepEqual(state.held, []);
 });
 
 test("change(): a pair back to its saved state and a value equal to the shown one send nothing", async () => {
@@ -110,7 +111,7 @@ test("change(): a pair back to its saved state and a value equal to the shown on
   change(state, "show_panel_in_sidebar", true);
   await tick();
   assert.equal(sent.length, 0);
-  assert.deepEqual(state.held, {});
+  assert.deepEqual(state.held, []);
 });
 
 test("one request at a time: the next change waits for the answer to the one before", async () => {
@@ -148,24 +149,25 @@ test("settle: saved, the flow's errors per field (others as base), a refused com
   const { state } = page();
   state.drafts.update_interval = "120";
   state.tried.update_interval = "120";
-  save(state, { update_interval: 120 });
-  settle(state, { keys: ["update_interval"] }, { ok: true, values: { ...state.payload.values, update_interval: 120 } }, null);
+  save(state, setItem("update_interval", 120));
+  settle(state, state.items[0], { ok: true, values: { ...state.payload.values, update_interval: 120 } }, null);
   assert.deepEqual(state.status, { update_interval: { kind: "saved" } });
   assert.equal(state.payload.values.update_interval, 120);
   assert.deepEqual(state.drafts, {});
-  assert.deepEqual(state.pending, {});
+  assert.deepEqual(state.items, []);
 
-  save(state, { stale_threshold_hours: 0 });
+  save(state, setItem("stale_threshold_hours", 0));
   assert.deepEqual(state.status, { stale_threshold_hours: { kind: "saving" } }); // "saved" only at the latest change
-  settle(state, { keys: ["stale_threshold_hours"] }, {
+  settle(state, state.items[0], {
     ok: false, values: state.payload.values, errors: { stale_threshold_hours: "invalid_stale_threshold", base: "x" },
   }, null);
-  assert.deepEqual(state.status, { stale_threshold_hours: { kind: "error", code: "invalid_stale_threshold" } });
+  assert.deepEqual(state.status,
+    { stale_threshold_hours: { kind: "error", code: "invalid_stale_threshold", server: true } });
   assert.equal(state.baseError, "x");
   assert.equal(shownValue(state, "stale_threshold_hours"), 24);
 
-  save(state, { storage_type: "ssd" });
-  settle(state, { keys: ["storage_type"] }, null, { code: "busy", message: null });
+  save(state, setItem("storage_type", "ssd"));
+  settle(state, state.items[0], null, { code: "busy", message: null });
   assert.deepEqual(state.status.storage_type, { kind: "error", code: "busy", message: null });
   assert.equal(shownValue(state, "storage_type"), "sd-card");
 });

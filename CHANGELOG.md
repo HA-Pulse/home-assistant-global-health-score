@@ -113,7 +113,13 @@ and texts on Enter or when the field is left, one change after the other;
 and their helper are held on the page with the "both or neither" error and
 saved together once both or neither are set. HAGHS entries that are not
 loaded are listed on the page and open their settings, with a note that the
-entry is not loaded. Typing survives the page's live updates.
+entry is not loaded. Typing survives the page's live updates. Each change
+is applied to the saved values when it is sent, and the page reads the saved
+values again after every new result or reload of the entry, so a change made
+in another tab or in the options dialog is never undone; a save refused
+because of a field in another section names that field and its section with
+a link. A key that is not an option is refused as `base` also when it is
+empty.
 
 Two new administrator-only WebSocket commands for the settings page of the
 panel. `haghs/options/get` returns the options form of an entry (values,
@@ -151,6 +157,7 @@ banner for an entry that is not loaded),
 `tests/test_panel.py`, `tests/test_panel_shell.py`,
 `tests/js/shell-pages.test.mjs`, `tests/js/settings.test.mjs` (new),
 `tests/js/settings-render.test.mjs` (new),
+`tests/js/settings-review.test.mjs` (new),
 `tests/test_panel_options.py` (new),
 `tests/test_panel_options_flow_parity.py` (new),
 `tests/test_panel_options_states.py` (new),
