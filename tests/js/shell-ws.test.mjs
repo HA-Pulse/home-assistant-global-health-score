@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { ERROR_CODES, SNAPSHOT, SUBSCRIBE, SnapshotSource, toError } from "../../custom_components/haghs/panel/frontend/ws.js";
+import { ERROR_CODES, SNAPSHOT, SUBSCRIBE, SnapshotSource, keepActionError, toError } from "../../custom_components/haghs/panel/frontend/ws.js";
 
 const sample = JSON.parse(readFileSync(new URL("../fixtures/panel/snapshot-sample.json", import.meta.url)));
 const errors = JSON.parse(readFileSync(new URL("../fixtures/panel/errors-all-codes.json", import.meta.url)));
@@ -214,4 +214,98 @@ test("call adds the entry and turns errors into fixed codes", async () => {
   assert.deepEqual(hass.calls.at(-1), { type: "haghs/recalculate", entry_id: "e1", x: 1 });
   hass.callWS = async () => { throw { code: "unknown_command", message: "Unknown command." }; };
   await assert.rejects(source.call("haghs/recalculate"), { code: "error", message: null });
+});
+
+// --- Review of 1e80e9c --------------------------------------------------------------------------------------------
+
+test("a read that started before {rev: null} answers late: the page stays reloading", async () => {
+  let release;
+  const { hass, emit } = fakeHass();
+  const callWS = hass.callWS.bind(hass);
+  hass.callWS = async (message) => {
+    const answer = await callWS(message);
+    await new Promise((resolve) => { release = resolve; });
+    return answer;
+  };
+  const source = new SnapshotSource();
+  source.connect(hass, "e1");
+  emit({ rev: 4 });
+  await tick();
+  emit({ rev: null }); // the entry reloads while the read is still out
+  release();
+  await tick();
+  assert.equal(source.state.status, "reloading");
+  assert.equal(source.state.snapshot, sample);
+  emit({ rev: 1 });
+  await tick();
+  release();
+  await tick();
+  assert.equal(source.state.status, "ok");
+});
+
+test("retry after a refused subscription subscribes again for the same entry", async () => {
+  const refused = { code: "error", message: "Connection lost" };
+  const { hass, subscriptions, emit } = fakeHass({ subscribeFail: refused });
+  const source = new SnapshotSource();
+  source.connect(hass, "e1");
+  await tick();
+  assert.equal(source.state.status, "error");
+  hass.connection.subscribeMessage = (callback, message, options) => { // the server accepts it now
+    const sub = { callback, message, options, closed: false };
+    subscriptions.push(sub);
+    return Promise.resolve(() => { sub.closed = true; });
+  };
+  source.retry();
+  await tick();
+  assert.equal(subscriptions.length, 2);
+  assert.deepEqual(subscriptions[1].message, { type: SUBSCRIBE, entry_id: "e1" });
+  assert.equal(hass.calls.length, 0); // not only a snapshot read
+  emit({ rev: 1 });
+  await tick();
+  assert.equal(source.state.status, "ok");
+});
+
+test("retry with a live subscription reads the snapshot again", async () => {
+  const { hass, subscriptions, emit } = fakeHass();
+  const source = new SnapshotSource();
+  source.connect(hass, "e1");
+  await tick();
+  emit({ rev: 1 });
+  await tick();
+  source.retry();
+  await tick();
+  assert.equal(subscriptions.length, 1);
+  assert.equal(hass.calls.length, 2);
+});
+
+test("after {rev: null} a not_loaded read is reloading whatever the status, also on first open", async () => {
+  const { hass, emit } = fakeHass({ fail: { code: "not_loaded", message: "The HAGHS entry is not loaded" } });
+  const source = new SnapshotSource();
+  source.connect(hass, "e1");
+  emit({ rev: null }); // first open during a reload: status "loading", no snapshot yet
+  source.refresh();
+  await tick();
+  assert.equal(source.state.status, "reloading");
+  assert.equal(source.state.error, null);
+  emit({ rev: 2 }); // a real rev: not_loaded now is an error again
+  await tick();
+  assert.equal(source.state.status, "error");
+});
+
+test("an action's error banner holds until a newer snapshot rev arrives", () => {
+  const failed = { error: { code: "busy", message: null }, rev: 5 };
+  assert.equal(keepActionError(failed, { rev: 5 }), failed);
+  assert.equal(keepActionError(failed, { rev: 6 }), null);
+  assert.equal(keepActionError(failed, { rev: 1 }), null); // a reload counts from 1 again
+  assert.equal(keepActionError(null, { rev: 5 }), null);
+  const beforeAnySnapshot = { ...failed, rev: null };
+  assert.equal(keepActionError(beforeAnySnapshot, null), beforeAnySnapshot);
+  assert.equal(keepActionError(beforeAnySnapshot, { rev: 1 }), null);
+});
+
+test("the shell clears the action error on a newer rev and on dismiss, and Retry re-subscribes", () => {
+  const shell = readFileSync(new URL("../../custom_components/haghs/panel/frontend/haghs-panel.js", import.meta.url), "utf8");
+  assert.match(shell, /this\._actionError = keepActionError\(this\._actionError, source\.snapshot\);/);
+  assert.match(shell, /_actionErrorBanner\(error\) \{[\s\S]*?panel_close[\s\S]*?this\._actionError = null;/);
+  assert.match(shell, /retry\.addEventListener\("click", \(\) => this\._source\.retry\(\)\);/);
 });

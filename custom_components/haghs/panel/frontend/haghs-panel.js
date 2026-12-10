@@ -16,7 +16,7 @@ import { PAGES, availablePages, entryParam, pageHref, resolveRoute, tabs, unlist
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
 import { format, isDarkColor, isExternal, loadTexts, selectEntry } from "./view-model.js";
-import { SnapshotSource, toError } from "./ws.js";
+import { SnapshotSource, keepActionError, toError } from "./ws.js";
 
 const MODULES = Object.freeze({ overview, zombies, excluded, history, settings, export: exportPage });
 
@@ -49,7 +49,7 @@ class HaghsPanel extends HTMLElement {
     this._vanishTimer = null;
     this._lastGood = new Map(); // entry_id -> the last available score sensor state (kept through a reload)
     this._recalculating = null; // the snapshot rev a running recalculation started from
-    this._actionError = null;
+    this._actionError = null; // {error, rev}: the failed action and the snapshot rev it failed on
     this._queued = false;
     this._source = new SnapshotSource(() => this._queueUpdate());
     // Development only (the browser harness sets it): also show the pages whose package is not shipped yet.
@@ -184,6 +184,7 @@ class HaghsPanel extends HTMLElement {
     );
     if (replace !== null) this._replaceUrl(replace);
     if (this._recalculating !== null && source.snapshot?.rev !== this._recalculating) this._recalculating = null;
+    this._actionError = keepActionError(this._actionError, source.snapshot);
     const dark = this._hass.themes?.darkMode === true
       || isDarkColor(getComputedStyle(this).getPropertyValue("--primary-background-color"));
     // `hass` changes on every state change in HA: redraw only when what this page shows changed.
@@ -322,7 +323,7 @@ class HaghsPanel extends HTMLElement {
     const retry = el("button", className, this._t("panel_retry"));
     retry.type = "button";
     retry.dataset.focusKey = "retry";
-    retry.addEventListener("click", () => this._source.refresh());
+    retry.addEventListener("click", () => this._source.retry());
     return retry;
   }
 
@@ -332,13 +333,27 @@ class HaghsPanel extends HTMLElement {
     return card;
   }
 
+  // An action failed: shown until the next result or until dismissed.
+  _actionErrorBanner(error) {
+    const banner = el("div", "banner crit");
+    const dismiss = el("button", "btn small", this._t("panel_close"));
+    dismiss.type = "button";
+    dismiss.dataset.focusKey = "dismiss-action-error";
+    dismiss.addEventListener("click", () => {
+      this._actionError = null;
+      this._update(true);
+    });
+    banner.append(el("span", null, this._errorText(error)), dismiss);
+    return banner;
+  }
+
   _banners(view) {
     const banners = [];
     const { source } = view;
     if (!view.entry || view.notLoaded) return banners;
     if (source.offline) banners.push(el("div", "banner", this._t("panel_offline")));
     else if (view.reloading) banners.push(el("div", "banner info", this._t("panel_reloading")));
-    if (this._actionError) banners.push(el("div", "banner crit", this._errorText(this._actionError)));
+    if (this._actionError) banners.push(this._actionErrorBanner(this._actionError.error));
     // A snapshot page without its snapshot shows the error as its content (_page); elsewhere it is a banner.
     const errorCard = PAGES.find((item) => item.id === view.page)?.snapshot && !source.snapshot;
     if (source.status === "error" && !view.notLoaded && !errorCard) {
@@ -410,7 +425,7 @@ class HaghsPanel extends HTMLElement {
       this._update(true);
       this._source.call(RECALCULATE).catch((error) => {
         this._recalculating = null;
-        this._actionError = toError(error);
+        this._actionError = { error: toError(error), rev: this._source.state.snapshot?.rev ?? null };
         this._update(true);
       });
     });

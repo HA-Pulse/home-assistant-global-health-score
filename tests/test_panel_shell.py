@@ -3,15 +3,20 @@ list of the later packages, and two carried-over fixes of the cycle facts (start
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import sys
 from types import ModuleType
 from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from homeassistant.components import frontend
+from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs import panel
 from custom_components.haghs.const import DOMAIN
 from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator, _PsiData
 from custom_components.haghs.panel import api, snapshot
@@ -159,6 +164,36 @@ async def test_closing_the_connection_ends_the_subscription(
     assert _watches(coord) == 0
 
 
+async def test_a_connection_closed_right_after_subscribing_leaves_no_watch(
+    hass: HomeAssistant, hass_ws_client, hass_admin_user
+) -> None:
+    """HA closes the connection while the command would wait for the disk: the watch is already stoppable, so the
+    close stops it (RED while the subscription awaited the action log and started its watch after the close)."""
+    await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    coord = entry.runtime_data
+    send = Mock(return_value=None)
+    connection = ActiveConnection(
+        logging.getLogger(__name__), hass, send, hass_admin_user, None, None
+    )
+    loaded = asyncio.Event()
+
+    async def slow_log(*_args: Any) -> Mock:
+        await loaded.wait()  # the first load of an action log reads the disk
+        return Mock()
+
+    msg = {"id": 7, "type": "haghs/panel/subscribe", "entry_id": entry.entry_id}
+    with patch.object(api, "async_get_action_log", Mock(side_effect=slow_log)):
+        api.ws_subscribe(hass, connection, msg)
+        connection.async_handle_close()
+        loaded.set()
+        await hass.async_block_till_done()
+    assert _watches(coord) == 0
+    assert connection.subscriptions == {}
+    await _refresh(hass, entry)
+    assert _watches(coord) == 0
+
+
 async def test_the_watch_drops_its_listener_when_the_entry_unloads(
     hass: HomeAssistant, hass_ws_client
 ) -> None:
@@ -230,32 +265,72 @@ def test_an_installed_package_module_adds_its_commands() -> None:
         assert api.package_commands(("history", "no_such_package_module")) == [first, second]
 
 
-def test_a_package_module_importing_something_missing_is_not_swallowed() -> None:
+def _package_errors(caplog: pytest.LogCaptureFixture) -> list[tuple[str, type | None]]:
+    """The ERROR records of the package loop: (message, exception type of the logged traceback)."""
+    return [
+        (record.getMessage(), record.exc_info[0] if record.exc_info else None)
+        for record in caplog.records
+        if record.name == api.__name__ and record.levelno == logging.ERROR
+    ]
+
+
+def test_a_package_module_importing_something_missing_is_logged_and_skipped(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Not silent like a package that is not there: its own import failed, so it is an error with traceback."""
+    first = Mock()
+    working = ModuleType(f"{api.__package__}.actions_api")
+    working.COMMANDS = (first,)
     missing = ModuleNotFoundError("No module named 'somelib'", name="somelib")
-    with (
-        patch.object(api.importlib, "import_module", Mock(side_effect=missing)),
-        pytest.raises(ModuleNotFoundError) as raised,
-    ):
-        api.package_commands(("history",))
-    assert raised.value is missing
+
+    def import_module(name: str, package: str | None = None) -> ModuleType:
+        if name == ".history":
+            raise missing
+        return working
+
+    with patch.object(api.importlib, "import_module", Mock(side_effect=import_module)):
+        assert api.package_commands(("history", "actions_api")) == [first]
+    assert _package_errors(caplog) == [
+        (
+            f"HAGHS panel: package module {api.__package__}.history failed to load; skipped",
+            ModuleNotFoundError,
+        )
+    ]
 
 
 @pytest.mark.parametrize("error", [SyntaxError("broken"), RuntimeError("broken"), ImportError("x")])
-def test_any_other_import_error_of_a_package_module_is_raised(error: Exception) -> None:
-    with (
-        patch.object(api.importlib, "import_module", Mock(side_effect=error)),
-        pytest.raises(type(error)),
-    ):
-        api.package_commands(("history",))
+def test_any_other_import_error_of_a_package_module_is_logged_and_skipped(
+    error: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
+    with patch.object(api.importlib, "import_module", Mock(side_effect=error)):
+        assert api.package_commands(("history",)) == []
+    assert _package_errors(caplog) == [
+        (
+            f"HAGHS panel: package module {api.__package__}.history failed to load; skipped",
+            type(error),
+        )
+    ]
 
 
-def test_a_package_module_without_commands_is_an_error() -> None:
+def test_a_package_module_without_commands_is_logged_and_skipped(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     module = ModuleType(f"{api.__package__}.export")
-    with (
-        patch.dict(sys.modules, {module.__name__: module}),
-        pytest.raises(AttributeError, match="COMMANDS"),
-    ):
-        api.package_commands(("export",))
+    with patch.dict(sys.modules, {module.__name__: module}):
+        assert api.package_commands(("export",)) == []
+    assert _package_errors(caplog) == [
+        (
+            f"HAGHS panel: package module {api.__package__}.export failed to load; skipped",
+            AttributeError,
+        )
+    ]
+
+
+def test_a_package_module_that_is_not_there_is_skipped_without_a_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert api.package_commands(("no_such_package_module",)) == []
+    assert _package_errors(caplog) == []
 
 
 async def test_register_imports_the_packages_in_the_import_executor(hass: HomeAssistant) -> None:
@@ -293,19 +368,74 @@ async def test_register_runs_the_real_imports_in_the_executor(hass: HomeAssistan
     ]
 
 
-async def test_a_broken_package_module_fails_the_registration_after_the_shell_commands(
-    hass: HomeAssistant,
+async def test_a_broken_package_module_is_skipped_and_the_rest_registers(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Not swallowed: the error reaches the panel setup (which logs it and leaves the score sensor alone)."""
+    """One broken package never takes the shell or the other packages along."""
     register = Mock(return_value=None)
-    broken = ImportError("cannot import name 'x' from 'somelib'")
+    working_command = Mock()
+    working = ModuleType(f"{api.__package__}.actions_api")
+    working.COMMANDS = (working_command,)
+
+    def import_module(name: str, package: str | None = None) -> ModuleType:
+        if name == ".history":
+            raise ImportError("cannot import name 'x' from 'somelib'")
+        if name == ".actions_api":
+            return working
+        raise ModuleNotFoundError(f"No module named {package}{name}", name=f"{package}{name}")
+
     with (
-        patch.object(api.importlib, "import_module", Mock(side_effect=broken)),
+        patch.object(api.importlib, "import_module", Mock(side_effect=import_module)),
         patch.object(api.websocket_api, "async_register_command", register),
-        pytest.raises(ImportError),
     ):
         await api.async_register_commands(hass)
-    assert [call.args[1] for call in register.call_args_list] == [api.ws_snapshot, api.ws_subscribe]
+    assert [call.args[1] for call in register.call_args_list] == [
+        api.ws_snapshot,
+        api.ws_subscribe,
+        working_command,
+    ]
+    assert _package_errors(caplog) == [
+        (
+            f"HAGHS panel: package module {api.__package__}.history failed to load; skipped",
+            ImportError,
+        )
+    ]
+
+
+async def test_a_broken_package_module_keeps_the_panel_and_is_tried_once(
+    hass: HomeAssistant, hass_ws_client, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The panel, its static path and the shell's commands register; a second entry does not import again."""
+    client = await _client(hass, hass_ws_client)
+    seen: list[str] = []
+
+    def import_module(name: str, package: str | None = None) -> ModuleType:
+        seen.append(name)
+        if name == ".history":
+            raise SyntaxError("broken")
+        raise ModuleNotFoundError(f"No module named {package}{name}", name=f"{package}{name}")
+
+    with patch.object(api, "importlib", Mock(import_module=Mock(side_effect=import_module))):
+        entry = await _loaded_entry(hass)
+        await _loaded_entry(hass)
+    state = hass.data[panel.DATA_PANEL]
+    assert (state.registered, state.static_registered, state.commands_registered) == (
+        True,
+        True,
+        True,
+    )
+    assert panel.PANEL_URL_PATH in hass.data[frontend.DATA_PANELS]
+    assert seen == [f".{name}" for name in api.PACKAGE_MODULES]  # once, not per entry
+    assert _package_errors(caplog) == [
+        (
+            f"HAGHS panel: package module {api.__package__}.history failed to load; skipped",
+            SyntaxError,
+        )
+    ]
+    await client.send_json_auto_id({"type": "haghs/panel/snapshot", "entry_id": entry.entry_id})
+    assert (await client.receive_json())["success"] is True
+    sub_id = await _subscribe(client, entry.entry_id)
+    assert await _event(client, sub_id) == {"rev": entry.runtime_data.result_rev}
 
 
 def test_no_package_module_ships_yet() -> None:

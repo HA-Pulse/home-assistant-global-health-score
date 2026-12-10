@@ -3,12 +3,14 @@
 This module holds the read commands of the shell (`haghs/panel/snapshot`, `haghs/panel/subscribe`), the entry
 lookup every command uses (`async_entry_context`) and the registration list: each later package keeps its commands
 in its own module (`PACKAGE_MODULES`, each exposing `COMMANDS`), so no package edits this file. A package module that
-is not installed is skipped; any other error while importing one is raised, never swallowed.
+is not installed is skipped silently; a module that fails to import or has no `COMMANDS` is logged as an error and
+skipped, so one broken package never takes the panel down.
 """
 
 from __future__ import annotations
 
 import importlib
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -30,6 +32,8 @@ from .snapshot import build_snapshot
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
+
+_LOGGER = logging.getLogger(__name__)
 
 # The modules of the later packages, in merge order (P3 history, P4 reversible actions, P5 settings, P6 export,
 # P7 irreversible actions). Each exposes `COMMANDS: tuple[Callable, ...]`.
@@ -201,19 +205,23 @@ class _RevWatch:
     {vol.Required("type"): "haghs/panel/subscribe", vol.Required("entry_id"): str}
 )
 @websocket_api.require_admin
-@websocket_api.async_response
-async def ws_subscribe(
+@callback
+def ws_subscribe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Events `{"rev": n}` after every new result of the entry (the panel then reads the snapshot again).
 
     The first event follows at once. `{"rev": null}` means the entry is not loaded right now (a reload of the
     entry, e.g. after its options were saved); the subscription stays and continues with the new result.
+
+    A callback, not an async response: the watch is in `connection.subscriptions` before anything else runs, so a
+    connection that closes is always able to stop it (an awaited lookup would let the close come first and leave
+    the watch running). It needs only the entry, not the action log.
     """
-    context = await async_entry_context(hass, connection, msg, require_loaded=False)
-    if context is None:
+    entry = _haghs_entry(hass, connection, msg)
+    if entry is None:
         return
-    watch = _RevWatch(hass, connection, msg["id"], context.entry.entry_id)
+    watch = _RevWatch(hass, connection, msg["id"], entry.entry_id)
     connection.subscriptions[msg["id"]] = watch.async_stop
     connection.send_result(msg["id"])
     watch.async_start()
@@ -227,18 +235,23 @@ _SHELL_COMMANDS: tuple[Callable[..., Any], ...] = (ws_subscribe,)
 def package_commands(modules: tuple[str, ...] = PACKAGE_MODULES) -> list[Callable[..., Any]]:
     """The `COMMANDS` of every installed package module, in list order. Imports: run it in the executor.
 
-    Only a missing module itself is skipped; a module that is there but fails to import (or imports something
-    that is missing) raises, so a broken package never disappears silently.
+    A package module that is not there is skipped silently (its package is not shipped yet). One that is there
+    but fails to import (also when it imports something missing) or has no `COMMANDS` is logged as an error with
+    its traceback and skipped: the shell and the other packages keep working.
     """
     commands: list[Callable[..., Any]] = []
     for name in modules:
+        module_name = f"{__package__}.{name}"
         try:
             module = importlib.import_module(f".{name}", __package__)
-        except ModuleNotFoundError as err:
-            if err.name != f"{__package__}.{name}":
-                raise
+            found = list(module.COMMANDS)
+        except Exception as err:  # any error of one package must not take the panel down
+            if not (isinstance(err, ModuleNotFoundError) and err.name == module_name):
+                _LOGGER.exception(
+                    "HAGHS panel: package module %s failed to load; skipped", module_name
+                )
             continue
-        commands.extend(module.COMMANDS)
+        commands.extend(found)
     return commands
 
 
@@ -250,6 +263,6 @@ async def async_register_commands(hass: HomeAssistant) -> None:
     """
     for command in (*_COMMANDS, *_SHELL_COMMANDS):
         websocket_api.async_register_command(hass, command)
-    # A package module that fails to import raises here, after the shell's own commands are in place.
+    # A package module that fails to import is logged and skipped there; the shell's own commands are in place.
     for command in await hass.async_add_import_executor_job(package_commands):
         websocket_api.async_register_command(hass, command)

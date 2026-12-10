@@ -80,7 +80,8 @@ for the start even when Home Assistant finished starting during that cycle,
 and the formula line of an incomplete result keeps the unrounded hardware
 pillar. The panel section of `docs/cards.md` now has one part per package:
 the shell with routes, links, errors and the WebSocket commands so far, and a
-line for each part still to come.
+line for each part still to come. A later part whose module fails to load is
+logged as an error and left out; the page and the other parts keep working.
 Files changed: `custom_components/haghs/config_flow.py`,
 `custom_components/haghs/coordinator.py`,
 `custom_components/haghs/panel/__init__.py`,

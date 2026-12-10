@@ -23,6 +23,13 @@ export function toError(error) {
   return { code, message };
 }
 
+// An action's error banner (`{error, rev}`, rev = the snapshot's rev when it failed) holds only while the page
+// shows that snapshot: a newer result clears it.
+export function keepActionError(actionError, snapshot) {
+  if (!actionError) return null;
+  return (snapshot?.rev ?? null) === actionError.rev ? actionError : null;
+}
+
 // status: "idle" (no entry), "loading" (no snapshot yet), "ok", "reloading" (the entry reloads; the last snapshot
 // stays), "error" (`error` says why; a snapshot read before stays). `offline` while the connection is lost.
 export class SnapshotSource {
@@ -33,6 +40,8 @@ export class SnapshotSource {
     this._entryId = null;
     this._generation = 0;
     this._unsubscribe = null;
+    this._subscribed = false; // the server accepted the subscription (Retry subscribes again until it does)
+    this._eventRev = undefined; // the rev of the latest event; null while the entry reloads
     this._reading = false;
     this._again = false;
     this._offlineListeners = null;
@@ -66,7 +75,10 @@ export class SnapshotSource {
     }
     Promise.resolve(subscribed).then(
       (unsubscribe) => {
-        if (generation === this._generation) this._unsubscribe = unsubscribe;
+        if (generation === this._generation) {
+          this._unsubscribe = unsubscribe;
+          this._subscribed = true;
+        }
         else void Promise.resolve(unsubscribe?.()).catch(() => {}); // the page moved on meanwhile
       },
       (error) => {
@@ -88,13 +100,29 @@ export class SnapshotSource {
     }
     this._entryId = null;
     this._connection = null;
+    this._subscribed = false;
+    this._eventRev = undefined;
     this._reading = false;
     this._again = false;
   }
 
-  // Read the snapshot now (after an action, or the "try again" button).
+  // Read the snapshot now (after an action).
   refresh() {
     if (this._entryId) void this._read(this._generation);
+  }
+
+  // The "try again" button: without an accepted subscription (it was refused or failed) subscribe again for the
+  // same entry, which reads at its first event; with one, read again.
+  retry() {
+    if (!this._entryId) return;
+    if (this._subscribed) {
+      this.refresh();
+      return;
+    }
+    const hass = this._hass;
+    const entryId = this._entryId;
+    this.close();
+    this.connect(hass, entryId);
   }
 
   // A command of this entry (`entry_id` added); rejects with `{code, message}` as toError gives it.
@@ -118,7 +146,8 @@ export class SnapshotSource {
 
   _onEvent(generation, event) {
     if (generation !== this._generation) return;
-    if (event?.rev === null || event?.rev === undefined) {
+    this._eventRev = event?.rev ?? null;
+    if (this._eventRev === null) {
       this._set({ status: this.state.snapshot ? "reloading" : "loading", error: null });
       return;
     }
@@ -133,12 +162,19 @@ export class SnapshotSource {
     this._reading = true;
     try {
       const snapshot = await this._hass.callWS({ type: SNAPSHOT, entry_id: this._entryId });
-      if (generation === this._generation) this._set({ status: "ok", snapshot, error: null });
+      // A read that started before a `{rev: null}` answers from the old result: the entry still reloads.
+      if (generation === this._generation) {
+        this._set({ status: this._eventRev === null ? "reloading" : "ok", snapshot, error: null });
+      }
     } catch (error) {
       if (generation !== this._generation) return;
       const found = toError(error);
-      // Read while the entry reloads: keep the last snapshot, the next rev brings the new one.
-      if (found.code === "not_loaded" && this.state.status === "reloading") return;
+      // Read while the entry reloads (the latest event was `{rev: null}`): no error, the last snapshot (if any)
+      // stays and the next rev brings the new one. Also on first open, before any snapshot.
+      if (found.code === "not_loaded" && this._eventRev === null) {
+        this._set({ status: "reloading", error: null });
+        return;
+      }
       this._set({ status: "error", error: found });
     } finally {
       if (generation === this._generation) {
