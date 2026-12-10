@@ -1051,6 +1051,77 @@ async def test_pseudonym_numbers_do_not_follow_the_alphabet_of_the_names(
     assert {installed for installed, _ in updates} == {"1.0", "2.0"}
 
 
+def test_zombies_without_a_device_get_no_group_gain() -> None:
+    """The group with key None holds every zombie without a device; its gain is not a gain of their own device."""
+    snapshot_zombies = {
+        "groups": {
+            "device": [
+                {"key": "dev_hub", "name": "Hub", "gain": 3},
+                {"key": None, "name": None, "gain": 7},
+            ]
+        }
+    }
+    gains = export._device_gains(snapshot_zombies)
+    assert gains == {"dev_hub": 3}
+    names = export.Names(False)
+    item = {
+        "entity_id": "sensor.loose",
+        "name": "Loose",
+        "domain": "sensor",
+        "integration": "test_platform",
+        "device_id": None,
+        "device_name": None,
+        "area_id": None,
+        "area_name": None,
+        "reason": "unavailable",
+        "since": None,
+    }
+    assert export._zombie(item, names, gains.get(item["device_id"]))["group_gain"] is None
+    hub_item = {**item, "entity_id": "sensor.hub", "device_id": "dev_hub", "device_name": "Hub"}
+    assert export._zombie(hub_item, names, gains.get(hub_item["device_id"]))["group_gain"] == 3
+
+
+@pytest.mark.parametrize("salt", ["entry_a", "entry_b", "entry_c", pf.HAGHS_ENTRY])
+async def test_the_report_keeps_the_special_exclusion_rows_before_its_cap(
+    hass: HomeAssistant, freezer, salt: str
+) -> None:
+    """Anonymized, the rows still come in hash order, but the special rows (disabled device or integration entry,
+    ignored integration entry) stay first, as in the snapshot, so the report's cap only cuts single-entity rows."""
+    freezer.move_to(pf.FROZEN)
+    coord, _ = await scenario_private(hass)
+    entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
+    snapshot = export.build_snapshot(hass, entry, coord, None)
+    rows = snapshot["exclusions"]["items"]
+    special_kinds = {"disabled_device", "disabled_config_entry", "ignored_integration_entry"}
+    special = [row for row in rows if row["kind"] in special_kinds]
+    assert {row["kind"] for row in special} == special_kinds
+    single = next(row for row in rows if row["kind"] == "label")
+    rows.extend(
+        {**copy.deepcopy(single), "entity_ids": [f"sensor.single_{n:03d}"]} for n in range(150)
+    )
+
+    def report(names: Any) -> dict[str, Any]:
+        return export.report_data(
+            hass,
+            snapshot,
+            coord.data,
+            names,
+            versions=VERSIONS,
+            generated_at="2026-12-10T00:00:00+00:00",
+            history=None,
+        )["exclusions"]
+
+    anonymized = report(export.Names(True, salt=salt))
+    assert len(anonymized["items"]) == export.REPORT_LIST_CAP
+    assert anonymized["truncated"] is True
+    assert [row["kind"] for row in anonymized["items"][: len(special)]].count("label") == 0
+    assert {row["kind"] for row in anonymized["items"][: len(special)]} == special_kinds
+    with_names = report(export.Names(False))
+    assert [row["kind"] for row in with_names["items"][: len(special)]] == [
+        row["kind"] for row in rows[: len(special)]
+    ]
+
+
 def test_fixed_tokens_in_zombie_groups_and_exclusions_cannot_break_a_line() -> None:
     """`blocked_by`, the row kind and `set_by` go through the same escaping as every other token."""
     report = {

@@ -246,9 +246,15 @@ def _zombie(item: dict[str, Any], names: Names, gain: int | None) -> dict[str, A
     }
 
 
-def _device_gains(snapshot_zombies: dict[str, Any]) -> dict[str | None, int | None]:
-    """The gain of each device group (key None: the zombies without a device), as the Zombies tab shows it."""
-    return {group["key"]: group["gain"] for group in snapshot_zombies["groups"]["device"]}
+def _device_gains(snapshot_zombies: dict[str, Any]) -> dict[str, int | None]:
+    """The gain of each device group, as the Zombies tab shows it. The zombies without a device (the group with
+    key None) share no device, so their `group_gain` stays empty: that group's gain is what removing all of them
+    together would bring, not a gain of their own device."""
+    return {
+        group["key"]: group["gain"]
+        for group in snapshot_zombies["groups"]["device"]
+        if group["key"] is not None
+    }
 
 
 def _groups(snapshot_zombies: dict[str, Any], names: Names) -> dict[str, list[dict[str, Any]]]:
@@ -333,6 +339,21 @@ def _exclusion_key(row: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+# The rows the snapshot lists first (one row per disabled device or integration entry, the ignored integration
+# entries, the Core lag), so its cap only ever cuts single-entity rows (panel/snapshot.py).
+_SPECIAL_EXCLUSION_KINDS = frozenset(
+    {"disabled_device", "disabled_config_entry", "ignored_integration_entry", "core_lag_ignored"}
+)
+
+
+def _ordered_exclusions(rows: list[dict[str, Any]], names: Names) -> list[dict[str, Any]]:
+    """The exclusion rows in the report's order: the special rows first, as in the snapshot, each part in its own
+    order (see `Names.ordered`), so the report's cap too only cuts single-entity rows."""
+    special = [row for row in rows if row["kind"] in _SPECIAL_EXCLUSION_KINDS]
+    single = [row for row in rows if row["kind"] not in _SPECIAL_EXCLUSION_KINDS]
+    return names.ordered(special, _exclusion_key) + names.ordered(single, _exclusion_key)
+
+
 def _update(row: dict[str, Any], names: Names) -> dict[str, Any]:
     return {
         "entity_id": names.entity_id(row["entity_id"]),
@@ -358,7 +379,7 @@ def report_data(
     snapshot_zombies = snapshot["zombies"]
     items = names.prime(snapshot_zombies["items"])
     gains = _device_gains(snapshot_zombies)
-    exclusions = names.ordered(snapshot["exclusions"]["items"], _exclusion_key)
+    exclusions = _ordered_exclusions(snapshot["exclusions"]["items"], names)
     updates = names.ordered(snapshot["updates"], lambda row: (row["entity_id"],))
     result: dict[str, Any] = {
         "format": REPORT_FORMAT,
