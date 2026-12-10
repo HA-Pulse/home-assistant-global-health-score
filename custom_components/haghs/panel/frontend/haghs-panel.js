@@ -1,63 +1,35 @@
-// HAGHS panel element. Plain DOM with textContent only (entity and entry names come from users), no framework,
-// no build step. It reads the score sensor from `hass.states` and its own panel config; it never writes.
+// HAGHS panel element: the shell (toolbar, tabs, bottom bar on phones, router) around one page module per route.
+// Plain DOM with textContent only (entity and entry names come from users), no framework, no build step.
+//
+// Data: the score sensor from `hass.states` (overview) and the snapshot of the chosen entry over the WebSocket
+// (ws.js: subscription, a new read after every cycle, reconnect). Pages get one `ctx` object (see `_context`) and
+// return a DOM node from `render(ctx)`; a page whose package is not shipped yet says `available = false` and stays
+// hidden. The panel itself never writes; write commands come with their packages.
+import { el, icon, logo } from "./dom.js";
+import * as excluded from "./pages/excluded.js";
+import * as exportPage from "./pages/export.js";
+import * as history from "./pages/history.js";
+import * as overview from "./pages/overview.js";
+import * as settings from "./pages/settings.js";
+import * as zombies from "./pages/zombies.js";
+import {
+  PAGES, availablePages, entryOptions, entryParam, pageHref, resolveRoute, tabs, unlistedEntry,
+} from "./router.js";
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
-import {
-  TILE_ROWS, buildModel, format, isDarkColor, isExternal, loadTexts, pointsLabel, rowKind, selectEntry, statusColor,
-  visibleRows,
-} from "./view-model.js";
+import { format, isDarkColor, isExternal, loadTexts, selectEntry } from "./view-model.js";
+import { SnapshotSource, settleActions, toError } from "./ws.js";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-const ARC = "M15 120 A95 95 0 0 1 205 120";
-const ARC_LENGTH = Math.PI * 95;
-const ICONS = {
-  menu: "M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z",
-  refresh: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
-  wrench: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z",
-  alert: "M12 3 2.5 20h19zM12 10v4M12 17h.01",
-  bulb: "M9 21h6M12 17v4M12 3a6 6 0 0 1 4 10.5c-.7.7-1 1.5-1 2.5H9c0-1-.3-1.8-1-2.5A6 6 0 0 1 12 3z",
-  info: "M3 7h18v12H3zM8 7V5h8v2",
-};
-const SOURCE_ICON = { updates: "refresh", core_lag: "refresh", repairs: "wrench", integrations: "wrench" };
-const BAND_COLOR = { healthy: "var(--hg-accent)", attention: "var(--hg-warn)", critical: "var(--hg-crit)" };
-const KIND_ICON = { tip: "bulb", info: "info" };
+const MODULES = Object.freeze({ overview, zombies, excluded, history, settings, export: exportPage });
+
 const SELECT_HOLD_MS = 10_000;
+// How long the page keeps an entry that left the panel's list: a reload (options saved) brings it back within
+// seconds; a deleted entry does not come back, then the page moves on.
+const RELOAD_HOLD_MS = 60_000;
+const RECALCULATE = "haghs/recalculate";
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = text;
-  return node;
-}
-
-function svgEl(tag, attributes) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
-  return node;
-}
-
-function icon(name, filled = false) {
-  const svg = svgEl("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" });
-  svg.setAttribute("fill", filled ? "currentColor" : "none");
-  if (!filled) {
-    svg.setAttribute("stroke", "currentColor");
-    svg.setAttribute("stroke-width", "2");
-    svg.setAttribute("stroke-linecap", "round");
-    svg.setAttribute("stroke-linejoin", "round");
-  }
-  svg.append(svgEl("path", { d: ICONS[name] }));
-  return svg;
-}
-
-function logo() {
-  // The HAGHS mark, inline (no image request).
-  const svg = svgEl("svg", { viewBox: "0 0 64 64", "aria-hidden": "true" });
-  svg.append(svgEl("rect", { width: "64", height: "64", rx: "15", fill: "#0c8c5f" }));
-  svg.append(svgEl("path", {
-    d: "M14 32h8l5-14 9 28 5-14h9", fill: "none", stroke: "#fff", "stroke-width": "5",
-    "stroke-linecap": "round", "stroke-linejoin": "round",
-  }));
-  return svg;
+function unavailable(stateObj) {
+  return !stateObj || stateObj.state === "unavailable" || stateObj.state === "unknown";
 }
 
 class HaghsPanel extends HTMLElement {
@@ -66,15 +38,24 @@ class HaghsPanel extends HTMLElement {
     this._root = this.attachShadow({ mode: "open" });
     this._texts = EN;
     this._language = null;
-    this._expanded = new Set();
     this._entryId = null;
     this._search = undefined;
     this._redrawOnBlur = false;
     this._selectBusyUntil = 0;
     this._holdTimer = null;
-    this._shownEntryId = undefined;
-    this._sensorTextOpen = false;
     this._drawn = null;
+    this._pageStates = new Map();
+    this._shownEntry = null;
+    this._shownSearch = undefined;
+    this._vanishedAt = null;
+    this._vanishTimer = null;
+    this._lastGood = new Map(); // entry_id -> the last available score sensor state (kept through a reload)
+    this._recalculating = null; // the snapshot rev a running recalculation started from
+    this._actionError = null; // {error, rev}: the failed action and the snapshot rev it failed on
+    this._queued = false;
+    this._source = new SnapshotSource(() => this._queueUpdate());
+    // Development only (the browser harness sets it): also show the pages whose package is not shipped yet.
+    this.showAllPages = false;
   }
 
   set hass(hass) {
@@ -98,9 +79,8 @@ class HaghsPanel extends HTMLElement {
   }
 
   set route(value) {
-    // MVP (R1): every route shows the overview; the pillar pages follow in v2.7.0.
     this._route = value;
-    this._update(); // a new ?config_entry= in the URL shows that entry
+    this._update(true); // another page, or another ?entry= in the URL
   }
 
   connectedCallback() {
@@ -109,6 +89,10 @@ class HaghsPanel extends HTMLElement {
 
   disconnectedCallback() {
     this._releaseSelect();
+    clearTimeout(this._vanishTimer);
+    this._vanishTimer = null;
+    this._vanishedAt = null;
+    this._source.close();
   }
 
   // The selector is done (picked, left or the page closed): no hold, no pending catch-up redraw.
@@ -116,6 +100,16 @@ class HaghsPanel extends HTMLElement {
     this._selectBusyUntil = 0;
     clearTimeout(this._holdTimer);
     this._holdTimer = null;
+  }
+
+  // New data from the WebSocket: one redraw after the current task (never inside another redraw).
+  _queueUpdate() {
+    if (this._queued) return;
+    this._queued = true;
+    queueMicrotask(() => {
+      this._queued = false;
+      this._update(true);
+    });
   }
 
   async _loadTexts(hass, language) {
@@ -130,38 +124,101 @@ class HaghsPanel extends HTMLElement {
     return Array.isArray(this._panel?.config?.entries) ? this._panel.config.entries : [];
   }
 
+  _available() {
+    return this.showAllPages ? PAGES.map((page) => page.id) : availablePages(MODULES);
+  }
+
+  // The entry to show. An entry that just left the list (its reload) stays for RELOAD_HOLD_MS, unless the user
+  // picked another one or opened another ?entry= meanwhile. An entry the URL names but the list lacks is "unlisted":
+  // the page shows that entry (Settings, or "not loaded"), never another entry's data.
+  _pickEntry(entries, search) {
+    const chosen = this._entryId ? entries.find((item) => item.entry_id === this._entryId) : null;
+    const shown = this._shownEntry;
+    const vanished = Boolean(shown) && !entries.some((item) => item.entry_id === shown.entry_id)
+      && (!this._entryId || this._entryId === shown.entry_id) && search === this._shownSearch;
+    if (vanished) {
+      if (this._vanishedAt === null) {
+        this._vanishedAt = Date.now();
+        this._vanishTimer = setTimeout(() => {
+          this._vanishTimer = null;
+          this._update(true);
+        }, RELOAD_HOLD_MS);
+      }
+      if (Date.now() - this._vanishedAt < RELOAD_HOLD_MS) return { entry: shown, held: true, unlisted: false };
+    } else {
+      this._vanishedAt = null;
+      clearTimeout(this._vanishTimer);
+      this._vanishTimer = null;
+    }
+    if (chosen) return { entry: chosen, held: false, unlisted: false };
+    const missing = unlistedEntry(search, entries.map((item) => item.entry_id));
+    if (missing) {
+      if (this._unlisted?.entry_id !== missing) this._unlisted = { entry_id: missing, title: "", entity_id: null };
+      return { entry: this._unlisted, held: false, unlisted: true };
+    }
+    const named = entryParam(search);
+    const entry = selectEntry(entries, named ? `?config_entry=${encodeURIComponent(named)}` : "");
+    return { entry, held: false, unlisted: false };
+  }
+
   _update(force = false, fromSelect = false) {
     if (!this._hass || !this.isConnected) return;
     const entries = this._entries();
     const search = window.location.search;
     if (search !== this._search) {
-      // A new ?config_entry= (the link in an entry's options) wins over an earlier pick in the selector.
+      // A new ?entry= or ?config_entry= (links into the panel) wins over an earlier pick in the selector.
       this._search = search;
       this._entryId = null;
     }
-    const chosen = this._entryId ? entries.find((item) => item.entry_id === this._entryId) : null;
-    const entry = chosen ?? selectEntry(entries, search);
-    const stateObj = entry?.entity_id ? this._hass.states[entry.entity_id] : undefined;
+    const { entry, held, unlisted } = this._pickEntry(entries, search);
+    this._source.connect(this._hass, entry?.entry_id ?? null);
+    const source = this._source.state;
+    const reloading = held || source.status === "reloading";
+    let stateObj = entry?.entity_id ? this._hass.states[entry.entity_id] : undefined;
+    if (entry && !unavailable(stateObj)) this._lastGood.set(entry.entry_id, stateObj);
+    // While the entry reloads, its sensor is briefly unavailable: keep showing its last state.
+    if (entry && reloading && unavailable(stateObj)) stateObj = this._lastGood.get(entry.entry_id) ?? stateObj;
+    const available = this._available();
+    // Unknown and hidden pages show the overview; HA's gear link and an entry that is not loaded open Settings
+    // (router.js, resolveRoute).
+    const { page, replace, notLoaded } = resolveRoute(
+      this._route?.prefix, this._route?.path ?? "", search, available, { unlisted },
+    );
+    if (replace !== null) this._replaceUrl(replace);
+    // A newer result or a reload ends a running recalculation and an action's error banner.
+    ({ recalculating: this._recalculating, actionError: this._actionError } = settleActions(
+      { recalculating: this._recalculating, actionError: this._actionError }, source,
+    ));
     const dark = this._hass.themes?.darkMode === true
       || isDarkColor(getComputedStyle(this).getPropertyValue("--primary-background-color"));
     // `hass` changes on every state change in HA: redraw only when what this page shows changed.
-    const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length];
+    const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length, source, page, held, notLoaded];
     if (!force && this._drawn && key.every((value, index) => value === this._drawn[index])) return;
-    const held = this._selectBusyUntil - Date.now();
-    if (!fromSelect && held > 0) {
+    const holdLeft = this._selectBusyUntil - Date.now();
+    if (!fromSelect && holdLeft > 0) {
       // Never close the entry selector while the user works it, not even when forced; at the latest after
       // SELECT_HOLD_MS the page catches up (a picker closed with Escape or on the same entry fires no change).
       this._redrawOnBlur = true;
       this._holdTimer ??= setTimeout(() => {
         this._holdTimer = null;
         this._update(true);
-      }, held);
+      }, holdLeft);
       return;
     }
     this._redrawOnBlur = false;
     this._drawn = key;
+    if (!held) {
+      this._shownEntry = unlisted ? null : entry; // only a listed entry can be held through a reload
+      this._shownSearch = search;
+    }
     this.classList.toggle("dark", dark);
-    this._render(entries, entry, stateObj);
+    this.classList.toggle("narrow", Boolean(this._narrow));
+    this._render({ entries, entry, stateObj, page, available, source, reloading, unlisted, notLoaded });
+  }
+
+  _replaceUrl(href) {
+    window.history.replaceState(window.history.state, "", href);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } }));
   }
 
   _t(key, values) {
@@ -187,31 +244,54 @@ class HaghsPanel extends HTMLElement {
     return link;
   }
 
-  _render(entries, entry, stateObj) {
-    const details = this._root.querySelector("details");
-    if (details) this._sensorTextOpen = details.open; // the new page opens "Sensor text" as the user left it
-    if (entry?.entry_id !== this._shownEntryId) {
-      // Another entry: its tiles and "Sensor text" start closed.
-      this._shownEntryId = entry?.entry_id;
-      this._expanded.clear();
-      this._sensorTextOpen = false;
-    }
-    const model = buildModel(stateObj, this._texts, this._hass.config?.time_zone);
+  // One state object per page (bounded by the routes); the page itself resets what belongs to an entry when
+  // another entry shows (the overview: tiles and "Sensor text" start closed).
+  _pageState(page) {
+    if (!this._pageStates.has(page)) this._pageStates.set(page, {});
+    return this._pageStates.get(page);
+  }
+
+  // What every page gets. Pages read, format and draw; they never compute a score.
+  _context(view) {
+    const search = window.location.search;
+    return {
+      hass: this._hass,
+      narrow: Boolean(this._narrow),
+      texts: this._texts,
+      t: (key, values) => this._t(key, values),
+      entry: view.entry,
+      listed: !view.unlisted, // false: the URL names an entry that is not loaded (no sensor, no snapshot)
+      stateObj: view.stateObj,
+      snapshot: view.source.snapshot,
+      status: view.source.status,
+      error: view.source.error,
+      search,
+      section: new URLSearchParams(search).get("section"),
+      state: this._pageState(view.page), // kept across redraws, per page
+      link: (className, href, text) => this._link(className, href, text),
+      href: (page) => pageHref(this._route?.prefix, page, window.location.search),
+      call: (type, params) => this._source.call(type, params),
+      refresh: () => this._source.refresh(),
+      redraw: () => this._update(true),
+    };
+  }
+
+  _render(view) {
+    const ctx = this._context(view);
     const main = el("main");
-    if (model.status === "missing") {
-      const box = el("div", "card empty");
-      box.append(el("p", null, this._t("panel_no_sensor")),
-        this._link(null, "/config/integrations/integration/haghs", this._t("panel_open_integration")));
-      main.append(box);
-    } else if (model.status === "unavailable") {
-      main.append(el("div", "card empty", this._t("panel_unavailable")));
-    } else {
-      if (model.incomplete) main.append(el("div", "banner", this._t("panel_incomplete")));
-      main.append(this._scoreCard(model), this._advisorCard(model));
-    }
+    main.append(...this._banners(view), this._page(view, ctx));
     // The page is drawn anew on every change: keep the focused control focused (keyboard users).
     const focusKey = this._root.activeElement?.dataset?.focusKey;
-    this._root.replaceChildren(el("style", null, STYLES), this._toolbar(entries, entry), main);
+    const nodes = [el("style", null, STYLES), this._toolbar(view)];
+    const tabList = tabs(view.available, view.page, view.source.snapshot);
+    const showTabs = tabList.length > 1; // the overview alone needs no tab bar
+    if (showTabs && !this._narrow) nodes.push(this._tabs(tabList));
+    nodes.push(main);
+    if (showTabs && this._narrow) {
+      main.classList.add("above-bar");
+      nodes.push(this._bottomBar(tabList));
+    }
+    this._root.replaceChildren(...nodes);
     if (focusKey) {
       for (const node of this._root.querySelectorAll("[data-focus-key]")) {
         if (node.dataset.focusKey === focusKey) node.focus();
@@ -219,192 +299,215 @@ class HaghsPanel extends HTMLElement {
     }
   }
 
-  _toolbar(entries, entry) {
+  _page(view, ctx) {
+    if (view.notLoaded) return this._notLoadedCard();
+    // Without an entry every route shows the overview's empty state (it links to the integration).
+    if (!view.entry || view.page === "overview") return overview.render(ctx);
+    // Pages drawn from the snapshot wait for it; the others read their own commands.
+    if (PAGES.find((item) => item.id === view.page)?.snapshot) {
+      if (view.source.status === "error" && !view.source.snapshot) return this._errorCard(view.source.error);
+      if (!view.source.snapshot) return el("div", "card empty", this._t("panel_loading"));
+    }
+    return MODULES[view.page].render(ctx);
+  }
+
+  // The URL names an entry that is not loaded (and the settings page is not there to fix it).
+  _notLoadedCard() {
+    const card = el("div", "card empty");
+    card.append(el("p", null, this._t("panel_error_not_loaded")),
+      this._link(null, "/config/integrations/integration/haghs", this._t("panel_open_integration")));
+    return card;
+  }
+
+  _errorText(error) {
+    const text = this._t(`panel_error_${error?.code ?? "error"}`);
+    return error?.message ? `${text} ${this._t("panel_error_detail", { message: error.message })}` : text;
+  }
+
+  _retryButton(className) {
+    const retry = el("button", className, this._t("panel_retry"));
+    retry.type = "button";
+    retry.dataset.focusKey = "retry";
+    retry.addEventListener("click", () => this._source.retry());
+    return retry;
+  }
+
+  _errorCard(error) {
+    const card = el("div", "card empty");
+    card.append(el("p", null, this._errorText(error)), this._retryButton("btn"));
+    return card;
+  }
+
+  // An action failed: shown until the next result or until dismissed.
+  _actionErrorBanner(error) {
+    const banner = el("div", "banner crit");
+    const dismiss = el("button", "btn small", this._t("panel_close"));
+    dismiss.type = "button";
+    dismiss.dataset.focusKey = "dismiss-action-error";
+    dismiss.addEventListener("click", () => {
+      this._actionError = null;
+      this._update(true);
+    });
+    banner.append(el("span", null, this._errorText(error)), dismiss);
+    return banner;
+  }
+
+  _banners(view) {
+    const banners = [];
+    const { source } = view;
+    if (!view.entry || view.notLoaded) return banners;
+    if (source.offline) banners.push(el("div", "banner", this._t("panel_offline")));
+    else if (view.reloading) banners.push(el("div", "banner info", this._t("panel_reloading")));
+    if (this._actionError) banners.push(this._actionErrorBanner(this._actionError.error));
+    // A snapshot page without its snapshot shows the error as its content (_page); elsewhere it is a banner.
+    const errorCard = PAGES.find((item) => item.id === view.page)?.snapshot && !source.snapshot;
+    if (source.status === "error" && !view.notLoaded && !errorCard) {
+      const banner = el("div", "banner crit");
+      banner.append(el("span", null, this._errorText(source.error)), this._retryButton("btn small"));
+      banners.push(banner);
+    }
+    // The overview has its own banner from the sensor; the other pages say why gains and groups are missing.
+    if (view.page !== "overview" && source.snapshot?.complete === false) {
+      banners.push(el("div", "banner", this._t("panel_snapshot_incomplete")));
+    }
+    return banners;
+  }
+
+  _toolbar(view) {
+    const { entries, entry } = view;
     const bar = el("div", "toolbar");
     if (this._narrow) {
-      const menu = el("button", "menu");
+      const menu = el("button", "icon-btn menu");
       menu.dataset.focusKey = "menu";
       menu.type = "button";
       menu.setAttribute("aria-label", this._t("panel_menu"));
-      menu.append(icon("menu", true));
+      menu.append(icon("menu"));
       menu.addEventListener("click", () => {
         this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }));
       });
       bar.append(menu);
     }
     bar.append(logo(), el("span", "title", "HAGHS"));
-    if (entries.length > 1) {
-      const select = el("select");
-      select.dataset.focusKey = "entry";
-      select.setAttribute("aria-label", this._t("panel_entry"));
-      for (const item of entries) {
-        const option = el("option", null, item.title || item.entry_id);
-        option.value = item.entry_id;
-        option.selected = item.entry_id === entry?.entry_id;
-        select.append(option);
-      }
-      const busy = () => {
-        this._selectBusyUntil = Date.now() + SELECT_HOLD_MS; // opened or worked with the keyboard: hold redraws
-      };
-      select.addEventListener("pointerdown", busy);
-      select.addEventListener("keydown", busy);
-      select.addEventListener("change", () => {
-        this._releaseSelect();
-        this._entryId = select.value;
-        // The pick goes into the URL, so Back and a reload show the same entry.
-        const url = new URL(window.location.href);
-        url.searchParams.set("config_entry", select.value);
-        window.history.replaceState(window.history.state, "", url);
-        this._search = window.location.search;
-        this._update(true, true);
-      });
-      select.addEventListener("blur", () => {
-        this._releaseSelect();
-        if (this._redrawOnBlur) this._update(true);
-      });
-      bar.append(select);
+    const right = el("span", "right");
+    const options = entryOptions(entries, entry);
+    if (options.length > 1) {
+      right.append(this._entrySelect(options));
     } else if (entry?.title) {
-      bar.append(el("span", "entry", entry.title));
+      right.append(el("span", "entry", entry.title));
     }
+    if (entry && !view.unlisted) {
+      right.append(this._recalculateButton(view));
+      if (view.available.includes("export")) {
+        const exportLink = this._link("icon-btn", pageHref(this._route?.prefix, "export", window.location.search));
+        exportLink.dataset.focusKey = "export";
+        exportLink.setAttribute("aria-label", this._t("panel_tab_export"));
+        exportLink.title = this._t("panel_tab_export");
+        if (view.page === "export") exportLink.setAttribute("aria-current", "page");
+        exportLink.append(icon("download"));
+        right.append(exportLink);
+      }
+    }
+    bar.append(right);
     return bar;
   }
 
-  _scoreCard(model) {
-    const card = el("section", "card");
-    card.style.setProperty("--band", BAND_COLOR[model.band] ?? "var(--hg-crit)");
-    // The status word: the darker emerald when healthy, the primary text colour otherwise (the theme's warning and
-    // error colours stay in the gauge arc, they fall below AA as small text; Deniz, 2026-12-09).
-    card.style.setProperty("--band-text", statusColor(model.band));
-    const head = el("div", "card-head");
-    head.append(el("span", "t", this._t("panel_score_title")), el("span", "cap", this._t("panel_cap_score")));
-    card.append(head);
-
-    const wrap = el("div", "gauge-wrap");
-    const svg = svgEl("svg", { viewBox: "0 0 220 146", "aria-hidden": "true" });
-    svg.append(svgEl("path", { class: "track", d: ARC }));
-    const share = Math.max(0, Math.min(100, model.score)) / 100;
-    svg.append(svgEl("path", {
-      class: "fill", d: ARC, "stroke-dasharray": `${ARC_LENGTH}`, "stroke-dashoffset": `${ARC_LENGTH * (1 - share)}`,
-    }));
-    // R2: the scale labels sit below the arc ends, clear of the round stroke caps.
-    for (const [x, label] of [[15, "0"], [205, "100"]]) {
-      const tick = svgEl("text", { class: "tick", x: String(x), y: "142", "text-anchor": "middle" });
-      tick.textContent = label;
-      svg.append(tick);
-    }
-    const readout = el("div", "readout");
-    const inner = el("div");
-    inner.setAttribute("role", "img");
-    inner.setAttribute("aria-label", `${model.score} / 100, ${model.statusWord}`);
-    inner.append(el("span", "num", String(model.score)), el("span", "of", "/100"), el("div", "status", model.statusWord));
-    readout.append(inner);
-    wrap.append(svg, readout);
-    const gauge = el("div", "gauge");
-    gauge.append(wrap);
-    card.append(gauge);
-
-    const split = el("div", "split");
-    for (const tile of model.tiles) split.append(this._tile(tile));
-    card.append(split);
-    return card;
-  }
-
-  _tile(tile) {
-    const box = el("div", "tile");
-    box.append(el("div", "k", tile.label));
-    const value = el("div", "v", tile.score === null ? "–" : String(tile.score));
-    value.append(el("span", "of", " /100"));
-    box.append(value);
-    if (tile.rows.length === 0) {
-      box.append(el("div", "none", this._t("panel_no_deductions")));
-      return box;
-    }
-    const expanded = this._expanded.has(tile.pillar);
-    const shown = visibleRows(tile.rows, expanded);
-    const list = el("ul");
-    for (const row of shown.rows) {
-      const item = el("li");
-      item.append(el("span", null, row.label), el("span", row.bonus ? "p bonus" : "p", pointsLabel(row.points)));
-      list.append(item);
-    }
-    box.append(list);
-    if (tile.rows.length > TILE_ROWS) { // only a tile with more rows than fit has something to open or close
-      const toggle = el("button", "more",
-        expanded ? this._t("panel_less") : this._t("panel_more", { count: shown.more }));
-      toggle.type = "button";
-      toggle.dataset.focusKey = `more-${tile.pillar}`;
-      toggle.setAttribute("aria-expanded", String(expanded));
-      toggle.addEventListener("click", () => {
-        if (expanded) this._expanded.delete(tile.pillar);
-        else this._expanded.add(tile.pillar);
+  // Recalculate (SPEC item 2, P4): off until the snapshot's actions_enabled.recalculate says Python offers it.
+  _recalculateButton(view) {
+    const snapshot = view.source.snapshot;
+    const enabled = snapshot?.actions_enabled?.recalculate === true && !view.reloading;
+    const busy = this._recalculating !== null;
+    const button = el("button", busy ? "icon-btn spin" : "icon-btn");
+    button.type = "button";
+    button.dataset.focusKey = "recalculate";
+    const label = this._t(enabled ? "panel_recalculate" : "panel_recalculate_unavailable");
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    button.disabled = !enabled || busy;
+    button.append(icon("recalculate"));
+    button.addEventListener("click", () => {
+      // Spins until the snapshot of the new result arrives (another rev), or the command fails.
+      this._recalculating = snapshot?.rev ?? null;
+      this._actionError = null;
+      this._update(true);
+      this._source.call(RECALCULATE).catch((error) => {
+        this._recalculating = null;
+        this._actionError = { error: toError(error), rev: this._source.state.snapshot?.rev ?? null };
         this._update(true);
       });
-      box.append(toggle);
+    });
+    return button;
+  }
+
+  // The options come from entryOptions: a held entry is one of them, selected, while it reloads.
+  _entrySelect(options) {
+    const select = el("select");
+    select.dataset.focusKey = "entry";
+    select.setAttribute("aria-label", this._t("panel_entry"));
+    for (const item of options) {
+      const option = el("option", null, item.label);
+      option.value = item.value;
+      option.selected = item.selected;
+      select.append(option);
     }
-    return box;
+    const busy = () => {
+      this._selectBusyUntil = Date.now() + SELECT_HOLD_MS; // opened or worked with the keyboard: hold redraws
+    };
+    select.addEventListener("pointerdown", busy);
+    select.addEventListener("keydown", busy);
+    select.addEventListener("change", () => {
+      this._releaseSelect();
+      this._entryId = select.value;
+      this._actionError = null;
+      // The pick goes into the URL, so Back and a reload show the same entry.
+      const url = new URL(window.location.href);
+      url.searchParams.delete("config_entry");
+      url.searchParams.set("entry", select.value);
+      window.history.replaceState(window.history.state, "", url);
+      this._search = window.location.search;
+      this._update(true, true);
+    });
+    select.addEventListener("blur", () => {
+      this._releaseSelect();
+      if (this._redrawOnBlur) this._update(true);
+    });
+    return select;
   }
 
-  _row(row, kind, note = false) {
-    const className = note ? "row note" : "row";
-    const node = row.href ? this._link(className, row.href) : el("div", className);
-    if (row.href) node.dataset.focusKey = `${note ? "note" : "row"}-${row.source}`;
-    const badge = el("span", `ic ${kind}`);
-    badge.append(icon(KIND_ICON[kind] ?? SOURCE_ICON[row.source] ?? "alert"));
-    const text = el("span", "txt");
-    text.append(el("span", "tag", row.tag), document.createTextNode(row.text));
-    if (row.subtitle) text.append(el("small", null, row.subtitle));
-    node.append(badge, text);
-    // R6: notes without points carry no chip.
-    if (!note) node.append(el("span", row.bonus ? "chip bonus" : "chip", row.chip));
-    const item = el("li");
-    item.append(node);
-    return item;
-  }
-
-  _advisorCard(model) {
-    const card = el("section", "card");
-    const head = el("div", "card-head");
-    head.append(el("span", "t", this._t("panel_advisor")), el("span", "cap", this._t("panel_cap_advisor")));
-    card.append(head);
-    if (model.allClear) {
-      card.append(el("div", "clear", this._t("panel_all_clear")));
-    } else {
-      const list = el("ul", "rows");
-      for (const row of model.advisor) list.append(this._row(row, rowKind(row, model.band)));
-      card.append(list);
+  _tabLink(tab, className) {
+    const link = this._link(tab.on ? `${className} on` : className,
+      pageHref(this._route?.prefix, tab.id, window.location.search));
+    link.dataset.focusKey = `${className}-${tab.id}`;
+    if (tab.on) link.setAttribute("aria-current", "page");
+    if (tab.count !== null) {
+      link.setAttribute("aria-label", this._t("panel_tab_count", { label: this._t(tab.label), count: tab.count }));
     }
-    this._appendNotes(card, model);
-    this._appendSensorText(card, model);
-    card.append(this._foot(model));
-    return card;
+    return link;
   }
 
-  _appendNotes(card, model) {
-    if (!model.notes.length) return;
-    card.append(el("div", "section-label", this._t("panel_cap_notes")));
-    const list = el("ul", "rows");
-    for (const row of model.notes) list.append(this._row(row, "info", true));
-    card.append(list);
+  _tabs(tabList) {
+    const nav = el("nav", "tabs");
+    nav.setAttribute("aria-label", this._t("panel_tabs"));
+    for (const tab of tabList) {
+      const link = this._tabLink(tab, "tab");
+      link.append(el("span", null, this._t(tab.label)));
+      if (tab.count !== null) link.append(el("span", "n", String(tab.count)));
+      nav.append(link);
+    }
+    return nav;
   }
 
-  _appendSensorText(card, model) {
-    if (!model.sensorText.length) return;
-    const details = el("details");
-    details.open = this._sensorTextOpen; // stays open across redraws
-    const summary = el("summary", null, this._t("panel_sensor_text"));
-    summary.dataset.focusKey = "sensor-text";
-    details.append(summary);
-    for (const line of model.sensorText) details.append(el("p", null, line));
-    card.append(details);
-  }
-
-  _foot(model) {
-    const foot = el("div", "foot");
-    const sensor = el("span");
-    sensor.append(el("span", "dot"), document.createTextNode(model.entityId));
-    foot.append(sensor);
-    if (model.formula) foot.append(el("span", null, model.formula));
-    return foot;
+  // Phones (HA's `narrow`): the tabs as a bottom bar, icon above label, clear of the home indicator.
+  _bottomBar(tabList) {
+    const nav = el("nav", "bottom");
+    nav.setAttribute("aria-label", this._t("panel_tabs"));
+    for (const tab of tabList) {
+      const link = this._tabLink(tab, "bottom-tab");
+      const badge = el("span", "bi");
+      badge.append(icon(tab.icon));
+      link.append(badge, el("span", "bl", this._t(tab.label)));
+      nav.append(link);
+    }
+    return nav;
   }
 }
 

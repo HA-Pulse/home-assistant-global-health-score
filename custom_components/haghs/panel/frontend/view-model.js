@@ -296,6 +296,16 @@ export function statusColor(band) {
   return band === "healthy" ? "var(--hg-accent-fg)" : "var(--primary-text-color)";
 }
 
+// The status word as the panel draws it since SPEC r3 (Deniz, 2026-12-10): healthy in the accent text colour, "needs
+// attention" in the theme's warning colour like the gauge arc (this reverses the #270 choice above; HA's default
+// #ffa600 stays below WCAG AA as small text on a light card), critical in the primary text colour. `statusColor`
+// keeps the #270 rule for its pinned test.
+export function statusWordColor(band) {
+  if (band === "healthy") return "var(--hg-accent-fg)";
+  if (band === "attention") return "var(--hg-warn)";
+  return "var(--primary-text-color)";
+}
+
 // Whether a theme colour ("#111", "#1c1c1c", "rgb(28, 28, 28)") is dark. HA does not always set
 // `hass.themes.darkMode` when the browser's dark scheme picks the dark default theme, so the panel also reads the
 // background colour it is drawn on.

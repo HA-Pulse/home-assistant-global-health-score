@@ -677,6 +677,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Counts every new result, so an open panel knows when to read again; and when it was computed.
         self.result_rev = 0
         self.result_at: datetime | None = None
+        # The hardware pillar of the result before it is rounded down for the attribute (the panel's formula line).
+        self.result_hardware = 100.0
         # When "no backup detected" was first seen (#254), per entry and kept across reloads and restarts.
         self._backup_missing_since: dict[str, datetime] = hass_data.setdefault(
             DATA_BACKUP_MISSING_SINCE, {}
@@ -944,6 +946,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # last result and its facts together).
         self.score_inputs = self._score_inputs(hw, app, score)
         self._commit_cycle_facts(applied=not self._pillar_failed("application"), hw=hw)
+        self.result_hardware = hw.hardware_score
         self.result_rev += 1
         self.result_at = dt_util.utcnow()
         return result
@@ -968,7 +971,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             not hw.components
             or app.terms is None
             or self._pillar_fallbacks
-            or not self._registries_ready  # zombies deferred during the start: gains would leave them out
+            # Zombies deferred during the start: gains would leave them out. The attempt's own flag, not the
+            # registries' state now: they may have become ready while this attempt ran (P1b review).
+            or self._attempt_zombies_deferred
         ):
             return ScoreInputs(complete=False)
         inputs = ScoreInputs(components=hw.components, power_penalty=hw.p_power, app=app.terms)
@@ -1038,6 +1043,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         score = global_score(hw.hardware_score, app.app_score)
         self.score_inputs = ScoreInputs(complete=False)
         self._commit_cycle_facts(applied=False)
+        self.result_hardware = hw.hardware_score
         self.result_rev += 1
         self.result_at = dt_util.utcnow()
         return {
