@@ -203,10 +203,6 @@ async def test_clearing_a_field_stores_it_as_cleared(hass: HomeAssistant, hass_w
     assert response["result"]["ok"] is True
     assert entry.options[CONF_DB_SENSOR] is None
     assert entry.options[CONF_IGNORE_LABELS] == []
-    # A field with a default goes back to it when cleared, as an empty field of the form does.
-    response = await _set(client, entry.entry_id, {CONF_UPDATE_INTERVAL: None})
-    await hass.async_block_till_done()
-    assert response["result"]["values"][CONF_UPDATE_INTERVAL] == 60
 
 
 @pytest.mark.parametrize(

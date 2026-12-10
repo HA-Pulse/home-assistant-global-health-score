@@ -2,9 +2,10 @@
 
 This module holds the read commands of the shell (`haghs/panel/snapshot`, `haghs/panel/subscribe`), the entry
 lookup every command uses (`async_entry_context`) and the registration list: each later package keeps its commands
-in its own module (`PACKAGE_MODULES`, each exposing `COMMANDS`), so no package edits this file. A package module that
-is not installed is skipped silently; a module that fails to import or has no `COMMANDS` is logged as an error and
-skipped, so one broken package never takes the panel down.
+in its own module (`PACKAGE_MODULES`, each exposing `COMMANDS`), so no package edits this file. The settings are
+`options_api.py` (`haghs/options/get`, `haghs/options/set`; writes go through `actions.async_run_action`). A package
+module that is not installed is skipped silently; a module that fails to import or has no `COMMANDS` is logged as an
+error and skipped, so one broken package never takes the panel down.
 """
 
 from __future__ import annotations

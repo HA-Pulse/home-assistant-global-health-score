@@ -161,6 +161,56 @@ async def test_options_flow_and_panel_agree(
         assert panel["values"] == options_schema.panel_values(by_flow, entry_ids)
 
 
+# Values other than the defaults, so the flow's reset is visible.
+NOT_DEFAULT: dict[str, Any] = {
+    CONF_STALE_THRESHOLD_HOURS: 12,
+    CONF_UPDATE_INTERVAL: 120,
+    CONF_ZOMBIE_GRACE_MINUTES: 10,
+    CONF_BATTERY_GRACE_MINUTES: 30,
+    CONF_BACKUP_EXTERNAL_MAX_AGE_DAYS: 3,
+    CONF_STORAGE_TYPE: "emmc",
+    CONF_BACKUP_OUTSIDE_HA: True,
+    CONF_SHOW_PANEL_IN_SIDEBAR: False,
+}
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        CONF_STALE_THRESHOLD_HOURS,
+        CONF_UPDATE_INTERVAL,
+        CONF_ZOMBIE_GRACE_MINUTES,
+        CONF_BATTERY_GRACE_MINUTES,
+        CONF_BACKUP_EXTERNAL_MAX_AGE_DAYS,
+        CONF_STORAGE_TYPE,
+        CONF_BACKUP_OUTSIDE_HA,
+        CONF_SHOW_PANEL_IN_SIDEBAR,
+    ],
+)
+async def test_the_one_deliberate_difference_null_for_a_field_with_a_default(
+    hass: HomeAssistant, hass_ws_client, key: str
+) -> None:
+    """The form fills an empty field with its default; the panel refuses ``null`` there (`invalid_format`) instead of
+    resetting a value the user did not ask to reset. Fields that can be empty clear in both (CASES above)."""
+    client = await _client(hass, hass_ws_client)
+    stored = {**STORED, **NOT_DEFAULT}
+    by_flow = await _entry(hass, **stored)
+    by_panel = await _entry(hass, **stored)
+    entry_ids = [entry.entry_id for entry in hass.config_entries.async_entries()]
+    shown = options_schema.panel_values(by_flow, entry_ids)
+    submitted = {k: v for k, v in shown.items() if v is not None and k != key}
+
+    flow_result = await _flow(hass, by_flow.entry_id, submitted)
+    response = await _set(client, by_panel.entry_id, {key: None})
+    await hass.async_block_till_done()
+
+    assert flow_result["type"] == FlowResultType.CREATE_ENTRY
+    assert by_flow.options[key] == options_schema.option(key).default != stored[key]
+    assert response["result"]["ok"] is False
+    assert response["result"]["errors"] == {key: "invalid_format"}
+    assert dict(by_panel.options) == stored
+
+
 def test_every_option_and_every_flow_error_has_a_case() -> None:
     """A new option or a new error key of the options flow needs a case here."""
     covered = {key for case in CASES for key in case}

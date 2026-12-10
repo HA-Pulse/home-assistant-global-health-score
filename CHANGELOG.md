@@ -112,8 +112,12 @@ as `invalid_format`), and saves nothing while anything is refused, so the
 conditional ignore labels and their helper are saved together or not at
 all. A valid change is stored exactly as the options flow stores it and
 reloads the entry as before; every save and every refused save is written to
-the panel's action log (action `options`). A change sent while the entry
-still reloads from the last save waits for that reload. The settings also
+the panel's action log (action `options`). Emptying a field that has a
+default (for example the update interval) is refused instead of silently
+resetting it; fields that may be empty are cleared as before. Resending
+values that do not change anything saves, logs and reloads nothing. A change
+sent while the entry still reloads from the last save waits for that reload
+and is refused as `busy` if the reload does not end. The settings also
 work for an entry that is not loaded (setup error, setup retry, unloaded):
 the options are stored as the options flow stores them and take effect at the
 entry's next setup; a disabled entry has no settings, as in Home Assistant.
@@ -123,11 +127,14 @@ instead of the options dialog (Home Assistant still opens the options dialog
 for an entry with a setup problem, and always when the panel could not be
 registered). The options flow is unchanged.
 Files changed: `custom_components/haghs/panel/options_api.py` (new),
-`custom_components/haghs/panel/__init__.py`, `tests/test_panel.py`,
+`custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/api.py` (docstring),
+`custom_components/haghs/options_schema.py`, `tests/test_panel.py`,
 `tests/test_panel_options.py` (new),
 `tests/test_panel_options_flow_parity.py` (new),
 `tests/test_panel_options_states.py` (new),
-`tests/test_panel_options_gear.py` (new), `CHANGELOG.md`.
+`tests/test_panel_options_gear.py` (new),
+`tests/test_panel_options_review.py` (new), `CHANGELOG.md`.
 
 ### Release v2.6.0b1
 

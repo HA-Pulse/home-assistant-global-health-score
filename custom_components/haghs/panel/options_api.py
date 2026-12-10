@@ -5,7 +5,9 @@
 and range checks of HA's data-entry flows) and then `options_schema.validate_options`, so the panel refuses exactly
 what the options flow refuses, with the flow's error keys. A valid change is saved as the options flow saves it
 (`async_update_entry(options=...)`, the update listener reloads a loaded entry) through the write runner, so it lands
-in the action log like every other panel write. Both commands also work for an entry that is not loaded.
+in the action log like every other panel write. Both commands also work for an entry that is not loaded. Unlike the
+flow, ``null`` never resets a field with a default (`check_changes`). `COMMANDS` is registered by the
+`PACKAGE_MODULES` loop of `api.async_register_commands` (P2).
 """
 
 from __future__ import annotations
@@ -20,8 +22,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from ..options_schema import (
+    OPTIONS,
     OPTIONS_FORMAT,
+    OptionSpec,
     build_schema,
+    option,
     options_payload,
     panel_values,
     sorted_entries,
@@ -43,32 +48,42 @@ ACTION = "options"
 INVALID = "invalid_format"
 # How long a command waits for a running setup or reload of the entry (saving options reloads it).
 RELOAD_WAIT_S = 30
+# The fields of the options form (the panel edits the same ones).
+OPTION_KEYS = frozenset(spec.key for spec in OPTIONS if "options" in spec.flows)
+
+
+def _clearable(spec: OptionSpec) -> bool:
+    """Whether ``null`` / ``""`` empties the field (nullable, or no default to fall back to)."""
+    return spec.nullable or not spec.has_default
 
 
 async def _async_entry_context(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
-) -> tuple[ConfigEntry, ActionLog] | None:
-    """The HAGHS entry of the message and its action log, or None after sending the error.
+) -> tuple[ConfigEntry, ActionLog, bool] | None:
+    """The HAGHS entry of the message, its action log and whether no setup or reload is still running; None after
+    sending the error.
 
     Unlike the other panel commands, the settings work for an entry that is not loaded (setup error, setup retry,
     unloaded), as the options flow does: the settings are how a user repairs such an entry. A disabled entry is
     `not_loaded`: Home Assistant offers no options for it either (its row shows "Enable" instead of the gear).
     Saving reloads the entry in a task of its own; a command that arrives meanwhile (the next field the user changed)
-    waits for that reload, so no change lands between the unload and the new setup.
+    waits for that reload, so no change lands between the unload and the new setup. If the reload does not end within
+    `RELOAD_WAIT_S`, the third value is False (`set` refuses with `busy`; `get` answers with the entry as it is).
     """
     entry = _haghs_entry(hass, connection, msg)
     if entry is None:
         return None
+    settled = True
     if entry.setup_lock.locked():
         try:
             async with asyncio.timeout(RELOAD_WAIT_S), entry.setup_lock:
                 pass
         except TimeoutError:
-            pass  # still reloading: answer with the entry as it is
+            settled = False
     if entry.disabled_by is not None:
         connection.send_error(msg["id"], "not_loaded", "The HAGHS entry is disabled")
         return None
-    return entry, await async_get_action_log(hass, entry.entry_id)
+    return entry, await async_get_action_log(hass, entry.entry_id), settled
 
 
 def _form_input(values: Mapping[str, Any]) -> dict[str, Any]:
@@ -83,15 +98,26 @@ def check_changes(
 
     First the options flow's form schema (as HA's data-entry flow applies it to every submitted form; a field it
     refuses gets ``invalid_format``, an unknown key ``base``), then `validate_options` with the flow's error keys.
+
+    ``null`` or ``""`` clears a field that can be empty (nullable, or without a default: stored as None / []). For a
+    field with a default that cannot be empty it is ``invalid_format``: the flow fills an empty field of that kind
+    with its default, the panel does not reset a value the user did not ask to reset.
     """
     entry_ids = [other.entry_id for other in entries]
     schema = build_schema("options", entries)
+    errors: dict[str, str] = {
+        key: INVALID
+        for key, value in changes.items()
+        if value is None or value == ""
+        if key in OPTION_KEYS and not _clearable(option(key))
+    }
+    if errors:
+        return None, errors
     submitted = _form_input({**panel_values(entry, entry_ids), **changes})
     try:
         checked = cast("dict[str, Any]", schema(submitted))
     except vol.Invalid as err:
         raised = err.errors if isinstance(err, vol.MultipleInvalid) else [err]
-        errors: dict[str, str] = {}
         for error in raised:
             # As HA maps a form error to its field (`data_entry_flow._map_error_to_schema_errors`).
             key = error.path[0] if len(error.path) == 1 else None
@@ -120,7 +146,7 @@ async def ws_options_get(
     found = await _async_entry_context(hass, connection, msg)
     if found is None:
         return
-    entry, _log = found
+    entry, _log, _settled = found
     entries = sorted_entries(hass.config_entries.async_entries())
     connection.send_result(msg["id"], options_payload(entry, entries))
 
@@ -145,14 +171,15 @@ async def ws_options_set(
     found = await _async_entry_context(hass, connection, msg)
     if found is None:
         return
-    entry, log = found
+    entry, log, settled = found
     entries = sorted_entries(hass.config_entries.async_entries())
     entry_ids = [other.entry_id for other in entries]
     changes: dict[str, Any] = msg["changes"]
     stored = panel_values(entry, entry_ids)
     values, errors = check_changes(entry, changes, entries)
-    if values is not None and values == dict(entry.options):
-        # Nothing to save (the options flow would not reload either), so nothing to log.
+    if settled and values is not None and {key: values.get(key) for key in stored} == stored:
+        # Nothing the panel shows changes (also for an entry whose options never went through the flow): nothing
+        # to save, to reload or to log.
         connection.send_result(
             msg["id"], {"format": OPTIONS_FORMAT, "ok": True, "values": stored, "errors": {}}
         )
@@ -166,6 +193,8 @@ async def ws_options_set(
     )
 
     async def check(ctx: ActionContext) -> None:
+        if not settled:  # a setup or reload still runs after the wait: saving now could be lost
+            raise ActionError("busy")
         if values is None:
             ctx.extra["errors"] = errors
             raise ActionError(INVALID)
