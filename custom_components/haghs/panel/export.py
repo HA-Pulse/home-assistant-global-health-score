@@ -14,8 +14,10 @@ import importlib
 import io
 import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from datetime import datetime
+from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -95,6 +97,31 @@ _HISTORY_MODULE = "history"
 # What a history module (P3) offers the report: ``async_report_history(hass, entry_id, days)`` returning
 # ``{"points": [...], "moves": [...]}`` of `haghs-history/1`, or None.
 HISTORY_PROVIDER = "async_report_history"
+# The fields of `haghs-history/1` (SPEC D.2) the report takes over; anything else a provider returns stays out,
+# so no name or ID can reach an anonymized report through the history.
+_HISTORY_POINT_FIELDS = ("t", "global", "hardware", "application")
+_HISTORY_MOVE_FIELDS = ("t", "from", "to", "kind")
+_HISTORY_REASON_FIELDS = ("source", "before", "after", "count_before", "count_after")
+# CSV columns that carry text; a cell starting with one of these characters gets a leading apostrophe, so a
+# spreadsheet does not read it as a formula (OWASP CSV injection). Numbers and timestamps stay as they are.
+_CSV_TEXT_COLUMNS = frozenset(
+    {"entity_id", "name", "domain", "integration", "device", "area", "reason"}
+)
+_CSV_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _load_history_module() -> ModuleType | None:
+    """The optional history module (P3), once at import time: only its own absence means "no history"."""
+    name = f"{__package__}.{_HISTORY_MODULE}"
+    try:
+        return importlib.import_module(name)
+    except ModuleNotFoundError as err:
+        if err.name != name:
+            raise
+        return None
+
+
+HISTORY_MODULE: ModuleType | None = _load_history_module()
 
 
 class Names:
@@ -318,23 +345,67 @@ def report_data(
         "backup": {"status": snapshot["backup"]["status"]},
     }
     if history is not None:
-        result["history"] = {
-            "days": HISTORY_DAYS,
-            "points": list(history.get("points") or []),
-            "moves": list(history.get("moves") or []),
-        }
+        result["history"] = {"days": HISTORY_DAYS, **_history_fields(history)}
     return result
+
+
+def _pick(item: Any, fields: tuple[str, ...]) -> dict[str, Any]:
+    """The listed fields of one history entry that are plain values (text, number, bool or None)."""
+    if not isinstance(item, dict):
+        return {}
+    return {
+        key: item[key]
+        for key in fields
+        if key in item and (item[key] is None or isinstance(item[key], (str, int, float)))
+    }
+
+
+def _history_fields(history: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """Only the `haghs-history/1` fields of SPEC D.2, whatever else the provider returns."""
+    moves = []
+    for move in history.get("moves") or []:
+        kept = _pick(move, _HISTORY_MOVE_FIELDS)
+        reasons = move.get("reasons") if isinstance(move, dict) else None
+        if isinstance(reasons, list):
+            kept["reasons"] = [_pick(reason, _HISTORY_REASON_FIELDS) for reason in reasons]
+        moves.append(kept)
+    return {
+        "points": [_pick(point, _HISTORY_POINT_FIELDS) for point in history.get("points") or []],
+        "moves": moves,
+    }
 
 
 # --- Markdown --------------------------------------------------------------------------------------------------
 
+# An underscore that could open or close emphasis: not between two letters or digits (``device_001`` stays).
+_EMPHASIS_UNDERSCORE = re.compile(r"(?<![^\W_])_|_(?![^\W_])")
+
 
 def _text(value: Any) -> str:
-    """One line of markdown: no line breaks, no table or code breakers from names."""
+    """One line of markdown for fixed tokens (sources, reasons, numbers): no line breaks, no table breakers."""
     if value is None:
         return "-"
     text = " ".join(str(value).split())
     return text.replace("\\", "\\\\").replace("|", "\\|").replace("`", "\\`")
+
+
+def _name(value: Any) -> str:
+    """One line of markdown for a name from Home Assistant: links, images, HTML, comments and emphasis are
+    shown as text."""
+    if value is None:
+        return "-"
+    text = _text(value)
+    for char in "*[]<>":
+        text = text.replace(char, f"\\{char}")
+    return _EMPHASIS_UNDERSCORE.sub(r"\\_", text)
+
+
+def _code(value: Any) -> str:
+    """An inline code span (entity IDs): no escapes inside, fenced with more backticks than the text holds."""
+    text = " ".join(str(value).split())
+    fence = "`" * (max((len(run) for run in re.findall(r"`+", text)), default=0) + 1)
+    pad = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{fence}{pad}{text}{pad}{fence}"
 
 
 def _signed(value: float | None) -> str:
@@ -416,13 +487,16 @@ def _section_zombies(report: dict[str, Any]) -> list[str]:
     data = report["zombies"]
     lines = [f"- total: {data['total']} of {data['denominator']} entities"]
     for group in data["groups"]["device"]:
-        name = f"device {_text(group['name'])}" if group["name"] is not None else "no device"
+        name = f"device {_name(group['name'])}" if group["name"] is not None else "no device"
         blocked = f" (blocked by {group['blocked_by']})" if group["blocked_by"] else ""
         lines.append(f"- {name}: {group['count']}, gain {_signed(group['gain'])}{blocked}")
     for item in data["items"]:
-        where = ", ".join(f"{key} {_text(item[key])}" for key in ("integration", "device", "area"))
+        where = (
+            f"integration {_text(item['integration'])}, device {_name(item['device'])},"
+            f" area {_name(item['area'])}"
+        )
         lines.append(
-            f"- `{_text(item['entity_id'])}` {_text(item['name'])} ({where}):"
+            f"- {_code(item['entity_id'])} {_name(item['name'])} ({where}):"
             f" {_text(item['reason'])} since {_text(item['since'])}"
         )
     if data["truncated"]:
@@ -438,12 +512,16 @@ def _section_excluded(report: dict[str, Any]) -> list[str]:
     lines = [f"- counts: {counts}"]
     for row in data["items"]:
         details = [f"set by {row['set_by']}"]
-        for key in ("via", "label", "pattern", "helper", "target"):
+        if row["via"] is not None:
+            details.append(f"via {_text(row['via'])}")
+        for key in ("label", "pattern", "target"):
             if row[key] is not None:
-                details.append(f"{key} {_text(row[key])}")
-        entities = ", ".join(f"`{_text(entity_id)}`" for entity_id in row["entity_ids"])
+                details.append(f"{key} {_name(row[key])}")
+        if row["helper"] is not None:
+            details.append(f"helper {_code(row['helper'])}")
+        entities = ", ".join(_code(entity_id) for entity_id in row["entity_ids"])
         lines.append(
-            f"- {row['kind']}: {_text(row['name'])}"
+            f"- {row['kind']}: {_name(row['name'])}"
             + (f" ({entities})" if entities else "")
             + f"; {', '.join(details)}"
         )
@@ -530,6 +608,20 @@ def build_report(
     return {"markdown": markdown, "filename": _filename("report", "md", now)}
 
 
+def csv_cells(row: dict[str, Any]) -> list[Any]:
+    """One CSV row in header order: empty for None, text cells that a spreadsheet would run as a formula
+    behind an apostrophe."""
+    cells: list[Any] = []
+    for key in CSV_HEADER:
+        value = row[key]
+        if value is None:
+            value = ""
+        elif key in _CSV_TEXT_COLUMNS and str(value).startswith(_CSV_FORMULA_START):
+            value = f"'{value}"
+        cells.append(value)
+    return cells
+
+
 def build_zombies_csv(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, *, anonymize: bool
 ) -> dict[str, str]:
@@ -544,8 +636,7 @@ def build_zombies_csv(
     writer = csv.writer(buffer, lineterminator="\r\n")
     writer.writerow(CSV_HEADER)
     for item in snapshot_zombies["items"]:
-        row = _zombie(item, names, gains.get(item["device_id"]))
-        writer.writerow(["" if row[key] is None else row[key] for key in CSV_HEADER])
+        writer.writerow(csv_cells(_zombie(item, names, gains.get(item["device_id"]))))
     return {"csv": buffer.getvalue(), "filename": _filename("zombies", "csv", dt_util.now())}
 
 
@@ -577,15 +668,10 @@ async def async_versions(hass: HomeAssistant) -> dict[str, str | None]:
 
 async def async_history(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
     """The one switch for "## History (30 days)": data only while a history module provides it (P3)."""
-    name = f"{__package__}.{_HISTORY_MODULE}"
-    try:
-        module = importlib.import_module(name)
-    except ModuleNotFoundError as err:
-        if err.name != name:
-            raise
+    if HISTORY_MODULE is None:
         return None
     provider: Callable[..., Awaitable[dict[str, Any] | None]] | None = getattr(
-        module, HISTORY_PROVIDER, None
+        HISTORY_MODULE, HISTORY_PROVIDER, None
     )
     if provider is None:
         return None

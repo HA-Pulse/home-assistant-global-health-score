@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import io
 import json
-import sys
 import types
 from datetime import datetime
 from typing import Any
@@ -399,6 +398,7 @@ async def test_history_section_is_left_out_without_the_history_module(
 ) -> None:
     freezer.move_to(pf.FROZEN)
     coord = await pf.scenario_sample(hass)
+    assert export.HISTORY_MODULE is None
     assert await export.async_history(hass, pf.HAGHS_ENTRY) is None
     markdown = (await build(hass, coord, history=None))["markdown"]
     assert "## History (30 days)" not in markdown
@@ -406,22 +406,43 @@ async def test_history_section_is_left_out_without_the_history_module(
 
 
 async def test_a_history_module_without_the_provider_is_ignored(hass: HomeAssistant) -> None:
-    with patch.dict(
-        sys.modules, {"custom_components.haghs.panel.history": types.ModuleType("history")}
-    ):
+    with patch.object(export, "HISTORY_MODULE", types.ModuleType("history")):
         assert await export.async_history(hass, pf.HAGHS_ENTRY) is None
 
 
-async def test_a_broken_history_module_is_not_mistaken_for_a_missing_one(
-    hass: HomeAssistant,
-) -> None:
+def test_a_broken_history_module_is_not_mistaken_for_a_missing_one() -> None:
     """Only the history module itself may be missing; a missing import inside it is a real error."""
     broken = ModuleNotFoundError("No module named 'somewhere'", name="somewhere")
     with (
         patch.object(export.importlib, "import_module", Mock(side_effect=broken)),
         pytest.raises(ModuleNotFoundError),
     ):
-        await export.async_history(hass, pf.HAGHS_ENTRY)
+        export._load_history_module()
+
+
+def test_the_history_module_is_resolved_at_import() -> None:
+    """Missing history module: None; present: the module itself, imported by its full name."""
+    assert export._load_history_module() is None
+    module = types.ModuleType("history")
+    with patch.object(export.importlib, "import_module", Mock(return_value=module)) as load:
+        assert export._load_history_module() is module
+    load.assert_called_once_with("custom_components.haghs.panel.history")
+    missing = ModuleNotFoundError(name="custom_components.haghs.panel.history")
+    with patch.object(export.importlib, "import_module", Mock(side_effect=missing)):
+        assert export._load_history_module() is None
+
+
+async def test_a_request_does_not_import_anything(hass: HomeAssistant) -> None:
+    """No import (blocking file access) in the event loop per request: the module was resolved at import."""
+    module = types.ModuleType("history")
+    module.async_report_history = AsyncMock(return_value={"points": [], "moves": []})
+    load = Mock(side_effect=AssertionError("import in the event loop"))
+    with (
+        patch.object(export, "HISTORY_MODULE", module),
+        patch.object(export.importlib, "import_module", load),
+    ):
+        assert await export.async_history(hass, pf.HAGHS_ENTRY) == {"points": [], "moves": []}
+    load.assert_not_called()
 
 
 async def test_a_history_without_moves_says_so(hass: HomeAssistant, freezer) -> None:
@@ -460,7 +481,7 @@ async def test_history_section_comes_with_a_history_module(hass: HomeAssistant, 
         ],
     }
     module.async_report_history = AsyncMock(return_value=payload)
-    with patch.dict(sys.modules, {"custom_components.haghs.panel.history": module}):
+    with patch.object(export, "HISTORY_MODULE", module):
         history = await export.async_history(hass, pf.HAGHS_ENTRY)
     module.async_report_history.assert_awaited_once_with(hass, pf.HAGHS_ENTRY, 30)
     markdown = (await build(hass, coord, history=history))["markdown"]
@@ -621,3 +642,176 @@ async def test_an_incomplete_cycle_answers_incomplete(
     response = await _ask(client, kind, entry.entry_id)
     assert response["error"] == {"code": "incomplete", "message": "No complete HAGHS cycle yet"}
     jsonschema.Draft202012Validator(pf.load_schema("error")).validate(response["error"])
+
+
+# --- Review fixes: CSV formulas, history fields, markdown in names -----------------------------------------
+
+HYPERLINK = '=HYPERLINK("http://x","y")'
+
+
+async def scenario_hostile(hass: HomeAssistant) -> Any:
+    """Names a spreadsheet would run as formulas and names a markdown viewer would render."""
+    coord = await pf._instance(hass, healthy=20)
+    lab = ar.async_get(hass).async_create("<!-- comment area")
+    dev_reg = dr.async_get(hass)
+    formula = pf._device(hass, "formula_box")
+    dev_reg.async_update_device(formula.id, name_by_user=HYPERLINK, area_id=lab.id)
+    html = pf._device(hass, "html_box")
+    dev_reg.async_update_device(html.id, name_by_user="<img src=x>")
+    pf.zombie(hass, "sensor.formula_plus", formula.id, name="+1 sum")
+    pf.zombie(hass, "sensor.formula_minus", formula.id, name="-minus")
+    pf.zombie(hass, "sensor.formula_at", formula.id, name="@at")
+    pf.zombie(hass, "sensor.formula_tab", formula.id, name="\tTab start")
+    pf.zombie(hass, "sensor.click_link", html.id, name="[click](http://x)")
+    pf.zombie(hass, "sensor.emphasis", html.id, name="*bold* _it_ snake_case")
+    await pf.cycle(coord)
+    return coord
+
+
+@pytest.mark.parametrize("anonymize", [False, True])
+async def test_csv_cells_that_start_a_formula_get_an_apostrophe(
+    hass: HomeAssistant, freezer, anonymize: bool
+) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await scenario_hostile(hass)
+    rows = csv_rows(export.build_zombies_csv(hass, coord, anonymize=anonymize)["csv"])
+    header = rows[0]
+    for row in rows[1:]:
+        for column in ("entity_id", "name", "domain", "integration", "device", "area", "reason"):
+            assert not row[header.index(column)].startswith(("=", "+", "-", "@", "\t", "\r"))
+        int(row[header.index("group_gain")])
+    if not anonymize:
+        by_id = {row[0]: row for row in rows[1:]}
+        plus = by_id["sensor.formula_plus"]
+        assert plus[header.index("device")] == "'" + HYPERLINK
+        assert plus[header.index("name")] == "'+1 sum"
+        assert by_id["sensor.formula_minus"][1] == "'-minus"
+        assert by_id["sensor.formula_at"][1] == "'@at"
+        # HA trims the name's whitespace in the friendly name only; the registry name keeps the tab.
+        assert by_id["sensor.formula_tab"][1] == "'\tTab start"
+        assert by_id["sensor.click_link"][1] == "[click](http://x)"
+
+
+def test_csv_numbers_and_timestamps_stay_as_they_are() -> None:
+    row = {
+        "entity_id": "sensor.x",
+        "name": "-5 dB",
+        "domain": "sensor",
+        "integration": "=cmd",
+        "device": None,
+        "area": "@home",
+        "reason": "unavailable",
+        "since": "2026-12-09T02:00:00-08:00",
+        "group_gain": -3,
+    }
+    assert export.csv_cells(row) == [
+        "sensor.x",
+        "'-5 dB",
+        "sensor",
+        "'=cmd",
+        "",
+        "'@home",
+        "unavailable",
+        "2026-12-09T02:00:00-08:00",
+        -3,
+    ]
+
+
+async def test_history_keeps_only_the_spec_fields(hass: HomeAssistant, freezer) -> None:
+    """A provider that returns more than `haghs-history/1` cannot bring names into an anonymized report."""
+    freezer.move_to(pf.FROZEN)
+    coord = await pf.scenario_sample(hass)
+    history = {
+        "points": [
+            {
+                "t": "2026-12-08T10:00:00+00:00",
+                "global": 92,
+                "hardware": 98,
+                "application": 88,
+                "name": "Secret Room Rho",
+            },
+            "Secret String Rho",
+        ],
+        "moves": [
+            {
+                "t": "2026-12-09T10:00:00+00:00",
+                "from": 92,
+                "to": 89,
+                "kind": "move",
+                "entity_id": "sensor.secret_rho",
+                "reasons": [
+                    {
+                        "source": "zombies",
+                        "before": -10,
+                        "after": -20,
+                        "count_before": 2,
+                        "count_after": 4,
+                        "device": "Secret Device Rho",
+                        "entities": ["sensor.secret_rho"],
+                    }
+                ],
+                "extra": {"t": "Secret Nested Rho"},
+            }
+        ],
+        "secret": "Secret Top Rho",
+    }
+    markdown = (await build(hass, coord, history=history))["markdown"]
+    assert "Rho" not in markdown
+    assert "secret_rho" not in markdown
+    report = data_block(markdown)
+    validate(report)
+    assert report["history"] == {
+        "days": 30,
+        "points": [
+            {"t": "2026-12-08T10:00:00+00:00", "global": 92, "hardware": 98, "application": 88},
+            {},
+        ],
+        "moves": [
+            {
+                "t": "2026-12-09T10:00:00+00:00",
+                "from": 92,
+                "to": 89,
+                "kind": "move",
+                "reasons": [
+                    {
+                        "source": "zombies",
+                        "before": -10,
+                        "after": -20,
+                        "count_before": 2,
+                        "count_after": 4,
+                    }
+                ],
+            }
+        ],
+    }
+
+
+async def test_names_show_as_text_not_as_links_html_or_emphasis(
+    hass: HomeAssistant, freezer
+) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await scenario_hostile(hass)
+    markdown = (await build(hass, coord, anonymize=False))["markdown"]
+    body = markdown.split("## Data", 1)[0]
+    assert "\\[click\\](http://x)" in body
+    assert "[click]" not in body
+    assert "device \\<img src=x\\>" in body
+    assert "<img" not in body.replace("\\<img", "")
+    assert "area \\<!-- comment area" in body
+    assert "<!--" not in body.replace("\\<!--", "")
+    assert "\\*bold\\* \\_it\\_ snake_case" in body
+    # Entity IDs are code spans without backslash escapes.
+    assert "- `sensor.click_link` \\[click\\]" in body
+    assert "`sensor.formula_plus` +1 sum" in body
+    assert headings(markdown) == HEADINGS_WITHOUT_HISTORY
+    assert {item["name"] for item in data_block(markdown)["zombies"]["items"]} >= {
+        "[click](http://x)",
+        "*bold* _it_ snake_case",
+    }
+
+
+def test_code_spans_use_more_backticks_than_the_text_holds() -> None:
+    assert export._code("sensor.plain_id") == "`sensor.plain_id`"
+    assert export._code("a`b") == "``a`b``"
+    assert export._code("``x") == "``` ``x ```"
+    assert export._code("a\\_b") == "`a\\_b`"
