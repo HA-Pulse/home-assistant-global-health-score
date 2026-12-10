@@ -189,6 +189,9 @@ class ActionLog:
             except Exception as err:  # a read error (I/O, permissions) never blocks the panel
                 self._keep_in_place(err)
                 entries = []
+            else:
+                # A clean read: a repair left from an earlier run (it is persistent) no longer applies.
+                ir.async_delete_issue(self._hass, DOMAIN, action_log_issue_id(self._entry_id))
             self._entries = [e for e in entries if isinstance(e, dict)]
             self._prune(dt_util.utcnow())
             self._loaded = True

@@ -218,6 +218,31 @@ async def test_a_readable_log_raises_no_repair(
     assert _set_aside(storage_dir) == []
 
 
+@pytest.mark.parametrize(
+    "translation_key",
+    [actions.ACTION_LOG_NEWER_VERSION, actions.ACTION_LOG_UNREADABLE_NOT_MOVED],
+)
+async def test_a_clean_load_after_a_restart_removes_a_repair_left_from_before(
+    hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path, translation_key: str
+) -> None:
+    """The repair is persistent: when the log reads cleanly after a restart, "actions are paused" goes away."""
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        actions.action_log_issue_id(ENTRY),
+        is_fixable=True,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=translation_key,
+        translation_placeholders={"store_path": str(storage_dir / KEY)},
+    )
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": {"entries": []}}
+    (storage_dir / KEY).write_text("{}")
+    log = await _load(hass)
+    assert log.blocked is False
+    assert _issue(hass) is None
+
+
 async def test_removing_the_log_removes_its_repair(
     hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path
 ) -> None:

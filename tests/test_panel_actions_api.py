@@ -17,6 +17,7 @@ import jsonschema
 import pytest
 from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
@@ -236,6 +237,40 @@ async def test_action_ignore_reuses_an_existing_haghs_ignore_label(
     assert len(lr.async_get(hass).labels) == 1
     assert entry.options[CONF_IGNORE_LABELS] == [existing.label_id]
     assert _log(hass, entry)[-1]["after"]["label_created"] is False
+
+
+@pytest.mark.parametrize(
+    ("failure", "code", "result"),
+    [
+        pytest.param(RuntimeError("options"), "error", "error", id="error"),
+        pytest.param(HomeAssistantError("options"), "ha_refused", "refused", id="ha-refused"),
+    ],
+)
+async def test_action_ignore_takes_the_label_back_when_the_ignore_labels_cannot_be_updated(
+    hass: HomeAssistant, client: Any, failure: Exception, code: str, result: str
+) -> None:
+    """Two writes: the label on the entity, then the entry's ignore labels. If the second fails, the first is undone."""
+    entry = await _setup(hass, labels=())
+    kitchen = lr.async_get(hass).async_create("kitchen")
+    er.async_get(hass).async_update_entity(ZOMBIE, labels={kitchen.label_id})
+    preview = await _call(client, "ignore", entry, entity_id=ZOMBIE)
+    assert preview["result"]["code"] == "confirm_required"
+    with patch.object(
+        hass.config_entries, "async_update_entry", Mock(side_effect=failure)
+    ) as update:
+        response = await _call(client, "ignore", entry, entity_id=ZOMBIE, confirm=True)
+    update.assert_called_once()
+    assert response["success"] is False
+    assert response["error"]["code"] == code
+    assert _labels(hass) == {kitchen.label_id}  # exactly the labels from before
+    assert entry.options[CONF_IGNORE_LABELS] == []
+    assert ZOMBIE in entry.runtime_data.cycle_zombies
+    record = _log(hass, entry)[-1]
+    assert (record["action"], record["result"], record["error_code"]) == ("ignore", result, code)
+    assert (record["before"], record["after"]) == (
+        {"labels": [kitchen.label_id], "ignore_labels": []},
+        None,
+    )
 
 
 async def test_action_ignore_with_several_labels_takes_the_first_or_the_chosen_one(

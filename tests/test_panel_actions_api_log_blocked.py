@@ -151,6 +151,10 @@ async def test_once_the_log_can_be_read_again_the_next_action_runs_and_is_logged
         if cause != "read-error":
             # Readable again: the file restored from a backup (the read error simply passes).
             hass_storage[key] = _envelope(key, GOOD)
+            # Real Home Assistant keeps no copy of a read (Store._data is set only by a save, and a blocked log
+            # never saves), so the next read sees the restored file. The test harness of the minimum Home
+            # Assistant keeps its first answer in Store._data and serves it again; drop that copy of the harness.
+            _log(hass, entry)._store._data = None
     if cause != "read-error":
         assert ir.async_get(hass).async_get_issue(
             DOMAIN, actions.action_log_issue_id(entry.entry_id)

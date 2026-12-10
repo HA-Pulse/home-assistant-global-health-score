@@ -337,7 +337,8 @@ class _Ignore(_Action):
             if label_id is None:
                 raise _refused("no_ignore_label")
             created = existed is None
-        labels = set(_registered(registry, entity_id).labels) | {label_id}
+        previous = set(_registered(registry, entity_id).labels)
+        labels = previous | {label_id}
         registry.async_update_entity(entity_id, labels=labels)
         after: dict[str, Any] = {"labels": sorted(labels), "label_id": label_id}
         if context.extra["create"]:
@@ -345,9 +346,15 @@ class _Ignore(_Action):
             raw = list({**self.entry.data, **self.entry.options}.get(CONF_IGNORE_LABELS) or [])
             ignore_labels = raw if label_id in raw else [*raw, label_id]
             context.before = {**context.before, "ignore_labels": raw}
-            self.hass.config_entries.async_update_entry(
-                self.entry, options={**self.entry.options, CONF_IGNORE_LABELS: ignore_labels}
-            )
+            try:
+                self.hass.config_entries.async_update_entry(
+                    self.entry, options={**self.entry.options, CONF_IGNORE_LABELS: ignore_labels}
+                )
+            except Exception:
+                # Nothing would exclude the entity by that label: it gets its labels from before back, and the
+                # action is logged as refused or failed with the error, as any other.
+                registry.async_update_entity(entity_id, labels=previous)
+                raise
             self.options_changed = True
             after.update(ignore_labels=ignore_labels, label_created=created)
         context.after = after
