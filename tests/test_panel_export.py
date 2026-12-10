@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
+import sys
 import types
 from datetime import datetime
 from typing import Any
@@ -19,6 +21,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs import panel as panel_package
 from custom_components.haghs.const import (
     CONF_CONDITIONAL_IGNORE_ENTITY,
     CONF_CONDITIONAL_IGNORE_LABELS,
@@ -26,7 +29,7 @@ from custom_components.haghs.const import (
     CONF_IGNORE_PATTERNS,
     CONF_IGNORED_INTEGRATION_ENTRIES,
 )
-from custom_components.haghs.panel import actions, export
+from custom_components.haghs.panel import actions, api, export
 from tests import panel_fixtures as pf
 
 VERSIONS = {"haghs": pf.FIXTURE_HAGHS_VERSION, "home_assistant": pf.FIXTURE_HA_VERSION}
@@ -410,14 +413,60 @@ async def test_a_history_module_without_the_provider_is_ignored(hass: HomeAssist
         assert await export.async_history(hass, pf.HAGHS_ENTRY) is None
 
 
-def test_a_broken_history_module_is_not_mistaken_for_a_missing_one() -> None:
-    """Only the history module itself may be missing; a missing import inside it is a real error."""
-    broken = ModuleNotFoundError("No module named 'somewhere'", name="somewhere")
+@pytest.mark.parametrize(
+    "broken",
+    [
+        ModuleNotFoundError("No module named 'somewhere'", name="somewhere"),
+        ImportError("cannot import name 'gone' from 'somelib'"),
+        SyntaxError("invalid syntax"),
+    ],
+)
+def test_a_broken_history_module_is_not_mistaken_for_a_missing_one(
+    caplog: pytest.LogCaptureFixture, broken: Exception
+) -> None:
+    """Only the history module itself may be missing quietly; any other import failure is a real error, logged
+    with its traceback, and the export goes on without history (it never takes the export along)."""
+    with patch.object(export.importlib, "import_module", Mock(side_effect=broken)):
+        assert export._load_history_module() is None
+    records = [record for record in caplog.records if record.name == export.__name__]
+    assert [(record.levelno, record.exc_info[1]) for record in records] == [(logging.ERROR, broken)]
+    caplog.clear()
+    missing = ModuleNotFoundError(name="custom_components.haghs.panel.history")
+    with patch.object(export.importlib, "import_module", Mock(side_effect=missing)):
+        assert export._load_history_module() is None
+    assert [record for record in caplog.records if record.name == export.__name__] == []
+
+
+class _BrokenHistoryFinder:
+    """A history module that is there but fails to import (a name gone from one of its imports)."""
+
+    def find_spec(self, fullname: str, path: Any = None, target: Any = None) -> None:
+        if fullname == f"{export.__package__}.history":
+            raise ImportError("cannot import name 'gone' from 'homeassistant.components.recorder'")
+        return None
+
+
+def test_a_broken_history_module_never_takes_the_export_along(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The real import path: export imported afresh next to a broken history module still loads, and the shell
+    registers its two commands."""
     with (
-        patch.object(export.importlib, "import_module", Mock(side_effect=broken)),
-        pytest.raises(ModuleNotFoundError),
+        patch.dict(sys.modules),
+        patch.object(sys, "meta_path", [_BrokenHistoryFinder(), *sys.meta_path]),
+        patch.object(panel_package, "export", export),
     ):
-        export._load_history_module()
+        del sys.modules[export.__name__]
+        sys.modules.pop(f"{export.__package__}.history", None)
+        commands = api.package_commands(("export",))
+        fresh = sys.modules[export.__name__]
+    assert fresh is not export
+    assert fresh.HISTORY_MODULE is None
+    assert commands == [fresh.ws_report, fresh.ws_zombies_csv]
+    errors = [record for record in caplog.records if record.levelno >= logging.ERROR]
+    assert [(record.name, type(record.exc_info[1])) for record in errors] == [
+        (export.__name__, ImportError)
+    ]
 
 
 def test_the_history_module_is_resolved_at_import() -> None:
@@ -793,7 +842,7 @@ async def test_names_show_as_text_not_as_links_html_or_emphasis(
     coord = await scenario_hostile(hass)
     markdown = (await build(hass, coord, anonymize=False))["markdown"]
     body = markdown.split("## Data", 1)[0]
-    assert "\\[click\\](http://x)" in body
+    assert "\\[click\\](http\\://x)" in body
     assert "[click]" not in body
     assert "device \\<img src=x\\>" in body
     assert "<img" not in body.replace("\\<img", "")
@@ -815,3 +864,151 @@ def test_code_spans_use_more_backticks_than_the_text_holds() -> None:
     assert export._code("a`b") == "``a`b``"
     assert export._code("``x") == "``` ``x ```"
     assert export._code("a\\_b") == "`a\\_b`"
+
+
+# --- Review round 1 (local) -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "provider",
+    [
+        AsyncMock(side_effect=RuntimeError("recorder gone")),
+        AsyncMock(return_value=[]),
+        AsyncMock(return_value=""),
+        AsyncMock(return_value={"points": 5, "moves": []}),
+    ],
+    ids=["raises", "list", "empty-text", "points-not-a-list"],
+)
+async def test_a_failing_history_never_sinks_the_report(
+    hass: HomeAssistant, hass_ws_client, caplog: pytest.LogCaptureFixture, provider: AsyncMock
+) -> None:
+    """A history provider that raises or answers in the wrong shape: the report goes out without history."""
+    from tests.test_panel_api import _loaded_entry
+
+    client = await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    module = types.ModuleType("history")
+    module.async_report_history = provider
+    with patch.object(export, "HISTORY_MODULE", module):
+        response = await _ask(client, "report", entry.entry_id)
+    provider.assert_awaited_once_with(hass, entry.entry_id, 30)
+    assert response["success"] is True
+    markdown = response["result"]["markdown"]
+    assert headings(markdown) == HEADINGS_WITHOUT_HISTORY
+    report = data_block(markdown)
+    validate(report)
+    assert "history" not in report
+    warnings = [record for record in caplog.records if record.name == export.__name__]
+    assert [record.levelno for record in warnings] == [logging.WARNING]
+    assert "the AI report goes without it" in warnings[0].getMessage()
+
+
+async def test_names_are_no_autolinks_and_no_strikethrough(hass: HomeAssistant, freezer) -> None:
+    """GFM turns bare `www.` hosts, `scheme://` URLs and e-mail addresses into links and `~~` into strikethrough;
+    in the report a name stays plain text."""
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(hass, healthy=20)
+    box = pf._device(hass, "link_box")
+    dr.async_get(hass).async_update_device(box.id, name_by_user="see www.evil.example/x")
+    pf.zombie(hass, "sensor.link_url", box.id, name="http://evil.example")
+    pf.zombie(hass, "sensor.link_mail", box.id, name="~~gone~~ me@evil.example WWW.Evil.example")
+    await pf.cycle(coord)
+    markdown = (await build(hass, coord, anonymize=False))["markdown"]
+    body = markdown.split("## Data", 1)[0]
+    assert "- device see www\\.evil.example/x: 2," in body
+    assert "- `sensor.link_url` http\\://evil.example (" in body
+    assert "- `sensor.link_mail` \\~\\~gone\\~\\~ me\\@evil.example WWW\\.Evil.example (" in body
+    for raw in ("www.evil", "WWW.Evil", "http://", "me@evil", "~~"):
+        assert raw not in body
+    assert export._name("see www.evil.example/x") == "see www\\.evil.example/x"
+    assert export._name("http://evil.example") == "http\\://evil.example"
+    items = data_block(markdown)["zombies"]["items"]
+    assert {item["name"] for item in items} == {
+        "http://evil.example",
+        "~~gone~~ me@evil.example WWW.Evil.example",
+    }
+
+
+async def test_pseudonym_numbers_do_not_follow_the_alphabet_of_the_names(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Two zombies, their devices and their areas swap places in the alphabet: the anonymized exports stay the
+    same (numbers, rows, groups), while the lists with names follow the new names."""
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(hass, healthy=20)
+    dev_reg = dr.async_get(hass)
+    first = pf._device(hass, "first_box")
+    second = pf._device(hass, "second_box")
+    dev_reg.async_update_device(first.id, name_by_user="Alpha box")
+    dev_reg.async_update_device(second.id, name_by_user="Beta box")
+    areas = ar.async_get(hass)
+    first_room = areas.async_create("Alpha room")
+    second_room = areas.async_create("Beta room")
+    pf.zombie(hass, "sensor.first", first.id, name="Alpha", area_id=first_room.id)
+    pf.zombie(hass, "binary_sensor.second", second.id, name="Beta", area_id=second_room.id)
+    await pf.cycle(coord)
+
+    async def exports() -> tuple[list[str], list[str], str, dict[str, Any]]:
+        plain_rows = csv_rows(export.build_zombies_csv(hass, coord, anonymize=False)["csv"])[1:]
+        plain_groups = data_block((await build(hass, coord, anonymize=False))["markdown"])
+        return (
+            [row[0] for row in plain_rows],
+            [group["name"] for group in plain_groups["zombies"]["groups"]["device"]],
+            export.build_zombies_csv(hass, coord, anonymize=True)["csv"],
+            data_block((await build(hass, coord))["markdown"])["zombies"],
+        )
+
+    rows, devices, anonymized_csv, anonymized_zombies = await exports()
+    assert rows == ["sensor.first", "binary_sensor.second"]
+    assert devices == ["Alpha box", "Beta box"]
+    er.async_get(hass).async_update_entity("sensor.first", name="Zulu")
+    dev_reg.async_update_device(first.id, name_by_user="Zeta box")
+    areas.async_update(first_room.id, name="Zeta room")
+    await pf.cycle(coord)
+    rows, devices, anonymized_csv_after, anonymized_zombies_after = await exports()
+    assert rows == ["binary_sensor.second", "sensor.first"], "the lists with names follow the names"
+    assert devices == ["Beta box", "Zeta box"]
+    assert anonymized_csv_after == anonymized_csv
+    assert anonymized_zombies_after == anonymized_zombies
+    assert len(anonymized_zombies["groups"]["device"]) == 2
+    assert len(anonymized_zombies["groups"]["area"]) == 2
+
+
+def test_fixed_tokens_in_zombie_groups_and_exclusions_cannot_break_a_line() -> None:
+    """`blocked_by`, the row kind and `set_by` go through the same escaping as every other token."""
+    report = {
+        "zombies": {
+            "total": 0,
+            "denominator": 1,
+            "groups": {
+                "device": [{"name": "Hub", "count": 1, "gain": 2, "blocked_by": "cap\n## Data `x`"}]
+            },
+            "items": [],
+            "truncated": False,
+        },
+        "exclusions": {
+            "counts": {"label": 1},
+            "truncated": False,
+            "items": [
+                {
+                    "kind": "label\n# heading",
+                    "name": "Quiet",
+                    "set_by": "user `tick`\nnext",
+                    "via": None,
+                    "label": None,
+                    "pattern": None,
+                    "target": None,
+                    "helper": None,
+                    "entity_ids": [],
+                }
+            ],
+        },
+    }
+    assert export._section_zombies(report) == [
+        "- total: 0 of 1 entities",
+        "- device Hub: 1, gain +2 (blocked by cap ## Data \\`x\\`)",
+    ]
+    assert export._section_excluded(report) == [
+        "- counts: label 1",
+        "- label # heading: Quiet; set by user \\`tick\\` next",
+    ]

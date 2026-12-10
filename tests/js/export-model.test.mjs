@@ -86,6 +86,36 @@ test("a loaded file: text and the server's file name; the command gets the switc
   assert.equal(needsLoad(slot, 7), false);
 });
 
+test("a new cycle keeps the last file shown and usable; the other variant or an error shows Loading", async () => {
+  const slot = exportState({}, "home").slots.report;
+  await load(slot, "report", async () => ({ markdown: "cycle 1\n", filename: "a.md" }), 1);
+  const next = deferred();
+  const pending = load(slot, "report", () => next.promise, 2);
+  assert.equal(isLoading(slot), false, "the file of the last cycle stays");
+  assert.equal(ready(slot), true, "Copy and Download stay on");
+  assert.equal(slot.text, "cycle 1\n");
+  next.resolve({ markdown: "cycle 2\n", filename: "b.md" });
+  assert.equal(await pending, true);
+  assert.equal(slot.text, "cycle 2\n");
+  slot.anonymize = false; // the shown file is the other variant now
+  const named = deferred();
+  const plain = load(slot, "report", () => named.promise, 2);
+  assert.equal(isLoading(slot), true);
+  assert.equal(ready(slot), false);
+  named.resolve({ markdown: "names\n", filename: "c.md" });
+  await plain;
+  const failed = exportState({}, "home").slots.csv;
+  await load(failed, "csv", async () => {
+    throw { code: "incomplete", message: null };
+  }, 1);
+  const again = deferred();
+  const retried = load(failed, "csv", () => again.promise, 2);
+  assert.equal(isLoading(failed), true, "after an error there is no file to keep");
+  again.resolve({ csv: "entity_id\r\n", filename: "z.csv" });
+  await retried;
+  assert.equal(ready(failed), true);
+});
+
 test("without a file name the page uses a fixed one; an answer without the file is an error", async () => {
   const slot = exportState({}, "home").slots.report;
   await load(slot, "report", async () => ({ markdown: "# HAGHS report\n" }), 1);

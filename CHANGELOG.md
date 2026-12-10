@@ -182,8 +182,10 @@ gains, lists and versions. `haghs/export/zombies_csv` returns every zombie as
 CSV (RFC 4180, `since` in ISO 8601, the device group's gain). Both anonymize
 by default: entity IDs, names, devices, areas, integration titles, labels and
 patterns become stable pseudonyms (`sensor.entity_001`, `device_001`,
-`area_001`); domains, reasons and numbers stay. A CSV text cell that would
+`area_001`), numbered and listed in an order of their own, not the alphabet of
+the real names; domains, reasons and numbers stay. A CSV text cell that would
 start a formula gets an apostrophe; names in the report show as plain text.
+A history that cannot be read leaves the report without its history section.
 No score, attribute or option changes.
 Files changed: `custom_components/haghs/panel/export.py` (new),
 `custom_components/haghs/panel/frontend/pages/export.js`,

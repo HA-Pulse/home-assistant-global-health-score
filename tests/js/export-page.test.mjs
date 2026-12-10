@@ -153,3 +153,23 @@ test("an error shows the text of its code and a Retry button", async () => {
   assert.equal(drawn.texts().filter((text) => text === EN.panel_error_incomplete).length, 2);
   assert.equal(drawn.find((node) => node.tag === "button" && node.textContent === EN.panel_retry).length, 2);
 });
+
+test("a new cycle keeps the last files on screen with Copy and Download until the new ones arrive", async () => {
+  const { render } = await import(new URL("pages/export.js", FRONTEND));
+  const { ctx, calls } = context({
+    "haghs/export/report": { markdown: "# HAGHS report\n", filename: "r.md" },
+    "haghs/export/zombies_csv": { csv: "entity_id\r\nsensor.entity_001\r\n", filename: "z.csv" },
+  });
+  withDocument(() => render(ctx));
+  await new Promise((resolve) => setImmediate(resolve));
+  ctx.call = () => new Promise(() => {}); // the files of the next cycle are still on their way
+  ctx.snapshot = { rev: 4 };
+  const drawn = withDocument(() => render(ctx));
+  assert.equal(calls.length, 2, "only the first cycle answered");
+  assert.ok(!drawn.texts().includes(EN.panel_loading));
+  const pre = drawn.find((node) => node.tag === "pre").map((node) => node.textContent);
+  assert.deepEqual(pre, ["# HAGHS report", "entity_id\nsensor.entity_001"]);
+  const buttons = drawn.find((node) => node.tag === "button");
+  assert.equal(buttons.length, 4);
+  assert.ok(buttons.every((node) => node.disabled === false));
+});

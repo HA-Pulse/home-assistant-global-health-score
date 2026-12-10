@@ -10,6 +10,7 @@ within one export; domains, integration domains, reasons and numbers stay.
 from __future__ import annotations
 
 import csv
+import hashlib
 import importlib
 import io
 import json
@@ -111,13 +112,17 @@ _CSV_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 
 def _load_history_module() -> ModuleType | None:
-    """The optional history module (P3), once at import time: only its own absence means "no history"."""
+    """The optional history module (P3), once at import time. Its own absence means "no history" without a word;
+    a history module that is there but fails to import is logged as an error with its traceback, and the export
+    loads without it (one broken package never takes another along)."""
     name = f"{__package__}.{_HISTORY_MODULE}"
     try:
         return importlib.import_module(name)
-    except ModuleNotFoundError as err:
-        if err.name != name:
-            raise
+    except Exception as err:
+        if not (isinstance(err, ModuleNotFoundError) and err.name == name):
+            _LOGGER.exception(
+                "HAGHS panel: %s failed to import; the AI report goes without history", name
+            )
         return None
 
 
@@ -127,8 +132,9 @@ HISTORY_MODULE: ModuleType | None = _load_history_module()
 class Names:
     """Originals or stable pseudonyms; the same original always gets the same pseudonym within one export."""
 
-    def __init__(self, anonymize: bool) -> None:
+    def __init__(self, anonymize: bool, salt: str = "") -> None:
         self.anonymize = anonymize
+        self._salt = salt
         self._numbers: dict[str, dict[str, int]] = {}
 
     def _number(self, kind: str, original: str) -> int:
@@ -169,12 +175,20 @@ class Names:
     def pattern(self, pattern: str | None) -> str | None:
         return self._other("pattern", pattern, pattern)
 
-    def prime(self, items: list[dict[str, Any]]) -> None:
-        """Number the zombies first, in the snapshot's order, so the report and the CSV of one cycle agree."""
-        for item in items:
+    def _order(self, item: dict[str, Any]) -> str:
+        return hashlib.sha256(f"{self._salt}\0{item['entity_id']}".encode()).hexdigest()
+
+    def prime(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Number the zombies first, so the report and the CSV of one cycle agree, and return them in the order
+        to list them. The snapshot sorts by the real names, so anonymized numbers and rows in that order would
+        hint at the alphabet of the names: anonymized, both follow a hash of the entity ID with the HAGHS entry
+        ID as salt (stable from export to export); with names, the snapshot's order stays."""
+        ordered = sorted(items, key=self._order)
+        for item in ordered:
             self.entity_id(item["entity_id"])
             self.device(item["device_id"], item["device_name"])
             self.area(item["area_id"], item["area_name"])
+        return ordered if self.anonymize else items
 
 
 def _complete(coord: HaghsDataUpdateCoordinator) -> bool:
@@ -227,7 +241,7 @@ def _groups(snapshot_zombies: dict[str, Any], names: Names) -> dict[str, list[di
             return names.area(group["key"], group["name"])
         return group["key"]  # the integration domain
 
-    return {
+    result = {
         kind: [
             {
                 "name": rename(kind, group),
@@ -239,6 +253,11 @@ def _groups(snapshot_zombies: dict[str, Any], names: Names) -> dict[str, list[di
         ]
         for kind, groups in snapshot_zombies["groups"].items()
     }
+    if names.anonymize:
+        # Groups of the same size are in the alphabet of their real names; anonymized, in pseudonym order.
+        for kind in ("device", "area"):
+            result[kind].sort(key=lambda g: (-g["count"], g["name"] is None, g["name"] or ""))
+    return result
 
 
 def _target(hass: HomeAssistant, row: dict[str, Any], names: Names) -> str | None:
@@ -303,9 +322,8 @@ def report_data(
 ) -> dict[str, Any]:
     """The JSON block of the report: the same numbers the markdown shows, with the lists as data."""
     snapshot_zombies = snapshot["zombies"]
-    names.prime(snapshot_zombies["items"])
+    items = names.prime(snapshot_zombies["items"])
     gains = _device_gains(snapshot_zombies)
-    items = snapshot_zombies["items"]
     exclusions = snapshot["exclusions"]["items"]
     result: dict[str, Any] = {
         "format": REPORT_FORMAT,
@@ -379,6 +397,8 @@ def _history_fields(history: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
 
 # An underscore that could open or close emphasis: not between two letters or digits (``device_001`` stays).
 _EMPHASIS_UNDERSCORE = re.compile(r"(?<![^\W_])_|_(?![^\W_])")
+# The dot of "www." that would start a GFM www autolink.
+_WWW_AUTOLINK = re.compile(r"(www)\.", re.IGNORECASE)
 
 
 def _text(value: Any) -> str:
@@ -390,13 +410,14 @@ def _text(value: Any) -> str:
 
 
 def _name(value: Any) -> str:
-    """One line of markdown for a name from Home Assistant: links, images, HTML, comments and emphasis are
-    shown as text."""
+    """One line of markdown for a name from Home Assistant: links, images, HTML, comments, emphasis,
+    strikethrough and the GFM autolinks (``www.``, ``scheme://``, e-mail) are shown as text."""
     if value is None:
         return "-"
     text = _text(value)
-    for char in "*[]<>":
+    for char in "*[]<>~@":
         text = text.replace(char, f"\\{char}")
+    text = _WWW_AUTOLINK.sub(r"\1\\.", text).replace("://", "\\://")
     return _EMPHASIS_UNDERSCORE.sub(r"\\_", text)
 
 
@@ -488,7 +509,7 @@ def _section_zombies(report: dict[str, Any]) -> list[str]:
     lines = [f"- total: {data['total']} of {data['denominator']} entities"]
     for group in data["groups"]["device"]:
         name = f"device {_name(group['name'])}" if group["name"] is not None else "no device"
-        blocked = f" (blocked by {group['blocked_by']})" if group["blocked_by"] else ""
+        blocked = f" (blocked by {_text(group['blocked_by'])})" if group["blocked_by"] else ""
         lines.append(f"- {name}: {group['count']}, gain {_signed(group['gain'])}{blocked}")
     for item in data["items"]:
         where = (
@@ -511,7 +532,7 @@ def _section_excluded(report: dict[str, Any]) -> list[str]:
     counts = ", ".join(f"{kind} {count}" for kind, count in sorted(data["counts"].items()))
     lines = [f"- counts: {counts}"]
     for row in data["items"]:
-        details = [f"set by {row['set_by']}"]
+        details = [f"set by {_text(row['set_by'])}"]
         if row["via"] is not None:
             details.append(f"via {_text(row['via'])}")
         for key in ("label", "pattern", "target"):
@@ -521,7 +542,7 @@ def _section_excluded(report: dict[str, Any]) -> list[str]:
             details.append(f"helper {_code(row['helper'])}")
         entities = ", ".join(_code(entity_id) for entity_id in row["entity_ids"])
         lines.append(
-            f"- {row['kind']}: {_name(row['name'])}"
+            f"- {_text(row['kind'])}: {_name(row['name'])}"
             + (f" ({entities})" if entities else "")
             + f"; {', '.join(details)}"
         )
@@ -592,7 +613,7 @@ def build_report(
     if not _complete(coord):
         raise ActionError("incomplete", "No complete HAGHS cycle yet")
     now = dt_util.now()
-    names = Names(anonymize)
+    names = Names(anonymize, salt=entry.entry_id)
     snapshot = build_snapshot(hass, entry, coord, log)
     report = report_data(
         hass,
@@ -629,13 +650,14 @@ def build_zombies_csv(
     if not _complete(coord):
         raise ActionError("incomplete", "No complete HAGHS cycle yet")
     snapshot_zombies = zombies(hass, coord)
-    names = Names(anonymize)
-    names.prime(snapshot_zombies["items"])
+    # The coordinator's own HAGHS entry ID: the same salt as the report's, so both number alike.
+    names = Names(anonymize, salt=coord._entry_id)
+    items = names.prime(snapshot_zombies["items"])
     gains = _device_gains(snapshot_zombies)
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer, lineterminator="\r\n")
     writer.writerow(CSV_HEADER)
-    for item in snapshot_zombies["items"]:
+    for item in items:
         writer.writerow(csv_cells(_zombie(item, names, gains.get(item["device_id"]))))
     return {"csv": buffer.getvalue(), "filename": _filename("zombies", "csv", dt_util.now())}
 
@@ -701,8 +723,18 @@ async def ws_report(
     if context is None:
         return
     # Built from the coordinator found loaded above (its last result), even if the entry starts to unload while
-    # the history is read.
-    history = await async_history(hass, context.entry.entry_id)
+    # the history is read. A history that fails or has the wrong shape never sinks the report: it goes without.
+    try:
+        history = await async_history(hass, context.entry.entry_id)
+        if history is not None:
+            if not isinstance(history, dict):
+                raise TypeError(f"history is a {type(history).__name__}, not a dict")
+            history = _history_fields(history)
+    except Exception as err:
+        _LOGGER.warning(
+            "HAGHS export: the history could not be read, the AI report goes without it: %r", err
+        )
+        history = None
     try:
         result = build_report(
             hass,

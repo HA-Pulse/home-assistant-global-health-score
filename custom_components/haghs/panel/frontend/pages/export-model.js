@@ -63,8 +63,17 @@ export function waitForSnapshot(status, snapshot) {
   return !snapshot && status === "loading";
 }
 
+function variant(key) {
+  return key === null ? null : key.split(":")[0];
+}
+
+// "Loading" only while nothing that matches the switch has loaded yet. When only the cycle moved on, the last file
+// of the same variant stays on screen (and usable) until the new one arrives: no flash, no lost selection.
 export function isLoading(slot) {
-  return slot.key !== null && slot.key !== slot.shownKey;
+  if (slot.key === null || slot.key === slot.shownKey) return false;
+  const stillValid =
+    slot.error === null && typeof slot.text === "string" && variant(slot.shownKey) === variant(slot.key);
+  return !stillValid;
 }
 
 // Copy and Download only for a whole file that matches the switch (never the other variant while it loads).
