@@ -136,7 +136,8 @@ class HaghsOptionsFlowHandler(config_entries.OptionsFlow):
             step_id="init",
             errors=errors,
             description_placeholders={
-                "panel_url": f"/haghs?config_entry={self._config_entry.entry_id}"
+                # `?entry=`: a bare `?config_entry=` is Home Assistant's gear link, which opens Settings.
+                "panel_url": f"/haghs?entry={self._config_entry.entry_id}"
             },
             # Two voluptuous type sources (stub and package) in the environment; same class at runtime.
             data_schema=self.add_suggested_values_to_schema(

@@ -60,8 +60,9 @@ Since v2.6.0 HAGHS brings its own page at `/haghs`, without a card to install. I
 
 - **Who sees it:** administrators only, like the HAGHS options.
 - **Sidebar:** the option **Show HAGHS in the sidebar** (on by default, see [Configuration](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md#3-options-flow-runtime-settings)) adds the item "HAGHS". Switched off, the page stays reachable through the link at the top of the HAGHS options or directly at `/haghs`. With several HAGHS entries the item shows while at least one of them has the option on.
-- **Several HAGHS entries:** a selector in the top bar switches between them; `/haghs?config_entry=<entry id>` opens one directly.
-- **Light and dark:** colours follow your Home Assistant theme; the gauge arc and the advisor icons use the theme's warning and error colours, the status word below the score is green when healthy and in the text colour in the attention and critical bands, so it stays readable.
+- **Several HAGHS entries:** a selector in the top bar switches between them; `/haghs?entry=<entry id>` opens one directly (the older `?config_entry=` still works). A link to an entry that is not loaded says so and links to the integration page; it never shows another entry instead.
+- **Light and dark:** colours follow your Home Assistant theme; the gauge arc and the advisor icons use the theme's warning and error colours, the status word below the score is green when healthy, in the theme's warning colour (like the arc) in the attention band and in the text colour in the critical band.
+- **Saving options:** saving the HAGHS options reloads the entry; the open page stays, says so for a moment and updates when the entry is back.
 - **Removing HAGHS:** the page goes when the last enabled HAGHS entry is deleted or disabled, and comes back when an entry is enabled again.
 - **Languages:** English and German. In other languages the panel texts are English for now; names HAGHS already translates, such as the pillar names, keep their translation.
 - **Renamed score entity:** the page follows the new entity ID without a restart.

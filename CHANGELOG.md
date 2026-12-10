@@ -54,6 +54,50 @@ Files changed: `custom_components/haghs/__init__.py`,
 `tests/test_panel_payloads.py`, `tests/test_panel_snapshot.py` (all new),
 `CHANGELOG.md`.
 
+### Panel shell
+
+The frame of the panel pages of v2.6.0b2. Routes `/haghs`, `/haghs/zombies`,
+`/haghs/excluded`, `/haghs/history`, `/haghs/settings` and `/haghs/export`,
+one module per page; a page whose part is not shipped yet stays hidden, so
+this part alone still shows the overview only. Tabs under the toolbar (on
+phones a bottom bar with icon and label, clear of the home indicator), Export
+and Recalculate as toolbar icons (Recalculate stays off until its command
+exists). The page reads the new administrator-only subscription
+`haghs/panel/subscribe` (a new revision after every result; it follows the
+entry through a reload) and then the snapshot again; it shows loading,
+reloading, offline, error (one translated text per error code) and
+"not loaded" states. Saving options no longer blanks the open page: it keeps
+the entry and its last state until the reload is done. Links into the panel
+use `?entry=<id>` (the options dialog too); the older `?config_entry=` still
+works, and a bare `/haghs?config_entry=<id>`, Home Assistant's gear link,
+opens that entry's settings once the settings page is there. A link to an
+entry that is not loaded never shows another entry. On the overview the
+status word in the "needs attention" band now uses the theme's warning
+colour like the gauge arc, and the pillar tiles keep "/100" on the line of
+their number. All panel texts of v2.6.0b2 in English and German. Fixes from
+the foundations review: gains stay off for a cycle whose zombie check waited
+for the start even when Home Assistant finished starting during that cycle,
+and the formula line of an incomplete result keeps the unrounded hardware
+pillar.
+Files changed: `custom_components/haghs/config_flow.py`,
+`custom_components/haghs/coordinator.py`,
+`custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/api.py`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/dom.js` (new),
+`custom_components/haghs/panel/frontend/router.js` (new),
+`custom_components/haghs/panel/frontend/ws.js` (new),
+`custom_components/haghs/panel/frontend/pages/*.js` (new),
+`custom_components/haghs/panel/frontend/styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/panel/frontend/view-model.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`, `docs/cards.md`,
+`tests/test_panel_shell.py`, `tests/test_panel_shell_reload.py`,
+`tests/js/shell-router.test.mjs`, `tests/js/shell-ws.test.mjs`,
+`tests/js/shell-pages.test.mjs` (all new), `CHANGELOG.md`.
+
 ### Release v2.6.0b1
 
 Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with

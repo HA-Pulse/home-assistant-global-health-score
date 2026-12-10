@@ -1,0 +1,113 @@
+// HAGHS panel router: which page a URL shows, the tabs, their counts and the links between pages. Pure functions,
+// so `node --test` covers them. Every page lives in pages/<id>.js and exports `available` and `render(ctx)`; a page
+// whose package is not shipped yet exports `available = false` and stays hidden (no tab, its URL shows the overview).
+
+// In tab order. `tab: false` pages are reached from the toolbar (Export). `snapshot: true` pages are drawn from the
+// snapshot and wait for it; the others read their own commands (history, options, export).
+export const PAGES = Object.freeze([
+  { id: "overview", path: "", tab: true, icon: "home", label: "panel_tab_overview" },
+  { id: "zombies", path: "zombies", tab: true, icon: "ghost", label: "panel_tab_zombies", count: "zombies",
+    snapshot: true },
+  { id: "excluded", path: "excluded", tab: true, icon: "eye_off", label: "panel_tab_excluded",
+    count: "excluded", snapshot: true },
+  { id: "history", path: "history", tab: true, icon: "history", label: "panel_tab_history" },
+  { id: "settings", path: "settings", tab: true, icon: "cog", label: "panel_tab_settings" },
+  { id: "export", path: "export", tab: false, icon: "download", label: "panel_tab_export" },
+]);
+
+// The query parameters every link between the pages keeps (SPEC item 10): the panel writes `?entry=<id>`;
+// `?config_entry=<id>` is read too (links of v2.6.0b1, and Home Assistant's gear link, see resolveRoute).
+export const KEPT_PARAMS = Object.freeze(["entry", "section"]);
+
+// The entry a URL names: `entry` wins over `config_entry` when both are there; null when neither is.
+export function entryParam(search) {
+  const query = new URLSearchParams(search ?? "");
+  return query.get("entry") || query.get("config_entry") || null;
+}
+
+// The ids of the pages whose module says it is available; the overview always is.
+export function availablePages(modules) {
+  return PAGES.filter((page) => page.id === "overview" || modules?.[page.id]?.available === true).map((page) => page.id);
+}
+
+// The page of a route (HA's `route.path`: "", "/", "/zombies", "/zombies/x"); unknown or hidden pages give null.
+export function pageForPath(path, available) {
+  const first = String(path ?? "").split("/").filter(Boolean)[0] ?? "";
+  const page = PAGES.find((item) => item.path === first);
+  return page && available.includes(page.id) ? page.id : null;
+}
+
+// "?entry=…&section=…" of the current search, in a fixed order, without anything else (a `config_entry` is
+// carried over as `entry`).
+export function keptQuery(search) {
+  const current = new URLSearchParams(search ?? "");
+  const kept = new URLSearchParams();
+  const entry = entryParam(search);
+  if (entry) kept.set("entry", entry);
+  const section = current.get("section");
+  if (section) kept.set("section", section);
+  const text = kept.toString();
+  return text ? `?${text}` : "";
+}
+
+// The entry a URL names (?entry= or ?config_entry=) when it is not one of `entryIds` (the panel's loaded entries,
+// plus one that is reloading right now), else null.
+export function unlistedEntry(search, entryIds) {
+  const named = entryParam(search);
+  return named && !entryIds.includes(named) ? named : null;
+}
+
+// Which page a URL shows, the URL to put in its place when it is not the page's own URL (else null), and whether
+// the page shows "this entry is not loaded" instead of its content.
+// - Home Assistant builds the gear link of an integration entry from `config_panel_domain` as
+//   "/haghs?config_entry=<id>" (it cannot add a path): that bare link opens the entry's Settings when the settings
+//   page is available, else the overview.
+// - `unlisted`: the URL names an entry that is not loaded. The page never shows another entry instead: Settings of
+//   that entry when the settings page is available (its options work for every entry that is not disabled), else
+//   the "not loaded" state on the requested page.
+// - Unknown or hidden pages show the overview under the overview's URL.
+export function resolveRoute(prefix, path, search, available, { unlisted = false } = {}) {
+  const query = new URLSearchParams(search ?? "");
+  const bare = !String(path ?? "").split("/").some(Boolean);
+  const settings = available.includes("settings");
+  if (bare && query.get("config_entry") && [...query.keys()].every((name) => name === "config_entry")) {
+    const page = settings ? "settings" : "overview";
+    return { page, replace: pageHref(prefix, page, search), notLoaded: unlisted && !settings };
+  }
+  const page = pageForPath(path, available);
+  if (unlisted && settings) {
+    return { page: "settings", replace: page === "settings" ? null : pageHref(prefix, "settings", search), notLoaded: false };
+  }
+  if (page === null && !bare) return { page: "overview", replace: pageHref(prefix, "overview", search), notLoaded: unlisted };
+  return { page: page ?? "overview", replace: null, notLoaded: unlisted };
+}
+
+// The URL of a page under the panel's prefix ("/haghs"), keeping the entry (as ?entry=) and ?section=.
+export function pageHref(prefix, id, search) {
+  const page = PAGES.find((item) => item.id === id) ?? PAGES[0];
+  const base = String(prefix || "/haghs").replace(/\/+$/, "");
+  return `${base}${page.path ? `/${page.path}` : ""}${keptQuery(search)}`;
+}
+
+// The numbers on the tabs, from the snapshot (null until it is read).
+export function tabCounts(snapshot) {
+  if (!snapshot || typeof snapshot !== "object") return { zombies: null, excluded: null };
+  const zombies = typeof snapshot.zombies?.total === "number" ? snapshot.zombies.total : null;
+  const counts = snapshot.exclusions?.counts;
+  const excluded = counts && typeof counts === "object"
+    ? Object.values(counts).reduce((sum, n) => sum + (typeof n === "number" ? n : 0), 0)
+    : null;
+  return { zombies, excluded };
+}
+
+// The tabs to draw: available tab pages with their label key, icon, count and whether they are the current page.
+export function tabs(available, current, snapshot) {
+  const counts = tabCounts(snapshot);
+  return PAGES.filter((page) => page.tab && available.includes(page.id)).map((page) => ({
+    id: page.id,
+    label: page.label,
+    icon: page.icon,
+    count: page.count ? counts[page.count] : null,
+    on: page.id === current,
+  }));
+}

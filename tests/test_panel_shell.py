@@ -1,0 +1,405 @@
+"""The panel shell (P2): the subscription `haghs/panel/subscribe`, the public entry lookup, the command registration
+list of the later packages, and two carried-over fixes of the cycle facts (start deferral, unrounded hardware)."""
+
+from __future__ import annotations
+
+import sys
+from types import ModuleType
+from typing import Any
+from unittest.mock import AsyncMock, Mock, patch
+
+import pytest
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant.common import MockConfigEntry
+
+from custom_components.haghs.const import DOMAIN
+from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator, _PsiData
+from custom_components.haghs.panel import api, snapshot
+from tests import panel_fixtures as pf
+from tests.test_panel import _patches
+from tests.test_panel_api import _client, _loaded_entry
+
+
+async def _subscribe(client: Any, entry_id: str) -> int:
+    await client.send_json_auto_id({"type": "haghs/panel/subscribe", "entry_id": entry_id})
+    response = await client.receive_json()
+    assert response["success"] is True, response
+    assert response["result"] is None
+    return response["id"]
+
+
+async def _event(client: Any, sub_id: int) -> dict[str, Any]:
+    message = await client.receive_json()
+    assert (message["type"], message["id"]) == ("event", sub_id), message
+    return message["event"]
+
+
+def _watches(coord: HaghsDataUpdateCoordinator) -> int:
+    """The panel subscriptions listening to this coordinator."""
+    return sum(
+        isinstance(getattr(update, "__self__", None), api._RevWatch)
+        for update, _context in coord._listeners.values()
+    )
+
+
+async def _refresh(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    psi_sync, psi_async, disk = _patches()
+    with psi_sync, psi_async, disk:
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+
+
+# --- haghs/panel/subscribe -----------------------------------------------------------------------------------
+
+
+async def test_subscribe_sends_the_rev_at_once_and_after_every_result(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    client = await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    sub_id = await _subscribe(client, entry.entry_id)
+    coord = entry.runtime_data
+    assert await _event(client, sub_id) == {"rev": coord.result_rev}
+    before = coord.result_rev
+    await _refresh(hass, entry)
+    assert coord.result_rev == before + 1
+    assert await _event(client, sub_id) == {"rev": before + 1}
+
+
+async def test_unsubscribing_removes_the_listener(hass: HomeAssistant, hass_ws_client) -> None:
+    client = await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    coord = entry.runtime_data
+    sub_id = await _subscribe(client, entry.entry_id)
+    await _event(client, sub_id)
+    assert _watches(coord) == 1
+    await client.send_json_auto_id({"type": "unsubscribe_events", "subscription": sub_id})
+    assert (await client.receive_json())["success"] is True
+    assert _watches(coord) == 0
+    await _refresh(hass, entry)
+    # No event after the unsubscribe: the next message is the answer to the next command.
+    await client.send_json_auto_id({"type": "haghs/panel/snapshot", "entry_id": entry.entry_id})
+    answer = await client.receive_json()
+    assert answer["type"] == "result"
+    assert answer["result"]["rev"] == coord.result_rev
+
+
+async def test_subscribe_is_for_admins_only(
+    hass: HomeAssistant, hass_ws_client, hass_read_only_access_token: str
+) -> None:
+    client = await _client(hass, hass_ws_client, hass_read_only_access_token)
+    entry = await _loaded_entry(hass)
+    await client.send_json_auto_id({"type": "haghs/panel/subscribe", "entry_id": entry.entry_id})
+    response = await client.receive_json()
+    assert response["success"] is False
+    assert response["error"]["code"] == "unauthorized"
+
+
+async def test_subscribe_to_an_unknown_entry_is_not_found(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    client = await _client(hass, hass_ws_client)
+    await _loaded_entry(hass)
+    await client.send_json_auto_id({"type": "haghs/panel/subscribe", "entry_id": "nope"})
+    response = await client.receive_json()
+    assert response["error"] == {"code": "not_found", "message": "No HAGHS entry with this ID"}
+
+
+async def test_subscribe_to_an_unloaded_entry_waits_for_its_setup(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    client = await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    sub_id = await _subscribe(client, entry.entry_id)
+    assert await _event(client, sub_id) == {"rev": None}
+    psi_sync, psi_async, disk = _patches()
+    with psi_sync, psi_async, disk:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert await _event(client, sub_id) == {"rev": entry.runtime_data.result_rev}
+
+
+async def test_a_subscription_survives_a_reload_of_its_entry(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    """Saving options reloads the entry: the panel learns it (rev None) and then gets the new coordinator's rev,
+    even when that number equals the old one."""
+    client = await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    sub_id = await _subscribe(client, entry.entry_id)
+    old = entry.runtime_data
+    assert await _event(client, sub_id) == {"rev": old.result_rev}
+    psi_sync, psi_async, disk = _patches()
+    with psi_sync, psi_async, disk:
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    new = entry.runtime_data
+    assert new is not old
+    assert new.result_rev == old.result_rev  # both made one result: the number repeats
+    assert await _event(client, sub_id) == {"rev": None}
+    assert await _event(client, sub_id) == {"rev": new.result_rev}
+    assert (_watches(old), _watches(new)) == (0, 1)
+    await _refresh(hass, entry)
+    assert await _event(client, sub_id) == {"rev": new.result_rev}
+
+
+async def test_closing_the_connection_ends_the_subscription(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    client = await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    coord = entry.runtime_data
+    sub_id = await _subscribe(client, entry.entry_id)
+    await _event(client, sub_id)
+    assert _watches(coord) == 1
+    await client.close()
+    await hass.async_block_till_done()
+    assert _watches(coord) == 0
+
+
+async def test_the_watch_drops_its_listener_when_the_entry_unloads(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    client = await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    coord = entry.runtime_data
+    sub_id = await _subscribe(client, entry.entry_id)
+    await _event(client, sub_id)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await _event(client, sub_id) == {"rev": None}
+    assert _watches(coord) == 0
+
+
+# --- async_entry_context ---------------------------------------------------------------------------------------
+
+
+async def test_entry_context_of_a_loaded_entry(hass: HomeAssistant, hass_ws_client) -> None:
+    await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    connection = Mock()
+    context = await api.async_entry_context(hass, connection, {"id": 1, "entry_id": entry.entry_id})
+    assert context is not None
+    assert (context.entry, context.coordinator) == (entry, entry.runtime_data)
+    assert context.log is await api.async_get_action_log(hass, entry.entry_id)
+    connection.send_error.assert_not_called()
+
+
+async def test_entry_context_errors(hass: HomeAssistant, hass_ws_client) -> None:
+    await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    connection = Mock()
+    assert await api.async_entry_context(hass, connection, {"id": 1, "entry_id": "nope"}) is None
+    connection.send_error.assert_called_once_with(1, "not_found", "No HAGHS entry with this ID")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    connection = Mock()
+    msg = {"id": 2, "entry_id": entry.entry_id}
+    assert await api.async_entry_context(hass, connection, msg) is None
+    connection.send_error.assert_called_once_with(2, "not_loaded", "The HAGHS entry is not loaded")
+    connection = Mock()
+    context = await api.async_entry_context(hass, connection, msg, require_loaded=False)
+    assert context is not None
+    assert (context.entry, context.coordinator) == (entry, None)
+    connection.send_error.assert_not_called()
+
+
+# --- Registration list of the packages -------------------------------------------------------------------------
+
+
+def test_the_package_list_is_the_one_of_the_conventions() -> None:
+    assert api.PACKAGE_MODULES == (
+        "history",
+        "actions_api",
+        "options_api",
+        "export",
+        "actions_irreversible",
+    )
+
+
+def test_missing_package_modules_are_skipped() -> None:
+    assert api.package_commands(("no_such_package_module",)) == []
+
+
+def test_an_installed_package_module_adds_its_commands() -> None:
+    first, second = Mock(), Mock()
+    module = ModuleType(f"{api.__package__}.history")
+    module.COMMANDS = (first, second)
+    with patch.dict(sys.modules, {module.__name__: module}):
+        assert api.package_commands(("history", "no_such_package_module")) == [first, second]
+
+
+def test_a_package_module_importing_something_missing_is_not_swallowed() -> None:
+    missing = ModuleNotFoundError("No module named 'somelib'", name="somelib")
+    with (
+        patch.object(api.importlib, "import_module", Mock(side_effect=missing)),
+        pytest.raises(ModuleNotFoundError) as raised,
+    ):
+        api.package_commands(("history",))
+    assert raised.value is missing
+
+
+@pytest.mark.parametrize("error", [SyntaxError("broken"), RuntimeError("broken"), ImportError("x")])
+def test_any_other_import_error_of_a_package_module_is_raised(error: Exception) -> None:
+    with (
+        patch.object(api.importlib, "import_module", Mock(side_effect=error)),
+        pytest.raises(type(error)),
+    ):
+        api.package_commands(("history",))
+
+
+def test_a_package_module_without_commands_is_an_error() -> None:
+    module = ModuleType(f"{api.__package__}.export")
+    with (
+        patch.dict(sys.modules, {module.__name__: module}),
+        pytest.raises(AttributeError, match="COMMANDS"),
+    ):
+        api.package_commands(("export",))
+
+
+async def test_register_imports_the_packages_in_the_import_executor(hass: HomeAssistant) -> None:
+    """Never in the event loop: HA reports an import of a module not loaded yet there as a blocking call."""
+    package_command = Mock()
+    register = Mock(return_value=None)
+    importer = AsyncMock(return_value=[package_command])
+    with (
+        patch.object(hass, "async_add_import_executor_job", importer),
+        patch.object(api.websocket_api, "async_register_command", register),
+        patch.object(api.importlib, "import_module", Mock(side_effect=AssertionError("in loop"))),
+    ):
+        await api.async_register_commands(hass)
+    importer.assert_awaited_once_with(api.package_commands)
+    assert [call.args for call in register.call_args_list] == [
+        (hass, api.ws_snapshot),
+        (hass, api.ws_subscribe),
+        (hass, package_command),
+    ]
+
+
+async def test_register_runs_the_real_imports_in_the_executor(hass: HomeAssistant) -> None:
+    """With the real executor: P2 alone ships no package module, so only the shell's commands register."""
+    register = Mock(return_value=None)
+    importer = Mock(wraps=hass.async_add_import_executor_job)
+    with (
+        patch.object(hass, "async_add_import_executor_job", importer),
+        patch.object(api.websocket_api, "async_register_command", register),
+    ):
+        await api.async_register_commands(hass)
+    importer.assert_called_once_with(api.package_commands)
+    assert [call.args for call in register.call_args_list] == [
+        (hass, api.ws_snapshot),
+        (hass, api.ws_subscribe),
+    ]
+
+
+async def test_a_broken_package_module_fails_the_registration_after_the_shell_commands(
+    hass: HomeAssistant,
+) -> None:
+    """Not swallowed: the error reaches the panel setup (which logs it and leaves the score sensor alone)."""
+    register = Mock(return_value=None)
+    broken = ImportError("cannot import name 'x' from 'somelib'")
+    with (
+        patch.object(api.importlib, "import_module", Mock(side_effect=broken)),
+        patch.object(api.websocket_api, "async_register_command", register),
+        pytest.raises(ImportError),
+    ):
+        await api.async_register_commands(hass)
+    assert [call.args[1] for call in register.call_args_list] == [api.ws_snapshot, api.ws_subscribe]
+
+
+def test_no_package_module_ships_yet() -> None:
+    """P2 alone: the list is in place, the modules come with their packages."""
+    assert api.package_commands() == []
+
+
+# --- Carried over from the P1b review --------------------------------------------------------------------------
+
+
+async def test_registries_ready_during_an_attempt_still_defers_the_gains(
+    hass: HomeAssistant, freezer
+) -> None:
+    """The zombie check ran while HA was starting; the registries became ready before the result was built: the
+    result has no zombies, so its gains would leave them out (RED with `not self._registries_ready`)."""
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(hass, healthy=60)
+    pf.zombie(hass, "sensor.plug_power")
+    coord._registries_ready = False
+    original = HaghsDataUpdateCoordinator._calc_zombies
+
+    def zombies_then_ready(self: HaghsDataUpdateCoordinator) -> Any:
+        found = original(self)
+        self._registries_ready = True  # EVENT_HOMEASSISTANT_STARTED arrives mid-attempt
+        return found
+
+    with patch.object(HaghsDataUpdateCoordinator, "_calc_zombies", zombies_then_ready):
+        await pf.cycle(coord)
+    assert coord._registries_ready is True
+    assert coord.cycle_zombies == {}
+    assert coord.cycle_zombies_deferred is True
+    assert coord.score_inputs.complete is False
+    await pf.cycle(coord)
+    assert set(coord.cycle_zombies) == {"sensor.plug_power"}
+    assert coord.score_inputs.complete is True
+
+
+async def test_an_incomplete_snapshot_keeps_the_unrounded_hardware_pillar(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A fallback of the application pillar leaves no gains, but the formula line keeps 97.5, not the attribute's
+    97 (RED while the snapshot read the integer attribute)."""
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(hass, healthy=20)
+    entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
+    await pf.cycle(coord)
+    complete = snapshot.build_snapshot(hass, entry, coord)
+    assert complete["complete"] is True
+    assert complete["scores"]["hardware"] == 97.5
+    with patch.object(
+        HaghsDataUpdateCoordinator, "_calc_config_audit", Mock(side_effect=RuntimeError("x"))
+    ):
+        await pf.cycle(coord)
+    assert coord.data["hardware_score"] == 97
+    found = snapshot.build_snapshot(hass, entry, coord)
+    assert found["complete"] is False
+    assert found["scores"]["hardware"] == 97.5
+    assert found["formula"].startswith("(97.5 \N{MULTIPLICATION SIGN} 0.4)")
+
+
+async def test_a_failed_cycle_keeps_the_unrounded_hardware_of_the_kept_result(
+    hass: HomeAssistant, freezer
+) -> None:
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(hass, healthy=20)
+    entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
+    await pf.cycle(coord)
+    with patch.object(
+        HaghsDataUpdateCoordinator, "_build_rec_flags", Mock(side_effect=RuntimeError("late"))
+    ):
+        result = await pf.cycle(coord, cpu=90.0)
+    assert result["update_cycle_failed"] is True
+    assert snapshot.build_snapshot(hass, entry, coord)["scores"]["hardware"] == 97.5
+
+
+async def test_the_first_failed_cycle_shows_the_neutral_hardware(hass: HomeAssistant) -> None:
+    coord = await pf._instance(hass, healthy=0)
+    with patch.object(
+        HaghsDataUpdateCoordinator,
+        "_async_update_data_inner",
+        AsyncMock(side_effect=RuntimeError("first")),
+    ):
+        await pf.cycle(coord)
+    assert coord.result_hardware == 100.0
+
+
+# --- Links into the panel --------------------------------------------------------------------------------------
+
+
+async def test_the_options_dialog_links_the_panel_with_the_entry_param(hass: HomeAssistant) -> None:
+    """`?entry=`: a bare `?config_entry=` is Home Assistant's gear link, which the panel opens as Settings."""
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    psi = _PsiData(cpu=0.5, memory=0.5, io=0.5)
+    with patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", Mock(return_value=psi)):
+        form = await hass.config_entries.options.async_init(entry.entry_id)
+    assert form["description_placeholders"] == {"panel_url": f"/haghs?entry={entry.entry_id}"}

@@ -547,7 +547,8 @@ def build_snapshot(
     data = coord.data or {}
     inputs = coord.score_inputs
     complete = inputs.complete and bool(data) and not data.get("update_cycle_failed")
-    hardware = inputs.hardware if inputs.complete else float(data.get("hardware_score", 100))
+    # Unrounded also without complete inputs (a pillar fell back, the start): the attribute keeps only the integer.
+    hardware = inputs.hardware if inputs.complete else coord.result_hardware
     application = int(data.get("application_score", 100))
     score = int(data.get("global_score", 100))
     computed = coord.result_at
