@@ -131,7 +131,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "backup_missing_since": (
         "str/null",
-        "Since when no working backup was seen (`backup_status` `not_configured`, `unknown` or `no_source`; ISO 8601): the last `ok`, `stale` or confirmed state HAGHS saw (without one since the start or the last reload of the entry: the first update without a backup), kept across restarts; the 30 points count 14 days later; `null` otherwise; $unrecorded",
+        "Since when no working backup was seen (`backup_status` `not_configured`, `unknown` or `no_source`; ISO 8601): the last `ok`, `stale` or confirmed state HAGHS saw (without one since the start or the last reload of the entry: the first update without a backup, after a Home Assistant start the first one after its 5-minute start delay), kept across restarts; the 30 points count 14 days later; `null` otherwise; $unrecorded",
     ),
     "backup_external_last_success": (
         "str/null",
@@ -143,7 +143,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "backup_external_max_age_hours": (
         INT_OR_NULL,
-        "Age above which the external backup counts as stale (the option's days times 24, default 192 hours); `null` without the option or while the selected sensor is no source (deleted, disabled by Home Assistant or its integration, hidden only by an active conditional label, or only restored)",
+        "Age above which the external backup counts as stale (the option's days times 24, default 192 hours); `null` without the option or while the selected sensor is no source (deleted, disabled by Home Assistant or its integration or with a device its integration disabled, hidden only by an active conditional label, or only restored)",
     ),
     "db_size_mb": (
         "float",

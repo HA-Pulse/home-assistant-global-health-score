@@ -13,8 +13,8 @@ one, and does not confirm backups made elsewhere (options, configuration, FAQ);
 a silent external backup sensor starts the 14 days only while no other source
 reports a working backup; `user_confirmed`, `backup_missing_since`,
 `backup_external_max_age_hours`, `rec_backup_stale` and `rec_core_lag_ignored`
-name every case; Backup Health names the start delay and "no known successful
-backup" as a cause; the panel section names which rows link where, every note
+name every case; Backup Health names the start delay, a built-in backup sensor
+that cannot say as a cause, and ignore labels on the parent device or area; the panel section names which rows link where, every note
 without points and the sidebar item with several entries. No change to the
 score, the attributes or the recommendations. Files changed:
 `custom_components/haghs/strings.json`,
