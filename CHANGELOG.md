@@ -9,7 +9,8 @@ Every change per release, newest first. A short summary per release with upgrade
 
 Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with
 upgrade notes in `docs/changelog.md`; the FAQ names v2.6.0 among the releases
-with upgrade notes; the README section "UI Integration" names the HAGHS panel.
+with upgrade notes; the README section "UI Integration" names the HAGHS panel; the upgrade notes
+name the points of the application score and of the total.
 Files changed: `custom_components/haghs/manifest.json`, `README.md`,
 `docs/changelog.md`, `docs/faq.md`, `CHANGELOG.md`.
 
@@ -42,7 +43,8 @@ unless the entity was disabled. So the 20 points do not vanish silently, a Core
 lag is ignored by label or pattern (no points)", which both dashboard cards
 show in the Advisor, and a note in the HAGHS panel that links to the updates
 page. `score_deductions` has no `core_lag` entry then, and `rec_core_lag` stays
-false. Upgrade note: the score rises by up to 20 points on instances whose Core
+false. Upgrade note: the application score rises by up to 20 points (the total
+by up to 12) on instances whose Core
 update entity carries an ignore label or matches an ignore pattern while Core
 is 3 or more months behind; remove the label or pattern to count Core lag
 again. The setup and option texts for ignore labels and patterns say so in all
@@ -126,7 +128,8 @@ silent since …" as its own row and, during the 14 days, as a note with the day
 the points start and the way to confirm external backups; the Lite and Pro
 cards show "No backup detected", or "External backup sensor silent" with a
 link to the HAGHS options. Upgrade note: instances without a working
-backup lose 30 points 14 days after the update unless they confirm their
+backup lose 30 application points (18 of the total) 14 days after the update
+unless they confirm their
 backups in the HAGHS options (external backup sensor or the switch).
 Files changed:
 `custom_components/haghs/__init__.py`, `custom_components/haghs/config_flow.py`,
