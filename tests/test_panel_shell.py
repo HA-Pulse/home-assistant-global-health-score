@@ -11,9 +11,10 @@ from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
-from homeassistant.components import frontend
+import voluptuous as vol
+from homeassistant.components import frontend, websocket_api
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import panel
@@ -436,6 +437,62 @@ async def test_a_broken_package_module_keeps_the_panel_and_is_tried_once(
     assert (await client.receive_json())["success"] is True
     sub_id = await _subscribe(client, entry.entry_id)
     assert await _event(client, sub_id) == {"rev": entry.runtime_data.result_rev}
+
+
+def _unregistrable_handler(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
+    """A package handler that lacks `websocket_command`: HA cannot register it."""
+
+
+@websocket_api.websocket_command({vol.Required("type"): "haghs/test/working"})
+@callback
+def _working_handler(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
+    connection.send_result(msg["id"], "ok")
+
+
+def _package_with(*commands: Any) -> Mock:
+    """`importlib` for api: `history` holds these commands, every other package module is not there."""
+    module = ModuleType(f"{api.__package__}.history")
+    module.COMMANDS = commands
+
+    def import_module(name: str, package: str | None = None) -> ModuleType:
+        if name == ".history":
+            return module
+        raise ModuleNotFoundError(f"No module named {package}{name}", name=f"{package}{name}")
+
+    return Mock(import_module=Mock(side_effect=import_module))
+
+
+_UNREGISTRABLE = (
+    f"HAGHS panel: command {_unregistrable_handler.__qualname__} of package module "
+    f"{_unregistrable_handler.__module__} could not be registered; skipped"
+)
+
+
+async def test_a_package_command_that_cannot_register_is_logged_and_skipped(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The commands before and after it still register (RED while one bad handler ended the loop)."""
+    with patch.object(api, "importlib", _package_with(_unregistrable_handler, _working_handler)):
+        await api.async_register_commands(hass)
+    handlers = hass.data[websocket_api.DOMAIN]
+    assert {"haghs/panel/snapshot", "haghs/panel/subscribe", "haghs/test/working"} <= set(handlers)
+    assert _package_errors(caplog) == [(_UNREGISTRABLE, AttributeError)]
+
+
+async def test_a_package_command_that_cannot_register_keeps_the_panel(
+    hass: HomeAssistant, hass_ws_client, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = await _client(hass, hass_ws_client)
+    with patch.object(api, "importlib", _package_with(_unregistrable_handler, _working_handler)):
+        entry = await _loaded_entry(hass)
+    state = hass.data[panel.DATA_PANEL]
+    assert (state.registered, state.static_registered) == (True, True)
+    assert panel.PANEL_URL_PATH in hass.data[frontend.DATA_PANELS]
+    assert _package_errors(caplog) == [(_UNREGISTRABLE, AttributeError)]
+    await client.send_json_auto_id({"type": "haghs/test/working"})
+    assert (await client.receive_json())["result"] == "ok"
+    await client.send_json_auto_id({"type": "haghs/panel/snapshot", "entry_id": entry.entry_id})
+    assert (await client.receive_json())["success"] is True
 
 
 def test_no_package_module_ships_yet() -> None:

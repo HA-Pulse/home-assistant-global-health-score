@@ -30,6 +30,18 @@ export function keepActionError(actionError, snapshot) {
   return (snapshot?.rev ?? null) === actionError.rev ? actionError : null;
 }
 
+// What a running recalculation (the rev it started from) and a failed action keep after the source changed: a
+// newer snapshot rev ends both, and so does a reload (`{rev: null}`): the new coordinator counts its revs from 1
+// again, so an old number could match a new result by chance.
+export function settleActions({ recalculating, actionError }, state) {
+  if (state?.status === "reloading") return { recalculating: null, actionError: null };
+  const rev = state?.snapshot?.rev ?? null;
+  return {
+    recalculating: recalculating !== null && rev === recalculating ? recalculating : null,
+    actionError: keepActionError(actionError, state?.snapshot),
+  };
+}
+
 // status: "idle" (no entry), "loading" (no snapshot yet), "ok", "reloading" (the entry reloads; the last snapshot
 // stays), "error" (`error` says why; a snapshot read before stays). `offline` while the connection is lost.
 export class SnapshotSource {

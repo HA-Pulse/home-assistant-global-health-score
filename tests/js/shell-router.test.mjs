@@ -8,6 +8,7 @@ import {
   KEPT_PARAMS, PAGES, availablePages, entryParam, keptQuery, pageForPath, pageHref, resolveRoute, tabCounts, tabs,
   unlistedEntry,
 } from "../../custom_components/haghs/panel/frontend/router.js";
+import * as router from "../../custom_components/haghs/panel/frontend/router.js";
 
 const ALL = PAGES.map((page) => page.id);
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/${name}.json`, import.meta.url)));
@@ -157,4 +158,25 @@ test("without the settings page an entry that is not loaded shows the not-loaded
   assert.deepEqual(resolveRoute("/haghs", "/history", "?entry=gone", some, unlisted), {
     page: "overview", replace: "/haghs?entry=gone", notLoaded: true,
   });
+});
+
+test("the entry selector selects the drawn entry; a listed one keeps its place", () => {
+  const home = { entry_id: "home", title: "Home" };
+  const cabin = { entry_id: "cabin", title: "" };
+  assert.deepEqual(router.entryOptions([home, cabin], cabin), [
+    { value: "home", label: "Home", selected: false },
+    { value: "cabin", label: "cabin", selected: true },
+  ]);
+});
+
+test("while an entry is held through its reload, the selector shows it as the selected choice", () => {
+  const home = { entry_id: "home", title: "Home" };
+  const cabin = { entry_id: "cabin", title: "Cabin" };
+  const held = { entry_id: "garage", title: "Garage" }; // left the list for its reload, still drawn
+  const options = router.entryOptions([home, cabin], held);
+  assert.deepEqual(options[0], { value: "garage", label: "Garage", selected: true });
+  assert.deepEqual(options.filter((option) => option.selected).map((option) => option.value), ["garage"]);
+  assert.equal(options.length, 3);
+  const shell = readFileSync(new URL("../../custom_components/haghs/panel/frontend/haghs-panel.js", import.meta.url), "utf8");
+  assert.match(shell, /const options = entryOptions\(entries, entry\);\n\s*if \(options\.length > 1\) \{\n\s*right\.append\(this\._entrySelect\(options\)\);/);
 });

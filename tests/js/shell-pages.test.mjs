@@ -93,3 +93,26 @@ test("the bottom bar keeps clear of the home indicator", () => {
   assert.match(styles, /\.bottom \{[^}]*padding-bottom: env\(safe-area-inset-bottom, 0px\)/);
   assert.match(styles, /main\.above-bar \{ padding-bottom: calc\(64px \+ env\(safe-area-inset-bottom, 0px\)/);
 });
+
+test("the shell keeps one state per page, so the overview's per-entry reset works and the map stays small", () => {
+  const shell = readFileSync(new URL("haghs-panel.js", FRONTEND), "utf8");
+  assert.match(shell, /state: this\._pageState\(view\.page\),/);
+  const method = shell.match(/\n {2}_pageState\(([^)]*)\) \{\n([\s\S]*?)\n {2}\}/);
+  assert.ok(method, "_pageState is there");
+  assert.equal(method[1], "page");
+  assert.doesNotMatch(method[2], /entry/);
+});
+
+test("another entry: the overview's tiles and Sensor text start closed; the same entry keeps them", async () => {
+  const { pageState } = await pageModule("overview");
+  const state = {}; // what the shell keeps for the overview page
+  const home = { entry: { entry_id: "home" }, state };
+  pageState(home).expanded.add("hardware");
+  pageState(home).sensorTextOpen = true;
+  assert.deepEqual([...pageState(home).expanded], ["hardware"]);
+  assert.equal(pageState(home).sensorTextOpen, true);
+  const cabin = pageState({ entry: { entry_id: "cabin" }, state });
+  assert.deepEqual([...cabin.expanded], []);
+  assert.equal(cabin.sensorTextOpen, false);
+  assert.deepEqual([...pageState(home).expanded], []); // back again: closed, as on dev
+});

@@ -259,10 +259,18 @@ async def async_register_commands(hass: HomeAssistant) -> None:
     """Once per process: HA keeps a WebSocket command until it stops.
 
     The package modules are imported in HA's import executor, never in the event loop (HA reports an import of a
-    module not yet loaded there as a blocking call).
+    module not yet loaded there as a blocking call). A package command that cannot be registered (e.g. a handler
+    without `websocket_command`) is logged and skipped like a module that fails to import.
     """
     for command in (*_COMMANDS, *_SHELL_COMMANDS):
         websocket_api.async_register_command(hass, command)
     # A package module that fails to import is logged and skipped there; the shell's own commands are in place.
     for command in await hass.async_add_import_executor_job(package_commands):
-        websocket_api.async_register_command(hass, command)
+        try:
+            websocket_api.async_register_command(hass, command)
+        except Exception:  # any error of one package must not take the panel down
+            _LOGGER.exception(
+                "HAGHS panel: command %s of package module %s could not be registered; skipped",
+                getattr(command, "__qualname__", repr(command)),
+                getattr(command, "__module__", "?"),
+            )

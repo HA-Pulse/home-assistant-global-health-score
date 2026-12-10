@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { ERROR_CODES, SNAPSHOT, SUBSCRIBE, SnapshotSource, keepActionError, toError } from "../../custom_components/haghs/panel/frontend/ws.js";
+import * as ws from "../../custom_components/haghs/panel/frontend/ws.js";
 
 const sample = JSON.parse(readFileSync(new URL("../fixtures/panel/snapshot-sample.json", import.meta.url)));
 const errors = JSON.parse(readFileSync(new URL("../fixtures/panel/errors-all-codes.json", import.meta.url)));
@@ -305,7 +306,40 @@ test("an action's error banner holds until a newer snapshot rev arrives", () => 
 
 test("the shell clears the action error on a newer rev and on dismiss, and Retry re-subscribes", () => {
   const shell = readFileSync(new URL("../../custom_components/haghs/panel/frontend/haghs-panel.js", import.meta.url), "utf8");
-  assert.match(shell, /this\._actionError = keepActionError\(this\._actionError, source\.snapshot\);/);
+  assert.match(shell, /\(\{ recalculating: this\._recalculating, actionError: this\._actionError \} = settleActions\(\n\s*\{ recalculating: this\._recalculating, actionError: this\._actionError \}, source,\n\s*\)\);/);
   assert.match(shell, /_actionErrorBanner\(error\) \{[\s\S]*?panel_close[\s\S]*?this\._actionError = null;/);
   assert.match(shell, /retry\.addEventListener\("click", \(\) => this\._source\.retry\(\)\);/);
+});
+
+// --- Review of PR #278 at ebbeac9 ----------------------------------------------------------------------------------
+
+test("a reload ({rev: null}) ends a running recalculation and an action's error banner", () => {
+  const failed = { error: { code: "busy", message: null }, rev: 5 };
+  const reloading = { status: "reloading", snapshot: { rev: 5 } }; // the last snapshot stays on screen
+  assert.deepEqual(ws.settleActions({ recalculating: 5, actionError: null }, reloading), {
+    recalculating: null, actionError: null,
+  });
+  assert.deepEqual(ws.settleActions({ recalculating: null, actionError: failed }, reloading), {
+    recalculating: null, actionError: null,
+  });
+  // A real {rev: null} event on the source gives exactly that status.
+  const source = new SnapshotSource();
+  source.state = { status: "ok", snapshot: { rev: 5 }, error: null, offline: false };
+  source._entryId = "e1";
+  source._onEvent(source._generation, { rev: null });
+  assert.equal(ws.settleActions({ recalculating: 5, actionError: failed }, source.state).actionError, null);
+});
+
+test("without a reload both stay until a newer rev", () => {
+  const failed = { error: { code: "busy", message: null }, rev: 5 };
+  const same = { status: "ok", snapshot: { rev: 5 } };
+  assert.deepEqual(ws.settleActions({ recalculating: 5, actionError: failed }, same), {
+    recalculating: 5, actionError: failed,
+  });
+  assert.deepEqual(ws.settleActions({ recalculating: 5, actionError: failed }, { status: "ok", snapshot: { rev: 6 } }), {
+    recalculating: null, actionError: null,
+  });
+  assert.deepEqual(ws.settleActions({ recalculating: null, actionError: null }, { status: "error", snapshot: null }), {
+    recalculating: null, actionError: null,
+  });
 });

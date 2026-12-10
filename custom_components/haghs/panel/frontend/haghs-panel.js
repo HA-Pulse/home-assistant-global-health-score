@@ -12,11 +12,13 @@ import * as history from "./pages/history.js";
 import * as overview from "./pages/overview.js";
 import * as settings from "./pages/settings.js";
 import * as zombies from "./pages/zombies.js";
-import { PAGES, availablePages, entryParam, pageHref, resolveRoute, tabs, unlistedEntry } from "./router.js";
+import {
+  PAGES, availablePages, entryOptions, entryParam, pageHref, resolveRoute, tabs, unlistedEntry,
+} from "./router.js";
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
 import { format, isDarkColor, isExternal, loadTexts, selectEntry } from "./view-model.js";
-import { SnapshotSource, keepActionError, toError } from "./ws.js";
+import { SnapshotSource, settleActions, toError } from "./ws.js";
 
 const MODULES = Object.freeze({ overview, zombies, excluded, history, settings, export: exportPage });
 
@@ -183,8 +185,10 @@ class HaghsPanel extends HTMLElement {
       this._route?.prefix, this._route?.path ?? "", search, available, { unlisted },
     );
     if (replace !== null) this._replaceUrl(replace);
-    if (this._recalculating !== null && source.snapshot?.rev !== this._recalculating) this._recalculating = null;
-    this._actionError = keepActionError(this._actionError, source.snapshot);
+    // A newer result or a reload ends a running recalculation and an action's error banner.
+    ({ recalculating: this._recalculating, actionError: this._actionError } = settleActions(
+      { recalculating: this._recalculating, actionError: this._actionError }, source,
+    ));
     const dark = this._hass.themes?.darkMode === true
       || isDarkColor(getComputedStyle(this).getPropertyValue("--primary-background-color"));
     // `hass` changes on every state change in HA: redraw only when what this page shows changed.
@@ -240,10 +244,11 @@ class HaghsPanel extends HTMLElement {
     return link;
   }
 
-  _pageState(page, entry) {
-    const key = `${page}:${entry?.entry_id ?? ""}`;
-    if (!this._pageStates.has(key)) this._pageStates.set(key, {});
-    return this._pageStates.get(key);
+  // One state object per page (bounded by the routes); the page itself resets what belongs to an entry when
+  // another entry shows (the overview: tiles and "Sensor text" start closed).
+  _pageState(page) {
+    if (!this._pageStates.has(page)) this._pageStates.set(page, {});
+    return this._pageStates.get(page);
   }
 
   // What every page gets. Pages read, format and draw; they never compute a score.
@@ -262,7 +267,7 @@ class HaghsPanel extends HTMLElement {
       error: view.source.error,
       search,
       section: new URLSearchParams(search).get("section"),
-      state: this._pageState(view.page, view.entry), // kept across redraws, per page and entry
+      state: this._pageState(view.page), // kept across redraws, per page
       link: (className, href, text) => this._link(className, href, text),
       href: (page) => pageHref(this._route?.prefix, page, window.location.search),
       call: (type, params) => this._source.call(type, params),
@@ -384,8 +389,9 @@ class HaghsPanel extends HTMLElement {
     }
     bar.append(logo(), el("span", "title", "HAGHS"));
     const right = el("span", "right");
-    if (entries.length > 1) {
-      right.append(this._entrySelect(entries, entry));
+    const options = entryOptions(entries, entry);
+    if (options.length > 1) {
+      right.append(this._entrySelect(options));
     } else if (entry?.title) {
       right.append(el("span", "entry", entry.title));
     }
@@ -432,14 +438,15 @@ class HaghsPanel extends HTMLElement {
     return button;
   }
 
-  _entrySelect(entries, entry) {
+  // The options come from entryOptions: a held entry is one of them, selected, while it reloads.
+  _entrySelect(options) {
     const select = el("select");
     select.dataset.focusKey = "entry";
     select.setAttribute("aria-label", this._t("panel_entry"));
-    for (const item of entries) {
-      const option = el("option", null, item.title || item.entry_id);
-      option.value = item.entry_id;
-      option.selected = item.entry_id === entry?.entry_id;
+    for (const item of options) {
+      const option = el("option", null, item.label);
+      option.value = item.value;
+      option.selected = item.selected;
       select.append(option);
     }
     const busy = () => {

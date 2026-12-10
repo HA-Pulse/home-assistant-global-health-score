@@ -57,6 +57,18 @@ export function unlistedEntry(search, entryIds) {
   return named && !entryIds.includes(named) ? named : null;
 }
 
+// The entry selector's options: the listed entries, plus the drawn entry while it is held through its reload (it
+// left the list for a moment), so the selected choice is always the entry the page draws.
+export function entryOptions(entries, entry) {
+  const options = entries.map((item) => ({
+    value: item.entry_id, label: item.title || item.entry_id, selected: item.entry_id === entry?.entry_id,
+  }));
+  if (entry && !entries.some((item) => item.entry_id === entry.entry_id)) {
+    options.unshift({ value: entry.entry_id, label: entry.title || entry.entry_id, selected: true });
+  }
+  return options;
+}
+
 // Which page a URL shows, the URL to put in its place when it is not the page's own URL (else null), and whether
 // the page shows "this entry is not loaded" instead of its content.
 // - Home Assistant builds the gear link of an integration entry from `config_panel_domain` as

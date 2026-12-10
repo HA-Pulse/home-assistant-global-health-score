@@ -14,7 +14,7 @@ const BAND_COLOR = { healthy: "var(--hg-accent)", attention: "var(--hg-warn)", c
 const KIND_ICON = { tip: "bulb", info: "info" };
 
 // ctx.state (kept per page by the shell): which tiles are open, whether "Sensor text" is open, for which entry.
-function pageState(ctx) {
+export function pageState(ctx) {
   const state = ctx.state;
   state.expanded ??= new Set();
   if (ctx.entry?.entry_id !== state.entryId) {
