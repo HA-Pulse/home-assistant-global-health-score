@@ -32,16 +32,8 @@ from ..options_schema import (
     sorted_entries,
     validate_options,
 )
-from .actions import (
-    ActionContext,
-    ActionError,
-    ActionLog,
-    async_get_action_log,
-    async_run_action,
-)
-
-# P2 makes the entry lookup public (`api.async_entry_context`); switch at the rebase onto P2.
-from .api import _haghs_entry
+from .actions import ActionContext, ActionError, ActionLog, async_run_action
+from .api import async_entry_context
 
 ACTION = "options"
 # A field the form schema refuses (wrong type, out of range, unknown key): the fixed error code of SPEC D.2.
@@ -70,9 +62,10 @@ async def _async_entry_context(
     waits for that reload, so no change lands between the unload and the new setup. If the reload does not end within
     `RELOAD_WAIT_S`, the third value is False (`set` refuses with `busy`; `get` answers with the entry as it is).
     """
-    entry = _haghs_entry(hass, connection, msg)
-    if entry is None:
+    context = await async_entry_context(hass, connection, msg, require_loaded=False)
+    if context is None:
         return None
+    entry = context.entry
     settled = True
     if entry.setup_lock.locked():
         try:
@@ -83,7 +76,7 @@ async def _async_entry_context(
     if entry.disabled_by is not None:
         connection.send_error(msg["id"], "not_loaded", "The HAGHS entry is disabled")
         return None
-    return entry, await async_get_action_log(hass, entry.entry_id), settled
+    return entry, context.log, settled
 
 
 def _form_input(values: Mapping[str, Any]) -> dict[str, Any]:

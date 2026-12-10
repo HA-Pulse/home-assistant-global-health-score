@@ -55,7 +55,8 @@ async def _client(hass: HomeAssistant, hass_ws_client, token: str | None = None)
     client = await (hass_ws_client(hass) if token is None else hass_ws_client(hass, token))
     hass.config.components.add("frontend")
     hass.http.async_register_static_paths = AsyncMock()
-    # P2 registers every package's COMMANDS; until then the tests register them.
+    # The panel's setup registers every package's COMMANDS (api.PACKAGE_MODULES); an entry whose setup fails never
+    # reaches it, so the tests register them themselves (test_panel_shell.py covers the registration).
     for command in options_api.COMMANDS:
         websocket_api.async_register_command(hass, command)
     return client
@@ -388,7 +389,7 @@ async def test_a_disabled_entry_is_not_loaded(
     assert response["error"] == {"code": "not_loaded", "message": "The HAGHS entry is disabled"}
     ERROR.validate(response["error"])
     assert dict(entry.options) == options
-    assert entry.entry_id not in hass.data.get(actions.DATA_ACTION_LOGS, {})  # nothing logged
+    assert _log(hass, entry) == []  # nothing logged
 
 
 async def test_a_change_during_a_reload_waits_for_it(hass: HomeAssistant, hass_ws_client) -> None:
