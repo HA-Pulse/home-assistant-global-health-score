@@ -101,7 +101,19 @@ Files changed: `custom_components/haghs/config_flow.py`,
 `tests/js/shell-router.test.mjs`, `tests/js/shell-ws.test.mjs`,
 `tests/js/shell-pages.test.mjs` (all new), `CHANGELOG.md`.
 
-### Panel settings: read and save the options (Python part)
+### Panel settings: the options in the panel
+
+New Settings tab in the HAGHS panel (`/haghs/settings`): every option of the
+options dialog, with the dialog's names and descriptions, in six sections
+(Ignore, Zombies & stale, Backup, Measurement, Integrations, Panel), each with
+its own address `/haghs/settings?section=<id>`; a list on the left on a
+desktop, chips on a phone. Switches, choices and lists save on change, numbers
+and texts on Enter or when the field is left, one change after the other;
+"saved ✓" or the error shows next to the field. The conditional ignore labels
+and their helper are held on the page with the "both or neither" error and
+saved together once both or neither are set. HAGHS entries that are not
+loaded are listed on the page and open their settings, with a note that the
+entry is not loaded. Typing survives the page's live updates.
 
 Two new administrator-only WebSocket commands for the settings page of the
 panel. `haghs/options/get` returns the options form of an entry (values,
@@ -122,14 +134,23 @@ work for an entry that is not loaded (setup error, setup retry, unloaded):
 the options are stored as the options flow stores them and take effect at the
 entry's next setup; a disabled entry has no settings, as in Home Assistant.
 **Behaviour change:** while the HAGHS panel is registered, the gear of a
-HAGHS entry on Settings > Devices & services opens the panel for that entry
-instead of the options dialog (Home Assistant still opens the options dialog
+HAGHS entry on Settings > Devices & services opens the panel's Settings for
+that entry instead of the options dialog (Home Assistant still opens the options dialog
 for an entry with a setup problem, and always when the panel could not be
 registered). The options flow is unchanged.
 Files changed: `custom_components/haghs/panel/options_api.py` (new),
 `custom_components/haghs/panel/__init__.py`,
 `custom_components/haghs/panel/api.py` (docstring),
-`custom_components/haghs/options_schema.py`, `tests/test_panel.py`,
+`custom_components/haghs/panel/frontend/pages/settings.js`,
+`custom_components/haghs/panel/frontend/haghs-panel.js` (no "reloading"
+banner for an entry that is not loaded),
+`custom_components/haghs/panel/frontend/styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`custom_components/haghs/options_schema.py`, `docs/cards.md`,
+`tests/test_panel.py`, `tests/test_panel_shell.py`,
+`tests/js/shell-pages.test.mjs`, `tests/js/settings.test.mjs` (new),
+`tests/js/settings-render.test.mjs` (new),
 `tests/test_panel_options.py` (new),
 `tests/test_panel_options_flow_parity.py` (new),
 `tests/test_panel_options_states.py` (new),
