@@ -4,7 +4,7 @@
 // the card is off. The logic lives in export-model.js; this module only draws.
 import { el } from "../dom.js";
 import {
-  KINDS, copyText, csvEmpty, downloadFile, errorText, exportState, isLoading, load, markCopied, needsLoad,
+  KINDS, copyText, csvEmpty, cycleOf, downloadFile, errorText, exportState, isLoading, load, markCopied, needsLoad,
   preview, ready, retry, waitForSnapshot,
 } from "./export-model.js";
 
@@ -42,11 +42,11 @@ const STYLE = `
 
 export function render(ctx) {
   const state = exportState(ctx.state, ctx.entry?.entry_id ?? null);
-  const rev = ctx.snapshot?.rev;
+  const cycle = cycleOf(ctx.snapshot);
   const wait = waitForSnapshot(ctx.status, ctx.snapshot);
   for (const [kind, slot] of Object.entries(state.slots)) {
-    if (!wait && needsLoad(slot, rev)) {
-      void load(slot, kind, ctx.call, rev).then((changed) => {
+    if (!wait && needsLoad(slot, cycle)) {
+      void load(slot, kind, ctx.call, cycle).then((changed) => {
         if (changed) ctx.redraw();
       });
     }
@@ -99,7 +99,7 @@ function body(ctx, kind, slot) {
     box.append(el("span", null, errorText(ctx.t, slot.error)), again);
     return box;
   }
-  const shown = preview(slot.text);
+  const shown = preview(slot.text, { csv: kind === "csv" });
   const wrap = el("div");
   const pre = el("pre", null, shown.text);
   pre.tabIndex = 0; // scrollable with the keyboard

@@ -104,11 +104,16 @@ _HISTORY_POINT_FIELDS = ("t", "global", "hardware", "application")
 _HISTORY_MOVE_FIELDS = ("t", "from", "to", "kind")
 _HISTORY_REASON_FIELDS = ("source", "before", "after", "count_before", "count_after")
 # CSV columns that carry text; a cell starting with one of these characters gets a leading apostrophe, so a
-# spreadsheet does not read it as a formula (OWASP CSV injection). Numbers and timestamps stay as they are.
+# spreadsheet does not read it as a formula (OWASP CSV injection). Numbers stay as they are; `since` is guarded
+# too: an ISO time starts with a digit and stays, a value that could not be parsed is passed on as it is.
 _CSV_TEXT_COLUMNS = frozenset(
-    {"entity_id", "name", "domain", "integration", "device", "area", "reason"}
+    {"entity_id", "name", "domain", "integration", "device", "area", "reason", "since"}
 )
 _CSV_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+# How much of its ID a device without a name shows ("unnamed device 1a2b3c").
+UNNAMED_DEVICE_ID_CHARS = 6
+# A failed lookup of HAGHS's own version is logged as a warning once per process.
+_VERSION_WARNED = False
 
 
 def _load_history_module() -> ModuleType | None:
@@ -161,6 +166,9 @@ class Names:
         return f"{kind}_{self._number(kind, original):03d}"
 
     def device(self, device_id: str | None, name: str | None) -> str | None:
+        if not self.anonymize and name is None and device_id is not None:
+            # A real device without a name: never shown like the zombies without any device.
+            return f"unnamed device {device_id[:UNNAMED_DEVICE_ID_CHARS]}"
         return self._other("device", device_id, name)
 
     def area(self, area_id: str | None, name: str | None) -> str | None:
@@ -175,15 +183,25 @@ class Names:
     def pattern(self, pattern: str | None) -> str | None:
         return self._other("pattern", pattern, pattern)
 
-    def _order(self, item: dict[str, Any]) -> str:
-        return hashlib.sha256(f"{self._salt}\0{item['entity_id']}".encode()).hexdigest()
+    def _hash(self, *parts: Any) -> str:
+        """The salted, name-independent order: a hash of the original key with the HAGHS entry ID as salt
+        (stable from export to export, and not to be recomputed from known IDs without the salt)."""
+        key = "\0".join(str(part) for part in (self._salt, *parts))
+        return hashlib.sha256(key.encode()).hexdigest()
+
+    def ordered(self, rows: list[Any], key: Callable[[Any], tuple[Any, ...]]) -> list[Any]:
+        """Anonymized, rows in the salted hash order of their key; with names, as they came. The snapshot sorts
+        its lists by real names or IDs, and pseudonyms are numbered as the rows come, so listing (and numbering)
+        in the snapshot's order would hint at that alphabet."""
+        if not self.anonymize:
+            return rows
+        return sorted(rows, key=lambda row: self._hash(*key(row)))
 
     def prime(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Number the zombies first, so the report and the CSV of one cycle agree, and return them in the order
-        to list them. The snapshot sorts by the real names, so anonymized numbers and rows in that order would
-        hint at the alphabet of the names: anonymized, both follow a hash of the entity ID with the HAGHS entry
-        ID as salt (stable from export to export); with names, the snapshot's order stays."""
-        ordered = sorted(items, key=self._order)
+        to list them (see `ordered`). Pseudonyms of the other sections follow in their own hash order, after the
+        zombies'; the same object keeps one pseudonym in every section."""
+        ordered = sorted(items, key=lambda item: self._hash(item["entity_id"]))
         for item in ordered:
             self.entity_id(item["entity_id"])
             self.device(item["device_id"], item["device_name"])
@@ -289,7 +307,10 @@ def _exclusion(hass: HomeAssistant, row: dict[str, Any], names: Names) -> dict[s
         "kind": kind,
         "via": row["via"],
         "name": name,
-        "entity_ids": [names.entity_id(entity_id) for entity_id in row["entity_ids"]],
+        "entity_ids": [
+            names.entity_id(entity_id)
+            for entity_id in names.ordered(row["entity_ids"], lambda entity_id: (entity_id,))
+        ],
         "label": names.label(row["label_id"], row["label_name"]),
         "pattern": names.pattern(row["pattern"]),
         "helper": names.entity_id(row["helper"]) if row["helper"] else None,
@@ -297,6 +318,19 @@ def _exclusion(hass: HomeAssistant, row: dict[str, Any], names: Names) -> dict[s
         "would_count": row["would_count"],
         "set_by": row["set_by"],
     }
+
+
+def _exclusion_key(row: dict[str, Any]) -> tuple[Any, ...]:
+    """What one exclusion row stands for (IDs only, never a name): the key of its salted hash order."""
+    return (
+        row["kind"],
+        row["via"],
+        row["target_id"],
+        row["label_id"],
+        row["pattern"],
+        row["helper"],
+        *sorted(row["entity_ids"]),
+    )
 
 
 def _update(row: dict[str, Any], names: Names) -> dict[str, Any]:
@@ -324,7 +358,8 @@ def report_data(
     snapshot_zombies = snapshot["zombies"]
     items = names.prime(snapshot_zombies["items"])
     gains = _device_gains(snapshot_zombies)
-    exclusions = snapshot["exclusions"]["items"]
+    exclusions = names.ordered(snapshot["exclusions"]["items"], _exclusion_key)
+    updates = names.ordered(snapshot["updates"], lambda row: (row["entity_id"],))
     result: dict[str, Any] = {
         "format": REPORT_FORMAT,
         "generated_at": generated_at,
@@ -359,7 +394,7 @@ def report_data(
             "items": [_exclusion(hass, row, names) for row in exclusions[:REPORT_LIST_CAP]],
         },
         "coverage": snapshot["coverage"],
-        "updates": [_update(row, names) for row in snapshot["updates"]],
+        "updates": [_update(row, names) for row in updates],
         "backup": {"status": snapshot["backup"]["status"]},
     }
     if history is not None:
@@ -376,6 +411,17 @@ def _pick(item: Any, fields: tuple[str, ...]) -> dict[str, Any]:
         for key in fields
         if key in item and (item[key] is None or isinstance(item[key], (str, int, float)))
     }
+
+
+def _history_shape_error(history: Any) -> str | None:
+    """Why a provider's answer is not `haghs-history/1` at the top (a dict whose lists are lists), or None."""
+    if not isinstance(history, dict):
+        return f"a {type(history).__name__}, not a dict"
+    for key in ("points", "moves"):
+        value = history.get(key)
+        if value is not None and not isinstance(value, list):
+            return f"{key} is a {type(value).__name__}, not a list"
+    return None
 
 
 def _history_fields(history: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
@@ -679,11 +725,19 @@ async def async_notes(hass: HomeAssistant) -> dict[str, str]:
 
 
 async def async_versions(hass: HomeAssistant) -> dict[str, str | None]:
+    """HAGHS's and Home Assistant's versions; HAGHS's is None if its own integration cannot be looked up (the
+    report shows "-", and the first failure of a process is logged as a warning with its traceback)."""
+    global _VERSION_WARNED
     try:
         integration = await async_get_integration(hass, DOMAIN)
         haghs = str(integration.version) if integration.version is not None else None
-    except Exception:  # the report is still useful without the version
-        _LOGGER.debug("HAGHS: integration version not available", exc_info=True)
+    except Exception:  # the report stays useful without the version
+        if not _VERSION_WARNED:
+            _VERSION_WARNED = True
+            _LOGGER.warning(
+                "HAGHS export: the HAGHS version could not be read, the AI report shows none",
+                exc_info=True,
+            )
         haghs = None
     return {"haghs": haghs, "home_assistant": HA_VERSION}
 
@@ -726,13 +780,16 @@ async def ws_report(
     # the history is read. A history that fails or has the wrong shape never sinks the report: it goes without.
     try:
         history = await async_history(hass, context.entry.entry_id)
-        if history is not None:
-            if not isinstance(history, dict):
-                raise TypeError(f"history is a {type(history).__name__}, not a dict")
-            history = _history_fields(history)
-    except Exception as err:
+    except Exception:
         _LOGGER.warning(
-            "HAGHS export: the history could not be read, the AI report goes without it: %r", err
+            "HAGHS export: the history could not be read, the AI report goes without it",
+            exc_info=True,
+        )
+        history = None
+    if history is not None and (problem := _history_shape_error(history)) is not None:
+        _LOGGER.warning(
+            "HAGHS export: the history has the wrong shape (%s), the AI report goes without it",
+            problem,
         )
         history = None
     try:

@@ -34,7 +34,7 @@ export const COPIED_MS = 2000;
 const BOM = "﻿";
 
 function newSlot() {
-  // `key`: what was asked for last (anonymize + snapshot rev); `shownKey`: what `text`/`error` belong to.
+  // `key`: what was asked for last (anonymize + snapshot cycle); `shownKey`: what `text`/`error` belong to.
   return { anonymize: true, key: null, shownKey: null, text: null, filename: null, error: null, copied: null, timer: null };
 }
 
@@ -48,9 +48,15 @@ export function exportState(state, entryId) {
   return state;
 }
 
-// The file to show: anonymized or not, from the result with this snapshot rev (a new cycle reads it again).
+// The file to show: anonymized or not, from the result of this snapshot cycle (`cycleOf`; a new one reads it again).
 export function wantedKey(slot, rev) {
   return `${slot.anonymize ? "anon" : "names"}:${rev ?? "-"}`;
+}
+
+// What a card's file belongs to: the snapshot's rev and its calculation time. A reloaded coordinator counts its
+// revs from 1 again, so the rev alone could match a file of the coordinator before.
+export function cycleOf(snapshot) {
+  return snapshot ? `${snapshot.rev ?? "-"}@${snapshot.computed_at ?? "-"}` : undefined;
 }
 
 export function needsLoad(slot, rev) {
@@ -112,15 +118,35 @@ export function retry(slot) {
   slot.key = null;
 }
 
-// The first lines of the file and whether there is more.
-export function preview(text, lines = PREVIEW_LINES) {
-  const all = String(text ?? "").replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
-  return { text: all.slice(0, lines).join("\n"), cut: all.length > lines, lines: all.length };
+// The records of a CSV (RFC 4180): a line break inside a quoted field belongs to its record. Line ends become "\n".
+export function csvRecords(text) {
+  const records = [];
+  let current = "";
+  let quoted = false;
+  const body = String(text ?? "").replace(/\r\n/g, "\n");
+  for (const char of body) {
+    if (char === '"') quoted = !quoted; // a doubled quote inside a field toggles twice
+    if (char === "\n" && !quoted) {
+      records.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  if (current !== "") records.push(current);
+  return records;
 }
 
-// A CSV with only its header line: no zombies.
+// The first lines of the file (records of a CSV, never cut inside one) and whether there is more; `lines` counts
+// what the preview counts.
+export function preview(text, { csv = false, limit = PREVIEW_LINES } = {}) {
+  const all = csv ? csvRecords(text) : String(text ?? "").replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
+  return { text: all.slice(0, limit).join("\n"), cut: all.length > limit, lines: all.length };
+}
+
+// A CSV with only its header record: no zombies.
 export function csvEmpty(text) {
-  return preview(text).lines <= 1;
+  return preview(text, { csv: true }).lines <= 1;
 }
 
 export function errorText(t, error) {

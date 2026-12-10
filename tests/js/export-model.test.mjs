@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  COPIED_MS, KINDS, PREVIEW_LINES, copyText, csvEmpty, downloadFile, errorText, exportState, isLoading, load,
+  COPIED_MS, KINDS, PREVIEW_LINES, copyText, csvEmpty, csvRecords, cycleOf, downloadFile, errorText, exportState,
+  isLoading, load,
   markCopied, needsLoad, preview, ready, retry, waitForSnapshot, wantedKey,
 } from "../../custom_components/haghs/panel/frontend/pages/export-model.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
@@ -179,6 +180,35 @@ test("the preview shows the first lines and says when there is more", () => {
   assert.deepEqual(preview("a\nb\n"), { text: "a\nb", cut: false, lines: 2 });
   assert.equal(csvEmpty("entity_id,name,domain\r\n"), true);
   assert.equal(csvEmpty("entity_id\r\nsensor.a\r\n"), false);
+});
+
+test("the CSV preview counts records, not lines, and never cuts inside a record", () => {
+  const rows = Array.from({ length: PREVIEW_LINES }, (_, n) => `sensor.entity_${n},"Name ${n}"`);
+  rows[PREVIEW_LINES - 1] = `sensor.last,"Bob's ""heater"", hall\r\nline two"`;
+  const text = ["entity_id,name", ...rows].join("\r\n") + "\r\n";
+  assert.equal(csvRecords(text).length, PREVIEW_LINES + 1);
+  const shown = preview(text, { csv: true });
+  assert.equal(shown.lines, PREVIEW_LINES + 1, "the header and 40 records, although 42 physical lines");
+  assert.equal(shown.cut, true);
+  assert.ok(shown.text.endsWith(`sensor.entity_${PREVIEW_LINES - 2},"Name ${PREVIEW_LINES - 2}"`));
+  const whole = preview(text, { csv: true, limit: PREVIEW_LINES + 1 });
+  assert.equal(whole.cut, false);
+  assert.ok(whole.text.endsWith(`sensor.last,"Bob's ""heater"", hall\nline two"`), "the record stays whole");
+  assert.equal(csvEmpty(`entity_id,name\r\n`), true);
+  assert.equal(csvEmpty(`entity_id,name\r\n"a\r\nb",c\r\n`), false);
+  assert.equal(preview(text).lines, PREVIEW_LINES + 2, "the report preview still counts lines");
+});
+
+test("a reloaded coordinator with the same rev reads again: the cycle carries the calculation time", () => {
+  const slot = exportState({}, "home").slots.report;
+  const before = cycleOf({ rev: 1, computed_at: "2026-12-10T10:00:00+00:00" });
+  const after = cycleOf({ rev: 1, computed_at: "2026-12-10T10:05:00+00:00" });
+  assert.notEqual(before, after);
+  slot.key = wantedKey(slot, before);
+  assert.equal(needsLoad(slot, before), false);
+  assert.equal(needsLoad(slot, after), true);
+  assert.equal(cycleOf(null), undefined);
+  assert.equal(cycleOf({ rev: 2 }), "2@-");
 });
 
 test("Copy uses the clipboard API where it exists", async () => {

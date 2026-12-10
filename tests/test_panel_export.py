@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import csv
 import io
 import json
@@ -573,9 +574,17 @@ async def test_a_missing_note_text_shows_its_key(hass: HomeAssistant, freezer) -
     assert "- export_note_computed\n" in markdown
 
 
-async def test_failing_translations_leave_the_notes_as_keys(hass: HomeAssistant) -> None:
-    with patch.object(export, "async_get_translations", AsyncMock(side_effect=RuntimeError("x"))):
+async def test_failing_translations_leave_the_notes_as_keys(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    failure = RuntimeError("x")
+    with patch.object(export, "async_get_translations", AsyncMock(side_effect=failure)):
         assert await export.async_notes(hass) == {}
+    records = [record for record in caplog.records if record.name == export.__name__]
+    assert [(record.levelno, record.getMessage()) for record in records] == [
+        (logging.WARNING, "HAGHS: Failed to load the export texts")
+    ]
+    assert records[0].exc_info[1] is failure
 
 
 async def test_versions_name_haghs_and_home_assistant(hass: HomeAssistant) -> None:
@@ -901,6 +910,12 @@ async def test_a_failing_history_never_sinks_the_report(
     warnings = [record for record in caplog.records if record.name == export.__name__]
     assert [record.levelno for record in warnings] == [logging.WARNING]
     assert "the AI report goes without it" in warnings[0].getMessage()
+    if provider.side_effect is not None:  # an unexpected failure keeps its traceback
+        assert warnings[0].exc_info is not None
+        assert warnings[0].exc_info[1] is provider.side_effect
+    else:  # a wrong shape is named in the message, without a traceback
+        assert warnings[0].exc_info is None
+        assert "wrong shape" in warnings[0].getMessage()
 
 
 async def test_names_are_no_autolinks_and_no_strikethrough(hass: HomeAssistant, freezer) -> None:
@@ -933,9 +948,22 @@ async def test_pseudonym_numbers_do_not_follow_the_alphabet_of_the_names(
     hass: HomeAssistant, freezer
 ) -> None:
     """Two zombies, their devices and their areas swap places in the alphabet: the anonymized exports stay the
-    same (numbers, rows, groups), while the lists with names follow the new names."""
+    same (numbers, rows, groups), while the lists with names follow the new names. The exclusion and update
+    rows, which the snapshot sorts by real ID, are numbered and listed in the same salted order, and one label
+    or pattern keeps one pseudonym in every row."""
     freezer.move_to(pf.FROZEN)
-    coord = await pf._instance(hass, healthy=20)
+    quiet = lr.async_get(hass).async_create("Quiet").label_id
+    coord = await pf._instance(
+        hass,
+        healthy=20,
+        options={CONF_IGNORE_LABELS: [quiet], CONF_IGNORE_PATTERNS: ["sensor.*_hidden"]},
+    )
+    for entity_id in ("sensor.alpha_quiet", "sensor.zeta_quiet"):
+        pf.zombie(hass, entity_id, labels={quiet})
+    for entity_id in ("sensor.alpha_hidden", "sensor.zeta_hidden"):
+        pf.zombie(hass, entity_id)
+    pf.pending_update(hass, "update.alpha_firmware", "1.0", "1.1", coord)
+    pf.pending_update(hass, "update.zeta_firmware", "2.0", "2.1", coord)
     dev_reg = dr.async_get(hass)
     first = pf._device(hass, "first_box")
     second = pf._device(hass, "second_box")
@@ -972,6 +1000,55 @@ async def test_pseudonym_numbers_do_not_follow_the_alphabet_of_the_names(
     assert anonymized_zombies_after == anonymized_zombies
     assert len(anonymized_zombies["groups"]["device"]) == 2
     assert len(anonymized_zombies["groups"]["area"]) == 2
+
+    # Exclusions and updates: the anonymized rows do not depend on the snapshot's (alphabetical) order.
+    entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
+    snapshot = export.build_snapshot(hass, entry, coord, None)
+    assert [row["entity_ids"] for row in snapshot["exclusions"]["items"]] == [
+        ["sensor.alpha_hidden"],
+        ["sensor.alpha_quiet"],
+        ["sensor.zeta_hidden"],
+        ["sensor.zeta_quiet"],
+    ]
+    assert [row["entity_id"] for row in snapshot["updates"]] == [
+        "update.alpha_firmware",
+        "update.zeta_firmware",
+    ]
+    reversed_snapshot = copy.deepcopy(snapshot)
+    for rows in (
+        reversed_snapshot["zombies"]["items"],
+        reversed_snapshot["exclusions"]["items"],
+        reversed_snapshot["updates"],
+    ):
+        rows.reverse()
+
+    def anonymized(source: dict[str, Any]) -> dict[str, Any]:
+        return export.report_data(
+            hass,
+            source,
+            coord.data,
+            export.Names(True, salt=pf.HAGHS_ENTRY),
+            versions=VERSIONS,
+            generated_at="2026-12-10T00:00:00+00:00",
+            history=None,
+        )
+
+    report = anonymized(snapshot)
+    assert anonymized(reversed_snapshot) == report
+    assert report["zombies"] == anonymized_zombies_after
+    exclusions = report["exclusions"]["items"]
+    assert len(exclusions) == 4
+    labels = {row["label"] for row in exclusions if row["kind"] == "label"}
+    patterns = {row["pattern"] for row in exclusions if row["kind"] == "pattern"}
+    assert labels == {"label_001"}, "one label, one pseudonym in both rows"
+    assert patterns == {"pattern_001"}, "one pattern, one pseudonym in both rows"
+    updates = [(row["installed"], row["entity_id"]) for row in report["updates"]]
+    # Listed in pseudonym order and numbered after the zombies (001, 002), so the CSV numbers the zombies alike.
+    numbers = [row["entity_ids"][0] for row in exclusions]
+    assert numbers == sorted(numbers)
+    assert set(numbers) == {f"sensor.entity_{n:03d}" for n in range(3, 7)}
+    assert [entity_id for _, entity_id in updates] == ["update.entity_007", "update.entity_008"]
+    assert {installed for installed, _ in updates} == {"1.0", "2.0"}
 
 
 def test_fixed_tokens_in_zombie_groups_and_exclusions_cannot_break_a_line() -> None:
@@ -1012,3 +1089,76 @@ def test_fixed_tokens_in_zombie_groups_and_exclusions_cannot_break_a_line() -> N
         "- counts: label 1",
         "- label # heading: Quiet; set by user \\`tick\\` next",
     ]
+
+
+# --- Review round 2 (PR #282) ---------------------------------------------------------------------------------
+
+
+async def test_a_device_without_a_name_is_not_shown_as_no_device(
+    hass: HomeAssistant, freezer
+) -> None:
+    """With names, a real device that has no name shows as "unnamed device" with the start of its ID, so it is
+    never mistaken for the zombies without any device."""
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(hass, healthy=20)
+    dev_reg = dr.async_get(hass)
+    nameless = dev_reg.async_get_or_create(
+        config_entry_id=pf.SOURCE_ENTRY, identifiers={("t", "nameless")}
+    )
+    nameless = dev_reg.async_update_device(
+        nameless.id, name=None
+    )  # HA names it after the entry first
+    assert nameless.name is None
+    assert nameless.name_by_user is None
+    pf.zombie(hass, "sensor.on_nameless", nameless.id)
+    pf.zombie(hass, "sensor.without_device")
+    await pf.cycle(coord)
+    label = f"unnamed device {nameless.id[: export.UNNAMED_DEVICE_ID_CHARS]}"
+    markdown = (await build(hass, coord, anonymize=False))["markdown"]
+    assert f"- device {label}: 1," in markdown
+    assert markdown.count("- no device: 1,") == 1
+    groups = data_block(markdown)["zombies"]["groups"]["device"]
+    assert sorted(str(group["name"]) for group in groups) == sorted([label, "None"])
+    rows = csv_rows(export.build_zombies_csv(hass, coord, anonymize=False)["csv"])
+    devices = {row[0]: row[4] for row in rows[1:]}
+    assert devices == {"sensor.on_nameless": label, "sensor.without_device": ""}
+    anonymized = data_block((await build(hass, coord))["markdown"])["zombies"]["groups"]["device"]
+    assert sorted(str(group["name"]) for group in anonymized) == ["None", "device_001"]
+
+
+def test_a_since_that_is_no_time_gets_the_formula_guard_too() -> None:
+    row = {
+        "entity_id": "sensor.x",
+        "name": "x",
+        "domain": "sensor",
+        "integration": "test_platform",
+        "device": None,
+        "area": None,
+        "reason": "unavailable",
+        "since": '=HYPERLINK("http://evil.example")',
+        "group_gain": 0,
+    }
+    assert export.csv_cells(row)[export.CSV_HEADER.index("since")] == (
+        '\'=HYPERLINK("http://evil.example")'
+    )
+    row["since"] = "2026-12-09T02:00:00-08:00"
+    assert export.csv_cells(row)[export.CSV_HEADER.index("since")] == "2026-12-09T02:00:00-08:00"
+
+
+async def test_a_failing_version_lookup_warns_once_with_its_traceback(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    failure = RuntimeError("integration lookup failed")
+    with (
+        patch.object(export, "_VERSION_WARNED", False),
+        patch.object(export, "async_get_integration", AsyncMock(side_effect=failure)),
+    ):
+        assert (await export.async_versions(hass))["haghs"] is None
+        assert (await export.async_versions(hass))["haghs"] is None
+    records = [record for record in caplog.records if record.name == export.__name__]
+    assert [(record.levelno, record.exc_info[1]) for record in records] == [
+        (logging.WARNING, failure)
+    ]
+    assert records[0].getMessage() == (
+        "HAGHS export: the HAGHS version could not be read, the AI report shows none"
+    )

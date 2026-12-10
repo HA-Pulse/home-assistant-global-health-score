@@ -173,3 +173,34 @@ test("a new cycle keeps the last files on screen with Copy and Download until th
   assert.equal(buttons.length, 4);
   assert.ok(buttons.every((node) => node.disabled === false));
 });
+
+test("after an entry reload the same rev with a new calculation time reads both files again", async () => {
+  const { render } = await import(new URL("pages/export.js", FRONTEND));
+  const { ctx, calls } = context({
+    "haghs/export/report": { markdown: "# HAGHS report\n", filename: "r.md" },
+    "haghs/export/zombies_csv": { csv: "entity_id\r\n", filename: "z.csv" },
+  });
+  ctx.snapshot = { rev: 1, computed_at: "2026-12-10T10:00:00+00:00" };
+  withDocument(() => render(ctx));
+  await new Promise((resolve) => setImmediate(resolve));
+  withDocument(() => render(ctx));
+  assert.equal(calls.length, 2);
+  ctx.snapshot = { rev: 1, computed_at: "2026-12-10T10:05:00+00:00" }; // the new coordinator's first cycle
+  withDocument(() => render(ctx));
+  assert.equal(calls.length, 4);
+});
+
+test("the CSV card counts records in its preview note", async () => {
+  const { render } = await import(new URL("pages/export.js", FRONTEND));
+  const rows = Array.from({ length: 41 }, (_, n) => `sensor.entity_${n},"two\r\nlines"`);
+  const { ctx } = context({
+    "haghs/export/report": { markdown: "# HAGHS report\n", filename: "r.md" },
+    "haghs/export/zombies_csv": { csv: ["entity_id,name", ...rows].join("\r\n") + "\r\n", filename: "z.csv" },
+  });
+  withDocument(() => render(ctx));
+  await new Promise((resolve) => setImmediate(resolve));
+  const drawn = withDocument(() => render(ctx));
+  assert.ok(drawn.texts().includes(format(EN, "panel_export_preview_cut", { count: 42 })));
+  const csv = drawn.find((node) => node.tag === "pre")[1].textContent;
+  assert.ok(csv.endsWith(`sensor.entity_38,"two\nlines"`), "40 whole records: the header and 39 rows");
+});
