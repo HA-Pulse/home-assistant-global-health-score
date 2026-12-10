@@ -666,6 +666,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.cycle_zombies: dict[str, dict[str, str | None]] = {}
         self.cycle_zombie_denominator = 0
         self.cycle_updates: dict[str, bool] = {}
+        # Whether the result's zombie detection waited for the start (the registries may be ready by now).
+        self.cycle_zombies_deferred = False
+        self._attempt_zombies_deferred = False
         # Which hardware components the result measured, and which pillars fell back (for the coverage tiles).
         self.cycle_measured: dict[str, bool] = {}
         self.cycle_fallbacks: frozenset[str] = frozenset()
@@ -988,8 +991,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.cycle_zombies = self._attempt_zombies
             self.cycle_zombie_denominator = self._zombie_denominator
             self.cycle_updates = self._attempt_updates
+            self.cycle_zombies_deferred = self._attempt_zombies_deferred
         else:
             self.cycle_zombies, self.cycle_zombie_denominator, self.cycle_updates = {}, 0, {}
+            self.cycle_zombies_deferred = False
 
     def _pillar_failed(self, name: str) -> bool:
         """Whether *name* fell back to its neutral result in the current update attempt."""
@@ -1649,6 +1654,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # be missing, producing false positives right after boot (#13).
         self._zombie_denominator = 0
         self._attempt_zombies = {}
+        self._attempt_zombies_deferred = not self._registries_ready
         if not self._registries_ready:
             _LOGGER.debug("HAGHS: HA still starting up — deferring zombie detection")
             return [], 0, 0, {}, [], 0, {}, {}, {}, {}, {}

@@ -284,6 +284,71 @@ async def test_coverage_tiles(hass: HomeAssistant, freezer) -> None:
     assert {status[c] for c in ("cpu", "zombies", "integrations")} == {"deferred"}
 
 
+async def test_coverage_follows_the_result_shown(hass: HomeAssistant, freezer) -> None:
+    """Every tile of a pillar fails with its pillar, and the zombie tile keeps the start deferral of the result
+    shown even once the registries are ready (code review on PR 277)."""
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(hass, healthy=5)
+    coord.stale_watch_labels = {"watch"}
+    hass.states.async_set("binary_sensor.rpi_power_status", "on")
+    await pf.cycle(coord)
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    late = ("stale", "dead_devices", "empty_devices", "zombie_reasons")
+    assert {status[c] for c in (*late, "power")} == {"measured"}
+
+    with patch.object(
+        HaghsDataUpdateCoordinator, "_calc_config_audit", side_effect=RuntimeError("pillar")
+    ):
+        await pf.cycle(coord)
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    assert {status[c] for c in late} == {"failed"}
+    assert status["power"] == "measured"
+
+    with patch.object(
+        HaghsDataUpdateCoordinator, "_async_calc_hardware", side_effect=RuntimeError("pillar")
+    ):
+        await pf.cycle(coord)
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    assert status["power"] == "failed"
+    assert {status[c] for c in late} == {"measured"}
+
+    with patch.object(
+        HaghsDataUpdateCoordinator, "_build_rec_flags", side_effect=RuntimeError("late failure")
+    ):
+        await pf.cycle(coord)
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    assert {status[c] for c in (*late, "power")} == {"failed"}
+
+    coord._registries_ready = False
+    await pf.cycle(coord)
+    coord._registries_ready = True  # ready now, but the result shown still waited for the start
+    tiles = {tile["check"]: tile for tile in snapshot.coverage(hass, coord)}
+    assert tiles["zombies"] == {
+        "check": "zombies",
+        "status": "deferred",
+        "detail": None,
+        "reason_key": "start",
+    }
+    await pf.cycle(coord)
+    tiles = {tile["check"]: tile for tile in snapshot.coverage(hass, coord)}
+    assert tiles["zombies"]["status"] == "measured"
+
+
+async def test_integration_health_entities_never_would_count(hass: HomeAssistant, freezer) -> None:
+    """The zombie check skips integration health sensors, so removing their exclusion costs no points."""
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(hass, healthy=5, options={"ignore_patterns": ["sensor.excluded_*"]})
+    pf.zombie(hass, "sensor.excluded_plug")
+    pf.zombie(hass, "sensor.excluded_integration_health")
+    await pf.cycle(coord)
+    entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
+    rows = {
+        row["name"]: row["would_count"]
+        for row in snapshot.exclusions(hass, entry, coord, None)["items"]
+    }
+    assert rows == {"sensor.excluded_plug": True, "sensor.excluded_integration_health": False}
+
+
 async def test_updates_and_backup(hass: HomeAssistant, freezer) -> None:
     freezer.move_to(pf.FROZEN)
     coord = await pf._instance(hass, healthy=5)

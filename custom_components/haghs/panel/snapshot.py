@@ -269,6 +269,7 @@ def exclusions(
             state is not None
             and state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
             and coord._past_grace(state, now)
+            and "integration_health" not in entity_id  # skipped by the zombie check too
         )
 
     def row(
@@ -440,38 +441,49 @@ def coverage(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dic
         status = pillar_status("application")
         if status is not None:
             return tile("zombies", status)
-        if not coord._registries_ready:
+        if coord.cycle_zombies_deferred:
             return tile("zombies", "deferred", None, "start")
         return tile("zombies", "measured", coord.cycle_zombie_denominator)
 
+    def power() -> dict[str, Any]:
+        status = pillar_status("hardware")
+        if status is not None:
+            return tile("power", status)
+        if hass.states.get("binary_sensor.rpi_power_status"):
+            return tile("power", "measured")
+        return tile("power", "not_measured", None, "power_not_measured")
+
+    def stale() -> dict[str, Any]:
+        status = pillar_status("application")
+        if status is not None:
+            return tile("stale", status)
+        if coord.stale_watch_labels:
+            return tile("stale", "measured", coord.stale_threshold_hours)
+        return tile("stale", "off", coord.stale_threshold_hours, "no_watch_labels")
+
+    def informational(name: str, label: str) -> dict[str, Any]:
+        status = pillar_status("application")
+        if status is not None:
+            return tile(name, status)
+        return tile(name, "failed" if label in coord._failed_informational else "measured")
+
     psi = bool(data.get("psi_available"))
-    failed = coord._failed_informational
     return [
         hardware("cpu", "psi" if psi else "sensor"),
         hardware("ram", "psi" if psi else "sensor"),
         hardware("io", "psi"),
         hardware("disk", coord._storage_type),
-        tile(
-            "power",
-            "measured" if hass.states.get("binary_sensor.rpi_power_status") else "not_measured",
-            None,
-            None if hass.states.get("binary_sensor.rpi_power_status") else "power_not_measured",
-        ),
+        power(),
         zombies(),
         application("integrations"),
         application("backup", data.get("backup_source")),
         application("updates"),
         application("database", "sensor" if coord.db_sensor_id else "auto"),
         application("repairs"),
-        tile(
-            "stale",
-            "measured" if coord.stale_watch_labels else "off",
-            coord.stale_threshold_hours,
-            None if coord.stale_watch_labels else "no_watch_labels",
-        ),
-        tile("dead_devices", "failed" if "dead devices" in failed else "measured"),
-        tile("empty_devices", "failed" if "empty devices" in failed else "measured"),
-        tile("zombie_reasons", "failed" if "zombie reasons" in failed else "measured"),
+        stale(),
+        informational("dead_devices", "dead devices"),
+        informational("empty_devices", "empty devices"),
+        informational("zombie_reasons", "zombie reasons"),
     ]
 
 

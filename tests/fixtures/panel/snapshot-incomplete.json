@@ -45,8 +45,8 @@
   {
    "check": "power",
    "detail": null,
-   "reason_key": "power_not_measured",
-   "status": "not_measured"
+   "reason_key": null,
+   "status": "failed"
   },
   {
    "check": "zombies",
@@ -86,27 +86,27 @@
   },
   {
    "check": "stale",
-   "detail": 24,
-   "reason_key": "no_watch_labels",
-   "status": "off"
+   "detail": null,
+   "reason_key": null,
+   "status": "failed"
   },
   {
    "check": "dead_devices",
    "detail": null,
    "reason_key": null,
-   "status": "measured"
+   "status": "failed"
   },
   {
    "check": "empty_devices",
    "detail": null,
    "reason_key": null,
-   "status": "measured"
+   "status": "failed"
   },
   {
    "check": "zombie_reasons",
    "detail": null,
    "reason_key": null,
-   "status": "measured"
+   "status": "failed"
   }
  ],
  "exclusions": {
