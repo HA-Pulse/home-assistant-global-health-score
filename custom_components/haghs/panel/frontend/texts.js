@@ -256,6 +256,8 @@ export const EN = Object.freeze({
   panel_backup_started: "Backup started.",
   panel_backup_ok: "Backup finished.",
   panel_backup_failed: "Backup failed.",
+  panel_result_unknown: "Result unknown",
+  panel_result_unknown_link: "Open backups",
   panel_set_in_haghs: "set in HAGHS, {date}",
   panel_excluded_title: "Disabled or ignored by you",
   panel_cap_excluded: "// not counted in the score",

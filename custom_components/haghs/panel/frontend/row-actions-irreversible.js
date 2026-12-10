@@ -2,7 +2,8 @@
 // dynamic import (a missing module means no buttons): `zombieMoreMenu(item, ctx)` for a zombie row ("More": Disable
 // first, then Delete entity / Delete device where Home Assistant allows it), `updateActions(update, ctx)` for a
 // pending update ("Install…"), `backupActions(backup, ctx)` for the backup row ("Back up now"). Each returns an
-// array of DOM nodes (empty when there is nothing to offer).
+// array of DOM nodes (empty when there is nothing to offer). `resultNode(ctx, record)` draws an action-log entry
+// with the result `unknown` ("Result unknown" and a link to HA's backup page; null for every other entry).
 //
 // Python decides, the panel draws: every dialog first asks the server for its preview (the exact list, what HA
 // offers) and sends back what it showed; the server checks everything again. The dialogs live in their own shadow
@@ -13,6 +14,7 @@ import { EN } from "./texts.js";
 import { format } from "./view-model.js";
 
 export const BACKUP_SETTINGS = "/config/backup/settings";
+export const BACKUP_PAGE = "/config/backup";
 const CONFIRM_DELETE = "delete";
 const CONFIRM_CORE = "core";
 // Backup states that need no "Back up now" (Backup Health is fine, or the user confirmed external backups).
@@ -136,6 +138,42 @@ export function backupResult(state, startedState) {
   if (!state || state.state === startedState) return null; // no new event since the start
   const type = state.attributes?.event_type;
   return type === "completed" || type === "failed" ? type : null;
+}
+
+// "Back up before updating": shown only where the update entity supports a backup, and then ticked by default.
+export function backupOption(preview) {
+  const show = preview?.installable === true && preview?.supports_backup === true;
+  return { show, checked: show };
+}
+
+// What the install dialog sends: `backup` only as ticked (no box, no backup).
+export function installParams(update, preview, ticked) {
+  return {
+    entity_id: update.entity_id,
+    version: preview.latest,
+    backup: backupOption(preview).show && ticked === true,
+    confirm: preview.core ? CONFIRM_CORE : true,
+  };
+}
+
+// An action-log entry whose outcome nobody could follow and HA did not report (a backup the panel started while
+// Home Assistant restarted): "Result unknown" with a link to HA's backup page, never shown as a failure.
+// `{text, link: {text, href}}` for such an entry, null for every other one (the log page draws those itself).
+export function resultRow(ctx, record) {
+  if (record?.result !== "unknown") return null;
+  return {
+    text: tr(ctx, "panel_result_unknown"),
+    link: { text: tr(ctx, "panel_result_unknown_link"), href: BACKUP_PAGE },
+  };
+}
+
+// The DOM of `resultRow` for the log page (P3's history), or null.
+export function resultNode(ctx, record) {
+  const row = resultRow(ctx, record);
+  if (row === null) return null;
+  const node = el("span", "result-unknown", `${row.text} · `);
+  node.append(link(row.link.text, row.link.href, false));
+  return node;
 }
 
 // --- Dialog (minimal, own shadow root; replaced by P4's dialogs.js at the rebase) -------------------------------
@@ -479,13 +517,14 @@ export async function openUpdateDialog(update, ctx) {
   const nodes = [head, notesBox];
   if (preview.core) nodes.push(el("div", "box warn", tr(ctx, "panel_dialog_update_core")));
   let backupBox = null;
+  const option = backupOption(preview);
   if (!preview.installable) {
     nodes.push(el("p", "error", tr(ctx, "panel_dialog_update_not_installable")));
-  } else if (preview.supports_backup) {
+  } else if (option.show) {
     const label = el("label", "ack");
     backupBox = document.createElement("input");
     backupBox.type = "checkbox";
-    backupBox.checked = true;
+    backupBox.checked = option.checked;
     label.append(backupBox, el("span", null, tr(ctx, "panel_dialog_update_backup")));
     nodes.push(label);
   } else {
@@ -499,12 +538,7 @@ export async function openUpdateDialog(update, ctx) {
     install.disabled = true;
     if (backupBox) backupBox.disabled = true;
     try {
-      await ctx.call("haghs/action/install_update", {
-        entity_id: update.entity_id,
-        version: preview.latest,
-        backup: Boolean(backupBox?.checked),
-        confirm: preview.core ? CONFIRM_CORE : true,
-      });
+      await ctx.call("haghs/action/install_update", installParams(update, preview, backupBox?.checked));
     } catch (error) {
       progress.hidden = false;
       progress.replaceChildren(el("p", "error", errorText(ctx, error)));

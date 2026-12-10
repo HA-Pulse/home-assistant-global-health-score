@@ -39,7 +39,11 @@ ACTION_LOG_MAX_AGE = timedelta(days=365)
 # Actions whose effect stays until it is undone: the exclusion rows they created are "set in HAGHS".
 _LASTING = {"ignore": "unignore", "disable": "enable"}
 
-Result = Literal["ok", "refused", "error", "pending"]
+# `unknown`: an action HA went on with whose outcome nobody could follow and HA did not report (a backup the panel
+# started while Home Assistant restarted); never written as a refusal or an error.
+Result = Literal["ok", "refused", "error", "pending", "unknown"]
+# What a pending entry can end as.
+RESOLVED_RESULTS: frozenset[str] = frozenset({"ok", "error", "unknown"})
 # Fixed error codes (SPEC D.2); the panel shows a translated text per code.
 ERROR_CODES: tuple[str, ...] = (
     "not_found",
@@ -333,8 +337,11 @@ class ActionLog:
     ) -> bool:
         """Finish a ``pending`` entry (an update install or a backup that runs on after the action returned).
 
-        Only a pending entry changes; returns whether one did. The entry keeps its id, time and ``before``.
+        Only a pending entry changes; returns whether one did. The entry keeps its id, time and ``before``. It ends
+        as ``ok``, ``error`` or ``unknown``, nothing else.
         """
+        if result not in RESOLVED_RESULTS:
+            raise ValueError(f"A pending entry cannot end as {result!r}")
         for entry in self._entries:
             if entry.get("id") == log_id and entry.get("result") == "pending":
                 entry.update(result=result, after=after, error_code=error_code)

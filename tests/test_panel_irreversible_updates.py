@@ -8,13 +8,16 @@ service. Installs and backups answer once HA started them; the log entry stays `
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from datetime import timedelta
-from typing import Any
+from pathlib import Path
+from typing import Any, get_args
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -97,11 +100,12 @@ async def add_update(hass: HomeAssistant, entry: Any, update: FakeUpdate) -> Fak
 
 @pytest.fixture
 def quick() -> Any:
-    """Short waits: start, version grace."""
+    """Short waits: start, version grace, backup evidence grace."""
     with (
         patch.object(irr, "INSTALL_START_WAIT", 0.5),
         patch.object(irr, "BACKUP_START_WAIT", 0.05),
         patch.object(irr, "VERSION_GRACE", 0.2),
+        patch.object(irr, "BACKUP_EVIDENCE_GRACE", 0.2),
     ):
         yield
 
@@ -481,12 +485,29 @@ def backup_service(hass: HomeAssistant, handler: Any) -> list[ServiceCall]:
     return calls
 
 
+def ha_backup(hass: HomeAssistant, done: asyncio.Event, *, succeeds: bool) -> Any:
+    """`backup.create_automatic` as HA runs it: the attempt time at the start; at the end the success time and a
+    `completed` event, or only a `failed` event. HA's call returns either way (backup/manager.py: an upload that
+    failed ends with the event, not with an exception)."""
+    before = dt_util.utcnow() - timedelta(days=1)
+
+    async def run() -> None:
+        backup_sensors(hass, attempt=dt_util.utcnow(), success=before)
+        await done.wait()
+        now = dt_util.utcnow()
+        if succeeds:
+            hass.states.async_set("sensor.backup_last_successful_automatic_backup", now.isoformat())
+        backup_event(hass, "completed" if succeeds else "failed", now)
+
+    return run
+
+
 async def test_backup_ok(
     hass: HomeAssistant, hass_ws_client, hass_admin_user, measured, quick
 ) -> None:
     client, entry = await setup(hass, hass_ws_client)
     done = asyncio.Event()
-    calls = backup_service(hass, done.wait)
+    calls = backup_service(hass, ha_backup(hass, done, succeeds=True))
     shown = (await ask(client, entry, "start_backup"))["result"]["preview"]
     assert shown == {
         "action": "start_backup",
@@ -605,19 +626,25 @@ async def test_lost_backup_is_finished_from_the_backup_sensors(
     ent_reg = er.async_get(hass)
     for key in ("last_successful_automatic_backup", "last_attempted_automatic_backup"):
         ent_reg.async_get_or_create("sensor", "backup", key, suggested_object_id=f"backup_{key}")
+    # HA is starting: its backup sensors are registered but not back yet.
+    irr.resolve_lost(hass, entry.entry_id, log)
+    assert [e["result"] for e in log.entries()] == ["pending", "pending"]
+    hass.states.async_set("sensor.backup_last_attempted_automatic_backup", STATE_UNAVAILABLE)
+    irr.resolve_lost(hass, entry.entry_id, log)
+    assert [e["result"] for e in log.entries()] == ["pending", "pending"]
+    # Back: the last attempt came three minutes after the start (another automatic backup), no success since and
+    # no failure HA reported for the panel's run: unknown, not an error.
     hass.states.async_set(
-        "sensor.backup_last_attempted_automatic_backup", (start - timedelta(hours=1)).isoformat()
+        "sensor.backup_last_attempted_automatic_backup", (start + timedelta(minutes=3)).isoformat()
     )
     hass.states.async_set(
         "sensor.backup_last_successful_automatic_backup", (start - timedelta(hours=1)).isoformat()
     )
     irr.resolve_lost(hass, entry.entry_id, log)
-    assert [e["result"] for e in log.entries()] == ["pending", "pending"]
-    hass.states.async_set(
-        "sensor.backup_last_attempted_automatic_backup", (start + timedelta(minutes=3)).isoformat()
-    )
-    irr.resolve_lost(hass, entry.entry_id, log)
-    assert [e["result"] for e in log.entries()] == ["error", "error"]
+    assert [(e["result"], e["error_code"]) for e in log.entries()] == [
+        ("unknown", None),
+        ("unknown", None),
+    ]
 
 
 # --- the snapshot hook and the log -------------------------------------------------------------------------------
@@ -814,11 +841,22 @@ def backup_sensors(hass: HomeAssistant, attempt: Any, success: Any) -> None:
         hass.states.async_set(f"sensor.backup_{key}", value.isoformat())
 
 
-async def test_a_lost_backup_that_failed_stays_failed_after_a_nightly_success(
+def backup_event(hass: HomeAssistant, event_type: str, at: Any) -> None:
+    """HA's automatic-backup event entity (components/backup/event.py) with its last event."""
+    er.async_get(hass).async_get_or_create(
+        "event", "backup", "automatic_backup_event", suggested_object_id="backup_automatic_backup"
+    )
+    hass.states.async_set(
+        "event.backup_automatic_backup", at.isoformat(), {"event_type": event_type}
+    )
+
+
+async def test_a_lost_backup_after_a_nightly_success_is_unknown(
     hass: HomeAssistant, hass_ws_client, measured
 ) -> None:
-    """HA restarted while the panel's backup ran and it failed; the nightly automatic backup succeeded before the
-    panel was opened again. The nightly success says nothing about the panel's run: error, never ok."""
+    """HA restarted while the panel's backup ran; the nightly automatic backup succeeded before the panel was
+    opened again. The nightly success says nothing about the panel's run, and HA reported no failure of it:
+    unknown, never ok and never an error (Deniz, OK 2)."""
     _client, entry = await setup(hass, hass_ws_client)
     log = await actions.async_get_action_log(hass, entry.entry_id)
     start = dt_util.utcnow()
@@ -833,32 +871,176 @@ async def test_a_lost_backup_that_failed_stays_failed_after_a_nightly_success(
     )
     nightly = start + timedelta(hours=6)
     backup_sensors(hass, attempt=nightly, success=nightly + timedelta(minutes=4))
+    backup_event(hass, "completed", nightly + timedelta(minutes=4))
+    irr.resolve_lost(hass, entry.entry_id, log)
+    (record,) = log.entries()
+    assert (record["result"], record["error_code"]) == ("unknown", None)
+
+
+async def test_a_lost_backup_ha_reported_as_failed_is_an_error(
+    hass: HomeAssistant, hass_ws_client, measured
+) -> None:
+    """HA's own report: the panel's run is the last attempt and HA's backup event entity holds a `failed` event
+    after it (restored over the restart)."""
+    _client, entry = await setup(hass, hass_ws_client)
+    log = await actions.async_get_action_log(hass, entry.entry_id)
+    start = dt_util.utcnow()
+    log.append(
+        {
+            "id": "p",
+            "ts": start.isoformat(),
+            "action": "start_backup",
+            "target": None,
+            "result": "pending",
+        }
+    )
+    attempt = start + timedelta(seconds=1)
+    backup_sensors(hass, attempt=attempt, success=start - timedelta(days=1))
+    backup_event(hass, "failed", attempt + timedelta(minutes=2))
     irr.resolve_lost(hass, entry.entry_id, log)
     (record,) = log.entries()
     assert (record["result"], record["error_code"]) == ("error", "error")
 
 
 @pytest.mark.parametrize(
-    ("attempt", "success", "result"),
+    ("attempt", "success", "failed", "result"),
     [
-        (None, None, None),  # no attempt yet
-        (-60, -60, None),  # nothing since the start
-        (0.1, None, "error"),
-        (0.1, 5, "ok"),  # the panel's attempt, then its success
-        (0.1, -60, "error"),  # the panel's attempt is newer than the last success: it failed
-        (5, 2, "error"),  # both newer, the attempt newer than the success: that run failed
-        (120, 125, "error"),  # a later automatic backup succeeded; the panel's result is unknown
+        (None, None, None, "unknown"),  # no attempt ever
+        (-60, -60, None, "unknown"),  # nothing since the start
+        (0.1, None, None, "unknown"),  # the panel's attempt, no report either way
+        (0.1, 5, None, "ok"),  # the panel's attempt, then its success
+        (0.1, 5, 3, "ok"),  # a success after the attempt proves it
         (
-            120,
-            60,
-            "error",
-        ),  # a later one failed; the success before it is not proven to be the panel's
+            0.1,
+            -60,
+            None,
+            "unknown",
+        ),  # the attempt is newer than the last success, no failure reported
+        (0.1, -60, 2, "error"),  # HA reported the failure of the panel's run
+        (0.1, -60, -1, "unknown"),  # a failure before the panel's attempt is another run's
+        (5, 2, 6, "unknown"),  # the last attempt is not the panel's (outside the window)
+        (120, 125, None, "unknown"),  # a later automatic backup succeeded
+        (120, 60, 121, "unknown"),  # a later one failed
     ],
 )
-def test_lost_backup_result_is_ok_only_with_proof(attempt: Any, success: Any, result: Any) -> None:
+def test_lost_backup_result_is_ok_only_with_proof(
+    attempt: Any, success: Any, failed: Any, result: Any
+) -> None:
     start = dt_util.utcnow()
 
     def at(minutes: float | None) -> Any:
         return None if minutes is None else start + timedelta(minutes=minutes)
 
-    assert irr._lost_backup_result(start, at(attempt), at(success)) == result
+    assert irr._lost_backup_result(start, at(attempt), at(success), at(failed)) == result
+
+
+# --- OK 2 conditions (Deniz): an unfollowed backup is "unknown", backup before updates on ---------------------
+
+
+async def test_a_backup_whose_upload_failed_is_an_error_although_ha_returned(
+    hass: HomeAssistant, hass_ws_client, measured, quick
+) -> None:
+    """HA's call returns also when the upload failed; HA reports it with a `failed` backup event: error."""
+    client, entry = await setup(hass, hass_ws_client)
+    done = asyncio.Event()
+    backup_service(hass, ha_backup(hass, done, succeeds=False))
+    response = await ask(client, entry, "start_backup", confirm=True)
+    assert response["result"]["ok"] is True
+    done.set()
+    await settle(hass)
+    (record,) = await log_entries(hass, entry)
+    assert (record["result"], record["error_code"]) == ("error", "error")
+
+
+async def test_a_backup_ha_reports_nothing_about_is_unknown(
+    hass: HomeAssistant, hass_ws_client, measured, quick
+) -> None:
+    """HA's call returned, but neither a success nor a failure follows: unknown, not ok."""
+    client, entry = await setup(hass, hass_ws_client)
+    backup_sensors(hass, attempt=dt_util.utcnow() - timedelta(days=1), success=dt_util.utcnow())
+    backup_service(hass, AsyncMock(return_value=None))
+    response = await ask(client, entry, "start_backup", confirm=True)
+    assert response["result"]["ok"] is True
+    await settle(hass)
+    (record,) = await log_entries(hass, entry)
+    assert (record["result"], record["error_code"]) == ("unknown", None)
+
+
+async def test_a_backup_still_running_after_the_follow_time_is_unknown(
+    hass: HomeAssistant, hass_ws_client, measured, quick
+) -> None:
+    """The follower gives up (BACKUP_TIMEOUT): unknown, the entry no longer stays pending."""
+    client, entry = await setup(hass, hass_ws_client)
+    done = asyncio.Event()
+    backup_service(hass, done.wait)
+    with patch.object(irr, "BACKUP_TIMEOUT", 0.2):
+        response = await ask(client, entry, "start_backup", confirm=True)
+        assert response["result"]["ok"] is True
+        await asyncio.sleep(0.4)
+        await hass.async_block_till_done()
+    (record,) = await log_entries(hass, entry)
+    assert (record["result"], record["error_code"]) == ("unknown", None)
+    done.set()
+    await settle(hass)
+
+
+def test_the_log_results_are_the_schema_results() -> None:
+    schema = json.loads(
+        (Path(__file__).parent / "fixtures/panel/schema/actions.schema.json").read_text("utf-8")
+    )
+    results = schema["properties"]["entries"]["items"]["properties"]["result"]["enum"]
+    assert (
+        list(get_args(actions.Result))
+        == results
+        == [
+            "ok",
+            "refused",
+            "error",
+            "pending",
+            "unknown",
+        ]
+    )
+    assert actions.RESOLVED_RESULTS == {"ok", "error", "unknown"}
+
+
+@pytest.mark.parametrize("result", ["pending", "refused", "later"])
+async def test_a_pending_entry_ends_only_as_ok_error_or_unknown(
+    hass: HomeAssistant, result: str
+) -> None:
+    log = actions.ActionLog(hass, "e")
+    await log.async_load()
+    log.append({"id": "p", "ts": dt_util.utcnow().isoformat(), "result": "pending"})
+    with pytest.raises(ValueError, match="cannot end as"):
+        log.resolve("p", result)  # type: ignore[arg-type]
+    assert log.entries()[0]["result"] == "pending"
+    assert log.resolve("p", "unknown") is True
+    assert log.entries()[0]["result"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("params", "sent"),
+    [
+        ({"backup": True}, True),  # the dialog's default
+        ({"backup": False}, False),  # unticked
+        ({}, False),  # not sent: no backup
+    ],
+)
+async def test_install_sends_the_backup_only_as_ticked(
+    hass: HomeAssistant, hass_ws_client, measured, quick, params: dict[str, Any], sent: bool
+) -> None:
+    client, entry = await setup(hass, hass_ws_client)
+    update = await add_update(hass, entry, FakeUpdate("update.zigbee_firmware"))
+    response = await ask(
+        client,
+        entry,
+        "install_update",
+        entity_id=update.entity_id,
+        version="1.3.0",
+        confirm=True,
+        **params,
+    )
+    assert response["result"]["ok"] is True, response
+    await settle(hass)
+    assert [install[1] for install in update.installs] == [sent]
+    (record,) = await log_entries(hass, entry)
+    assert record["before"]["backup"] is sent

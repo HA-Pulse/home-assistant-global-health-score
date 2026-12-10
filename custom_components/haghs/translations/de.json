@@ -284,6 +284,8 @@
     "panel_backup_started": "Sicherung gestartet.",
     "panel_backup_ok": "Sicherung abgeschlossen.",
     "panel_backup_failed": "Sicherung fehlgeschlagen.",
+    "panel_result_unknown": "Ergebnis unbekannt",
+    "panel_result_unknown_link": "Sicherungen öffnen",
     "panel_set_in_haghs": "in HAGHS gesetzt, {date}",
     "panel_excluded_title": "Von dir deaktiviert oder ignoriert",
     "panel_cap_excluded": "// nicht im Score gezählt",

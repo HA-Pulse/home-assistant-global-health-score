@@ -319,8 +319,9 @@ that shows what will happen: delete a zombie entity (only where Home
 Assistant's own rule allows it: no state, or a restored state), delete a
 device whose entities are all zombies (only when its integration allows
 removing it; entities of other integrations stay and lose only the link),
-install a pending update (optionally with a backup; live progress; a Core
-update needs its own confirmation) and start a backup with the automatic
+install a pending update (with a backup first, ticked by default where the
+update offers one; live progress; a Core update needs its own confirmation)
+and start a backup with the automatic
 backup settings. New WebSocket commands `haghs/action/delete_entity`,
 `haghs/action/delete_device`, `haghs/action/install_update` and
 `haghs/action/start_backup`; without the confirmation they only return the
@@ -329,7 +330,12 @@ longer current. Each call goes to Home Assistant's own API (the registries as
 HA's config pages use them, `update.install` and `backup.create_automatic`
 with the administrator's context). The action log records what was removed;
 an install or a backup stays `pending` until Home Assistant's call ends and
-is finished after a restart from the update entity or the backup sensors.
+is finished after a restart from the update entity or Home Assistant's backup
+entities. A backup is `ok` only when Home Assistant recorded a successful
+automatic backup after it started and `error` only when Home Assistant
+reported it as failed (its backup event); otherwise the new log result
+`unknown` shows "Result unknown" with a link to the backup page, also when
+the backup still ran after two hours.
 The snapshot offers each action only while it has a target in the last cycle,
 and its zombie rows (`removable`, `device_removable`) now apply the same Home
 Assistant rules the delete commands check: an entity only when no integration
@@ -347,7 +353,8 @@ Files changed: `custom_components/haghs/panel/actions.py`,
 `custom_components/haghs/panel/frontend/texts.js`,
 `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/*.json`, `docs/cards.md`,
-`tests/fixtures/panel/snapshot-*.json`, `tests/test_panel_shell.py`,
+`tests/fixtures/panel/snapshot-*.json`,
+`tests/fixtures/panel/schema/actions.schema.json`, `tests/test_panel_shell.py`,
 `tests/test_panel_snapshot.py`, `tests/test_panel_irreversible.py`,
 `tests/test_panel_irreversible_updates.py`,
 `tests/js/irreversible.test.mjs` (the last three new), `CHANGELOG.md`.

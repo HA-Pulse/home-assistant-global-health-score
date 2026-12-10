@@ -57,14 +57,20 @@ BACKUP_SETTINGS_PATH = "/config/backup/settings"
 # How long a command waits for HA to start an install or a backup (a refusal comes at once), then answers `pending`.
 INSTALL_START_WAIT = 30.0
 BACKUP_START_WAIT = 5.0
-# How long the log follows an install or a backup; after that the entry stays `pending` (the panel shows a hint).
+# How long the log follows an install (after that the entry stays `pending`, the panel shows a hint) or a backup
+# (after that its result is `unknown`).
 INSTALL_TIMEOUT = 3600.0
 BACKUP_TIMEOUT = 7200.0
 # After HA's install call returned: how long the entity may take to report the new version.
 VERSION_GRACE = 60.0
-# The backup integration's own sensors (unique IDs = their keys), for a backup whose follower a restart ended.
+# After HA's backup call returned: how long its sensors and event entity may take to report the outcome.
+BACKUP_EVIDENCE_GRACE = 30.0
+# The backup integration's own entities (unique IDs as HA sets them): the two automatic-backup times and the
+# automatic-backup event entity, whose last event (`completed` / `failed`, restored after a restart) HA writes for
+# every backup it creates (components/backup/event.py, `AutomaticBackupEvent`).
 _BACKUP_SUCCESS = "last_successful_automatic_backup"
 _BACKUP_ATTEMPT = "last_attempted_automatic_backup"
+_BACKUP_EVENT = "automatic_backup_event"
 # How soon after the log entry HA records the attempt of the backup the panel started (it does so right at the start).
 BACKUP_ATTEMPT_WINDOW = timedelta(minutes=1)
 
@@ -392,11 +398,19 @@ async def _follow_install(
 
 
 async def _follow_backup(
-    hass: HomeAssistant, entry_id: str, log: ActionLog, log_id: str, task: asyncio.Task[Any]
+    hass: HomeAssistant,
+    entry_id: str,
+    log: ActionLog,
+    log_id: str,
+    task: asyncio.Task[Any],
+    started: datetime,
 ) -> None:
+    """HA's call raised: error. It returned (HA returns also when the upload failed): what HA's backup entities
+    report. Not over after `BACKUP_TIMEOUT`: unknown."""
     try:
         await asyncio.wait_for(asyncio.shield(task), BACKUP_TIMEOUT)
     except TimeoutError:
+        await _finish(hass, entry_id, log, log_id, "unknown", None)
         return
     except (HomeAssistantError, ValueError, Unauthorized) as err:
         await _finish(hass, entry_id, log, log_id, "error", _call_message(err), "ha_refused")
@@ -405,25 +419,95 @@ async def _follow_backup(
         _LOGGER.warning("HAGHS: The backup started from the panel failed", exc_info=True)
         await _finish(hass, entry_id, log, log_id, "error", _call_message(err), "error")
         return
-    await _finish(hass, entry_id, log, log_id, "ok", None)
+    outcome = await _wait_backup_outcome(hass, started)
+    await _finish(
+        hass, entry_id, log, log_id, outcome, None, "error" if outcome == "error" else None
+    )
 
 
-def _backup_sensor_time(hass: HomeAssistant, unique_id: str) -> datetime | None:
-    """A timestamp sensor of the backup integration, found through the entity registry (not by a fixed ID)."""
-    ent_reg = er.async_get(hass)
-    for entry in ent_reg.entities.values():
-        if entry.platform == "backup" and entry.domain == "sensor" and entry.unique_id == unique_id:
-            state = hass.states.get(entry.entity_id)
-            return dt_util.parse_datetime(state.state) if state is not None else None
+def _backup_entity(hass: HomeAssistant, domain: str, unique_id: str) -> str | None:
+    """An entity of the backup integration, found through the entity registry (not by a fixed ID)."""
+    for entry in er.async_get(hass).entities.values():
+        if entry.platform == "backup" and entry.domain == domain and entry.unique_id == unique_id:
+            return entry.entity_id
     return None
+
+
+def _state_time(hass: HomeAssistant, entity_id: str | None) -> datetime | None:
+    state = hass.states.get(entity_id) if entity_id is not None else None
+    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return None
+    return dt_util.parse_datetime(state.state)
+
+
+def backup_outcome(hass: HomeAssistant, started: datetime) -> Result | None:
+    """The result of the backup the panel started at ``started``, from HA's own backup entities; None while they
+    are registered but not back yet (Home Assistant is starting)."""
+    attempt_id = _backup_entity(hass, "sensor", _BACKUP_ATTEMPT)
+    if attempt_id is not None and (
+        (state := hass.states.get(attempt_id)) is None or state.state == STATE_UNAVAILABLE
+    ):
+        return None
+    event_id = _backup_entity(hass, "event", _BACKUP_EVENT)
+    event = hass.states.get(event_id) if event_id is not None else None
+    failed_at = (
+        _state_time(hass, event_id)
+        if event is not None and event.attributes.get("event_type") == "failed"
+        else None
+    )
+    return _lost_backup_result(
+        started,
+        _state_time(hass, attempt_id),
+        _state_time(hass, _backup_entity(hass, "sensor", _BACKUP_SUCCESS)),
+        failed_at,
+    )
+
+
+async def _wait_backup_outcome(hass: HomeAssistant, started: datetime) -> Result:
+    """HA's backup entities update a moment after its call returned (its coordinator refreshes in a task): wait up
+    to `BACKUP_EVIDENCE_GRACE` for ok or error, else unknown."""
+
+    def decided() -> Result | None:
+        outcome = backup_outcome(hass, started)
+        return outcome if outcome in ("ok", "error") else None
+
+    if (outcome := decided()) is not None:
+        return outcome
+    entity_ids = [
+        entity_id
+        for domain, unique_id in (
+            ("sensor", _BACKUP_ATTEMPT),
+            ("sensor", _BACKUP_SUCCESS),
+            ("event", _BACKUP_EVENT),
+        )
+        if (entity_id := _backup_entity(hass, domain, unique_id)) is not None
+    ]
+    if not entity_ids:
+        return "unknown"
+    reached = asyncio.Event()
+
+    @callback
+    def changed(_event: Event[Any]) -> None:
+        if decided() is not None:
+            reached.set()
+
+    unsub = async_track_state_change_event(hass, entity_ids, changed)
+    try:
+        async with asyncio.timeout(BACKUP_EVIDENCE_GRACE):
+            await reached.wait()
+    except TimeoutError:
+        pass
+    finally:
+        unsub()
+    return decided() or "unknown"
 
 
 def resolve_lost(hass: HomeAssistant, entry_id: str, log: ActionLog) -> None:
     """Finish pending installs and backups nobody follows in this process (Home Assistant restarted meanwhile).
 
     An install is ok when the entity now reports the target version, an error when it reports another one and no
-    install runs; a backup as `_lost_backup_result` reads HA's automatic-backup times. Anything else stays pending
-    (the entity is not back yet, no attempt since the start).
+    install runs; anything else stays pending (the entity is not back yet). A backup as `backup_outcome` reads HA's
+    backup entities: ok, error or unknown; pending only while those entities are not back yet.
     """
     followers = _followers(hass)
     for record in log.entries():
@@ -446,30 +530,35 @@ def resolve_lost(hass: HomeAssistant, entry_id: str, log: ActionLog) -> None:
                 error_code=None if result == "ok" else "error",
             )
         elif record.get("action") == "start_backup" and started is not None:
-            outcome = _lost_backup_result(
-                started,
-                _backup_sensor_time(hass, _BACKUP_ATTEMPT),
-                _backup_sensor_time(hass, _BACKUP_SUCCESS),
-            )
+            outcome = backup_outcome(hass, started)
             if outcome is not None:
-                log.resolve(record["id"], outcome, error_code=None if outcome == "ok" else "error")
+                log.resolve(
+                    record["id"], outcome, error_code="error" if outcome == "error" else None
+                )
 
 
 def _lost_backup_result(
-    started: datetime, attempt: datetime | None, success: datetime | None
-) -> Result | None:
-    """The result of a panel backup from HA's two automatic-backup times (HA sets the attempt when a backup starts
-    and the success when one finishes without errors); None = no attempt since the start yet.
+    started: datetime,
+    attempt: datetime | None,
+    success: datetime | None,
+    failed_at: datetime | None,
+) -> Result:
+    """The result of a panel backup from HA's own reports. HA sets the attempt time when an automatic backup starts
+    (backup/manager.py `async_initiate_backup`), the success time when one finished without errors, and fires a
+    `failed` backup event when one fails (same file: the `CreateBackupEvent(... state=FAILED)` after a failed start
+    or generation, and after a failed upload); the event entity keeps that last event over a restart.
 
-    Ok only with proof: the last attempt is the panel's own (within `BACKUP_ATTEMPT_WINDOW` of the start) and a
-    success followed it. An attempt newer than the success means that run failed; a later attempt means another
-    automatic backup ran since and the panel's result is unknown (a nightly success says nothing about it). Both are
-    logged as an error, never as ok.
+    The run is the panel's own when the last attempt lies within `BACKUP_ATTEMPT_WINDOW` of the start. Ok only with
+    proof: a success at or after that attempt. Error only when HA reported the failure: a `failed` event at or
+    after that attempt. Everything else is unknown: no attempt since the start, a later automatic backup (a nightly
+    success says nothing about the panel's run), or no report either way.
     """
-    if attempt is None or attempt < started:
-        return None
-    ours = attempt <= started + BACKUP_ATTEMPT_WINDOW
-    return "ok" if ours and success is not None and success >= attempt else "error"
+    ours = attempt is not None and started <= attempt <= started + BACKUP_ATTEMPT_WINDOW
+    if ours and success is not None and success >= attempt:
+        return "ok"
+    if ours and failed_at is not None and failed_at >= attempt:
+        return "error"
+    return "unknown"
 
 
 # --- Commands --------------------------------------------------------------------------------------------------
@@ -772,6 +861,7 @@ async def ws_start_backup(
 
         async def execute(ctx: ActionContext) -> None:
             ctx.before = {"status": (coord.data or {}).get("backup_status")}
+            started = dt_util.utcnow()  # HA records the attempt after this
             task = hass.async_create_background_task(
                 hass.services.async_call(
                     "backup",
@@ -785,7 +875,7 @@ async def ws_start_backup(
             await _started(hass, task, BACKUP_START_WAIT)
             ctx.result = "pending"
 
-            ctx.extra["follow"] = partial(_follow_backup, hass, task=task)
+            ctx.extra["follow"] = partial(_follow_backup, hass, task=task, started=started)
 
         return check, confirmed, preview, execute
 

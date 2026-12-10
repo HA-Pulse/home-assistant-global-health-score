@@ -8,6 +8,7 @@ import {
   applyEntityMessage, backupActions, backupEventEntity, backupResult, deleteButtonText, errorText, installPhase,
   menuEntries, offersBackup, offersInstall, tr, updateActions,
 } from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
+import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 
 const SOURCE = new URL("../../custom_components/haghs/panel/frontend/row-actions-irreversible.js", import.meta.url);
@@ -175,4 +176,36 @@ test("every text key the module uses has an English text", () => {
 test("the hooks keep the names of the conventions", async () => {
   const module = await import(SOURCE);
   for (const name of ["zombieMoreMenu", "updateActions", "backupActions"]) assert.equal(typeof module[name], "function");
+});
+
+test("Back up before updating: ticked by default where the update supports a backup, not shown elsewhere", () => {
+  assert.equal(typeof P7.backupOption, "function");
+  assert.deepEqual(P7.backupOption({ installable: true, supports_backup: true }), { show: true, checked: true });
+  assert.deepEqual(P7.backupOption({ installable: true, supports_backup: false }), { show: false, checked: false });
+  assert.deepEqual(P7.backupOption({ installable: false, supports_backup: true }), { show: false, checked: false });
+});
+
+test("Install sends backup only as ticked; the default sends true", () => {
+  const update = { entity_id: "update.zigbee_firmware" };
+  const preview = { installable: true, supports_backup: true, latest: "1.3.0", core: false };
+  const { checked } = P7.backupOption(preview);
+  assert.deepEqual(P7.installParams(update, preview, checked),
+    { entity_id: "update.zigbee_firmware", version: "1.3.0", backup: true, confirm: true });
+  assert.equal(P7.installParams(update, preview, false).backup, false);
+  // No box (no backup support): never a backup, whatever was passed.
+  assert.equal(P7.installParams(update, { ...preview, supports_backup: false }, true).backup, false);
+  // Core keeps its own confirmation.
+  assert.equal(P7.installParams(update, { ...preview, core: true }, checked).confirm, "core");
+});
+
+test("an action-log entry with the result unknown: 'Result unknown' with a link to the backup page", () => {
+  assert.equal(typeof P7.resultRow, "function");
+  assert.deepEqual(P7.resultRow(ctx, { action: "start_backup", result: "unknown" }), {
+    text: "Result unknown", link: { text: "Open backups", href: "/config/backup" },
+  });
+  for (const result of ["ok", "error", "pending", "refused"]) {
+    assert.equal(P7.resultRow(ctx, { action: "start_backup", result }), null);
+  }
+  assert.equal(P7.resultRow(ctx, null), null);
+  assert.equal(typeof P7.resultNode, "function");
 });
