@@ -1,0 +1,118 @@
+"""P3 displays: every value Python sends to "What helps most", "Coverage" and the Excluded page has its words in
+the panel (English, German; pt-BR and ja carry the English texts), and the frontend modules P3 adds are served."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from custom_components.haghs.const import CONF_IGNORED_INTEGRATION_ENTRIES, STORAGE_TYPES
+from custom_components.haghs.panel import snapshot
+
+ROOT = Path(__file__).resolve().parent.parent
+COMPONENT = ROOT / "custom_components/haghs"
+FRONTEND = COMPONENT / "panel/frontend"
+
+
+def _common(language: str) -> dict[str, str]:
+    return json.loads(
+        (COMPONENT / "translations" / f"{language}.json").read_text(encoding="utf-8")
+    )["common"]
+
+
+def _english() -> dict[str, str]:
+    return json.loads((COMPONENT / "strings.json").read_text(encoding="utf-8"))["common"]
+
+
+def _displays() -> str:
+    return (FRONTEND / "displays.js").read_text(encoding="utf-8")
+
+
+def _assert_texts(keys: set[str]) -> None:
+    english = _english()
+    german = _common("de")
+    missing = sorted(key for key in keys if key not in english or key not in german)
+    assert missing == []
+    assert [key for key in keys if german[key] == english[key]] == []
+    for language in ("en", "pt-BR", "ja"):
+        common = _common(language)
+        assert {key: common.get(key) for key in keys} == {key: english[key] for key in keys}
+
+
+def test_every_fix_link_has_its_label() -> None:
+    """Each place "What helps most" links to is named in words, not shown as a path."""
+    labels = dict(re.findall(r'"(/config/[a-z_/]+)": "(panel_[a-z_]+)"', _displays()))
+    assert set(snapshot.FIX_LINKS.values()) <= set(labels)
+    _assert_texts(set(labels.values()))
+
+
+def test_every_coverage_reason_and_detail_has_its_words() -> None:
+    """The reasons and details `snapshot.coverage` can send: the hardware checks not measured, power, the start,
+    no watch label; the storage types, the backup sources and the database size source."""
+    source = (COMPONENT / "panel/snapshot.py").read_text(encoding="utf-8")
+    hardware = re.findall(r'hardware\("(\w+)"', source)
+    assert hardware == ["cpu", "ram", "io", "disk"]
+    literal = set(re.findall(r'tile\(\s*"?\w+"?,\s*"\w+",\s*[\w.]+,\s*"(\w+)"\)', source))
+    assert literal == {"start", "power_not_measured", "no_watch_labels"}
+    reasons = {f"panel_coverage_reason_{name}_not_measured" for name in hardware}
+    reasons |= {f"panel_coverage_reason_{key}" for key in literal}
+    details = {f"panel_coverage_detail_{kind.replace('-', '_')}" for kind in STORAGE_TYPES}
+    details |= {
+        f"panel_coverage_detail_backup_{kind}"
+        for kind in ("both", "addon", "core", "external", "none")
+    }
+    details |= {"panel_coverage_detail_psi", "panel_coverage_detail_sensor"}
+    details |= {"panel_coverage_detail_db_sensor", "panel_coverage_detail_db_auto"}
+    _assert_texts(reasons | details)
+    for kind in STORAGE_TYPES:
+        assert re.search(rf'\b"?{re.escape(kind)}"?: "panel_coverage_detail_', _displays()), kind
+
+
+def test_every_option_an_exclusion_is_undone_in_has_its_section() -> None:
+    """The Excluded page links an option's row to its settings section."""
+    source = (COMPONENT / "panel/snapshot.py").read_text(encoding="utf-8")
+    assert '"key": "ignore_patterns"' in source
+    assert '"key": CONF_IGNORED_INTEGRATION_ENTRIES' in source
+    sections = dict(
+        re.findall(r"(\w+): \"(\w+)\"", _displays().split("OPTION_SECTIONS = {")[1].split("}")[0])
+    )
+    assert sections == {
+        "ignore_patterns": "ignore",
+        CONF_IGNORED_INTEGRATION_ENTRIES: "integrations",
+    }
+
+
+def test_the_new_page_texts_are_translated() -> None:
+    """The texts P3 adds (sections, history, coverage lines) exist in every language file."""
+    _assert_texts(
+        {
+            "panel_blocked_by",
+            "panel_fix_open",
+            "panel_coverage_meaning_power",
+            "panel_coverage_meaning_stale",
+            "panel_coverage_deferred_line",
+            "panel_coverage_failed_line",
+            "panel_section_disabled",
+            "panel_section_integrations",
+            "panel_excluded_integration_entry",
+            "panel_history_restart",
+            "panel_move_count",
+            "panel_action_unignore",
+            "panel_chip_would_count_update",
+        }
+    )
+
+
+def test_the_p3_modules_are_in_the_served_folder() -> None:
+    """The panel serves its frontend folder as a whole: the modules P3 adds live there, and the pages import only
+    modules that exist (the optional row-action modules of P4 and P7 are loaded by row-hooks.js alone)."""
+    for name in ("displays.js", "displays-styles.js", "history-model.js", "row-hooks.js"):
+        assert (FRONTEND / name).is_file(), name
+    for page in sorted((FRONTEND / "pages").glob("*.js")):
+        text = page.read_text(encoding="utf-8")
+        for target in re.findall(r'from "(\.\.?/[\w./-]+)"', text):
+            assert (page.parent / target).resolve().is_file(), (page.name, target)
+    hooks = (FRONTEND / "row-hooks.js").read_text(encoding="utf-8")
+    assert 'import("./row-actions.js")' in hooks
+    assert 'import("./row-actions-irreversible.js")' in hooks

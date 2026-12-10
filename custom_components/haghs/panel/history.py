@@ -1,0 +1,593 @@
+"""The score history of the panel (SPEC item 5, `haghs-history/1`): one point per move, with its reasons.
+
+Recorded at the end of every complete cycle (no fallback, no failed cycle, registries ready) into the entry's own
+Store `haghs.history.<entry_id>`: when the global score differs from the last stored point, a move with the
+per-source difference of `score_deductions` as its reasons and a kind:
+
+- ``exclusion``: a rise while entities that were zombies or counted updates in the cycle before are now excluded
+  (label, pattern, disabled by the user), or an Ignore/Disable in the panel since the cycle before: "rise by
+  excluding", the devices are still offline;
+- ``setting``: the entry's options changed since the cycle before (panel or options flow; the reload marks it);
+- ``move``: anything else.
+
+A restart is no move: after Home Assistant starts, nothing is recorded while a settling window counted from the start
+is open (zombie and battery grace, the stale threshold while watch labels are set, the backup start grace). The first
+complete result after that is compared with the last point before the restart: equal gives one ``restart`` marker,
+different a normal move. An entry reload is no restart (Home Assistant's start time is unchanged). A recalculation is
+no move by itself (SPEC §14 decision 10): it only shows a change that already happened. Plus one keep-alive point a
+day, so the chart reaches today. Newest 500 moves, nothing older than 365 days; the Store version carries migrations.
+
+The panel reads it with `haghs/history/list` (`days` 7, 30 or 365) together with the panel actions of the action
+log as markers; the export reads it through `async_report_history`. Never an attribute, never the recorder.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
+
+from ..const import BACKUP_STARTUP_GRACE_MINUTES, DOMAIN
+from .actions import ActionLog, async_get_action_log
+from .api import async_entry_context
+
+if TYPE_CHECKING:
+    from ..coordinator import HaghsDataUpdateCoordinator
+
+_LOGGER = logging.getLogger(__name__)
+
+HISTORY_FORMAT = "haghs-history/1"
+HISTORY_VERSION = 1
+HISTORY_MINOR_VERSION = 1
+HISTORY_DAYS = (7, 30, 365)
+MAX_MOVES = 500
+# Points are one per move plus one keep-alive a day: 500 + 366 bound them already; this only guards the store.
+MAX_POINTS = 1000
+MAX_AGE = timedelta(days=365)
+KEEP_ALIVE = timedelta(days=1)
+SAVE_DELAY = 10
+BACKUP_SETTLE = timedelta(minutes=BACKUP_STARTUP_GRACE_MINUTES)
+MOVE_KINDS = ("move", "exclusion", "setting", "restart")
+# Panel actions that exclude something (P4) and the panel's options change (P5), as the action log names them.
+_EXCLUDING_ACTIONS = frozenset({"ignore", "disable"})
+_SETTING_ACTIONS = frozenset({"options"})
+# What the history list passes on of an action log entry (no user, no before/after lists).
+_ACTION_FIELDS = ("id", "ts", "action", "target", "result")
+
+DATA_HISTORY: HassKey[dict[str, EntryHistory]] = HassKey(f"{DOMAIN}_panel_history")
+
+
+def history_key(entry_id: str) -> str:
+    return f"{DOMAIN}.history.{entry_id}"
+
+
+class _HistoryStore(Store[dict[str, Any]]):
+    """The history file; a later format version converts the stored data here (migration through the version)."""
+
+    async def _async_migrate_func(
+        self, old_major_version: int, old_minor_version: int, old_data: dict[str, Any]
+    ) -> dict[str, Any]:
+        if old_major_version > HISTORY_VERSION:
+            # Written by a newer HAGHS (a downgrade): not readable here.
+            raise NotImplementedError(f"history version {old_major_version}")
+        return old_data  # minor versions only add fields
+
+
+@dataclass(frozen=True)
+class Cycle:
+    """What the history takes from one complete result."""
+
+    t: datetime
+    score: int
+    hardware: float
+    application: int
+    # source -> (points, count) of `score_deductions`
+    deductions: Mapping[str, tuple[float, int | None]]
+    # entities counted in this result (zombies and counted updates), for "rise by excluding"
+    counted: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class Settling:
+    """When the settling windows after Home Assistant's start end (the start time and the longest window)."""
+
+    boot: datetime
+    window: timedelta
+
+    @property
+    def until(self) -> datetime:
+        return self.boot + self.window
+
+
+def _iso(when: datetime) -> str:
+    return when.isoformat()
+
+
+def _parse(value: Any) -> datetime | None:
+    when = dt_util.parse_datetime(str(value)) if value is not None else None
+    return when if when is not None and when.tzinfo is not None else None
+
+
+def deductions_of(entries: Iterable[Mapping[str, Any]]) -> dict[str, tuple[float, int | None]]:
+    """`score_deductions` as source -> (points, count)."""
+    result: dict[str, tuple[float, int | None]] = {}
+    for entry in entries:
+        source = entry.get("source")
+        points = entry.get("points")
+        if isinstance(source, str) and isinstance(points, (int, float)):
+            count = entry.get("count")
+            result[source] = (points, count if isinstance(count, int) else None)
+    return result
+
+
+def reasons(
+    before: Mapping[str, tuple[float, int | None]], after: Mapping[str, tuple[float, int | None]]
+) -> list[dict[str, Any]]:
+    """The sources whose points or count differ, the largest change first (absent = 0 points, no count)."""
+    found = []
+    for source in set(before) | set(after):
+        points_before, count_before = before.get(source, (0, None))
+        points_after, count_after = after.get(source, (0, None))
+        if (points_before, count_before) == (points_after, count_after):
+            continue
+        found.append(
+            {
+                "source": source,
+                "before": points_before,
+                "after": points_after,
+                "count_before": count_before,
+                "count_after": count_after,
+            }
+        )
+    found.sort(key=lambda reason: (-abs(reason["after"] - reason["before"]), reason["source"]))
+    return found
+
+
+def options_hash(entry: ConfigEntry) -> str:
+    """A fingerprint of the entry's settings (data and options as the coordinator reads them)."""
+    merged = {**entry.data, **entry.options}
+    text = json.dumps(merged, sort_keys=True, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def _valid_point(point: Any) -> bool:
+    return (
+        isinstance(point, dict)
+        and _parse(point.get("t")) is not None
+        and all(
+            isinstance(point.get(key), (int, float))
+            for key in ("global", "hardware", "application")
+        )
+    )
+
+
+def _valid_move(move: Any) -> bool:
+    return (
+        isinstance(move, dict)
+        and _parse(move.get("t")) is not None
+        and isinstance(move.get("from"), int)
+        and isinstance(move.get("to"), int)
+        and move.get("kind") in MOVE_KINDS
+        and isinstance(move.get("reasons"), list)
+    )
+
+
+@dataclass
+class _Runtime:
+    """What lives only in this process (outlives entry reloads, not restarts)."""
+
+    restart_pending: bool = False
+    setting_pending: bool = False
+    previous_counted: frozenset[str] | None = None
+    last_cycle_at: datetime | None = None
+    last_rev: int | None = None
+    detach: CALLBACK_TYPE | None = None
+    log: ActionLog | None = None
+
+
+class EntryHistory:
+    """The history of one entry: points, moves and the baseline of the last point, kept in the entry's Store."""
+
+    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+        self._hass = hass
+        self.entry_id = entry_id
+        self._store = _HistoryStore(
+            hass, HISTORY_VERSION, history_key(entry_id), minor_version=HISTORY_MINOR_VERSION
+        )
+        self.points: list[dict[str, Any]] = []
+        self.moves: list[dict[str, Any]] = []
+        # The deductions of the last stored point: the reasons of the next move are the difference to them.
+        self._baseline: dict[str, tuple[float, int | None]] = {}
+        self._boot: str | None = None
+        self._options: str | None = None
+        self._loaded = False
+        self._load_lock = asyncio.Lock()
+        self.runtime = _Runtime()
+
+    # --- Store ------------------------------------------------------------------------------------------------
+
+    async def async_load(self) -> None:
+        async with self._load_lock:
+            if self._loaded:
+                return
+            try:
+                stored = await self._store.async_load()
+            except (
+                Exception
+            ):  # an unreadable history must never block the panel or the score; it starts empty
+                _LOGGER.warning(
+                    "HAGHS: The panel history could not be read; it starts empty", exc_info=True
+                )
+                stored = None
+            if isinstance(stored, dict):
+                self.points = [p for p in stored.get("points") or [] if _valid_point(p)]
+                self.moves = [m for m in stored.get("moves") or [] if _valid_move(m)]
+                baseline = stored.get("baseline")
+                if isinstance(baseline, list):
+                    self._baseline = deductions_of(b for b in baseline if isinstance(b, dict))
+                boot = stored.get("boot")
+                self._boot = boot if isinstance(boot, str) else None
+                options = stored.get("options")
+                self._options = options if isinstance(options, str) else None
+            self._prune(dt_util.utcnow())
+            self._loaded = True
+
+    def _data(self) -> dict[str, Any]:
+        return {
+            "points": self.points,
+            "moves": self.moves,
+            "baseline": [
+                {"source": source, "points": points, "count": count}
+                for source, (points, count) in sorted(self._baseline.items())
+            ],
+            "boot": self._boot,
+            "options": self._options,
+        }
+
+    def _save(self) -> None:
+        self._store.async_delay_save(self._data, SAVE_DELAY)
+
+    async def async_flush(self) -> None:
+        """Write now (Home Assistant writes the delayed save itself when it stops)."""
+        await self._store.async_save(self._data())
+
+    async def async_remove(self) -> None:
+        self.detach()
+        self.points, self.moves, self._baseline = [], [], {}
+        await self._store.async_remove()
+
+    def _prune(self, now: datetime) -> None:
+        cutoff = now - MAX_AGE
+        self.moves = [m for m in self.moves if (_parse(m["t"]) or cutoff) > cutoff][-MAX_MOVES:]
+        self.points = [p for p in self.points if (_parse(p["t"]) or cutoff) > cutoff][-MAX_POINTS:]
+
+    # --- Following an entry -----------------------------------------------------------------------------------
+
+    def start(self, *, boot: datetime, options: str) -> None:
+        """A coordinator of this entry starts (setup or reload): note a restart and a settings change."""
+        boot_text = _iso(boot)
+        if self._boot is not None and self._boot != boot_text and self.points:
+            self.runtime.restart_pending = (
+                True  # stays through reloads until the settling windows are over
+            )
+        if self._options is not None and self._options != options:
+            self.runtime.setting_pending = True
+        changed = (self._boot, self._options) != (boot_text, options)
+        self._boot, self._options = boot_text, options
+        self.runtime.last_rev = None  # a new coordinator counts its results from 1 again
+        if changed:
+            self._save()
+
+    def detach(self) -> None:
+        if self.runtime.detach is not None:
+            self.runtime.detach()
+            self.runtime.detach = None
+
+    def observe(
+        self,
+        cycle: Cycle,
+        settling: Settling,
+        *,
+        excluded: bool,
+        actions: Iterable[Mapping[str, Any]] = (),
+    ) -> bool:
+        """Take one complete result; returns whether the history changed.
+
+        ``excluded``: entities counted in the cycle before are excluded now. ``actions``: action log entries since
+        the cycle before (Ignore, Disable or an options change in the panel mark the kind).
+        """
+        runtime = self.runtime
+        if not self.points:
+            self._add_point(cycle)  # the first point is where the history starts, not a move
+            return self._done(cycle)
+        last = self.points[-1]
+        if runtime.restart_pending:
+            if cycle.t < settling.until:
+                return False  # still settling after the start: nothing is recorded meanwhile
+            runtime.restart_pending = False
+            if cycle.score == last["global"]:
+                self._append_move(
+                    {
+                        "t": _iso(settling.boot),
+                        "from": last["global"],
+                        "to": cycle.score,
+                        "reasons": [],
+                        "kind": "restart",
+                    },
+                    cycle.t,
+                )
+                self._baseline = dict(cycle.deductions)
+                runtime.setting_pending = False
+                return self._done(cycle)
+        if cycle.score != last["global"]:
+            done = [a for a in actions if a.get("result") == "ok"]
+            rise = cycle.score > last["global"]
+            if rise and (excluded or any(a.get("action") in _EXCLUDING_ACTIONS for a in done)):
+                kind = "exclusion"
+            elif runtime.setting_pending or any(a.get("action") in _SETTING_ACTIONS for a in done):
+                kind = "setting"
+            else:
+                kind = "move"
+            self._append_move(
+                {
+                    "t": _iso(cycle.t),
+                    "from": last["global"],
+                    "to": cycle.score,
+                    "reasons": reasons(self._baseline, cycle.deductions),
+                    "kind": kind,
+                },
+                cycle.t,
+            )
+            self._add_point(cycle)
+            runtime.setting_pending = False
+            return self._done(cycle)
+        # A settings change that did not move the score is over with this result.
+        runtime.setting_pending = False
+        last_t = _parse(last["t"])
+        if last_t is None or cycle.t - last_t >= KEEP_ALIVE:
+            self._add_point(cycle)  # the daily keep-alive
+            return self._done(cycle)
+        runtime.last_cycle_at = cycle.t
+        return False
+
+    def _done(self, cycle: Cycle) -> bool:
+        self.runtime.last_cycle_at = cycle.t
+        self._prune(cycle.t)
+        self._save()
+        return True
+
+    def _add_point(self, cycle: Cycle) -> None:
+        self.points.append(
+            {
+                "t": _iso(cycle.t),
+                "global": cycle.score,
+                "hardware": round(cycle.hardware, 2),
+                "application": cycle.application,
+            }
+        )
+        self._baseline = dict(cycle.deductions)
+
+    def _append_move(self, move: dict[str, Any], now: datetime) -> None:
+        self.moves.append(move)
+        self.moves.sort(key=lambda m: _parse(m["t"]) or now)
+
+    # --- Reading ----------------------------------------------------------------------------------------------
+
+    def window(self, days: int, now: datetime) -> dict[str, list[dict[str, Any]]]:
+        """Points and moves of the last ``days`` days, oldest first (`haghs-history/1` fields only)."""
+        cutoff = now - timedelta(days=days)
+
+        def inside(item: dict[str, Any]) -> bool:
+            when = _parse(item.get("t"))
+            return when is not None and when >= cutoff
+
+        return {
+            "points": [
+                {key: p[key] for key in ("t", "global", "hardware", "application")}
+                for p in self.points
+                if inside(p)
+            ],
+            "moves": [
+                {
+                    "t": m["t"],
+                    "from": m["from"],
+                    "to": m["to"],
+                    "reasons": [dict(r) for r in m["reasons"] if isinstance(r, dict)],
+                    "kind": m["kind"],
+                }
+                for m in self.moves
+                if inside(m)
+            ],
+        }
+
+
+# --- One history per entry, following its coordinator ---------------------------------------------------------
+
+
+async def async_get_history(hass: HomeAssistant, entry_id: str) -> EntryHistory:
+    """The entry's history, loaded once per process (it outlives entry reloads)."""
+    histories = hass.data.setdefault(DATA_HISTORY, {})
+    history = histories.get(entry_id)
+    if history is None:
+        history = histories[entry_id] = EntryHistory(hass, entry_id)
+    await history.async_load()
+    return history
+
+
+def settling_of(coord: HaghsDataUpdateCoordinator) -> Settling:
+    """The settling windows after Home Assistant's start: zombie and battery grace, the stale threshold while watch
+    labels are set (without them stale costs nothing), and the backup start grace."""
+    windows = [
+        timedelta(seconds=coord._zombie_grace_seconds),
+        timedelta(seconds=coord._battery_grace_seconds),
+        BACKUP_SETTLE,
+    ]
+    if coord.stale_watch_labels:
+        windows.append(timedelta(hours=coord.stale_threshold_hours))
+    return Settling(boot=coord._boot_time, window=max(windows))
+
+
+def cycle_of(coord: HaghsDataUpdateCoordinator) -> Cycle | None:
+    """The coordinator's last result as a history cycle, or None when it is not complete."""
+    data = coord.data or {}
+    inputs = coord.score_inputs
+    if not (inputs.complete and data and not data.get("update_cycle_failed")):
+        return None
+    counted = set(coord.cycle_zombies) | {
+        entity_id for entity_id, counts in coord.cycle_updates.items() if counts
+    }
+    return Cycle(
+        t=coord.result_at or dt_util.utcnow(),
+        score=int(data.get("global_score", 100)),
+        hardware=inputs.hardware,
+        application=int(data.get("application_score", 100)),
+        deductions=deductions_of(data.get("score_deductions") or []),
+        counted=frozenset(counted),
+    )
+
+
+def _excluded_now(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entity_id: str) -> bool:
+    """Whether an entity is excluded now by a label, a pattern or the user (not by an integration's default)."""
+    found = coord.exclusion_for(entity_id, er.async_get(hass).async_get(entity_id))
+    if found is None:
+        return False
+    return not (found.kind == "disabled_entity" and found.disabled_by != "user")
+
+
+def _actions_since(log: ActionLog | None, since: datetime | None) -> list[dict[str, Any]]:
+    if log is None or since is None:
+        return []
+    result = []
+    for entry in log.entries():
+        when = _parse(entry.get("ts"))
+        if when is not None and when > since:
+            result.append(entry)
+    return result
+
+
+@callback
+def _async_observe(
+    hass: HomeAssistant, history: EntryHistory, coord: HaghsDataUpdateCoordinator
+) -> None:
+    """After every result of the coordinator (also the one it had when the history started to follow it)."""
+    runtime = history.runtime
+    if runtime.last_rev == coord.result_rev:
+        return
+    runtime.last_rev = coord.result_rev
+    try:
+        cycle = cycle_of(coord)
+        if cycle is None:
+            return
+        previous = runtime.previous_counted
+        gone = (previous or frozenset()) - cycle.counted
+        excluded = any(_excluded_now(hass, coord, entity_id) for entity_id in gone)
+        since = runtime.last_cycle_at or (
+            _parse(history.points[-1]["t"]) if history.points else None
+        )
+        history.observe(
+            cycle,
+            settling_of(coord),
+            excluded=excluded,
+            actions=_actions_since(runtime.log, since),
+        )
+        runtime.previous_counted = cycle.counted
+    except Exception:  # the history must never break the coordinator's listeners
+        _LOGGER.exception("HAGHS: The panel history could not record a result")
+
+
+async def async_follow(
+    hass: HomeAssistant, entry: ConfigEntry, coord: HaghsDataUpdateCoordinator
+) -> tuple[EntryHistory, CALLBACK_TYPE]:
+    """Record every result of ``coord`` (and the one it has now) into the entry's history; returns the history and
+    the callback that stops following."""
+    history = await async_get_history(hass, entry.entry_id)
+    history.runtime.log = await async_get_action_log(hass, entry.entry_id)
+    history.detach()
+    history.start(boot=coord._boot_time, options=options_hash(entry))
+    remove = coord.async_add_listener(lambda: _async_observe(hass, history, coord))
+    history.runtime.detach = remove
+
+    @callback
+    def _stop() -> None:
+        if history.runtime.detach is remove:  # a newer coordinator of the entry is followed already
+            history.detach()
+
+    _async_observe(hass, history, coord)  # the result the setup already computed
+    return history, _stop
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Follow the entry's coordinator (called by the panel after every setup and reload of the entry)."""
+    coord: HaghsDataUpdateCoordinator | None = getattr(entry, "runtime_data", None)
+    if coord is None:
+        return
+    _history, stop = await async_follow(hass, entry, coord)
+    entry.async_on_unload(stop)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry_id: str) -> None:
+    """A deleted entry takes its history with it."""
+    history = hass.data.get(DATA_HISTORY, {}).pop(entry_id, None)
+    await (history or EntryHistory(hass, entry_id)).async_remove()
+
+
+async def async_report_history(
+    hass: HomeAssistant, entry_id: str, days: int
+) -> dict[str, list[dict[str, Any]]] | None:
+    """Points and moves of the last ``days`` days for the export (`haghs-history/1` fields), None without any."""
+    history = await async_get_history(hass, entry_id)
+    if not history.points and not history.moves:
+        return None
+    return history.window(days, dt_util.utcnow())
+
+
+def history_payload(
+    history: EntryHistory, log: ActionLog | None, days: int, now: datetime
+) -> dict[str, Any]:
+    """What `haghs/history/list` answers: points, moves and the panel actions of the window as markers."""
+    cutoff = now - timedelta(days=days)
+    actions = [
+        {key: entry.get(key) for key in _ACTION_FIELDS}
+        for entry in (log.entries() if log is not None else [])
+        if (when := _parse(entry.get("ts"))) is not None and when >= cutoff
+    ]
+    return {"format": HISTORY_FORMAT, "days": days, **history.window(days, now), "actions": actions}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "haghs/history/list",
+        vol.Required("entry_id"): str,
+        vol.Optional("days", default=30): vol.In(HISTORY_DAYS),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_history_list(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The entry's history of the last 7, 30 or 365 days; also while the entry is not loaded (it is stored)."""
+    context = await async_entry_context(hass, connection, msg, require_loaded=False)
+    if context is None:
+        return
+    history = await async_get_history(hass, context.entry.entry_id)
+    connection.send_result(
+        msg["id"], history_payload(history, context.log, msg["days"], dt_util.utcnow())
+    )
+
+
+COMMANDS: tuple[Callable[..., Any], ...] = (ws_history_list,)

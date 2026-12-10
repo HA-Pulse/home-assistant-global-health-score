@@ -1,10 +1,109 @@
-// Excluded page (/haghs/excluded): what is disabled or ignored and why (SPEC item 4) comes with P3, the undo per
-// row with P4 (entities) and P5 (options).
-// Until then the page is hidden: no tab, and its URL shows the overview.
-import { pendingPage } from "./pending.js";
+// Excluded page (/haghs/excluded, SPEC item 4): what is disabled or ignored and why, read-only from the snapshot's
+// `exclusions`: filters by kind with their counts, one section per kind, per row its name, entity ID, where it was
+// set (label, pattern, helper, HAGHS or Home Assistant) and "would count as zombie". The Undo and Enable buttons of
+// single entities come from P4's optional hook (`row-actions.js`, exclusionActions); what is not one entity's own
+// setting links to the place where it is changed (device, area, integration, the settings; SPEC §14 decision 3).
+import { el } from "../dom.js";
+import { PAGE_SIZE, excludedView, settingsLink } from "../displays.js";
+import { DISPLAY_STYLES } from "../displays-styles.js";
+import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
+import { available as settingsAvailable } from "./settings.js";
 
-export const available = false;
+export const available = true;
+
+export function pageState(ctx) {
+  const state = ctx.state;
+  if (state.entryId !== ctx.entry?.entry_id) {
+    state.entryId = ctx.entry?.entry_id;
+    state.filter = "all";
+    state.shown = PAGE_SIZE;
+  }
+  return state;
+}
 
 export function render(ctx) {
-  return pendingPage(ctx, "panel_tab_excluded");
+  const state = pageState(ctx);
+  const hooks = rowHooks(ctx.redraw);
+  const settingsHref = (key) => settingsLink(ctx.href("settings"), key, settingsAvailable);
+  const model = excludedView(ctx.snapshot, ctx.texts, state, settingsHref);
+  const page = el("div", "page");
+  page.append(el("style", null, DISPLAY_STYLES));
+  const card = el("section", "card");
+  const head = el("div", "card-head");
+  head.append(el("span", "t", ctx.t("panel_excluded_title")), el("span", "chip", String(model.total)),
+    el("span", "cap", ctx.t("panel_cap_excluded")));
+  card.append(head);
+  if (model.empty) {
+    card.append(el("div", "clear", ctx.t("panel_excluded_empty")));
+    page.append(card);
+    return page;
+  }
+
+  const filters = el("div", "filters");
+  const seg = el("div", "seg");
+  seg.setAttribute("role", "group");
+  for (const filter of model.filters) {
+    const button = el("button", null, `${filter.label} ${filter.count}`);
+    button.type = "button";
+    button.dataset.focusKey = `filter-${filter.id}`;
+    button.setAttribute("aria-pressed", String(filter.on));
+    button.addEventListener("click", () => {
+      state.filter = filter.id;
+      state.shown = PAGE_SIZE;
+      ctx.redraw();
+    });
+    seg.append(button);
+  }
+  filters.append(seg);
+  card.append(filters);
+
+  const hookCtx = hookContext(ctx);
+  for (const section of model.sections) {
+    card.append(el("div", "section-label", section.tag));
+    const list = el("ul", "rows");
+    for (const row of section.rows) list.append(rowNode(ctx, row, hooks, hookCtx));
+    card.append(list);
+  }
+  if (model.more > 0) {
+    const more = el("button", "btn small more", ctx.t("panel_show_more", { count: model.more }));
+    more.type = "button";
+    more.dataset.focusKey = "excluded-more";
+    more.addEventListener("click", () => {
+      state.shown += PAGE_SIZE;
+      ctx.redraw();
+    });
+    card.append(more);
+  }
+  if (model.truncated) card.append(el("div", "note", model.truncated));
+  page.append(card);
+  return page;
+}
+
+function rowNode(ctx, row, hooks, hookCtx) {
+  const node = el("div", "xrow");
+  node.dataset.kind = row.row.kind;
+  const text = el("div", "txt");
+  text.append(document.createTextNode(row.name));
+  if (row.id && row.id !== row.name) text.append(el("span", "why", row.id));
+  const small = el("small");
+  small.append(document.createTextNode(row.origin));
+  if (row.wouldCount) small.append(el("span", "chip inline warn", row.wouldCount));
+  text.append(small);
+  node.append(text);
+  let actions = [];
+  if (row.undo.kind === "button") {
+    actions = hookNodes(hooks?.reversible, "exclusionActions", row.row, hookCtx);
+  } else if (row.undo.kind === "link") {
+    const link = ctx.link(null, row.undo.href, row.undo.label);
+    link.dataset.focusKey = `undo-${row.row.kind}-${row.row.entity_id ?? row.row.target_id ?? row.name}`;
+    actions = [link];
+  }
+  if (actions.length) {
+    const box = el("div", "acts");
+    box.append(...actions);
+    node.append(box);
+  }
+  const item = el("li");
+  item.append(node);
+  return item;
 }

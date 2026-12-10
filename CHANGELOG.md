@@ -266,6 +266,52 @@ Files changed: `custom_components/haghs/panel/actions_api.py` (new),
 `tests/test_panel_shell.py`, `tests/fixtures/panel/errors-all-codes.json`,
 `tests/fixtures/panel/schema/error.schema.json`, `CHANGELOG.md`.
 
+### Panel overview and lists
+
+The overview gets "What helps most" (each deduction with its points, where to
+fix it and its gain for the global score, "+0" with the reason, everything
+together, the bonus held already) and "Coverage" (one tile per check with
+what was measured, and a sentence on what is not measured and what that
+means); the formula line `(96.67 × 0.4) + (84 × 0.6) → 89` moves into the
+score card. With them the advisor card keeps its notes and the sensor text.
+New pages: Zombies (grouped by integration, device or area or as one list,
+search, the gain per group, reason and since per zombie, the neutral "can be
+deleted" chip), Excluded (every exclusion with where it was set, "would
+count", filters with counts, links to the device, area, integration or
+setting) and History (the global score over 7 days, 30 days or a year with
+the moves and their reasons; a rise by excluding is marked, a restart is no
+move). The history is recorded per entry in `haghs.history.<entry_id>` (the
+newest 500 moves, at most 365 days, removed with the entry) and read with the
+new administrator-only command `haghs/history/list`. Buttons on the rows come
+with the action parts; a part that is not shipped means no buttons. Scores,
+deductions and what is counted do not change. Fixes from the shell review:
+the panel commands of later parts register again after a cancelled first
+setup; a page that gets no snapshot because its entry stays not loaded says
+so after 60 seconds instead of loading forever; a tab click while the entry
+reloads no longer ends the reload hold.
+Files changed: `custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/history.py` (new),
+`custom_components/haghs/panel/frontend/displays.js` (new),
+`custom_components/haghs/panel/frontend/displays-styles.js` (new),
+`custom_components/haghs/panel/frontend/history-model.js` (new),
+`custom_components/haghs/panel/frontend/row-hooks.js` (new),
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/router.js`,
+`custom_components/haghs/panel/frontend/ws.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/pages/zombies.js`,
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
+`custom_components/haghs/panel/frontend/pages/history.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`, `docs/cards.md`,
+`tests/panel_fixtures.py`, `tests/fixtures/panel/history/*.json`,
+`tests/fixtures/panel/schema/history/history.schema.json`,
+`tests/test_panel_history.py`, `tests/test_panel_history_api.py`,
+`tests/test_panel_history_fixtures.py`, `tests/test_panel_displays.py`,
+`tests/js/displays.test.mjs`, `tests/js/displays-history.test.mjs`,
+`tests/js/displays-shell.test.mjs` (all new), `CHANGELOG.md`.
+
 ### Release v2.6.0b1
 
 Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with

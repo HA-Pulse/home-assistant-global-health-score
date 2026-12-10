@@ -353,8 +353,144 @@ def check_text_fixture(filename: str, text: str) -> None:
     )
 
 
+# --- History (P3): fixtures and schema in their own subfolders --------------------------------------------------
+
+HISTORY_FIXTURES = FIXTURES / "history"
+HISTORY_DAYS = 30
+# Every scenario ends here; its first result is up to two days earlier.
+HISTORY_END = "2026-12-09T12:00:00+00:00"
+
+
+async def _history_follow(hass: Any, coord: Any) -> Any:
+    from custom_components.haghs.panel import history
+
+    entry = hass.config_entries.async_get_entry(HAGHS_ENTRY)
+    found, _stop = await history.async_follow(hass, entry, coord)
+    return found
+
+
+async def _history_cycle(coord: Any, cpu: float = 12.0) -> None:
+    """One coordinator cycle with its listeners told (the history is one of them)."""
+    await cycle(coord, cpu=cpu)
+    coord.async_update_listeners()
+
+
+async def scenario_history_restart(hass: Any, freezer: Any) -> Any:
+    """A zombie, then an update that moves the score; Home Assistant restarts: during the zombie grace the score
+    looks better (held back, not recorded); after the settling windows it is equal again: one restart marker."""
+    from custom_components.haghs.panel import history
+    from tests.factories import make_coordinator
+
+    freezer.move_to("2026-12-07T10:00:00+00:00")
+    coord = await _instance(hass, healthy=40)
+    zombie(hass, "sensor.garage_door", hours=3)
+    await cycle(coord, cpu=0.0)
+    found = await _history_follow(hass, coord)
+    freezer.move_to("2026-12-08T09:12:00+00:00")
+    pending_update(hass, "update.mosquitto", "2.0.18", "2.0.20", coord)
+    await _history_cycle(coord, cpu=0.0)
+    # The restart: the history is read again from its store, the boot time is new.
+    freezer.move_to("2026-12-08T10:00:00+00:00")
+    await found.async_flush()
+    found.detach()
+    hass.data.pop(history.DATA_HISTORY)
+    restarted = make_coordinator(hass, entry_id=HAGHS_ENTRY, boot_age_minutes=0)
+    restarted._registries_ready = True
+    await cycle(restarted, cpu=0.0)
+    found = await _history_follow(hass, restarted)
+    freezer.move_to("2026-12-08T10:30:00+00:00")
+    await _history_cycle(restarted, cpu=0.0)  # still inside the battery grace: held back
+    freezer.move_to("2026-12-08T11:05:00+00:00")
+    await _history_cycle(restarted, cpu=0.0)  # every window over: equal, the restart marker
+    freezer.move_to(HISTORY_END)
+    return found
+
+
+async def scenario_history_exclusion(hass: Any, freezer: Any) -> Any:
+    """Four zombies on a plug; the user ignores two in the panel and labels a third in Home Assistant: the rise is
+    marked as excluding (the devices are still offline)."""
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.helpers import label_registry as lr
+
+    from custom_components.haghs.const import CONF_IGNORE_LABELS
+    from custom_components.haghs.panel import actions
+
+    freezer.move_to("2026-12-09T09:00:00+00:00")
+    ignore = lr.async_get(hass).async_create("Ignore").label_id
+    coord = await _instance(hass, healthy=300, options={CONF_IGNORE_LABELS: [ignore]})
+    plug = _device(hass, "smart_plug")
+    for name in ("power", "energy", "voltage", "current"):
+        zombie(hass, f"sensor.smart_plug_{name}", plug.id)
+    await cycle(coord, cpu=0.0)
+    found = await _history_follow(hass, coord)
+    freezer.move_to("2026-12-09T11:02:00+00:00")
+    log = await actions.async_get_action_log(hass, HAGHS_ENTRY)
+    registry = er.async_get(hass)
+    for name in ("power", "energy"):
+        registry.async_update_entity(f"sensor.smart_plug_{name}", labels={ignore})
+        log.append(
+            {
+                "id": f"log_{name}",
+                "ts": "2026-12-09T11:02:00+00:00",
+                "user_id": "admin",
+                "action": "ignore",
+                "target": f"sensor.smart_plug_{name}",
+                "before": None,
+                "after": None,
+                "result": "ok",
+                "error_code": None,
+                "undo_of": None,
+            }
+        )
+    registry.async_update_entity("sensor.smart_plug_voltage", labels={ignore})
+    await _history_cycle(coord, cpu=0.0)
+    freezer.move_to(HISTORY_END)
+    return found
+
+
+def _complete_cycles(
+    scenario: Callable[[Any, Any], Awaitable[Any]],
+) -> Callable[[Any, Any], Awaitable[Any]]:
+    """The history records complete cycles only: a pillar that hits its 10 s timeout on a busy test machine (many
+    workers) would leave a cycle out and change the fixture, so the history scenarios wait as long as it takes."""
+    from custom_components.haghs import coordinator as coordinator_module
+
+    async def run(hass: Any, freezer: Any) -> Any:
+        with patch.object(coordinator_module, "PILLAR_TIMEOUT", 3600.0):
+            return await scenario(hass, freezer)
+
+    return run
+
+
+HISTORY_SCENARIOS: dict[str, Callable[[Any, Any], Awaitable[Any]]] = {
+    "history-restart": _complete_cycles(scenario_history_restart),
+    "history-exclusion": _complete_cycles(scenario_history_exclusion),
+}
+
+
+def check_history_fixture(name: str, payload: Any) -> None:
+    """`check_fixture` for the history fixtures in their subfolder."""
+    import pytest
+    from homeassistant.const import __version__ as ha_version
+
+    if ha_version != FIXTURE_HA_VERSION:
+        pytest.skip(f"panel fixtures are written with Home Assistant {FIXTURE_HA_VERSION}")
+    path = HISTORY_FIXTURES / f"{name}.json"
+    if os.environ.get(WRITE_ENV) == "1":
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(dump(name, payload), encoding="utf-8")
+    assert path.exists(), f"{path.name} is missing: run python tests/panel_fixtures.py --write"
+    assert json.loads(path.read_text(encoding="utf-8")) == payload, (
+        f"{path.name} is stale: run python tests/panel_fixtures.py --write"
+    )
+
+
 # The test files whose "fixture" tests --write runs.
-FIXTURE_TESTS = ("tests/test_panel_payloads.py", "tests/test_panel_export_fixtures.py")
+FIXTURE_TESTS = (
+    "tests/test_panel_payloads.py",
+    "tests/test_panel_export_fixtures.py",
+    "tests/test_panel_history_fixtures.py",
+)
 # The export fixtures: the sketch instance (scenario_sample), anonymized and with the real names.
 EXPORT_FIXTURES = {
     "report-sample.md": ("report", True),
