@@ -341,7 +341,10 @@ async def test_action_enable_of_a_disabled_integration_entry_is_refused(
     source = hass.config_entries.async_get_entry(pf.SOURCE_ENTRY)
     with patch.object(source, "disabled_by", ConfigEntryDisabler.USER):
         response = await _call(client, "enable", entry, entity_id=ZOMBIE, confirm=True)
-    assert response["error"] == {"code": "ha_refused", "message": "Config entry is disabled"}
+    # No English text from Python: the code alone, the panel shows its translated text (round 2, 4d).
+    assert response["error"] == {"code": "ha_refused", "message": "ha_refused"}
+    assert er.async_get(hass).async_get(ZOMBIE).disabled_by is er.RegistryEntryDisabler.USER
+    assert _log(hass, entry)[-1]["error_code"] == "ha_refused"
 
 
 async def test_excluded_undo_manual_disable(hass: HomeAssistant, client: Any) -> None:
@@ -748,3 +751,136 @@ async def test_the_dialog_takes_the_area_of_the_device_on_older_home_assistant(
         er.async_get(hass).async_update_entity(ZOMBIE, name="Garage door battery", area_id=attic.id)
         found = (await _call(client, "disable", entry, entity_id=ZOMBIE))["result"]["preview"]
         assert found["area_name"] == "Attic"
+
+
+# --- Review round 2 (PR #281) -----------------------------------------------------------------------------------
+
+
+async def test_ignore_is_refused_when_the_label_cannot_be_made(
+    hass: HomeAssistant, client: Any
+) -> None:
+    """The label registry gives no haghs_ignore (`_ensure_default_label` None): refused, nothing written."""
+    entry = await _setup(hass, labels=())
+    with patch.object(actions_api, "_ensure_default_label", Mock(return_value=None)):
+        response = await _call(client, "ignore", entry, entity_id=ZOMBIE, confirm=True)
+    assert response["error"] == {"code": "no_ignore_label", "message": "no_ignore_label"}
+    assert _labels(hass) == set()
+    assert entry.options[CONF_IGNORE_LABELS] == []
+    assert [(r["action"], r["result"], r["error_code"]) for r in _log(hass, entry)] == [
+        ("ignore", "refused", "no_ignore_label")
+    ]
+
+
+@pytest.mark.parametrize("command", ["ignore", "disable"])
+async def test_a_zombie_without_a_registry_entry_is_refused_without_english_text(
+    hass: HomeAssistant, client: Any, command: str
+) -> None:
+    """Home Assistant keeps no labels or settings for it: `ha_refused`, the code only (round 2, 3 and 4d)."""
+    entry = await _setup(hass)
+    er.async_get(hass).async_remove(ZOMBIE)
+    assert ZOMBIE in entry.runtime_data.cycle_zombies
+    response = await _call(client, command, entry, entity_id=ZOMBIE, confirm=True)
+    assert response["error"] == {"code": "ha_refused", "message": "ha_refused"}
+    assert _log(hass, entry)[-1]["error_code"] == "ha_refused"
+
+
+async def test_an_entity_gone_between_check_and_write_is_changed(
+    hass: HomeAssistant, client: Any
+) -> None:
+    """The registry entry the check found is gone when Ignore writes: `changed`, nothing written (round 2, 3)."""
+    entry = await _setup(hass)
+    checked = er.async_get(hass).async_get(ZOMBIE)
+    er.async_get(hass).async_remove(ZOMBIE)
+    with patch.object(actions_api, "_current_zombie", Mock(return_value=checked)):
+        response = await _call(client, "ignore", entry, entity_id=ZOMBIE, confirm=True)
+    assert response["error"] == {"code": "changed", "message": "changed"}
+    assert er.async_get(hass).async_get(ZOMBIE) is None
+    assert _log(hass, entry)[-1]["error_code"] == "changed"
+
+
+async def test_unignore_of_an_entity_without_a_state_does_not_know_if_it_counts(
+    hass: HomeAssistant, client: Any
+) -> None:
+    """No state (not running): `would_count` is None, the dialog promises nothing (round 2, 3)."""
+    entry = await _setup(hass, zombies=())
+    pf.zombie(hass, ZOMBIE, labels={"haghs_ignore"})
+    await entry.runtime_data.async_refresh()
+    hass.states.async_remove(ZOMBIE)
+    found = (await _call(client, "unignore", entry, entity_id=ZOMBIE, label_id="haghs_ignore"))[
+        "result"
+    ]["preview"]
+    _validate(found, "preview")
+    assert (found["would_count"], found["still_excluded"]) == (None, None)
+
+
+async def test_a_pending_update_never_counts_as_a_zombie_again(hass: HomeAssistant) -> None:
+    """`_would_count` is False outside the zombie domains, whatever the state (round 2, 4e)."""
+    coord = Mock(_past_grace=Mock(return_value=True))
+    hass.states.async_set("update.home_assistant_core_update", "unknown")
+    hass.states.async_set(ZOMBIE, "unknown")
+    assert actions_api._would_count(hass, coord, "update.home_assistant_core_update") is False
+    assert actions_api._would_count(hass, coord, ZOMBIE) is True
+
+
+async def test_the_ignore_result_says_whether_the_entry_reloads(
+    hass: HomeAssistant, client: Any
+) -> None:
+    """`reloading` is the server's word for the reload note, not a missing rev (round 2, 4a)."""
+    entry = await _setup(hass)
+    done = await _do(client, "ignore", entry, entity_id=ZOMBIE)
+    assert (done["reloading"], isinstance(done["rev"], int)) == (False, True)
+    # The recalculation fails after the write: rev is null, but nothing reloads.
+    pf.zombie(hass, "sensor.other")
+    await entry.runtime_data.async_refresh()
+    with patch.object(entry.runtime_data, "async_refresh", Mock(side_effect=RuntimeError("cycle"))):
+        done = await _do(client, "ignore", entry, entity_id="sensor.other")
+    assert (done["rev"], done["reloading"]) == (None, False)
+
+    fresh = await _setup_second(hass)
+    done = await _do(client, "ignore", fresh, entity_id=ZOMBIE)
+    assert (done["rev"], done["reloading"]) == (None, True)
+
+
+async def _setup_second(hass: HomeAssistant) -> MockConfigEntry:
+    """A second HAGHS entry without ignore labels (Ignore then adds one and the entry reloads)."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Second",
+        data={},
+        options={CONF_IGNORE_LABELS: []},
+        version=_CONFIG_VERSION.major,
+        minor_version=_CONFIG_VERSION.minor,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_the_ignore_preview_says_whether_haghs_ignore_is_created_or_reused(
+    hass: HomeAssistant, client: Any
+) -> None:
+    """Created only when no label of that name exists; else reused, and named in the dialog (round 2, 4c)."""
+    entry = await _setup(hass, labels=())
+    found = (await _call(client, "ignore", entry, entity_id=ZOMBIE))["result"]["preview"]
+    _validate(found, "preview")
+    assert (found["create_label"], found["label"], found["adds_ignore_label"]) == (
+        "haghs_ignore",
+        None,
+        True,
+    )
+    existing = lr.async_get(hass).async_create("haghs_ignore")
+    found = (await _call(client, "ignore", entry, entity_id=ZOMBIE))["result"]["preview"]
+    _validate(found, "preview")
+    assert (found["create_label"], found["label"], found["adds_ignore_label"]) == (
+        None,
+        {"label_id": existing.label_id, "name": "haghs_ignore"},
+        True,
+    )
+    configured = await _setup_second(hass)
+    hass.config_entries.async_update_entry(
+        configured, options={CONF_IGNORE_LABELS: [existing.label_id]}
+    )
+    await hass.async_block_till_done()
+    found = (await _call(client, "ignore", configured, entity_id=ZOMBIE))["result"]["preview"]
+    assert (found["create_label"], found["adds_ignore_label"]) == (None, False)

@@ -196,8 +196,8 @@ test("an ignore that reloads the entry shows the reload note and leaves the refr
   async () => {
     const doc = fakeDocument();
     const ctx = context({
-      [`${COMMANDS.ignore} false`]: asked("ignore", { create_label: "haghs_ignore" }),
-      [`${COMMANDS.ignore} true`]: { ok: true, log_id: "a5", rev: null },
+      [`${COMMANDS.ignore} false`]: asked("ignore", { create_label: "haghs_ignore", adds_ignore_label: true }),
+      [`${COMMANDS.ignore} true`]: { ok: true, log_id: "a5", rev: null, reloading: true },
     });
     const running = runAction(ctx, "ignore", { entity_id: ITEM.entity_id }, { doc });
     await settle();
@@ -207,6 +207,42 @@ test("an ignore that reloads the entry shows the reload note and leaves the refr
     assert.deepEqual(texts, [EN.panel_ignore_done_reload]);
     assert.equal(ctx.refreshed, 0);
     await button(doc.body, "Close").click();
-    assert.deepEqual(await running, { ok: true, log_id: "a5", rev: null });
+    assert.deepEqual(await running, { ok: true, log_id: "a5", rev: null, reloading: true });
     assert.equal(doc.body.children.length, 0);
   });
+
+// --- Review round 2 (PR #281) ---------------------------------------------------------------------------------
+
+test("an ignore whose recalculation failed (rev null, no reload) refreshes and closes (round 2, 4a)", async () => {
+  const doc = fakeDocument();
+  const ctx = context({
+    [`${COMMANDS.ignore} false`]: asked("ignore", { label: HAGHS_IGNORE, labels: [HAGHS_IGNORE] }),
+    [`${COMMANDS.ignore} true`]: { ok: true, log_id: "a6", rev: null, reloading: false },
+  });
+  const running = runAction(ctx, "ignore", { entity_id: ITEM.entity_id }, { doc });
+  await settle();
+  await button(doc.body, "Ignore").click();
+  assert.deepEqual(await running, { ok: true, log_id: "a6", rev: null, reloading: false });
+  assert.equal(ctx.refreshed, 1);
+  assert.equal(doc.body.children.length, 0);
+});
+
+test("a row button stays disabled while its preview or dialog runs: no stacked dialogs (round 2, 4f)", async () => {
+  const doc = fakeDocument();
+  const ctx = context({ [`${COMMANDS.disable} false`]: asked("disable") });
+  const [, disable] = zombieActions(ITEM, ctx, { doc });
+  await disable.click();
+  await settle();
+  assert.equal(disable.disabled, true);
+  await disable.click(); // a disabled button: nothing happens
+  await disable.dispatch("click"); // even a click event that gets through opens nothing
+  await settle();
+  assert.equal(ctx.calls.length, 1);
+  assert.equal(byTag(doc.body, "dialog").length, 1);
+  await button(doc.body, "Cancel").click();
+  await settle();
+  assert.equal(disable.disabled, false);
+  await disable.click();
+  await settle();
+  assert.equal(ctx.calls.length, 2);
+});

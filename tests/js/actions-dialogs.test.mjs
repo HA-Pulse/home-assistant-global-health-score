@@ -46,7 +46,7 @@ test("ignore: one label is named; several are a choice; none means the label is 
     options: [{ value: "haghs_ignore", label: "haghs_ignore" }, { value: "away", label: "Away" }],
     value: "haghs_ignore",
   });
-  const create = dialogContent("ignore", preview("ignore", { create_label: "haghs_ignore" }), t);
+  const create = dialogContent("ignore", preview("ignore", { create_label: "haghs_ignore", adds_ignore_label: true }), t);
   assert.deepEqual(create.lines, [EN.panel_dialog_ignore_create]);
   assert.equal(create.box.main, EN.panel_dialog_gain_unknown); // no complete calculation: no gain
 });
@@ -187,7 +187,27 @@ test("unignore names what still excludes the entity once its label is gone (revi
 });
 
 test("an ignore that reloads the entry says so; the others add no note (review round 1, 3g)", () => {
-  assert.equal(doneNote("ignore", { ok: true, log_id: "a", rev: null }, t), EN.panel_ignore_done_reload);
-  assert.equal(doneNote("ignore", { ok: true, log_id: "a", rev: 4 }, t), null);
+  assert.equal(doneNote("ignore", { ok: true, log_id: "a", rev: null, reloading: true }, t),
+    EN.panel_ignore_done_reload);
+  assert.equal(doneNote("ignore", { ok: true, log_id: "a", rev: 4, reloading: false }, t), null);
   assert.equal(doneNote("disable", { ok: true, log_id: "a", rev: null }, t), null);
+});
+
+// --- Review round 2 (PR #281) ---------------------------------------------------------------------------------
+
+test("the reload note follows the server's reloading flag, not a missing rev (round 2, 4a)", () => {
+  // The write worked but the recalculation failed: rev is null, nothing reloads.
+  assert.equal(doneNote("ignore", { ok: true, log_id: "a", rev: null, reloading: false }, t), null);
+});
+
+test("ignore without an ignore label reuses an existing haghs_ignore and says so (round 2, 4c)", () => {
+  const reuse = dialogContent("ignore", preview("ignore", { label: HAGHS_IGNORE, adds_ignore_label: true }), t);
+  assert.deepEqual(reuse.lines, [
+    "No ignore label is set up. HAGHS adds the existing label haghs_ignore to this entity and to the ignore labels.",
+  ]);
+});
+
+test("HAGHS's own refusals show only their translated text (round 2, 4d)", () => {
+  assert.equal(errorText({ code: "ha_refused", message: "ha_refused" }, t), EN.panel_error_ha_refused);
+  assert.equal(errorText({ code: "changed", message: "changed" }, t), EN.panel_error_changed);
 });

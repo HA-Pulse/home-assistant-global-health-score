@@ -28,11 +28,12 @@ export function enabled(ctx, action) {
   return ctx?.snapshot?.actions_enabled?.[action] === true;
 }
 
-// The panel's text for a refusal, with Home Assistant's message where it has one.
+// The panel's text for a refusal, with Home Assistant's message where it has one (HAGHS's own refusals carry only
+// their code as the message: the translated text says it all).
 export function errorText(error, t) {
   const code = typeof error?.code === "string" ? error.code : "error";
   const text = t(`panel_error_${code}`);
-  if (!HA_MESSAGE_CODES.has(code) || !error?.message) return text;
+  if (!HA_MESSAGE_CODES.has(code) || !error?.message || error.message === code) return text;
   return `${text} ${t("panel_error_detail", { message: error.message })}`;
 }
 
@@ -72,9 +73,11 @@ export function dialogContent(action, preview, t) {
     destructive: false, choice: null, notes: [] };
   if (action === "ignore") {
     const labels = preview.labels ?? [];
-    const lines = [preview.create_label
-      ? t("panel_dialog_ignore_create")
-      : t("panel_dialog_ignore_body", { label: preview.label?.name ?? "" })];
+    const label = preview.label?.name ?? "";
+    let line = t("panel_dialog_ignore_body", { label });
+    if (preview.create_label) line = t("panel_dialog_ignore_create");
+    else if (preview.adds_ignore_label) line = t("panel_dialog_ignore_reuse", { label });
+    const lines = [line];
     return {
       ...common,
       title: t("panel_dialog_ignore_title", { name }),
@@ -127,9 +130,9 @@ export function dialogContent(action, preview, t) {
   throw new Error(`unknown action ${action}`);
 }
 
-// Ignore that added a new ignore label to the entry: the entry reloads and calculates then (`rev` null).
+// Ignore that added a new ignore label to the entry: the server says the entry reloads and calculates then.
 function reloadsEntry(action, result) {
-  return action === "ignore" && result?.rev === null;
+  return action === "ignore" && result?.reloading === true;
 }
 
 // What the dialog says once the action is done: Enable (Home Assistant reloads the integration later) and an Ignore
@@ -191,8 +194,13 @@ function button(ctx, label, action, params, doc) {
   item.className = "btn small";
   item.textContent = label;
   item.dataset.focusKey = `${action}-${params.entity_id}`;
+  // One dialog per button: it stays disabled from the click until the preview or the action has ended.
   item.addEventListener("click", () => {
-    void runAction(ctx, action, params, { doc });
+    if (item.disabled) return;
+    item.disabled = true;
+    void runAction(ctx, action, params, { doc }).finally(() => {
+      item.disabled = false;
+    });
   });
   return item;
 }

@@ -123,6 +123,9 @@
     "null"
    ]
   },
+  "adds_ignore_label": {
+   "type": "boolean"
+  },
   "would_count": {
    "type": [
     "boolean",
@@ -195,6 +198,7 @@
   "label",
   "labels",
   "create_label",
+  "adds_ignore_label",
   "would_count",
   "still_excluded",
   "reload_after_s"

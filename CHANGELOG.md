@@ -221,16 +221,19 @@ entity settings make; Ignore and Disable only for an entity of the current
 zombie list, Undo and Enable only for a row of the Excluded list; Enable is
 refused while the device is disabled and says that Home Assistant reloads the
 integration about 30 seconds later; it is offered only for entities the user
-disabled. Undo names another label that still excludes the entity. Without any ignore label, Ignore creates
-the label `haghs_ignore` and adds it to the ignore labels of the entry (as the
-setup does; the entry reloads and the dialog says so). Every confirmed
+disabled. Undo names another label that still excludes the entity. Without
+any ignore label, Ignore creates the label `haghs_ignore` (or reuses an
+existing one of that name) and adds it to the ignore labels of the entry (as
+the setup does; the entry reloads and the dialog says so). A row button stays
+disabled while its dialog is open. Every confirmed
 action, also a refused one, goes into the entry's action log (opening a
 dialog does not), and HAGHS calculates again right after it. An action log
 that loads but is not one HAGHS wrote is no longer started over in place: it
 is renamed with the date and time, a warning and a HAGHS repair say so, and a
 new log starts; when it cannot be renamed, it is not written until Home
-Assistant restarts. A log of a newer HAGHS (after a downgrade) stays in place
-and is not written. HAGHS's own repairs do not count in the score. A log
+Assistant restarts. A log of a newer HAGHS (after a downgrade), or one that
+cannot be read at all (I/O or permission error), stays in place and is not
+written; removing the entry keeps it too. HAGHS's own repairs do not count in the score. A log
 that is no valid JSON is still handled by Home Assistant itself (renamed to
 `.corrupt.<time>`, Home Assistant's repair, which counts like any other
 repair). New administrator-only WebSocket commands

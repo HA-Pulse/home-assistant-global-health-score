@@ -115,8 +115,9 @@ class ActionLog:
     A log that loads but is not one this version wrote (wrong shape or type) is never overwritten: it is renamed
     aside with the date and time, a WARNING and a repair say so, and a new log starts. When it cannot be renamed,
     nothing is saved until Home Assistant restarts. A log of a newer HAGHS (a downgrade) stays where it is and
-    nothing is saved over it. Invalid JSON never gets here: Home Assistant's Store moves the file to
-    ``.corrupt.<time>`` itself, raises its own repair and loads nothing, so the log starts empty.
+    nothing is saved over it. A read that fails (I/O, permissions) leaves the file where it is, with a WARNING, and
+    nothing is saved until Home Assistant restarts. Invalid JSON never gets here: Home Assistant's Store moves the
+    file to ``.corrupt.<time>`` itself, raises its own repair and loads nothing, so the log starts empty.
     """
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
@@ -144,15 +145,16 @@ class ActionLog:
                     if not isinstance(found, list):
                         raise _UnreadableLog(f"unexpected content: {type(stored).__name__}")
                     entries = found
+            except _UnreadableLog as err:  # content this version did not write: renamed aside
+                await self._async_set_aside(err)
+                entries = []
             except (
                 UnsupportedStorageVersionError
             ) as err:  # a downgrade: the newer HAGHS needs the file again
                 self._keep_newer(err)
                 entries = []
-            except (
-                Exception
-            ) as err:  # an unreadable log must never block the panel; it starts empty
-                await self._async_set_aside(err)
+            except Exception as err:  # a read error (I/O, permissions) never blocks the panel
+                self._keep_in_place(err)
                 entries = []
             self._entries = [e for e in entries if isinstance(e, dict)]
             self._prune(dt_util.utcnow())
@@ -169,6 +171,16 @@ class ActionLog:
             path,
         )
         self._async_raise_issue(ACTION_LOG_NEWER_VERSION, {"store_path": path})
+
+    def _keep_in_place(self, err: Exception) -> None:
+        """A read that failed (I/O, permissions) may hit a good log: leave it where it is and never write over it."""
+        self._save_blocked = True
+        _LOGGER.warning(
+            "HAGHS: The panel action log could not be read; it is kept as it is and panel actions are not saved"
+            " until Home Assistant restarts: %s",
+            self._store.path,
+            exc_info=err,
+        )
 
     async def _async_set_aside(self, err: Exception) -> None:
         """Keep the unreadable file under a new name, warn, raise the repair; or stop saving when it cannot move."""
@@ -306,10 +318,15 @@ async def async_get_action_log(hass: HomeAssistant, entry_id: str) -> ActionLog:
 
 
 async def async_remove_action_log(hass: HomeAssistant, entry_id: str) -> None:
-    """A deleted entry takes its action log with it."""
+    """A deleted entry takes its action log with it, but never a file kept for the user.
+
+    A log no panel command loaded in this run is loaded first, so a file of a newer HAGHS or one that could not be
+    read or renamed is recognised and stays (an unusable one is renamed aside and stays under that name).
+    """
     hass.data.get(DATA_WRITES, {}).pop(entry_id, None)
-    log = hass.data.get(DATA_ACTION_LOGS, {}).pop(entry_id, None)
-    await (log or ActionLog(hass, entry_id)).async_remove()
+    log = hass.data.get(DATA_ACTION_LOGS, {}).pop(entry_id, None) or ActionLog(hass, entry_id)
+    await log.async_load()
+    await log.async_remove()
 
 
 async def async_run_action(

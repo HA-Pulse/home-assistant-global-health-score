@@ -6,7 +6,7 @@ Installation, entity ID, the Lite vs. Pro comparison and the HAGHS panel. The ca
 
 ## UI Integration
 
-HAGHS provides all data as sensor attributes. The dashboard cards below are Lovelace configurations, keeping a clean separation between backend (sensor) and frontend (UI); since v2.6.0 HAGHS also brings its own page, see [The HAGHS panel](#the-haghs-panel). It shows the score and, for administrators, changes the HAGHS options (the gear of the integration opens it, see [Settings](#settings)).
+HAGHS provides all data as sensor attributes. The dashboard cards below are Lovelace configurations, keeping a clean separation between backend (sensor) and frontend (UI); since v2.6.0 HAGHS also brings its own page, see [The HAGHS panel](#the-haghs-panel). It shows the score and, for administrators, changes the HAGHS options (the gear of the integration opens it, see [Settings](#settings)) and, after a confirmation, can ignore, disable or recalculate (see [Actions](#actions)).
 
 Below are two ready-to-use card configurations:
 
@@ -56,7 +56,7 @@ Configuration: [docs/cards/pro.yaml](https://github.com/HA-Pulse/home-assistant-
 
 ## The HAGHS panel
 
-Since v2.6.0 HAGHS brings its own page at `/haghs`, without a card to install. It shows the score with its band, both pillars with what lowers them (up to four rows per pillar; with more, three rows and "+N more", which opens the rest) and, under "what moves the score", every deduction and bonus with its points, largest first; where you can act, a link opens the matching Home Assistant page (the "no backup detected" row opens the HAGHS integration page), the database and the Config-Audit bonus link to the scoring docs, and the hardware rows and formula adjustments have no link. Notes that cost no points (dead devices, devices without entities, sensors that have not reported for a while and are not watched, entities without a unique ID, CPU/RAM not measured, backup not verified, no backup detected during the 14 days before its points, Core lag ignored by label or pattern) follow without points. The page reads the same score sensor as the cards and changes nothing.
+Since v2.6.0 HAGHS brings its own page at `/haghs`, without a card to install. It shows the score with its band, both pillars with what lowers them (up to four rows per pillar; with more, three rows and "+N more", which opens the rest) and, under "what moves the score", every deduction and bonus with its points, largest first; where you can act, a link opens the matching Home Assistant page (the "no backup detected" row opens the HAGHS integration page), the database and the Config-Audit bonus link to the scoring docs, and the hardware rows and formula adjustments have no link. Notes that cost no points (dead devices, devices without entities, sensors that have not reported for a while and are not watched, entities without a unique ID, CPU/RAM not measured, backup not verified, no backup detected during the 14 days before its points, Core lag ignored by label or pattern) follow without points. The page reads the same score sensor as the cards. It changes something only when an administrator confirms an action: recalculate now, ignore or disable a zombie entity, or undo an ignore or disable (an entity's labels or its disabled state through Home Assistant's entity registry; without an ignore label, Ignore creates `haghs_ignore` and adds it to the entry's ignore labels). See [Actions](#actions).
 
 - **Who sees it:** administrators only, like the HAGHS options.
 - **Sidebar:** the option **Show HAGHS in the sidebar** (on by default, see [Configuration](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md#3-options-flow-runtime-settings)) adds the item "HAGHS". Switched off, the page stays reachable through the link at the top of the HAGHS options or directly at `/haghs`. With several HAGHS entries the item shows while at least one of them has the option on.
@@ -113,8 +113,8 @@ Assistant's entity settings make. Only administrators can run them.
   10 seconds per HAGHS entry; a recalculation is not a move of the score by itself.
 - **Ignore** (per zombie): adds the ignore label to the entity, so HAGHS stops counting it. The label is the first of
   your ignore labels; with several, the dialog lets you pick one. Without any ignore label, the dialog says that HAGHS
-  creates the label `haghs_ignore` and adds it to the ignore labels of this entry (the entry reloads); undoing the
-  Ignore later leaves that label and the setting in place.
+  creates the label `haghs_ignore` (or reuses it, if a label of that name exists) and adds it to the ignore labels of
+  this entry (the entry reloads); undoing the Ignore later leaves that label and the setting in place.
 - **Disable** (per zombie): disables the entity in Home Assistant (`disabled by: user`). The dialog says that this
   hides the problem and does not fix it: the device stays offline.
 - **Undo** in the Excluded list, only for rows of exactly one entity, also for ignores and disables made in Home
@@ -141,8 +141,9 @@ Assistant's entity settings make. Only administrators can run them.
   `haghs.actions.<entry id>.unreadable-<date>-<time>` in the `.storage` folder, logs a warning, raises its own repair
   and starts a new log; if the file cannot be renamed, HAGHS does not write to it until Home Assistant restarts. A
   log written by a newer HAGHS (after going back a version) stays where it is and is not written until HAGHS is
-  updated again; a repair says so. HAGHS's own repairs do not count in the score. Removing the entry leaves a file
-  that HAGHS kept this way in place.
+  updated again; a repair says so. A log that cannot be read at all (an I/O or permission error) stays where it is
+  and is not written until Home Assistant restarts; a warning in the log says so. HAGHS's own repairs do not count
+  in the score. Removing the entry leaves a file that HAGHS kept this way in place.
 
 **WebSocket commands of the actions** (administrators only; each takes the `entry_id` of a loaded HAGHS entry).
 Without `confirm: true` a write changes nothing and answers `{"ok": false, "code": "confirm_required",
@@ -151,7 +152,7 @@ Without `confirm: true` a write changes nothing and answers `{"ok": false, "code
 | Command | Parameters | Result |
 |---|---|---|
 | `haghs/recalculate` | – | `{ok, log_id, rev}`; `rate_limited` within 10 s |
-| `haghs/action/ignore` | `entity_id`, `label_id` (optional), `confirm` | `{ok, log_id, rev}` (`rev` is `null` when the entry reloads for a new ignore label) |
+| `haghs/action/ignore` | `entity_id`, `label_id` (optional), `confirm` | `{ok, log_id, rev, reloading}` (`reloading` is `true` and `rev` `null` when the entry reloads for a new ignore label) |
 | `haghs/action/unignore` | `entity_id`, `label_id`, `confirm` | `{ok, log_id, rev}` |
 | `haghs/action/disable` | `entity_id`, `confirm` | `{ok, log_id, rev}` |
 | `haghs/action/enable` | `entity_id`, `confirm` | `{ok, log_id, rev, reload_after_s}` (30, or `null` when Home Assistant needs a restart) |

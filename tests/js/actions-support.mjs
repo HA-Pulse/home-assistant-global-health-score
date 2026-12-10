@@ -13,7 +13,7 @@ const SCHEMA = JSON.parse(readFileSync(new URL("../fixtures/panel/schema/actions
 export function preview(action, fields = {}) {
   const value = {
     format: "haghs-action-preview/1", action, entity_id: "sensor.garage_door_battery", name: "Garage door battery",
-    integration: "zha", area_name: "Garage", gain: null, label: null, labels: [], create_label: null,
+    integration: "zha", area_name: "Garage", gain: null, label: null, labels: [], create_label: null, adds_ignore_label: false,
     would_count: null, still_excluded: null, reload_after_s: null, ...fields,
   };
   assert.deepEqual(validate(SCHEMA, value), []);

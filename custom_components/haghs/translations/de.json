@@ -225,6 +225,7 @@
     "panel_dialog_ignore_body": "HAGHS setzt das Label {label} auf diese Entität und zählt sie nicht mehr.",
     "panel_dialog_ignore_label": "Ignorier-Label",
     "panel_dialog_ignore_create": "Es ist kein Ignorier-Label eingerichtet. HAGHS legt das Label haghs_ignore an und nimmt es in die Ignorier-Labels auf.",
+    "panel_dialog_ignore_reuse": "Es ist kein Ignorier-Label eingerichtet. HAGHS setzt das vorhandene Label {label} an diese Entität und nimmt es in die Ignorier-Labels auf.",
     "panel_dialog_ignore_undo": "Rückgängig: Ausgenommen › Rückgängig entfernt das Label wieder.",
     "panel_dialog_disable_title": "„{name}“ deaktivieren?",
     "panel_dialog_disable_body": "Home Assistant stoppt diese Entität. HAGHS zählt sie nicht mehr als Zombie.",

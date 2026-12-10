@@ -103,6 +103,8 @@ def _would_count(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entity_id: str
 ) -> bool | None:
     """Whether the entity would count as a zombie without its exclusion (as the Excluded row's chip says)."""
+    if entity_id.split(".", 1)[0] not in ZOMBIE_DOMAINS:
+        return False  # a pending update (the Core lag row) is never a zombie
     state = hass.states.get(entity_id)
     if state is None:
         return None  # a disabled entity has no state: unknown until it runs again
@@ -144,6 +146,7 @@ def _preview(context: ActionContext, **fields: Any) -> dict[str, Any]:
         "label": None,
         "labels": [],
         "create_label": None,
+        "adds_ignore_label": False,
         "would_count": None,
         "still_excluded": None,
         "reload_after_s": None,
@@ -174,7 +177,8 @@ def _current_zombie(
         raise _refused("not_a_zombie")
     reg_entry = er.async_get(hass).async_get(entity_id)
     if reg_entry is None:
-        raise _refused("ha_refused", "Entity not found")
+        # Without a registry entry Home Assistant keeps no labels or settings for the entity.
+        raise _refused("ha_refused")
     if coord.exclusion_for(entity_id, reg_entry) is not None:
         raise _refused("not_a_zombie")  # excluded since the cycle (ignored or disabled meanwhile)
     return reg_entry
@@ -210,10 +214,10 @@ def _last_lasting(log: ActionLog, action: str, target: str) -> str | None:
 
 
 def _registered(registry: er.EntityRegistry, entity_id: str) -> er.RegistryEntry:
-    """The entry the check found (it cannot go away in between: the check and the write run in one task)."""
+    """The entry the check found; gone since the check means the list changed."""
     reg_entry = registry.async_get(entity_id)
     if reg_entry is None:
-        raise _refused("ha_refused", "Entity not found")
+        raise _refused("changed")
     return reg_entry
 
 
@@ -303,13 +307,24 @@ class _Ignore(_Action):
 
     def preview(self, context: ActionContext) -> dict[str, Any]:
         configured = context.extra["configured"]
+        label_id = context.extra["label_id"]
+        create_label = None
+        if context.extra["create"]:
+            # No ignore label yet: an existing label named haghs_ignore is reused, else it is created.
+            label_id = _default_label_id(self.hass)
+            create_label = DEFAULT_IGNORE_LABEL_NAME if label_id is None else None
         return _preview(
             context,
             gain=_gain(self.coord),
-            label=_label_info(self.hass, context.extra["label_id"]),
+            label=_label_info(self.hass, label_id),
             labels=[_label_info(self.hass, label) for label in configured],
-            create_label=DEFAULT_IGNORE_LABEL_NAME if context.extra["create"] else None,
+            create_label=create_label,
+            adds_ignore_label=context.extra["create"],
         )
+
+    def result(self, result: dict[str, Any]) -> dict[str, Any]:
+        # True when the new ignore label reloads the entry: the panel updates after the reload, not now.
+        return {**result, "reloading": self.options_changed}
 
     async def execute(self, context: ActionContext) -> None:
         entity_id = str(context.target)
@@ -419,7 +434,8 @@ class _Enable(_Action):
             else None
         )
         if config_entry is not None and config_entry.disabled_by is not None:
-            raise _refused("ha_refused", "Config entry is disabled")
+            # As Home Assistant: not while its integration entry is disabled.
+            raise _refused("ha_refused")
         # Home Assistant reloads the entity's integration entry about 30 s after enabling; without an entry
         # (or one that cannot unload) it needs a restart, as its own entity settings say.
         reload_after = (

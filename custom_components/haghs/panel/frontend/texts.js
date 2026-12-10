@@ -197,6 +197,7 @@ export const EN = Object.freeze({
   panel_dialog_ignore_body: "HAGHS adds the label {label} to this entity and stops counting it.",
   panel_dialog_ignore_label: "Ignore label",
   panel_dialog_ignore_create: "No ignore label is set up. HAGHS creates the label haghs_ignore and adds it to the ignore labels.",
+  panel_dialog_ignore_reuse: "No ignore label is set up. HAGHS adds the existing label {label} to this entity and to the ignore labels.",
   panel_dialog_ignore_undo: "Undo: Excluded › Undo removes the label again.",
   panel_dialog_disable_title: "Disable \"{name}\"?",
   panel_dialog_disable_body: "Home Assistant stops this entity. HAGHS no longer counts it as a zombie.",

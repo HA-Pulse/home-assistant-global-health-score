@@ -16,7 +16,9 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed
 
@@ -308,3 +310,72 @@ async def test_removing_the_entry_keeps_a_log_file_that_was_kept_for_the_user(
     await actions.async_remove_action_log(hass, ENTRY)
     assert hass_storage[KEY] == stored
     assert path.read_bytes() == UNREADABLE
+
+
+# --- Review round 2 (PR #281) -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("case", ["not-moved", "newer-version"])
+async def test_removing_the_entry_keeps_a_kept_log_file_also_when_no_panel_command_loaded_it(
+    hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path, case: str
+) -> None:
+    """No panel command since the start: the log is loaded at removal, so a kept file still stays (round 2, 1)."""
+    path = _unreadable(hass_storage, storage_dir)
+    if case == "newer-version":
+        hass_storage[KEY] = {"version": 9, "key": KEY, "data": {"entries": []}}
+    stored = json.loads(json.dumps(hass_storage[KEY]))
+    assert ENTRY not in hass.data.get(actions.DATA_ACTION_LOGS, {})
+    with patch.object(actions.os, "rename", side_effect=PermissionError("read-only")):
+        await actions.async_remove_action_log(hass, ENTRY)
+    assert hass_storage[KEY] == stored
+    assert path.read_bytes() == UNREADABLE
+    assert _set_aside(storage_dir) == []
+    assert _issue(hass) is None  # the entry is gone, and its repair with it
+
+
+async def test_removing_the_entry_without_a_panel_command_still_removes_a_readable_log(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": {"entries": []}}
+    await actions.async_remove_action_log(hass, ENTRY)
+    assert KEY not in hass_storage
+
+
+@pytest.mark.parametrize(
+    "error",
+    [OSError("I/O error"), HomeAssistantError("Error while loading")],
+    ids=["os", "home-assistant"],
+)
+async def test_a_log_that_fails_to_read_stays_in_place_without_a_rename(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    storage_dir: Path,
+    caplog,
+    error: Exception,
+) -> None:
+    """A failed read may hit a good log: it is not renamed, not written, a WARNING with the cause (round 2, 4b)."""
+    good = {"entries": [{"id": "0", "ts": NOW, "action": "recalculate", "result": "ok"}]}
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": good}
+    path = storage_dir / KEY
+    path.write_text(json.dumps(hass_storage[KEY]))
+    stored = json.loads(json.dumps(hass_storage[KEY]))
+    on_disk = path.read_bytes()
+    with (
+        patch.object(Store, "async_load", side_effect=error),
+        caplog.at_level(logging.WARNING),
+    ):
+        log = await _load(hass)
+    assert log.entries() == []
+    assert path.read_bytes() == on_disk
+    assert _set_aside(storage_dir) == []
+    assert _issue(hass) is None
+    record = next(r for r in caplog.records if "action log could not be read" in r.getMessage())
+    assert record.levelname == "WARNING"
+    assert record.exc_info is not None
+    assert record.exc_info[1] is error
+    assert str(path) in record.getMessage()
+    log.append({"id": "1", "ts": NOW, "action": "recalculate", "result": "ok"})
+    await _saved(hass)
+    assert hass_storage[KEY] == stored
+    await log.async_remove()
+    assert hass_storage[KEY] == stored  # and removing the entry keeps it too
