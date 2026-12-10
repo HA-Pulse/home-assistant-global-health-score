@@ -918,6 +918,49 @@ async def test_a_failing_history_never_sinks_the_report(
         assert "wrong shape" in warnings[0].getMessage()
 
 
+async def test_a_valid_history_goes_through_the_report_command(
+    hass: HomeAssistant, hass_ws_client, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A `haghs-history/1` answer passes the shape check of the report command: the section and the data block
+    carry it, and nothing is logged."""
+    from tests.test_panel_api import _loaded_entry
+
+    client = await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    payload = {
+        "points": [
+            {"t": "2026-12-08T10:00:00+00:00", "global": 92, "hardware": 98, "application": 88},
+            {"t": "2026-12-09T10:00:00+00:00", "global": 89, "hardware": 98, "application": 83},
+        ],
+        "moves": [
+            {
+                "t": "2026-12-09T10:00:00+00:00",
+                "from": 92,
+                "to": 89,
+                "kind": "move",
+                "reasons": [{"source": "zombies", "before": -10, "after": -20}],
+            }
+        ],
+    }
+    module = types.ModuleType("history")
+    module.async_report_history = AsyncMock(return_value=payload)
+    with patch.object(export, "HISTORY_MODULE", module):
+        response = await _ask(client, "report", entry.entry_id)
+    module.async_report_history.assert_awaited_once_with(hass, entry.entry_id, 30)
+    assert response["success"] is True
+    markdown = response["result"]["markdown"]
+    assert headings(markdown) == [
+        *HEADINGS_WITHOUT_HISTORY[:7],
+        "## History (30 days)",
+        *HEADINGS_WITHOUT_HISTORY[7:],
+    ]
+    assert "- 2026-12-09T10:00:00+00:00: 92 to 89 (move: zombies)" in markdown
+    report = data_block(markdown)
+    validate(report)
+    assert report["history"] == {"days": 30, **payload}
+    assert [record for record in caplog.records if record.name == export.__name__] == []
+
+
 async def test_names_are_no_autolinks_and_no_strikethrough(hass: HomeAssistant, freezer) -> None:
     """GFM turns bare `www.` hosts, `scheme://` URLs and e-mail addresses into links and `~~` into strikethrough;
     in the report a name stays plain text."""
@@ -1099,6 +1142,9 @@ async def test_the_report_keeps_the_special_exclusion_rows_before_its_cap(
     rows.extend(
         {**copy.deepcopy(single), "entity_ids": [f"sensor.single_{n:03d}"]} for n in range(150)
     )
+    snapshot["exclusions"]["counts"]["label"] += 150
+    total = sum(snapshot["exclusions"]["counts"].values())
+    assert total == len(rows) > export.REPORT_LIST_CAP
 
     def report(names: Any) -> dict[str, Any]:
         return export.report_data(
@@ -1116,6 +1162,9 @@ async def test_the_report_keeps_the_special_exclusion_rows_before_its_cap(
     assert anonymized["truncated"] is True
     assert [row["kind"] for row in anonymized["items"][: len(special)]].count("label") == 0
     assert {row["kind"] for row in anonymized["items"][: len(special)]} == special_kinds
+    lines = export._section_excluded({"exclusions": anonymized})
+    assert lines[-1] == f"- more: {total - export.REPORT_LIST_CAP}"
+    assert len(lines) == 1 + export.REPORT_LIST_CAP + 1  # counts, the capped rows, "more"
     with_names = report(export.Names(False))
     assert [row["kind"] for row in with_names["items"][: len(special)]] == [
         row["kind"] for row in rows[: len(special)]
