@@ -333,6 +333,25 @@ async def test_removing_the_entry_keeps_a_kept_log_file_also_when_no_panel_comma
     assert _issue(hass) is None  # the entry is gone, and its repair with it
 
 
+async def test_content_this_version_did_not_write_without_a_file_only_warns(
+    hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path, caplog
+) -> None:
+    """Nothing on disk to keep (the store had it in memory only): a warning, no repair, a new log starts."""
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": ["not", "a", "log"]}
+    with caplog.at_level(logging.WARNING):
+        log = await _load(hass)
+    assert log.entries() == []
+    assert _set_aside(storage_dir) == []
+    assert _issue(hass) is None
+    record = next(
+        r for r in caplog.records if "could not be read; it starts empty" in r.getMessage()
+    )
+    assert record.levelname == "WARNING"
+    log.append({"id": "1", "ts": NOW, "action": "recalculate", "result": "ok"})
+    await _saved(hass)
+    assert hass_storage[KEY]["data"] == {"entries": log.entries()}
+
+
 async def test_removing_the_entry_without_a_panel_command_still_removes_a_readable_log(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
