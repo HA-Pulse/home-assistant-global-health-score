@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 import jsonschema
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import panel
@@ -151,7 +152,7 @@ async def test_the_action_log_is_one_per_entry_and_process(
     log.append(
         {
             "id": "1",
-            "ts": "2026-12-10T10:00:00+00:00",
+            "ts": dt_util.utcnow().isoformat(),
             "action": "ignore",
             "result": "ok",
             "target": "x",
@@ -169,7 +170,7 @@ async def test_removing_the_entry_removes_its_action_log(
     entry = await _loaded_entry(hass)
     log = await actions.async_get_action_log(hass, entry.entry_id)
     log.append(
-        {"id": "1", "ts": "2026-12-10T10:00:00+00:00", "action": "recalculate", "result": "ok"}
+        {"id": "1", "ts": dt_util.utcnow().isoformat(), "action": "recalculate", "result": "ok"}
     )
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
@@ -177,3 +178,48 @@ async def test_removing_the_entry_removes_its_action_log(
     fresh = actions.ActionLog(hass, entry.entry_id)
     await fresh.async_load()
     assert fresh.entries() == []
+
+
+async def test_a_removal_that_cannot_remove_the_log_still_removes_the_entry(
+    hass: HomeAssistant, hass_ws_client, caplog
+) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.haghs.const import IssueIds, entry_issue_id
+
+    await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    issue = entry_issue_id(IssueIds.BACKUP_MISSING, entry.entry_id)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="x",
+    )
+    with patch.object(panel, "async_remove_entry_data", AsyncMock(side_effect=OSError("disk"))):
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+    assert hass.config_entries.async_get_entry(entry.entry_id) is None
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is None  # the rest of the removal ran
+    record = next(
+        r for r in caplog.records if "Could not remove the panel action log" in r.getMessage()
+    )
+    assert record.levelname == "WARNING"
+    assert record.exc_info is not None
+
+
+async def test_an_entry_unloading_while_the_log_loads_is_not_loaded(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    client = await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+
+    async def slow_load(hass_: HomeAssistant, entry_id: str) -> actions.ActionLog:
+        await hass_.config_entries.async_unload(entry_id)  # options saved meanwhile
+        return actions.ActionLog(hass_, entry_id)
+
+    with patch.object(api, "async_get_action_log", side_effect=slow_load):
+        response = await _ask(client, entry.entry_id)
+    assert response["error"] == {"code": "not_loaded", "message": "The HAGHS entry is not loaded"}

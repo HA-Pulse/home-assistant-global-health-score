@@ -666,6 +666,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.cycle_zombies: dict[str, dict[str, str | None]] = {}
         self.cycle_zombie_denominator = 0
         self.cycle_updates: dict[str, bool] = {}
+        # Which hardware components the result measured, and which pillars fell back (for the coverage tiles).
+        self.cycle_measured: dict[str, bool] = {}
+        self.cycle_fallbacks: frozenset[str] = frozenset()
         self._attempt_zombies: dict[str, dict[str, str | None]] = {}
         self._attempt_updates: dict[str, bool] = {}
         # Counts every new result, so an open panel knows when to read again; and when it was computed.
@@ -937,7 +940,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The panel's view of this result, taken over only once the result is complete (a failure above keeps the
         # last result and its facts together).
         self.score_inputs = self._score_inputs(hw, app, score)
-        self._commit_cycle_facts(applied=not self._pillar_failed("application"))
+        self._commit_cycle_facts(applied=not self._pillar_failed("application"), hw=hw)
         self.result_rev += 1
         self.result_at = dt_util.utcnow()
         return result
@@ -975,9 +978,12 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return ScoreInputs(complete=False)
         return inputs
 
-    def _commit_cycle_facts(self, *, applied: bool) -> None:
+    def _commit_cycle_facts(self, *, applied: bool, hw: _HardwareResult | None = None) -> None:
         """The zombie and update lists of this attempt go with its result; none when the application pillar fell
-        back or the result is the neutral one (the attributes show no zombies then either)."""
+        back or the result is the neutral one (the attributes show no zombies then either). Also the measured
+        hardware components and the pillars that fell back."""
+        self.cycle_measured = {c.name: c.measured for c in (hw.components if hw else ())}
+        self.cycle_fallbacks = frozenset(self._pillar_fallbacks)
         if applied:
             self.cycle_zombies = self._attempt_zombies
             self.cycle_zombie_denominator = self._zombie_denominator

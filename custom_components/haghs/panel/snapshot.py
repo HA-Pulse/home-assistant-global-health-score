@@ -352,18 +352,21 @@ def exclusions(
                 [entity_id],
                 found.target_id,
                 _undo(found, reg_entry),
-                # A pending update would count (after its grace period); others while unavailable or unknown.
-                entity_id.startswith("update.") or would_count(entity_id),
+                # A pending update would count (after its grace period); a registered entity while unavailable or
+                # unknown; an unregistered one never (it only shows as unregistered, #98).
+                entity_id.startswith("update.")
+                or (reg_entry is not None and would_count(entity_id)),
                 entity_id,
             )
         )
-    items.extend(grouped.values())
+    # Grouped and special rows first, so the cap at EXCLUSION_ITEMS_CAP only ever cuts single-entity rows.
+    special: list[dict[str, Any]] = list(grouped.values())
     options = {**entry.data, **entry.options}
     for entry_id in options.get(CONF_IGNORED_INTEGRATION_ENTRIES) or []:
         config_entry = hass.config_entries.async_get_entry(entry_id)
         if config_entry is None:
             continue
-        items.append(
+        special.append(
             row(
                 None,
                 "ignored_integration_entry",
@@ -378,7 +381,7 @@ def exclusions(
     if core_lag_ignored and core is not None:
         core_entry = ent_reg.async_get(core)
         reason = coord.exclusion_for(core, core_entry)
-        items.append(
+        special.append(
             row(
                 reason,
                 "core_lag_ignored",
@@ -392,6 +395,7 @@ def exclusions(
                 core,
             )
         )
+    items = special + items
     counts: dict[str, int] = {}
     for item in items:
         counts[item["kind"]] = counts.get(item["kind"], 0) + 1
@@ -403,10 +407,17 @@ def exclusions(
 
 
 def coverage(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dict[str, Any]]:
-    """One tile per check: measured, not measured, deferred (start), failed or switched off."""
+    """One tile per check: measured, not measured, deferred (no result yet, or zombies during the start), failed
+    (the pillar fell back or the cycle failed) or switched off."""
     data = coord.data or {}
-    measured = {c.name: c.measured for c in coord.score_inputs.components}
-    complete = coord.score_inputs.complete
+    measured = coord.cycle_measured
+
+    def pillar_status(pillar: str) -> str | None:
+        if not data:
+            return "deferred"
+        if data.get("update_cycle_failed") or pillar in coord.cycle_fallbacks:
+            return "failed"
+        return None
 
     def tile(
         check: str, status: str, detail: Any = None, reason_key: str | None = None
@@ -414,11 +425,24 @@ def coverage(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dic
         return {"check": check, "status": status, "detail": detail, "reason_key": reason_key}
 
     def hardware(name: str, detail: Any) -> dict[str, Any]:
-        if not complete:
-            return tile(name, "deferred")
+        status = pillar_status("hardware")
+        if status is not None:
+            return tile(name, status)
         if measured.get(name):
             return tile(name, "measured", detail)
         return tile(name, "not_measured", None, f"{name}_not_measured")
+
+    def application(name: str, detail: Any = None) -> dict[str, Any]:
+        status = pillar_status("application")
+        return tile(name, status, None) if status is not None else tile(name, "measured", detail)
+
+    def zombies() -> dict[str, Any]:
+        status = pillar_status("application")
+        if status is not None:
+            return tile("zombies", status)
+        if not coord._registries_ready:
+            return tile("zombies", "deferred", None, "start")
+        return tile("zombies", "measured", coord.cycle_zombie_denominator)
 
     psi = bool(data.get("psi_available"))
     failed = coord._failed_informational
@@ -433,21 +457,12 @@ def coverage(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dic
             None,
             None if hass.states.get("binary_sensor.rpi_power_status") else "power_not_measured",
         ),
-        tile(
-            "zombies",
-            "measured" if coord._registries_ready else "deferred",
-            coord.cycle_zombie_denominator if coord._registries_ready else None,
-            None if coord._registries_ready else "start",
-        ),
-        tile("integrations", "measured" if complete else "deferred"),
-        tile("backup", "measured" if complete else "deferred", data.get("backup_source")),
-        tile("updates", "measured" if complete else "deferred"),
-        tile(
-            "database",
-            "measured" if complete else "deferred",
-            "sensor" if coord.db_sensor_id else "auto",
-        ),
-        tile("repairs", "measured" if complete else "deferred"),
+        zombies(),
+        application("integrations"),
+        application("backup", data.get("backup_source")),
+        application("updates"),
+        application("database", "sensor" if coord.db_sensor_id else "auto"),
+        application("repairs"),
         tile(
             "stale",
             "measured" if coord.stale_watch_labels else "off",

@@ -18,18 +18,25 @@ from .actions import async_get_action_log
 from .snapshot import build_snapshot
 
 
-def _loaded_entry(
+def _haghs_entry(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> ConfigEntry | None:
-    """The HAGHS entry of the message with its coordinator, or None after sending `not_found`/`not_loaded`."""
+    """The HAGHS entry of the message, or None after sending `not_found`."""
     entry = hass.config_entries.async_get_entry(msg["entry_id"])
     if entry is None or entry.domain != DOMAIN:
         connection.send_error(msg["id"], "not_found", "No HAGHS entry with this ID")
         return None
+    return entry
+
+
+def _is_loaded(
+    connection: websocket_api.ActiveConnection, msg: dict[str, Any], entry: ConfigEntry
+) -> bool:
+    """Whether the entry is loaded with its coordinator; sends `not_loaded` otherwise."""
     if entry.state is not ConfigEntryState.LOADED or getattr(entry, "runtime_data", None) is None:
         connection.send_error(msg["id"], "not_loaded", "The HAGHS entry is not loaded")
-        return None
-    return entry
+        return False
+    return True
 
 
 @websocket_api.websocket_command(
@@ -41,10 +48,13 @@ async def ws_snapshot(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Everything the panel draws, from the entry's last cycle (`haghs-snapshot/1`)."""
-    entry = _loaded_entry(hass, connection, msg)
+    entry = _haghs_entry(hass, connection, msg)
     if entry is None:
         return
+    # The log before the loaded check: its first load awaits the disk, and the entry could unload meanwhile.
     log = await async_get_action_log(hass, entry.entry_id)
+    if not _is_loaded(connection, msg, entry):
+        return
     connection.send_result(msg["id"], build_snapshot(hass, entry, entry.runtime_data, log))
 
 

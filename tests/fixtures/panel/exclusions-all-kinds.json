@@ -122,6 +122,85 @@
   },
   "items": [
    {
+    "entity_id": null,
+    "entity_ids": [
+     "sensor.old_hub_one",
+     "sensor.old_hub_two"
+    ],
+    "helper": null,
+    "kind": "disabled_device",
+    "label_id": null,
+    "label_name": null,
+    "name": "Old Hub",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": "device_old_hub",
+    "undo": {
+     "kind": "link",
+     "path": "/config/devices/device/device_old_hub"
+    },
+    "via": null,
+    "would_count": true
+   },
+   {
+    "entity_id": "sensor.on_disabled_entry",
+    "entity_ids": [
+     "sensor.on_disabled_entry"
+    ],
+    "helper": null,
+    "kind": "disabled_config_entry",
+    "label_id": null,
+    "label_name": null,
+    "name": "Disabled hub",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": "disabled_entry",
+    "undo": {
+     "kind": "link",
+     "path": "/config/integrations/integration/test_platform"
+    },
+    "via": null,
+    "would_count": true
+   },
+   {
+    "entity_id": null,
+    "entity_ids": [],
+    "helper": null,
+    "kind": "ignored_integration_entry",
+    "label_id": null,
+    "label_name": null,
+    "name": "Old cloud",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": "ignored_entry",
+    "undo": {
+     "key": "ignored_integration_entries",
+     "kind": "options"
+    },
+    "via": null,
+    "would_count": false
+   },
+   {
+    "entity_id": "update.home_assistant_core_update",
+    "entity_ids": [
+     "update.home_assistant_core_update"
+    ],
+    "helper": null,
+    "kind": "core_lag_ignored",
+    "label_id": "ignore",
+    "label_name": "Ignore",
+    "name": "update.home_assistant_core_update",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "target_id": null,
+    "undo": {
+     "kind": "remove_label",
+     "label_id": "ignore"
+    },
+    "via": "entity",
+    "would_count": true
+   },
+   {
     "entity_id": "sensor.away_sensor",
     "entity_ids": [
      "sensor.away_sensor"
@@ -250,85 +329,6 @@
     "label_id": "ignore",
     "label_name": "Ignore",
     "name": "update.ignored_firmware",
-    "pattern": null,
-    "set_by": "home_assistant",
-    "target_id": null,
-    "undo": {
-     "kind": "remove_label",
-     "label_id": "ignore"
-    },
-    "via": "entity",
-    "would_count": true
-   },
-   {
-    "entity_id": null,
-    "entity_ids": [
-     "sensor.old_hub_one",
-     "sensor.old_hub_two"
-    ],
-    "helper": null,
-    "kind": "disabled_device",
-    "label_id": null,
-    "label_name": null,
-    "name": "Old Hub",
-    "pattern": null,
-    "set_by": "home_assistant",
-    "target_id": "device_old_hub",
-    "undo": {
-     "kind": "link",
-     "path": "/config/devices/device/device_old_hub"
-    },
-    "via": null,
-    "would_count": true
-   },
-   {
-    "entity_id": "sensor.on_disabled_entry",
-    "entity_ids": [
-     "sensor.on_disabled_entry"
-    ],
-    "helper": null,
-    "kind": "disabled_config_entry",
-    "label_id": null,
-    "label_name": null,
-    "name": "Disabled hub",
-    "pattern": null,
-    "set_by": "home_assistant",
-    "target_id": "disabled_entry",
-    "undo": {
-     "kind": "link",
-     "path": "/config/integrations/integration/test_platform"
-    },
-    "via": null,
-    "would_count": true
-   },
-   {
-    "entity_id": null,
-    "entity_ids": [],
-    "helper": null,
-    "kind": "ignored_integration_entry",
-    "label_id": null,
-    "label_name": null,
-    "name": "Old cloud",
-    "pattern": null,
-    "set_by": "home_assistant",
-    "target_id": "ignored_entry",
-    "undo": {
-     "key": "ignored_integration_entries",
-     "kind": "options"
-    },
-    "via": null,
-    "would_count": false
-   },
-   {
-    "entity_id": "update.home_assistant_core_update",
-    "entity_ids": [
-     "update.home_assistant_core_update"
-    ],
-    "helper": null,
-    "kind": "core_lag_ignored",
-    "label_id": "ignore",
-    "label_name": "Ignore",
-    "name": "update.home_assistant_core_update",
     "pattern": null,
     "set_by": "home_assistant",
     "target_id": null,

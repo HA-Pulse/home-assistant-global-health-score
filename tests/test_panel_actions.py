@@ -258,11 +258,25 @@ async def test_stored_entries_that_are_not_records_are_dropped(
     hass_storage[actions.action_log_key(ENTRY)] = {
         "version": 1,
         "key": actions.action_log_key(ENTRY),
-        "data": {"entries": ["junk", {"id": "1", "ts": "not a time"}, {"id": "2", "ts": NOW}]},
+        "data": {
+            "entries": [
+                "junk",
+                {"id": "1", "ts": "not a time"},
+                {"id": "naive", "ts": "2026-12-10T10:00:00"},
+                {"id": "2", "ts": NOW},
+            ]
+        },
     }
     with patch.object(dt_util, "utcnow", return_value=dt_util.parse_datetime(NOW)):
         log = await _log(hass)
     assert [e["id"] for e in log.entries()] == ["2"]
+
+
+async def test_two_first_reads_load_the_log_once(hass: HomeAssistant) -> None:
+    log = ActionLog(hass, ENTRY)
+    with patch.object(Store, "async_load", AsyncMock(return_value=None)) as load:
+        await asyncio.gather(log.async_load(), log.async_load())
+    load.assert_awaited_once()
 
 
 async def test_active_targets_follow_lasting_actions_and_their_undo(

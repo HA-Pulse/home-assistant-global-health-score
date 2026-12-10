@@ -22,25 +22,25 @@
    "check": "cpu",
    "detail": null,
    "reason_key": null,
-   "status": "deferred"
+   "status": "failed"
   },
   {
    "check": "ram",
    "detail": null,
    "reason_key": null,
-   "status": "deferred"
+   "status": "failed"
   },
   {
    "check": "io",
    "detail": null,
    "reason_key": null,
-   "status": "deferred"
+   "status": "failed"
   },
   {
    "check": "disk",
    "detail": null,
    "reason_key": null,
-   "status": "deferred"
+   "status": "failed"
   },
   {
    "check": "power",
@@ -50,39 +50,39 @@
   },
   {
    "check": "zombies",
-   "detail": 0,
+   "detail": null,
    "reason_key": null,
-   "status": "measured"
+   "status": "failed"
   },
   {
    "check": "integrations",
    "detail": null,
    "reason_key": null,
-   "status": "deferred"
+   "status": "failed"
   },
   {
    "check": "backup",
-   "detail": "none",
+   "detail": null,
    "reason_key": null,
-   "status": "deferred"
+   "status": "failed"
   },
   {
    "check": "updates",
    "detail": null,
    "reason_key": null,
-   "status": "deferred"
+   "status": "failed"
   },
   {
    "check": "database",
-   "detail": "auto",
+   "detail": null,
    "reason_key": null,
-   "status": "deferred"
+   "status": "failed"
   },
   {
    "check": "repairs",
    "detail": null,
    "reason_key": null,
-   "status": "deferred"
+   "status": "failed"
   },
   {
    "check": "stale",

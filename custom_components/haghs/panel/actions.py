@@ -81,28 +81,31 @@ class ActionLog:
         )
         self._entries: list[dict[str, Any]] = []
         self._loaded = False
+        self._load_lock = asyncio.Lock()  # two first reads at once load once
 
     async def async_load(self) -> None:
-        if self._loaded:
-            return
-        try:
-            stored = await self._store.async_load()
-        except Exception:  # an unreadable log must never block the panel; it starts empty
-            _LOGGER.warning(
-                "HAGHS: The panel action log could not be read; it starts empty", exc_info=True
-            )
-            stored = None
-        entries = stored.get("entries") if isinstance(stored, dict) else None
-        self._entries = [e for e in entries or [] if isinstance(e, dict)]
-        self._loaded = True
-        self._prune(dt_util.utcnow())
+        async with self._load_lock:
+            if self._loaded:
+                return
+            try:
+                stored = await self._store.async_load()
+            except Exception:  # an unreadable log must never block the panel; it starts empty
+                _LOGGER.warning(
+                    "HAGHS: The panel action log could not be read; it starts empty", exc_info=True
+                )
+                stored = None
+            entries = stored.get("entries") if isinstance(stored, dict) else None
+            self._entries = [e for e in entries or [] if isinstance(e, dict)]
+            self._prune(dt_util.utcnow())
+            self._loaded = True
 
     def _prune(self, now: datetime) -> None:
         cutoff = now - ACTION_LOG_MAX_AGE
         kept = []
         for entry in self._entries:
             when = dt_util.parse_datetime(str(entry.get("ts", "")))
-            if when is not None and when >= cutoff:
+            # Unparsable or without a time zone (never written by HAGHS): dropped like an expired entry.
+            if when is not None and when.tzinfo is not None and when >= cutoff:
                 kept.append(entry)
         self._entries = kept[-ACTION_LOG_MAX_ENTRIES:]
 

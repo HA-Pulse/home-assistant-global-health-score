@@ -11,6 +11,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.haghs.const import CONF_IGNORED_INTEGRATION_ENTRIES
+from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
 from custom_components.haghs.exclusions import Exclusion
 from custom_components.haghs.panel import actions, snapshot
 from custom_components.haghs.scoring import AppTerms, Component, ScoreInputs
@@ -158,10 +159,36 @@ async def test_exclusions_mark_what_haghs_set_and_cap_the_list(
         "home_assistant"
     }
     total = len(found["items"])
-    with patch.object(snapshot, "EXCLUSION_ITEMS_CAP", 3):
+    special = (
+        "disabled_device",
+        "disabled_config_entry",
+        "ignored_integration_entry",
+        "core_lag_ignored",
+    )
+    with patch.object(snapshot, "EXCLUSION_ITEMS_CAP", 4):
         capped = snapshot.exclusions(hass, entry, coord, None)
-    assert (len(capped["items"]), capped["truncated"]) == (3, True)
+    assert (len(capped["items"]), capped["truncated"]) == (4, True)
     assert sum(capped["counts"].values()) == total  # counts stay complete
+    # The cap cuts single-entity rows only: grouped and special rows come first.
+    assert sorted(item["kind"] for item in capped["items"]) == sorted(special)
+
+
+async def test_unregistered_entities_never_would_count(hass: HomeAssistant, freezer) -> None:
+    """An unregistered state only shows as unregistered (#98): removing its pattern costs no points."""
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(hass, healthy=5, options={"ignore_patterns": ["sensor.legacy_*"]})
+    pf.zombie(hass, "sensor.legacy_registered")
+    hass.states.async_set("sensor.legacy_unregistered", "unavailable")
+    hass.states.get("sensor.legacy_unregistered").last_changed = hass.states.get(
+        "sensor.legacy_registered"
+    ).last_changed
+    await pf.cycle(coord)
+    entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
+    rows = {
+        row["name"]: row["would_count"]
+        for row in snapshot.exclusions(hass, entry, coord, None)["items"]
+    }
+    assert rows == {"sensor.legacy_registered": True, "sensor.legacy_unregistered": False}
 
 
 async def test_exclusions_skip_what_is_gone(hass: HomeAssistant, freezer) -> None:
@@ -186,7 +213,6 @@ async def test_coverage_tiles(hass: HomeAssistant, freezer) -> None:
     freezer.move_to(pf.FROZEN)
     coord = await pf._instance(hass, healthy=5)
     hass.states.async_set("binary_sensor.rpi_power_status", "on")
-    coord._failed_informational.add("dead devices")
     from tests.factories import patch_disk, patch_psi
 
     with patch_psi(cpu=0.0, memory=0.0, io=None), patch_disk():
@@ -199,16 +225,63 @@ async def test_coverage_tiles(hass: HomeAssistant, freezer) -> None:
         "reason_key": "io_not_measured",
     }
     assert tiles["power"]["status"] == "measured"
+    coord._failed_informational.add(
+        "dead devices"
+    )  # an informational check that failed in this cycle
+    assert snapshot.coverage(hass, coord)[-3] == {
+        "check": "dead_devices",
+        "status": "failed",
+        "detail": None,
+        "reason_key": None,
+    }
+    assert tiles["zombies"]["status"] == "measured"
+
+    # Zombie detection waiting for the start: only the zombie tile is deferred.
     coord._registries_ready = False
-    coord.score_inputs = ScoreInputs(complete=False)
+    with patch_psi(cpu=0.0, memory=0.0, io=None), patch_disk():
+        coord.data = await coord._async_update_data()
     tiles = {tile["check"]: tile for tile in snapshot.coverage(hass, coord)}
-    assert tiles["cpu"]["status"] == "deferred"
+    assert tiles["cpu"]["status"] == "measured"
     assert tiles["zombies"] == {
         "check": "zombies",
         "status": "deferred",
         "detail": None,
         "reason_key": "start",
     }
+
+    # The application pillar fell back: its tiles fail, the hardware tiles stay measured.
+    coord._registries_ready = True
+    with (
+        patch_psi(cpu=0.0, memory=0.0, io=None),
+        patch_disk(),
+        patch.object(
+            HaghsDataUpdateCoordinator, "_calc_config_audit", side_effect=RuntimeError("pillar")
+        ),
+    ):
+        coord.data = await coord._async_update_data()
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    assert {
+        status[c] for c in ("zombies", "integrations", "backup", "updates", "database", "repairs")
+    } == {"failed"}
+    assert (status["cpu"], status["disk"]) == ("measured", "measured")
+
+    # The hardware pillar fell back: its tiles fail, the application tiles stay measured.
+    with (
+        patch_psi(cpu=0.0, memory=0.0, io=None),
+        patch_disk(),
+        patch.object(
+            HaghsDataUpdateCoordinator, "_async_calc_hardware", side_effect=RuntimeError("pillar")
+        ),
+    ):
+        coord.data = await coord._async_update_data()
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    assert {status[c] for c in ("cpu", "ram", "io", "disk")} == {"failed"}
+    assert status["integrations"] == "measured"
+
+    # No result yet: everything that needs one is deferred.
+    coord.data = None
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    assert {status[c] for c in ("cpu", "zombies", "integrations")} == {"deferred"}
 
 
 async def test_updates_and_backup(hass: HomeAssistant, freezer) -> None:

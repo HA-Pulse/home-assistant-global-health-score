@@ -258,9 +258,9 @@ class GainResult:
     """Global points a change brings, the score after it, and why a change that alters the inputs brings none.
 
     ``blocked_by``: ``cap_99`` (``blockers`` names what still holds the application score at 99), ``cap_100`` (the
-    bonus keeps the raw application score at 100 or above), ``floor_0`` (the pillar stays at 0), ``penalty_cap`` (fewer
-    zombies, but the zombie penalty stays at its cap of 20) or ``rounding`` (a pillar or the zombie penalty moves, but
-    by less than one point). None when the gain is above 0 or the change alters nothing.
+    bonus keeps the raw application score at 100 or above), ``floor_0`` (the pillar stays at 0), ``penalty_cap`` (a
+    penalty whose terms change stays at its cap: zombies 20, integrations 15, updates with Core lag 35, repairs 10,
+    stale 10) or ``rounding`` (a pillar or the zombie penalty moves, but by less than one point). None when the gain is above 0 or the change alters nothing.
     """
 
     points: int
