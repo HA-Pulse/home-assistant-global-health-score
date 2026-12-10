@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import jsonschema
 from homeassistant.config_entries import ConfigEntryState
@@ -23,9 +23,10 @@ def _schema(kind: str):
 
 async def _client(hass: HomeAssistant, hass_ws_client, token: str | None = None) -> Any:
     client = await (hass_ws_client(hass) if token is None else hass_ws_client(hass, token))
-    hass.config.components.add(
-        "frontend"
-    )  # http is real now (websocket_api needs it); frontend is not installable
+    # http is real now (websocket_api needs it); frontend is not installable.
+    hass.config.components.add("frontend")
+    # The test client froze the router; the panel's static files are not what these tests are about.
+    hass.http.async_register_static_paths = AsyncMock()
     return client
 
 
@@ -114,6 +115,15 @@ async def test_an_entry_that_is_not_loaded_says_so(hass: HomeAssistant, hass_ws_
     response = await _ask(client, entry.entry_id)
     assert response["error"] == {"code": "not_loaded", "message": "The HAGHS entry is not loaded"}
     _schema("error").validate(response["error"])
+
+
+async def test_commands_survive_a_failing_static_path(hass: HomeAssistant, hass_ws_client) -> None:
+    """The panel registration may fail (the score sensor still loads); the snapshot command is there anyway."""
+    client = await _client(hass, hass_ws_client)
+    hass.http.async_register_static_paths = AsyncMock(side_effect=RuntimeError("frozen router"))
+    entry = await _loaded_entry(hass)
+    response = await _ask(client, entry.entry_id)
+    assert response["success"] is True
 
 
 async def test_commands_are_registered_once_per_process(

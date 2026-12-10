@@ -115,6 +115,10 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         return
     state = hass.data.setdefault(DATA_PANEL, _PanelState())
     async with state.lock:  # entries set up at the same time register the static path once
+        if not state.commands_registered:
+            # First: the commands need no static file, so a failing static path never takes them along.
+            api.async_register_commands(hass)
+            state.commands_registered = True
         if not state.static_registered:
             # HA cannot take a static route back, so it is registered once per process. The files hash is part
             # of the path, so the relative imports of the entry module are versioned too: after an update the
@@ -135,9 +139,6 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 hass, SIGNAL_CONFIG_ENTRY_CHANGED, functools.partial(_async_entry_changed, hass)
             )
             state.watching_entries = True
-        if not state.commands_registered:
-            api.async_register_commands(hass)
-            state.commands_registered = True
     options = {**entry.data, **entry.options}
     state.entries[entry.entry_id] = bool(
         options.get(CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR)
