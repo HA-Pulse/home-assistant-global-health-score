@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import jsonschema
 import pytest
+from homeassistant import loader
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
@@ -21,7 +22,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, MockModule, mock_integration
 
-from custom_components.haghs.panel import actions
+from custom_components.haghs.panel import actions, removal
 from custom_components.haghs.panel import actions_irreversible as irr
 from tests import panel_fixtures as pf
 from tests.test_panel import _patches
@@ -604,6 +605,89 @@ async def test_delete_device_refused_with_several_config_entries() -> None:
     """Before HA 2026.11 a device could have several entries; removing one leaves the device: not offered."""
     old_style = Mock(spec=["config_entries"], config_entries={"a", "b"})
     with pytest.raises(actions.ActionError) as err:
-        irr._device_config_entry_id(old_style)
+        removal.device_config_entry_id(old_style)
     assert (err.value.code, err.value.message) == ("not_removable", "several_integrations")
-    assert irr._device_config_entry_id(Mock(spec=["config_entries"], config_entries={"a"})) == "a"
+    assert (
+        removal.device_config_entry_id(Mock(spec=["config_entries"], config_entries={"a"})) == "a"
+    )
+
+
+async def test_delete_device_refused_when_the_integration_cannot_be_loaded(
+    hass: HomeAssistant, hass_ws_client, measured
+) -> None:
+    """The panel's own translated reason, never an English text from Python."""
+    client, entry = await setup(hass, hass_ws_client)
+    _config_entry, remove = removable_integration(hass)
+    plug = device(hass, "old plug")
+    zombie(
+        hass,
+        "switch.old_plug",
+        device_id=plug.id,
+        config_entry_id=REMOVABLE,
+        platform="removable_platform",
+    )
+    await cycle(entry)
+    shown = (await ask(client, entry, "delete_device", device_id=plug.id))["result"]["preview"]
+    missing = AsyncMock(side_effect=loader.IntegrationNotFound("removable_platform"))
+    with patch.object(irr.loader, "async_get_integration", missing):
+        response = await ask(
+            client,
+            entry,
+            "delete_device",
+            device_id=plug.id,
+            confirm="delete",
+            expected=shown["expected"],
+        )
+    assert response["error"] == {"code": "not_removable", "message": "integration_missing"}
+    missing.assert_awaited_once()
+    remove.assert_not_awaited()
+    assert dr.async_get(hass).async_get(plug.id) is not None
+    (record,) = await log_entries(hass, entry)
+    assert (record["result"], record["error_code"]) == ("refused", "not_removable")
+
+
+# --- the snapshot rows follow the same rules ---------------------------------------------------------------------
+
+
+async def test_snapshot_rows_follow_the_delete_rules(
+    hass: HomeAssistant, hass_ws_client, measured
+) -> None:
+    """`removable` / `device_removable` per row are HA's own rules, the ones the delete commands check: the menu
+    offers exactly what the server accepts."""
+    client, entry = await setup(hass, hass_ws_client)
+    removable_integration(hass)
+    hub = device(hass, "hub")
+    zombie(
+        hass,
+        "switch.hub",
+        device_id=hub.id,
+        config_entry_id=REMOVABLE,
+        platform="removable_platform",
+    )
+    lamp = device(
+        hass, "lamp", config_entry_id=SOURCE
+    )  # never set up: HA can't tell it may remove devices
+    zombie(hass, "sensor.lamp_power", device_id=lamp.id)
+    zombie(hass, "sensor.flaky", restored=False)  # something still provides it
+    await cycle(entry)
+    await client.send_json_auto_id({"type": "haghs/panel/snapshot", "entry_id": entry.entry_id})
+    rows = {
+        item["entity_id"]: item
+        for item in (await client.receive_json())["result"]["zombies"]["items"]
+    }
+    assert {
+        entity_id: (row["removable"], row["removable_reason"], row["device_removable"])
+        for entity_id, row in rows.items()
+    } == {
+        "switch.hub": (True, None, True),
+        "sensor.lamp_power": (True, None, False),
+        "sensor.flaky": (False, "still_provided", False),
+    }
+    for entity_id, row in rows.items():
+        response = await ask(client, entry, "delete_entity", entity_id=entity_id)
+        assert response["success"] is row["removable"], response
+        if row["device_id"] is not None:
+            response = await ask(client, entry, "delete_device", device_id=row["device_id"])
+            assert response["success"] is row["device_removable"], response
+    assert await log_entries(hass, entry) != []  # the refusals were attempts; nothing was removed
+    assert {e.entity_id for e in er.async_get(hass).entities.values()} >= set(rows)

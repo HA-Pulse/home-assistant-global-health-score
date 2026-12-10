@@ -21,7 +21,7 @@ import json
 import logging
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -30,7 +30,7 @@ from homeassistant import loader
 from homeassistant.components import websocket_api
 from homeassistant.components.update import UpdateEntityFeature
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_RESTORED, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import device_registry as dr
@@ -42,6 +42,7 @@ from homeassistant.util.hass_dict import HassKey
 from ..const import DOMAIN
 from . import api
 from .actions import ActionContext, ActionError, ActionLog, Result, async_run_action
+from .removal import device_removal, entity_removable
 from .snapshot import _name
 
 if TYPE_CHECKING:
@@ -64,38 +65,13 @@ VERSION_GRACE = 60.0
 # The backup integration's own sensors (unique IDs = their keys), for a backup whose follower a restart ended.
 _BACKUP_SUCCESS = "last_successful_automatic_backup"
 _BACKUP_ATTEMPT = "last_attempted_automatic_backup"
+# How soon after the log entry HA records the attempt of the backup the panel started (it does so right at the start).
+BACKUP_ATTEMPT_WINDOW = timedelta(minutes=1)
 
 DATA_FOLLOWERS: HassKey[dict[str, asyncio.Task[None]]] = HassKey(f"{DOMAIN}_panel_followers")
 
 
-# --- Home Assistant's rules ------------------------------------------------------------------------------------
-
-
-def entity_removable(hass: HomeAssistant, entity_id: str) -> bool:
-    """HA's condition for its own Delete button: no integration provides the entity (no state, or only the state HA
-    restored for a registry entry nobody set up)."""
-    state = hass.states.get(entity_id)
-    return state is None or state.attributes.get(ATTR_RESTORED) is True
-
-
-def _main_device(dev_reg: dr.DeviceRegistry, device_id: str) -> Any:
-    """The device as HA's remove handler resolves it: never a composite device (HA 2026.11+ has them)."""
-    try:
-        return dev_reg.async_get(device_id, include_composite_devices=False)
-    except TypeError:  # before composite devices (HA 2026.6)
-        return dev_reg.async_get(device_id)
-
-
-def _device_config_entry_id(device: Any) -> str:
-    """The one config entry of the device. HA 2026.11+ has exactly one; before, a device with several entries only
-    loses one of them in HA's UI (the device stays), which is no deletion: not offered."""
-    single = getattr(device, "config_entry_id", None)
-    if isinstance(single, str):
-        return single
-    entries = set(getattr(device, "config_entries", ()) or ())
-    if len(entries) != 1:
-        raise ActionError("not_removable", "several_integrations" if entries else "no_integration")
-    return next(iter(entries))
+# --- Home Assistant's rules (in removal.py, shared with the snapshot rows) -------------------------------------
 
 
 def _removed_with_device(device: Any, config_entry_id: str, entity: er.RegistryEntry) -> bool:
@@ -191,31 +167,10 @@ def device_plan(
 ) -> DeletePlan:
     """A device whose every enabled entity is a zombie and whose integration lets HA remove it."""
     _require_result(coord)
-    dev_reg = dr.async_get(hass)
-    device = _main_device(dev_reg, device_id)
-    if device is None:
-        raise (
-            ActionError("not_removable", "composite")
-            if dev_reg.async_get(device_id)
-            else ActionError("changed")
-        )
-    entries = er.async_entries_for_device(
-        er.async_get(hass), device_id, include_disabled_entities=True
-    )
-    enabled = [entry for entry in entries if entry.disabled_by is None]
-    if not any(entry.entity_id in coord.cycle_zombies for entry in enabled):
-        raise ActionError("not_a_zombie")
-    if not all(entry.entity_id in coord.cycle_zombies for entry in enabled):
-        raise ActionError("not_removable", "working_entities")
-    config_entry_id = _device_config_entry_id(device)
-    config_entry = hass.config_entries.async_get_entry(config_entry_id)
-    if config_entry is None:
-        raise ActionError("not_removable", "integration_missing")
-    # HA's own check (config/device_registry): the integration has async_remove_config_entry_device, known once
-    # its entry was set up in this run.
-    if not config_entry.supports_remove_device:
-        raise ActionError("not_removable", "integration_unsupported")
-    rows = sorted(entries, key=lambda entry: entry.entity_id)
+    removal = device_removal(hass, device_id, coord.cycle_zombies)
+    device, config_entry = removal.device, removal.config_entry
+    config_entry_id = config_entry.entry_id
+    rows = sorted(removal.entities, key=lambda entry: entry.entity_id)
     items: list[dict[str, Any]] = [
         {
             "kind": "device",
@@ -467,8 +422,8 @@ def resolve_lost(hass: HomeAssistant, entry_id: str, log: ActionLog) -> None:
     """Finish pending installs and backups nobody follows in this process (Home Assistant restarted meanwhile).
 
     An install is ok when the entity now reports the target version, an error when it reports another one and no
-    install runs; a backup is ok when HA's last successful automatic backup is newer than the start, an error when only
-    its last attempt is. Anything else stays pending (the entity is not back yet).
+    install runs; a backup as `_lost_backup_result` reads HA's automatic-backup times. Anything else stays pending
+    (the entity is not back yet, no attempt since the start).
     """
     followers = _followers(hass)
     for record in log.entries():
@@ -491,12 +446,30 @@ def resolve_lost(hass: HomeAssistant, entry_id: str, log: ActionLog) -> None:
                 error_code=None if result == "ok" else "error",
             )
         elif record.get("action") == "start_backup" and started is not None:
-            success = _backup_sensor_time(hass, _BACKUP_SUCCESS)
-            attempt = _backup_sensor_time(hass, _BACKUP_ATTEMPT)
-            if success is not None and success >= started:
-                log.resolve(record["id"], "ok")
-            elif attempt is not None and attempt >= started:
-                log.resolve(record["id"], "error", error_code="error")
+            outcome = _lost_backup_result(
+                started,
+                _backup_sensor_time(hass, _BACKUP_ATTEMPT),
+                _backup_sensor_time(hass, _BACKUP_SUCCESS),
+            )
+            if outcome is not None:
+                log.resolve(record["id"], outcome, error_code=None if outcome == "ok" else "error")
+
+
+def _lost_backup_result(
+    started: datetime, attempt: datetime | None, success: datetime | None
+) -> Result | None:
+    """The result of a panel backup from HA's two automatic-backup times (HA sets the attempt when a backup starts
+    and the success when one finishes without errors); None = no attempt since the start yet.
+
+    Ok only with proof: the last attempt is the panel's own (within `BACKUP_ATTEMPT_WINDOW` of the start) and a
+    success followed it. An attempt newer than the success means that run failed; a later attempt means another
+    automatic backup ran since and the panel's result is unknown (a nightly success says nothing about it). Both are
+    logged as an error, never as ok.
+    """
+    if attempt is None or attempt < started:
+        return None
+    ours = attempt <= started + BACKUP_ATTEMPT_WINDOW
+    return "ok" if ours and success is not None and success >= attempt else "error"
 
 
 # --- Commands --------------------------------------------------------------------------------------------------
@@ -529,6 +502,20 @@ async def _command(
     check, confirmed, preview, execute = parts(coord, context)
 
     async def refresh() -> int:
+        # The runner calls this once the `pending` entry is in the log. The follower is registered before the
+        # recalculation is awaited, so a snapshot served meanwhile never takes the entry for a lost one.
+        follow = context.extra.get("follow")
+        if follow is not None and context.log_id is not None:
+            _start_follower(
+                hass,
+                context.log_id,
+                partial(
+                    follow,
+                    entry_id=entry_context.entry.entry_id,
+                    log=entry_context.log,
+                    log_id=context.log_id,
+                ),
+            )
         await coord.async_refresh()
         return coord.result_rev
 
@@ -552,16 +539,6 @@ async def _command(
         else:
             connection.send_error(msg["id"], err.code, err.message or err.code)
         return
-    follow = context.extra.get("follow")
-    if follow is not None:
-        log_id = result["log_id"]
-        _start_follower(
-            hass,
-            log_id,
-            partial(
-                follow, entry_id=entry_context.entry.entry_id, log=entry_context.log, log_id=log_id
-            ),
-        )
     connection.send_result(msg["id"], result)
 
 
@@ -647,7 +624,8 @@ async def ws_delete_device(
                 integration = await loader.async_get_integration(hass, config_entry.domain)
                 component = await integration.async_get_component()
             except (ImportError, loader.IntegrationNotFound) as err:
-                raise HomeAssistantError("Integration not found") from err
+                # The panel's own translated reason, no English text from here.
+                raise ActionError("not_removable", "integration_missing") from err
             if not await component.async_remove_config_entry_device(
                 hass, config_entry, plan.device
             ):
@@ -688,7 +666,13 @@ async def _started(
         waiter.cancel()
         if unsub is not None:
             unsub()
-    if task.done() and (error := task.exception()) is not None:
+    if not task.done():
+        return
+    if task.cancelled():
+        # HA cancelled its own call (it stops): nothing runs. Not a CancelledError of this command, which would leave
+        # the attempt unlogged and the command unanswered.
+        raise ActionError("error")
+    if (error := task.exception()) is not None:
         raise error
 
 

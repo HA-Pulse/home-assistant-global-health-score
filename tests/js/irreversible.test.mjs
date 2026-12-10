@@ -37,10 +37,17 @@ test("More: an entity its integration still provides shows why it cannot be dele
   assert.deepEqual(entries.map((e) => [e.key, e.enabled, e.note]), [
     ["disable", true, undefined],
     ["delete_entity", false, "panel_cannot_delete"],
-    ["delete_device", false, "panel_cannot_delete_working"],
+    ["delete_device", false, "panel_cannot_delete_device_here"],
   ]);
   assert.equal(tr(ctx, entries[1].note, entries[1].values),
     "Can't delete: zha still provides it. Disable it, or remove it in zha.");
+});
+
+test("More: a device HA does not let go says so neutrally (the snapshot has no device reason)", () => {
+  const entries = menuEntries(zombie({ device_removable: false }), { actions_enabled: ON });
+  const device = entries.find((e) => e.key === "delete_device");
+  assert.deepEqual([device.enabled, device.note], [false, "panel_cannot_delete_device_here"]);
+  assert.equal(tr(ctx, device.note, device.values), "Home Assistant doesn't allow deleting this device here.");
 });
 
 test("More: nothing to delete while the server offers no delete; no device row without a device", () => {
@@ -120,6 +127,27 @@ test("install phases from the update entity", () => {
   assert.deepEqual(installPhase(at({ in_progress: false, installed_version: "1" }), "2", true), { phase: "failed", percent: null });
   assert.deepEqual(installPhase(at({ in_progress: false, installed_version: "2" }), "2", true), { phase: "done", percent: 100 });
   assert.deepEqual(installPhase(null, "2", false), { phase: "starting", percent: null });
+});
+
+test("install phases: a restart (entity unavailable, without attributes or gone) after the start is no failure", () => {
+  const running = { phase: "running", percent: null };
+  assert.deepEqual(installPhase({ state: "unavailable", attributes: {} }, "2", true), running);
+  assert.deepEqual(installPhase({ state: "unavailable", attributes: { restored: true } }, "2", true), running);
+  assert.deepEqual(installPhase({ state: "unknown", attributes: {} }, "2", true), running);
+  assert.deepEqual(installPhase(null, "2", true), running);
+  assert.deepEqual(installPhase(undefined, "2", true), running);
+  assert.deepEqual(installPhase({ state: "unavailable", attributes: {} }, "2", false), { phase: "starting", percent: null });
+  // Back after the restart: the new version is done, another one (the entity reports again) is a failure.
+  assert.deepEqual(installPhase({ state: "off", attributes: { installed_version: "2", in_progress: false } }, "2", true),
+    { phase: "done", percent: 100 });
+  assert.deepEqual(installPhase({ state: "on", attributes: { installed_version: "1", in_progress: false } }, "2", true),
+    { phase: "failed", percent: null });
+  // Through the subscription: the entity removed (`r`) mid-install, then added back unavailable.
+  let states = applyEntityMessage({}, { a: { "update.core": { s: "on", a: { in_progress: true, installed_version: "1" } } } });
+  states = applyEntityMessage(states, { r: ["update.core"] });
+  assert.deepEqual(installPhase(states["update.core"] ?? null, "2", true), running);
+  states = applyEntityMessage(states, { a: { "update.core": { s: "unavailable", a: {} } } });
+  assert.deepEqual(installPhase(states["update.core"], "2", true), running);
 });
 
 test("the backup event entity is found by its platform; only a new event counts", () => {

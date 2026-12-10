@@ -56,7 +56,9 @@ export function menuEntries(item, snapshot) {
   if (item.device_id && item.device_removable && enabled(snapshot, "delete_device")) {
     entries.push({ key: "delete_device", enabled: true });
   } else if (item.device_id && !item.device_removable) {
-    entries.push({ key: "delete_device", enabled: false, note: "panel_cannot_delete_working", values: {} });
+    // The snapshot has no device reason (its schema is fixed): a text that is true for every cause; the dialog
+    // names the exact one.
+    entries.push({ key: "delete_device", enabled: false, note: "panel_cannot_delete_device_here", values: {} });
   }
   return entries;
 }
@@ -105,9 +107,13 @@ export function applyEntityMessage(states, message) {
 
 // Where an install stands, from the update entity as HA reports it: running (percent or null), done, failed.
 // `seen` = the entity reported in_progress since the install started (before that a finished-looking state is
-// the old one).
+// the old one). An entity that is gone or unavailable says nothing about the result (a Core update restarts Home
+// Assistant, and the entity comes back without attributes or not at all for a while): still running, never failed.
 export function installPhase(state, target, seen) {
-  const attributes = state?.attributes ?? {};
+  if (!state || state.state === "unavailable" || state.state === "unknown") {
+    return { phase: seen ? "running" : "starting", percent: null };
+  }
+  const attributes = state.attributes ?? {};
   const running = attributes.in_progress !== undefined && attributes.in_progress !== false && attributes.in_progress !== null;
   if (running) {
     const percent = typeof attributes.update_percentage === "number" ? attributes.update_percentage

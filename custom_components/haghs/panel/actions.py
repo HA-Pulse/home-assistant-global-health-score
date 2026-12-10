@@ -374,6 +374,8 @@ class ActionContext:
     # What the log records after `execute` returned: "pending" for an action HA goes on with (an update install, a
     # backup); its command finishes the entry later with `ActionLog.resolve`.
     result: Result = "ok"
+    # The ID of this attempt's log entry, set by the runner before `check`.
+    log_id: str | None = None
 
 
 @dataclass
@@ -468,6 +470,7 @@ async def async_run_action(
         now = dt_util.utcnow()
         record = new_record()
         log_id = record["id"]
+        context.log_id = log_id
         try:
             if context.action == "recalculate":
                 last = writes.last_recalculate

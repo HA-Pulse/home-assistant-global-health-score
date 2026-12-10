@@ -709,3 +709,156 @@ async def test_a_pending_action_logs_started_not_done(hass: HomeAssistant, caplo
     assert result["ok"] is True
     assert log.entries()[0]["result"] == "pending"
     assert "Panel action start_backup started" in caplog.text
+
+
+# --- review round 1 ----------------------------------------------------------------------------------------------
+
+
+class LateUpdate(FakeUpdate):
+    """HA's install call returns at once; the entity reports the new version a moment later (firmware reboots)."""
+
+    async def async_install(self, version: str | None, backup: bool, **kwargs: Any) -> None:
+        self.installs.append((version, backup, self._context.user_id if self._context else None))
+
+
+async def test_a_snapshot_during_the_refresh_never_takes_a_started_install_for_lost(
+    hass: HomeAssistant, hass_ws_client, measured, quick
+) -> None:
+    """The follower is registered before the recalculation is awaited: a snapshot served meanwhile (another tab, a
+    rev push) leaves the entry pending, and the follower finishes it."""
+    client, entry = await setup(hass, hass_ws_client)
+    update = await add_update(
+        hass, entry, LateUpdate("update.zigbee_firmware", features=UpdateEntityFeature.INSTALL)
+    )
+    log = await actions.async_get_action_log(hass, entry.entry_id)
+    coord = entry.runtime_data
+    real_refresh = coord.async_refresh
+    during: list[str] = []
+
+    async def refresh_with_a_snapshot() -> None:
+        irr.resolve_lost(hass, entry.entry_id, log)  # what serving a snapshot does first
+        during.extend(record["result"] for record in log.entries())
+        await real_refresh()
+
+    with patch.object(coord, "async_refresh", side_effect=refresh_with_a_snapshot):
+        response = await ask(
+            client,
+            entry,
+            "install_update",
+            entity_id=update.entity_id,
+            version="1.3.0",
+            confirm=True,
+        )
+    assert response["result"]["ok"] is True, response
+    assert during == ["pending"]
+    update._attr_installed_version = "1.3.0"
+    update.async_write_ha_state()
+    await settle(hass)
+    (record,) = await log_entries(hass, entry)
+    assert (record["result"], record["after"], record["error_code"]) == (
+        "ok",
+        {"version": "1.3.0", "installed": "1.3.0"},
+        None,
+    )
+
+
+async def test_an_install_ha_cancels_during_the_start_is_logged(
+    hass: HomeAssistant, hass_ws_client, measured, quick
+) -> None:
+    """HA stops and cancels its own call: the attempt is logged and the command answers."""
+    client, entry = await setup(hass, hass_ws_client)
+    update = await add_update(
+        hass, entry, FakeUpdate("update.zigbee_firmware", fail=asyncio.CancelledError())
+    )
+    async with asyncio.timeout(10):
+        response = await ask(
+            client,
+            entry,
+            "install_update",
+            entity_id=update.entity_id,
+            version="1.3.0",
+            confirm=True,
+        )
+    assert response["error"]["code"] == "error"
+    (record,) = await log_entries(hass, entry)
+    assert (record["action"], record["result"], record["error_code"]) == (
+        "install_update",
+        "refused",
+        "error",
+    )
+
+
+async def test_a_backup_ha_cancels_during_the_start_is_logged(
+    hass: HomeAssistant, hass_ws_client, measured, quick
+) -> None:
+    client, entry = await setup(hass, hass_ws_client)
+    backup_service(hass, AsyncMock(side_effect=asyncio.CancelledError()))
+    async with asyncio.timeout(10):
+        response = await ask(client, entry, "start_backup", confirm=True)
+    assert response["error"]["code"] == "error"
+    (record,) = await log_entries(hass, entry)
+    assert (record["action"], record["result"], record["error_code"]) == (
+        "start_backup",
+        "refused",
+        "error",
+    )
+
+
+def backup_sensors(hass: HomeAssistant, attempt: Any, success: Any) -> None:
+    ent_reg = er.async_get(hass)
+    for key, value in (
+        ("last_attempted_automatic_backup", attempt),
+        ("last_successful_automatic_backup", success),
+    ):
+        ent_reg.async_get_or_create("sensor", "backup", key, suggested_object_id=f"backup_{key}")
+        hass.states.async_set(f"sensor.backup_{key}", value.isoformat())
+
+
+async def test_a_lost_backup_that_failed_stays_failed_after_a_nightly_success(
+    hass: HomeAssistant, hass_ws_client, measured
+) -> None:
+    """HA restarted while the panel's backup ran and it failed; the nightly automatic backup succeeded before the
+    panel was opened again. The nightly success says nothing about the panel's run: error, never ok."""
+    _client, entry = await setup(hass, hass_ws_client)
+    log = await actions.async_get_action_log(hass, entry.entry_id)
+    start = dt_util.utcnow()
+    log.append(
+        {
+            "id": "p",
+            "ts": start.isoformat(),
+            "action": "start_backup",
+            "target": None,
+            "result": "pending",
+        }
+    )
+    nightly = start + timedelta(hours=6)
+    backup_sensors(hass, attempt=nightly, success=nightly + timedelta(minutes=4))
+    irr.resolve_lost(hass, entry.entry_id, log)
+    (record,) = log.entries()
+    assert (record["result"], record["error_code"]) == ("error", "error")
+
+
+@pytest.mark.parametrize(
+    ("attempt", "success", "result"),
+    [
+        (None, None, None),  # no attempt yet
+        (-60, -60, None),  # nothing since the start
+        (0.1, None, "error"),
+        (0.1, 5, "ok"),  # the panel's attempt, then its success
+        (0.1, -60, "error"),  # the panel's attempt is newer than the last success: it failed
+        (5, 2, "error"),  # both newer, the attempt newer than the success: that run failed
+        (120, 125, "error"),  # a later automatic backup succeeded; the panel's result is unknown
+        (
+            120,
+            60,
+            "error",
+        ),  # a later one failed; the success before it is not proven to be the panel's
+    ],
+)
+def test_lost_backup_result_is_ok_only_with_proof(attempt: Any, success: Any, result: Any) -> None:
+    start = dt_util.utcnow()
+
+    def at(minutes: float | None) -> Any:
+        return None if minutes is None else start + timedelta(minutes=minutes)
+
+    assert irr._lost_backup_result(start, at(attempt), at(success)) == result

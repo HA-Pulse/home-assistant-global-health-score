@@ -20,7 +20,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
-from ..const import CONF_IGNORED_INTEGRATION_ENTRIES, ZOMBIE_REASONS
+from ..const import CONF_IGNORED_INTEGRATION_ENTRIES
 from ..coordinator import ZOMBIE_DOMAINS
 from ..exclusions import Exclusion
 from ..scoring import (
@@ -31,6 +31,7 @@ from ..scoring import (
     ScoreInputs,
     gain,
 )
+from .removal import device_removable, entity_removable
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
@@ -59,9 +60,6 @@ FIX_LINKS: dict[str, str] = {
     "power": "/config/hardware",
     "database": "/config/system_health",
 }
-# Zombie reasons after which Home Assistant lets the entity be deleted: no running integration provides it (its
-# entry is gone or not loaded, or HA only restored the state). P7 checks the exact condition again before deleting.
-_REMOVABLE_REASONS = frozenset(ZOMBIE_REASONS) - {"unavailable"}
 
 
 def _hardware_text(hardware: float) -> str:
@@ -141,15 +139,20 @@ def _area_id(hass: HomeAssistant, entry: er.RegistryEntry | None, device: Any) -
     return entry.area_id or (device.area_id if device is not None else None)
 
 
-def _device_removable(ent_reg: er.EntityRegistry, device: Any, zombie_ids: set[str]) -> bool:
-    """Every enabled entity of the device is a zombie (P7 adds whether its integration lets it go)."""
-    if device is None:
-        return False
-    enabled = [
-        e.entity_id
-        for e in er.async_entries_for_device(ent_reg, device.id, include_disabled_entities=False)
-    ]
-    return bool(enabled) and all(entity_id in zombie_ids for entity_id in enabled)
+def _removable(hass: HomeAssistant, entry: Any, entity_id: str, reason: Any) -> tuple[bool, Any]:
+    """Whether HA would let its UI delete the zombie (`removable`, the delete command's own rule), and why not:
+    a running integration still provides it, or it is not in the entity registry."""
+    if entry is not None and entity_removable(hass, entity_id):
+        return True, None
+    if entry is not None or reason == "unavailable":
+        return False, "still_provided"
+    return False, "reason_unknown"
+
+
+def _device_removable(hass: HomeAssistant, device: Any, zombie_ids: set[str]) -> bool:
+    """Every enabled entity of the device is a zombie and HA would let its UI delete the device (one config entry
+    whose integration supports it, no composite device): the delete command's own rule."""
+    return device is not None and device_removable(hass, device.id, zombie_ids)
 
 
 def zombies(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str, Any]:
@@ -168,6 +171,7 @@ def zombies(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str,
         area_id = _area_id(hass, entry, device)
         area = area_reg.async_get_area(area_id) if area_id else None
         reason = facts.get("reason")
+        removable, removable_reason = _removable(hass, entry, entity_id, reason)
         items.append(
             {
                 "entity_id": entity_id,
@@ -180,12 +184,9 @@ def zombies(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str,
                 "area_name": area.name if area is not None else None,
                 "reason": reason,
                 "since": facts.get("since"),
-                "removable": reason in _REMOVABLE_REASONS,
-                # Why not: a running integration still provides it, or the reason is unknown this cycle.
-                "removable_reason": None
-                if reason in _REMOVABLE_REASONS
-                else ("still_provided" if reason == "unavailable" else "reason_unknown"),
-                "device_removable": _device_removable(ent_reg, device, zombie_ids),
+                "removable": removable,
+                "removable_reason": removable_reason,
+                "device_removable": _device_removable(hass, device, zombie_ids),
             }
         )
     items.sort(key=lambda item: (item["name"].lower(), item["entity_id"]))

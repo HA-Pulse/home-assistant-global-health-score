@@ -195,6 +195,7 @@ export const EN = Object.freeze({
   panel_action_delete_device: "Delete device…",
   panel_cannot_delete_working: "Other entities of this device still work, so the device is not offered for deletion.",
   panel_cannot_delete_device_page: "Home Assistant removes this device only on its device page.",
+  panel_cannot_delete_device_here: "Home Assistant doesn't allow deleting this device here.",
   panel_dialog_delete_unlinked: "These entities stay; they only lose the link to the device:",
   panel_dialog_update_not_installable: "Home Assistant cannot install this update itself.",
   panel_dialog_update_started: "Installing… The result also appears in the action log.",

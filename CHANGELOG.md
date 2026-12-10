@@ -330,19 +330,27 @@ HA's config pages use them, `update.install` and `backup.create_automatic`
 with the administrator's context). The action log records what was removed;
 an install or a backup stays `pending` until Home Assistant's call ends and
 is finished after a restart from the update entity or the backup sensors.
-The snapshot offers each action only while it has a target in the last cycle.
+The snapshot offers each action only while it has a target in the last cycle,
+and its zombie rows (`removable`, `device_removable`) now apply the same Home
+Assistant rules the delete commands check: an entity only when no integration
+provides it (no state, or a restored one), a device only when it belongs to one
+integration that supports removing devices and is no composite device. So the
+menu offers exactly what the server accepts.
 Scores and their rules do not change; HAGHS counts the result from the next
 cycle.
 Files changed: `custom_components/haghs/panel/actions.py`,
 `custom_components/haghs/panel/actions_irreversible.py` (new),
+`custom_components/haghs/panel/removal.py` (new),
 `custom_components/haghs/panel/api.py`,
+`custom_components/haghs/panel/snapshot.py`,
 `custom_components/haghs/panel/frontend/row-actions-irreversible.js` (new),
 `custom_components/haghs/panel/frontend/texts.js`,
 `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/*.json`, `docs/cards.md`,
-`tests/test_panel_irreversible.py`,
+`tests/fixtures/panel/snapshot-*.json`, `tests/test_panel_shell.py`,
+`tests/test_panel_snapshot.py`, `tests/test_panel_irreversible.py`,
 `tests/test_panel_irreversible_updates.py`,
-`tests/js/irreversible.test.mjs` (all new), `CHANGELOG.md`.
+`tests/js/irreversible.test.mjs` (the last three new), `CHANGELOG.md`.
 
 ### Release v2.6.0b1
 
