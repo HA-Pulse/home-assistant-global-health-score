@@ -67,3 +67,52 @@ Since v2.6.0 HAGHS brings its own page at `/haghs`, without a card to install. I
 - **Languages:** English and German. In other languages the panel texts are English for now; names HAGHS already translates, such as the pillar names, keep their translation.
 - **Renamed score entity:** the page follows the new entity ID without a restart.
 - **Local only:** the page is served by Home Assistant itself and loads nothing from the internet.
+
+The page is built in parts during the v2.6.0 betas. Each part below says what it adds. Throughout, Python decides and the page only draws: every number, every "excluded because", every gain and every allowed action comes from a WebSocket command. The score sensor gets no new attributes for the page, and everything of it lives in `custom_components/haghs/panel/`.
+
+### Shell and shared layout
+
+| Route | Page | Drawn from |
+|---|---|---|
+| `/haghs` | Overview | the score sensor's state |
+| `/haghs/zombies` | Zombies | the snapshot |
+| `/haghs/excluded` | Excluded | the snapshot |
+| `/haghs/history` | History | the history command |
+| `/haghs/settings` | Settings | the options command |
+| `/haghs/export` | Export (toolbar icon) | the export commands |
+
+- **Links:** every link the page writes keeps `?entry=<entry id>` and `?section=<id>`. `?config_entry=<entry id>` is read as well; when both are there, `entry` wins. A bare `/haghs?config_entry=<entry id>` is Home Assistant's gear link of the integration entry: it opens that entry's Settings when the settings page is there, else the overview.
+- **Pages not shipped yet** stay hidden: no tab, and their URL shows the overview.
+- **Layout:** on a desktop, five tabs sit under the top bar (Overview, Zombies with the zombie count, Excluded with the number of excluded rows, History, Settings), with Export and Recalculate as icons in the top bar. Recalculate stays off until the snapshot allows it. On a phone the tabs become a bottom bar with icon and label, clear of the home indicator. With only one page available there are no tabs.
+- **Reloads:** while the entry reloads, the page keeps the entry and its last state on screen for up to 60 seconds, says it is reloading and reads again when the entry is back.
+- **Errors:** every command answers with a fixed code (`not_found`, `not_loaded`, `incomplete`, `invalid_format`, `confirm_required`, `not_a_zombie`, `not_excluded`, `not_removable`, `device_disabled`, `no_ignore_label`, `changed`, `rate_limited`, `busy`, `ha_refused`, `error`, and Home Assistant's `unauthorized`), each with a translated text. For `not_removable` and `ha_refused`, Home Assistant's own message follows.
+- **Incomplete cycle:** without a complete calculation, the list pages say that gains, groups and coverage follow after the next complete cycle; the overview keeps its own banner.
+
+**WebSocket commands so far** (administrators only; each takes the `entry_id` of a HAGHS entry):
+
+| Command | Result |
+|---|---|
+| `haghs/panel/snapshot` | the snapshot (`haghs-snapshot/1`) of the entry's last cycle: scores, formula line, gains, zombies with groups, exclusions, coverage, updates, backup and the allowed actions |
+| `haghs/panel/subscribe` | an event `{"rev": n}` at once and after every new result; `{"rev": null}` while the entry reloads, then the new result's rev. The page reads the snapshot again after each event. |
+
+The Excluded list is read live: the snapshot builds it from the entity, device, area and label registries at the time of the request, not from the last cycle. A label added a moment ago shows at once, while the score counts it from the next cycle.
+
+### Overview and lists
+
+What helps most, zombie groups, the Excluded list, history and coverage. Planned for v2.6.0b2.
+
+### Actions
+
+Recalculate, ignore, disable and undo, all reversible. Planned for v2.6.0b2.
+
+### Settings
+
+The HAGHS options in the panel. Planned for v2.6.0b2.
+
+### Export
+
+AI report and zombie CSV. Planned for v2.6.0b2.
+
+### Delete, install, back up
+
+Delete zombies, install updates and back up now. Planned for v2.6.0b2.

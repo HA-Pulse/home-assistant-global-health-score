@@ -78,7 +78,9 @@ their number. All panel texts of v2.6.0b2 in English and German. Fixes from
 the foundations review: gains stay off for a cycle whose zombie check waited
 for the start even when Home Assistant finished starting during that cycle,
 and the formula line of an incomplete result keeps the unrounded hardware
-pillar.
+pillar. The panel section of `docs/cards.md` now has one part per package:
+the shell with routes, links, errors and the WebSocket commands so far, and a
+line for each part still to come.
 Files changed: `custom_components/haghs/config_flow.py`,
 `custom_components/haghs/coordinator.py`,
 `custom_components/haghs/panel/__init__.py`,
