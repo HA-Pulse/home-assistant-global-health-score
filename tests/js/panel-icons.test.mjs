@@ -31,7 +31,8 @@ function runIconset(window = {}) {
   return { window, written, globals: Object.keys(context) };
 }
 
-// The corner points of each subpath (absolute M/L/H/V/A end points), for the winding of a one-path icon.
+// The corner points of each subpath (absolute M/L/H/V/A end points), for the winding of a one-path icon. Only for
+// paths written with absolute commands, as the logo is; a relative command throws (a limit of this helper).
 function subpaths(d) {
   const shapes = [];
   let points;
@@ -114,6 +115,7 @@ test("haghs:logo is one path; unknown names get an empty icon, never an error", 
   assert.match(logo.path, /^M[\d.]+ [\d.]+A/);
   assert.deepEqual(plain(await haghs.getIcon("nope")), { path: "" });
   assert.deepEqual(plain(await haghs.getIcon("toString")), { path: "" });
+  assert.equal(iconsetSource().includes("Object.hasOwn"), false, "works in webviews without Object.hasOwn");
   assert.deepEqual(plain(await haghs.getIconList()), [{ name: "logo", keywords: ["haghs", "health"] }]);
 });
 

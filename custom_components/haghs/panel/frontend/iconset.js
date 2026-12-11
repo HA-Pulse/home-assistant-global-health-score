@@ -15,6 +15,7 @@ const ICONS = Object.freeze({
 window.customIcons = window.customIcons || {};
 window.customIcons.haghs = {
   // An unknown name gets an empty path (an empty icon), never an error in Home Assistant's icon element.
-  getIcon: async (name) => ({ path: Object.hasOwn(ICONS, name) ? ICONS[name] : "" }),
+  // hasOwnProperty, not the newer static hasOwn: the module runs on every page, also in older webviews (iOS < 15.4).
+  getIcon: async (name) => ({ path: Object.prototype.hasOwnProperty.call(ICONS, name) ? ICONS[name] : "" }),
   getIconList: async () => Object.keys(ICONS).map((name) => ({ name, keywords: ["haghs", "health"] })),
 };
