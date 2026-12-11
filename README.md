@@ -47,7 +47,7 @@ HAGHS's own page at `/haghs`, no card needed: it shows what to fix first and let
 - **Act:** recalculate, ignore, disable, undo, delete, install updates, back up now.
 - **Set up and export:** every HAGHS setting in the panel; a report for an AI assistant; the zombie list as CSV.
 
-**Safety:** administrators only. Every change to an entity, device, update or backup shows a preview first and needs your confirmation; all of it can be undone except deleting, installing and a backup. Everything runs locally.
+**Safety:** administrators only. Every change to an entity, device, update or backup shows a preview first and needs your confirmation; all of it can be undone except deleting, installing updates and starting a backup. Everything runs locally.
 
 [All panel features →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md)
 
@@ -141,7 +141,7 @@ Where the Linux kernel provides PSI, nothing is needed. Otherwise add the built-
 2.  Go to **Settings > Devices & Services > Integrations > Add Integration** and search for **HAGHS**.
 3.  Follow the setup mask: CPU and RAM sensors (only used without PSI), storage type, ignore labels and patterns, optionally a database size sensor for an external database.
 
-Change any of it later in **Settings > Devices & Services > Integrations > HAGHS**; since v2.6.0 the gear of the entry opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) instead of the options dialog. Changes apply immediately, no restart required.
+Change any of it later in **Settings > Devices & Services > Integrations > HAGHS**; since v2.6.0 the gear of a loaded entry opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) instead of the options dialog. Changes apply immediately, no restart required.
 
 [All configuration options →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md)
 
