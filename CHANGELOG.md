@@ -422,10 +422,11 @@ Files changed: `custom_components/haghs/strings.json`,
 
 `CONTRIBUTING.md` "Where things go" allows one exception at a time: on the
 maintainer's explicit request, one lead feature may have its own README
-section with at most three images, a short list and the link to its docs page,
-within the README budget; every other new feature keeps one to three sentences
-and a link. The current one is "The HAGHS panel". No change to code, score or
-documentation pages.
+section with, besides the short-section notice, one intro sentence, at most
+three images, a short list, a short safety note and the link to its docs page,
+within the length budget; every other new feature keeps one to three sentences
+and a link. The current one is "The HAGHS panel"; the exception is checked in
+review. No change to code, score or `docs/` pages.
 Files changed: `CONTRIBUTING.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2
