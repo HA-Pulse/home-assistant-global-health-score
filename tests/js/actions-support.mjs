@@ -87,7 +87,9 @@ class FakeNode {
   }
 
   append(...nodes) {
-    for (const child of nodes) {
+    for (const node of nodes) {
+      // Like the DOM's append: a string becomes a text node.
+      const child = typeof node === "string" ? Object.assign(new FakeNode("#text"), { _text: node }) : node;
       child.parent?._detach(child);
       child.parent = this;
       this.children.push(child);

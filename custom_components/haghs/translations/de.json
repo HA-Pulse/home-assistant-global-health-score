@@ -260,6 +260,7 @@
     "panel_dialog_delete_list": "Das wird entfernt:",
     "panel_dialog_delete_device_item": "Gerät {name}",
     "panel_dialog_delete_entity_item": "Entität {entity_id}",
+    "panel_dialog_delete_disabled_item": "Entität {entity_id} (deaktiviert, wird mitgelöscht)",
     "panel_dialog_delete_why": "Warum HAGHS es meldet:",
     "panel_dialog_delete_warning": "Das lässt sich nicht rückgängig machen. Automationen, Skripte oder Dashboards, die diese Entitäten nutzen, zeigen sie dann als fehlend.",
     "panel_dialog_delete_ack": "Ich verstehe, dass sich das nicht rückgängig machen lässt",

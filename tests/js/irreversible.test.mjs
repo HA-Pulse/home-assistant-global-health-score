@@ -268,3 +268,25 @@ test("the history page draws each unknown result with P7's resultNode and its li
     globalThis.document = original;
   }
 });
+
+test("the delete preview names a disabled entity explicitly as deleted too (Deniz 2026-12-11, round 4)", () => {
+  const original = globalThis.document;
+  globalThis.document = fakeDocument();
+  try {
+    const preview = {
+      items: [
+        { kind: "device", device_id: "d1", name: "Old Plug", integration: "hub", integration_title: "Hub" },
+        { kind: "entity", entity_id: "sensor.old_plug_power", disabled: false },
+        { kind: "entity", entity_id: "sensor.old_plug_rssi", disabled: true },
+      ],
+    };
+    const list = P7.removedList(ctx, preview);
+    assert.deepEqual(list.children.map((item) => item.textContent), [
+      "Device Old Plug (Hub)",
+      "Entity sensor.old_plug_power",
+      "Entity sensor.old_plug_rssi (disabled, deleted too)",
+    ]);
+  } finally {
+    globalThis.document = original;
+  }
+});

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_RESTORED
+from homeassistant.const import ATTR_RESTORED, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -56,12 +56,20 @@ class DeviceRemoval:
     entities: list[er.RegistryEntry]
 
 
+def not_working_now(hass: HomeAssistant, entity_id: str) -> bool:
+    """The entity still does not work right now: no state, unavailable or unknown. The zombie list is that of the
+    last cycle; an entity that works again since must never go with its device (Deniz 2026-12-11, round 4)."""
+    state = hass.states.get(entity_id)
+    return state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+
+
 def device_removal(
     hass: HomeAssistant, device_id: str, zombie_ids: Collection[str]
 ) -> DeviceRemoval:
-    """Every enabled entity of the device is a zombie, the device is no composite one, it has one config entry and
-    that entry's integration supports removing devices (HA's own check in config/device_registry; known once the
-    entry was set up in this run). Raises the refusal otherwise. The integration itself still answers when asked."""
+    """Every enabled entity of the device is a zombie of the last cycle and still does not work right now, the
+    device is no composite one, it has one config entry and that entry's integration supports removing devices
+    (HA's own check in config/device_registry; known once the entry was set up in this run). Raises the refusal
+    otherwise. The integration itself still answers when asked."""
     dev_reg = dr.async_get(hass)
     device = main_device(dev_reg, device_id)
     if device is None:
@@ -76,7 +84,10 @@ def device_removal(
     enabled = [entry for entry in entries if entry.disabled_by is None]
     if not any(entry.entity_id in zombie_ids for entry in enabled):
         raise ActionError("not_a_zombie")
-    if not all(entry.entity_id in zombie_ids for entry in enabled):
+    if not all(
+        entry.entity_id in zombie_ids and not_working_now(hass, entry.entity_id)
+        for entry in enabled
+    ):
         raise ActionError("not_removable", "working_entities")
     config_entry = hass.config_entries.async_get_entry(device_config_entry_id(device))
     if config_entry is None:

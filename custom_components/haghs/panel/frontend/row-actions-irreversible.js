@@ -320,14 +320,16 @@ async function openDisable(item, ctx, anchor) {
 
 // --- Delete -------------------------------------------------------------------------------------------------------
 
-function removedList(ctx, preview) {
+export function removedList(ctx, preview) {
   const list = el("ul");
   for (const row of preview.items) {
     const li = el("li");
     if (row.kind === "device") {
       li.append(tr(ctx, "panel_dialog_delete_device_item", { name: `${row.name ?? row.device_id} (${row.integration_title || row.integration})` }));
     } else {
-      const [before, after] = tr(ctx, "panel_dialog_delete_entity_item", { entity_id: "\u0000" }).split("\u0000");
+      // A disabled entity goes with its device too: named so explicitly (Deniz 2026-12-11, round 4).
+      const key = row.disabled ? "panel_dialog_delete_disabled_item" : "panel_dialog_delete_entity_item";
+      const [before, after] = tr(ctx, key, { entity_id: "\u0000" }).split("\u0000");
       li.append(before ?? "", el("code", null, row.entity_id), after ?? "");
     }
     list.append(li);

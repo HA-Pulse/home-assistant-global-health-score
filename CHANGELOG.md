@@ -351,8 +351,11 @@ The snapshot offers each action only while it has a target in the last cycle,
 and its zombie rows (`removable`, `device_removable`) now apply the same Home
 Assistant rules the delete commands check: an entity only when no integration
 provides it (no state, or a restored one), a device only when it belongs to one
-integration that supports removing devices and is no composite device. So the
-menu offers exactly what the server accepts.
+integration that supports removing devices and is no composite device, and
+whose enabled entities all still do not work right now (one that works again
+since the last cycle keeps the device). So the menu offers exactly what the
+server accepts. The delete dialog marks a disabled entity that goes with its
+device as "disabled, deleted too".
 Scores and their rules do not change; HAGHS counts the result from the next
 cycle.
 Files changed: `custom_components/haghs/panel/actions.py`,
@@ -373,7 +376,8 @@ Files changed: `custom_components/haghs/panel/actions.py`,
 `tests/test_panel_irreversible.py` (new),
 `tests/test_panel_irreversible_updates.py` (new),
 `tests/test_panel_irreversible_log_blocked.py` (new),
-`tests/js/irreversible.test.mjs` (new), `CHANGELOG.md`.
+`tests/js/irreversible.test.mjs` (new), `tests/js/actions-support.mjs`,
+`CHANGELOG.md`.
 
 ### Release v2.6.0b1
 

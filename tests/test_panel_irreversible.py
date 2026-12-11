@@ -453,6 +453,38 @@ async def test_delete_device_refused_working_entity(
     assert dr.async_get(hass).async_get(hub.id) is not None
 
 
+async def test_delete_device_refused_when_an_entity_works_again_since_the_cycle(
+    hass: HomeAssistant, hass_ws_client, measured
+) -> None:
+    """MUST (Deniz 2026-12-11, round 4): every entity was a zombie in the last cycle, but one works again since.
+    The delete is refused (and no longer offered) before the next cycle: a working entity never goes with its
+    device. The entity alone is not offered either (it is provided again)."""
+    client, entry = await setup(hass, hass_ws_client)
+    _config_entry, remove = removable_integration(hass)
+    plug = device(hass, "old plug")
+    for entity_id in ("switch.old_plug", "sensor.old_plug_power"):
+        zombie(
+            hass,
+            entity_id,
+            device_id=plug.id,
+            config_entry_id=REMOVABLE,
+            platform="removable_platform",
+        )
+    await cycle(entry)
+    shown = (await ask(client, entry, "delete_device", device_id=plug.id))["result"]["preview"]
+    expected = shown["expected"]
+    hass.states.async_set("switch.old_plug", "on")  # the integration is back, before the next cycle
+    response = await ask(
+        client, entry, "delete_device", device_id=plug.id, confirm="delete", expected=expected
+    )
+    assert response["error"] == {"code": "not_removable", "message": "working_entities"}
+    remove.assert_not_awaited()
+    assert dr.async_get(hass).async_get(plug.id) is not None
+    assert er.async_get(hass).async_get("switch.old_plug") is not None
+    assert er.async_get(hass).async_get("sensor.old_plug_power") is not None
+    assert removal.device_removable(hass, plug.id, entry.runtime_data.cycle_zombies) is False
+
+
 async def test_delete_device_refused_unsupported(
     hass: HomeAssistant, hass_ws_client, measured
 ) -> None:

@@ -260,6 +260,7 @@
     "panel_dialog_delete_list": "This will be removed:",
     "panel_dialog_delete_device_item": "Device {name}",
     "panel_dialog_delete_entity_item": "Entity {entity_id}",
+    "panel_dialog_delete_disabled_item": "Entity {entity_id} (disabled, deleted too)",
     "panel_dialog_delete_why": "Why HAGHS reports it:",
     "panel_dialog_delete_warning": "This cannot be undone. Automations, scripts or dashboards that use these entities will show them as missing.",
     "panel_dialog_delete_ack": "I understand that this cannot be undone",
