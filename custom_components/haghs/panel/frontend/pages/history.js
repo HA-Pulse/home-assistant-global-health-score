@@ -5,8 +5,9 @@
 import { el, svgEl } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import {
-  LIST, RANGES, chartModel, errorKey, historyState, moveRows, needsRead, readKey,
+  LIST, RANGES, chartModel, errorKey, historyState, moveRows, needsRead, readKey, unknownRows,
 } from "../history-model.js";
+import { hookContext, rowHooks } from "../row-hooks.js";
 import { locale } from "./zombies.js";
 
 export const available = true;
@@ -58,6 +59,12 @@ export function render(ctx) {
     for (const row of rows) list.append(moveNode(row));
     card.append(list);
   }
+  const unknown = unknownList(
+    unknownRows(slot.payload, state.days, Date.now(), ctx.texts, locale(ctx), timeZone),
+    rowHooks(ctx.redraw),
+    hookContext(ctx),
+  );
+  if (unknown) card.append(unknown);
   if (slot.error) card.append(errorBox(ctx, slot));
   card.append(el("div", "note", ctx.t("panel_history_limit")));
   page.append(card);
@@ -148,6 +155,33 @@ function legend(ctx) {
     box.append(item);
   }
   return box;
+}
+
+// The panel's actions with the result "unknown" in the range (Deniz's OK 2 condition on P7: "Result unknown" with a
+// link to HA's page, in the log and in the panel), drawn by P7's `resultNode`; null without such an action or
+// while P7's module is not loaded (or does not draw).
+export function unknownList(rows, hooks, hookCtx) {
+  const draw = hooks?.irreversible?.resultNode;
+  if (rows.length === 0 || typeof draw !== "function") return null;
+  const list = el("ul", "moves unknown");
+  for (const row of rows) {
+    let node = null;
+    try {
+      node = draw(hookCtx, row.record);
+    } catch (error) {
+      console.error("HAGHS panel: resultNode failed", error);
+    }
+    if (!node) continue;
+    const item = el("li", "mv");
+    item.dataset.kind = "unknown";
+    const body = el("div", "txt", row.label);
+    const detail = el("small", null);
+    detail.append(node);
+    body.append(detail);
+    item.append(el("span", "when", row.when), body);
+    list.append(item);
+  }
+  return list.children.length ? list : null;
 }
 
 function moveNode(row) {

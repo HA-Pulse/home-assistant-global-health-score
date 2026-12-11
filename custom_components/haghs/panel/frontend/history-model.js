@@ -49,6 +49,20 @@ export function reasonText(reason, texts) {
 }
 
 // The moves, newest first: when, title by kind (a plain move names its sources), the reasons, from → to.
+// The panel's actions in the range whose outcome nobody could follow and HA did not report (`unknown`: a backup
+// or an update install, P7), newest first; the page draws each with P7's `resultNode` (link to HA's page).
+export function unknownRows(payload, days, now, texts, locale = "en", timeZone = undefined) {
+  const start = now - days * DAY;
+  return (Array.isArray(payload?.actions) ? payload.actions : [])
+    .filter((action) => action?.result === "unknown" && time(action.ts) !== null && time(action.ts) >= start)
+    .sort((a, b) => time(b.ts) - time(a.ts))
+    .map((action) => ({
+      record: action,
+      when: shortDate(action.ts, locale, timeZone) ?? "",
+      label: format(texts, ACTION_LABELS[action.action] ?? String(action.action)),
+    }));
+}
+
 export function moveRows(payload, texts, locale = "en", timeZone = undefined) {
   const moves = Array.isArray(payload?.moves) ? [...payload.moves] : [];
   moves.sort((a, b) => (time(b.t) ?? 0) - (time(a.t) ?? 0));

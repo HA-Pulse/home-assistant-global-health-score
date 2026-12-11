@@ -10,6 +10,8 @@ import {
 } from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+import { unknownRows } from "../../custom_components/haghs/panel/frontend/history-model.js";
+import { all, fakeDocument } from "./actions-support.mjs";
 
 const SOURCE = new URL("../../custom_components/haghs/panel/frontend/row-actions-irreversible.js", import.meta.url);
 const sample = JSON.parse(readFileSync(new URL("../fixtures/panel/snapshot-sample.json", import.meta.url), "utf-8"));
@@ -222,4 +224,47 @@ test("an install with the result unknown: 'Result unknown' with a link to HA's u
   assert.deepEqual(P7.unknownLink(ctx, "start_backup"), { text: "Open backups", href: "/config/backup" });
   // The dialog no longer calls it a failure: the module has no failure text for an install.
   assert.ok(!readFileSync(SOURCE, "utf-8").includes("panel_dialog_update_failed"));
+});
+
+test("the history lists the panel's actions with the result unknown in the range, newest first", () => {
+  const now = Date.parse("2026-12-11T12:00:00Z");
+  const payload = {
+    actions: [
+      { id: "a", ts: "2026-12-10T08:00:00Z", action: "start_backup", target: null, result: "unknown" },
+      { id: "b", ts: "2026-12-11T09:00:00Z", action: "install_update", target: "update.x", result: "unknown" },
+      { id: "c", ts: "2026-12-11T10:00:00Z", action: "start_backup", target: null, result: "ok" },
+      { id: "d", ts: "2026-11-01T10:00:00Z", action: "start_backup", target: null, result: "unknown" },
+      { id: "e", ts: "not a time", action: "start_backup", target: null, result: "unknown" },
+    ],
+  };
+  const rows = unknownRows(payload, 7, now, EN, "en", "UTC");
+  assert.deepEqual(rows.map((row) => [row.record.id, row.label, row.when]), [
+    ["b", "Install…", "Dec 11, 09:00"],
+    ["a", "Back up now", "Dec 10, 08:00"],
+  ]);
+  assert.deepEqual(unknownRows({}, 7, now, EN), []);
+});
+
+test("the history page draws each unknown result with P7's resultNode and its link (Deniz's OK 2 condition)", async () => {
+  const original = globalThis.document;
+  globalThis.document = fakeDocument();
+  try {
+    const { unknownList } = await import("../../custom_components/haghs/panel/frontend/pages/history.js");
+    const rows = [
+      { record: { action: "start_backup", result: "unknown" }, when: "Dec 10, 08:00", label: "Back up now" },
+      { record: { action: "install_update", result: "unknown" }, when: "Dec 11, 09:00", label: "Install" },
+    ];
+    const list = unknownList(rows, { irreversible: P7 }, ctx);
+    const links = all(list, (node) => node.tagName === "A").map((node) => [node.textContent, node.href]);
+    assert.deepEqual(links, [["Open backups", "/config/backup"], ["Open updates", "/config/updates"]]);
+    assert.deepEqual(list.children.map((item) => item.textContent), [
+      "Dec 10, 08:00Back up nowResult unknown · Open backups",
+      "Dec 11, 09:00InstallResult unknown · Open updates",
+    ]);
+    // Without P7's module, or without such an action: nothing.
+    assert.equal(unknownList(rows, { irreversible: null }, ctx), null);
+    assert.equal(unknownList([], { irreversible: P7 }, ctx), null);
+  } finally {
+    globalThis.document = original;
+  }
 });

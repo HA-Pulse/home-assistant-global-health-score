@@ -508,8 +508,11 @@ def resolve_lost(hass: HomeAssistant, entry_id: str, log: ActionLog) -> None:
     install runs (HA reported no failure); anything else stays pending (the entity is not back yet). An install
     that ended unknown turns ok once its entity reports the target version (later cycles, or after a restart). A
     backup as `backup_outcome` reads HA's backup entities: ok, error or unknown; pending only while those entities
-    are not back yet. Nothing else changes a finished entry.
+    are not back yet. Nothing else changes a finished entry. While the log cannot be read in place (`blocked`), it
+    changes nothing: the entries are not known, and the file is never written over (Deniz 2026-12-11, P4 r2).
     """
+    if log.blocked:
+        return
     followers = _followers(hass)
     for record in log.entries():
         if record.get("id") in followers:
@@ -812,9 +815,11 @@ async def ws_install_update(
             ctx.extra["plan"] = plan
 
         def confirmed(ctx: ActionContext) -> bool:
-            plan: UpdatePlan = ctx.extra["plan"]
+            # Asked before `check` (the write layer decides first whether this call is an attempt), so Core is
+            # recognised here directly, the same way `update_plan` does.
             confirm = ctx.params.get("confirm")
-            return confirm == CONFIRM_CORE if plan.core else confirm is True
+            core = entity_id == coord._detect_core_update_entity()
+            return confirm == CONFIRM_CORE if core else confirm is True
 
         def preview(ctx: ActionContext) -> dict[str, Any]:
             return {**ctx.extra["plan"].preview(), "backup": backup}

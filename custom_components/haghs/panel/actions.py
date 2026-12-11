@@ -330,6 +330,10 @@ class ActionLog:
     def append(self, entry: dict[str, Any]) -> None:
         self._entries.append(entry)
         self._prune(dt_util.utcnow())
+        self._delay_save()
+
+    def _delay_save(self) -> None:
+        """Save soon, unless the log cannot be read in place: a blocked file is never written over."""
         if not self._save_blocked:
             self._store.async_delay_save(lambda: {"entries": self._entries}, 1)
 
@@ -346,7 +350,7 @@ class ActionLog:
         for entry in self._entries:
             if entry.get("id") == log_id and entry.get("result") == "pending":
                 entry.update(result=result, after=after, error_code=error_code)
-                self._store.async_delay_save(lambda: {"entries": self._entries}, 1)
+                self._delay_save()
                 return True
         return False
 
@@ -362,7 +366,7 @@ class ActionLog:
                 and entry.get("result") == "unknown"
             ):
                 entry.update(result="ok", after=after, error_code=None)
-                self._store.async_delay_save(lambda: {"entries": self._entries}, 1)
+                self._delay_save()
                 return True
         return False
 

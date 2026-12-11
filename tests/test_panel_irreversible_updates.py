@@ -678,8 +678,8 @@ async def test_actions_are_enabled_when_they_have_a_target(
     backup_service(hass, AsyncMock(return_value=None))
     found = await snapshot_enabled(client, entry)
     assert (found["install_update"], found["start_backup"]) == (True, True)
-    # P4's actions stay off until its module is there.
-    assert (found["recalculate"], found["ignore"], found["disable"]) == (False, False, False)
+    # P4's actions are on with its module (shipped before P7).
+    assert (found["recalculate"], found["ignore"], found["disable"]) == (True, True, True)
 
 
 async def test_a_package_hook_that_fails_offers_none_of_its_actions(
@@ -696,9 +696,26 @@ async def test_a_package_hook_that_fails_offers_none_of_its_actions(
 
 def test_a_package_without_a_hook_offers_all_its_actions() -> None:
     module = Mock(spec=["ACTIONS"], ACTIONS=("recalculate",))
-    with patch.object(api, "_loaded_package_modules", Mock(return_value=[module])):
+    with (
+        patch.object(api, "_loaded_package_modules", Mock(return_value=[module])),
+        patch.object(
+            api, "enabled_actions", Mock(return_value=frozenset({"recalculate", "ignore"}))
+        ),
+    ):
         enabled = api.actions_enabled(Mock(), Mock())
     assert (enabled("recalculate"), enabled("ignore")) == (True, False)
+
+
+def test_an_offered_action_whose_command_did_not_register_stays_off() -> None:
+    """P4's rule holds with the package hooks too: an action is on only once its own command registered."""
+    module = Mock(spec=["ACTIONS", "enabled_actions"], ACTIONS=("start_backup", "delete_entity"))
+    module.enabled_actions = Mock(return_value={"start_backup", "delete_entity"})
+    with (
+        patch.object(api, "_loaded_package_modules", Mock(return_value=[module])),
+        patch.object(api, "enabled_actions", Mock(return_value=frozenset({"delete_entity"}))),
+    ):
+        enabled = api.actions_enabled(Mock(), Mock())
+    assert (enabled("delete_entity"), enabled("start_backup")) == (True, False)
 
 
 async def test_resolve_changes_only_pending_entries(hass: HomeAssistant) -> None:

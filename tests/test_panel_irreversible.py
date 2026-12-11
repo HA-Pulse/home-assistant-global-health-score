@@ -469,7 +469,10 @@ async def test_delete_device_refused_unsupported(
         platform="removable_platform",
     )
     await cycle(entry)
-    response = await ask(client, entry, "delete_device", device_id=plug.id)
+    # Confirmed, so the refusal is an attempt and logged (a preview's refusal is not, P4's write layer).
+    response = await ask(
+        client, entry, "delete_device", device_id=plug.id, confirm="delete", expected="any"
+    )
     assert response["error"] == {"code": "not_removable", "message": "integration_unsupported"}
     remove.assert_not_awaited()
     assert dr.async_get(hass).async_get(plug.id) is not None
@@ -689,5 +692,6 @@ async def test_snapshot_rows_follow_the_delete_rules(
         if row["device_id"] is not None:
             response = await ask(client, entry, "delete_device", device_id=row["device_id"])
             assert response["success"] is row["device_removable"], response
-    assert await log_entries(hass, entry) != []  # the refusals were attempts; nothing was removed
+    # Previews (no confirmation): P4's write layer logs no refusal before a confirmed attempt; nothing was removed.
+    assert await log_entries(hass, entry) == []
     assert {e.entity_id for e in er.async_get(hass).entities.values()} >= set(rows)
