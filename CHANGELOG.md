@@ -409,7 +409,8 @@ counted update); the action log writes `error`, not "failed"; the commands
 take `version` and `backup` for an install and answer `confirm_required: true`
 with the preview. The help text of **Show HAGHS in the sidebar** names the
 gear of the HAGHS entry instead of a link at the top of the options form, in
-English and German; `docs/configuration.md` is regenerated from it.
+English and German (Japanese and Portuguese (Brazil) get the new English
+text); `docs/configuration.md` is regenerated from it.
 Files changed: `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/en.json`,
 `custom_components/haghs/translations/de.json`,
