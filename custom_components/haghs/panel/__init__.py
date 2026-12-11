@@ -39,9 +39,13 @@ _LOGGER = logging.getLogger(__name__)
 PANEL_URL_PATH = "haghs"
 PANEL_ELEMENT = "haghs-panel"
 PANEL_TITLE = "HAGHS"
-PANEL_ICON = "mdi:heart-pulse"
+# The sidebar shows the HAGHS logo from HAGHS's own icon set (`iconset.js`, loaded on every frontend page like
+# HACS's); the Material Design icon stays as the fallback when the frontend's module list is missing.
+PANEL_ICON = "haghs:logo"
+PANEL_ICON_FALLBACK = "mdi:heart-pulse"
 STATIC_URL = "/api/haghs/static"
 PANEL_MODULE = "haghs-panel.js"
+ICONSET_MODULE = "iconset.js"
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 # The history's store key (`history.history_key`), here so a deleted entry's history goes without importing the
 # package module in the event loop.
@@ -57,6 +61,7 @@ class _PanelState:
     commands_registered: bool = False  # the WebSocket commands (once per process)
     registered: bool = False  # the panel at /haghs is HAGHS's own
     version: str = ""
+    icon: str = PANEL_ICON_FALLBACK  # the sidebar icon: the logo once the icon set is loaded
     # entry_id -> show the sidebar item, in setup order
     entries: dict[str, bool] = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -99,7 +104,7 @@ def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
         hass,
         component_name="custom",
         sidebar_title=PANEL_TITLE,
-        sidebar_icon=PANEL_ICON,
+        sidebar_icon=state.icon,
         frontend_url_path=PANEL_URL_PATH,
         config={
             "_panel_custom": {
@@ -120,6 +125,21 @@ def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
         show_in_sidebar=any(state.entries.values()),
     )
     state.registered = True
+
+
+@callback
+def _async_add_iconset(hass: HomeAssistant, version: str) -> str:
+    """Load the HAGHS icon set on every frontend page; the sidebar icon to use.
+
+    Once per process, like the static path it is served from (the files hash in the path keeps browsers from
+    mixing versions). It stays loaded when the panel goes: it only registers icons. A frontend without its module
+    list (a stripped setup) keeps the Material Design icon.
+    """
+    try:
+        frontend.add_extra_js_url(hass, f"{STATIC_URL}/{version}/{ICONSET_MODULE}")
+    except KeyError:  # no frontend module list: nothing would load the icon set
+        return PANEL_ICON_FALLBACK
+    return PANEL_ICON
 
 
 async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -156,6 +176,7 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 ]
             )
             state.static_registered = True
+            state.icon = _async_add_iconset(hass, state.version)
         if not state.watching_entries:
             # Disabling sets disabled_by and announces it before the unload. Listening here, and not in the unload,
             # also covers an entry whose last reload failed before it reached the panel.

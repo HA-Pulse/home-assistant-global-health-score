@@ -16,7 +16,7 @@ export const available = true;
 const ARC = "M15 120 A95 95 0 0 1 205 120";
 const ARC_LENGTH = Math.PI * 95;
 const SOURCE_ICON = { updates: "refresh", core_lag: "refresh", repairs: "wrench", integrations: "wrench" };
-const HELP_ICON = { ...SOURCE_ICON, zombies: "ghost" };
+const HELP_ICON = { ...SOURCE_ICON, zombies: "zombie" };
 const BAND_COLOR = { healthy: "var(--hg-accent)", attention: "var(--hg-warn)", critical: "var(--hg-crit)" };
 const KIND_ICON = { tip: "bulb", info: "info" };
 

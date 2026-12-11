@@ -6,7 +6,7 @@
 // snapshot and wait for it; the others read their own commands (history, options, export).
 export const PAGES = Object.freeze([
   { id: "overview", path: "", tab: true, icon: "home", label: "panel_tab_overview" },
-  { id: "zombies", path: "zombies", tab: true, icon: "ghost", label: "panel_tab_zombies", count: "zombies",
+  { id: "zombies", path: "zombies", tab: true, icon: "zombie", label: "panel_tab_zombies", count: "zombies",
     snapshot: true },
   { id: "excluded", path: "excluded", tab: true, icon: "eye_off", label: "panel_tab_excluded",
     count: "excluded", snapshot: true },
