@@ -318,6 +318,10 @@ export const EN = Object.freeze({
   panel_export_cap_csv: "// csv",
   panel_export_download_csv: "Download .csv",
   panel_export_note: "Files are made in Home Assistant and stay on this device. In the companion app \"Copy\" works where a download does not.",
+  panel_export_anonymize_csv: "Anonymize names",
+  panel_export_copy_failed: "Copying did not work here. Use the download, or select the text and copy it.",
+  panel_export_csv_empty: "No zombies: the list has only its header line.",
+  panel_export_preview_cut: "Preview of the first lines; Copy and Download take all {count} lines.",
   pillar_hardware: "Hardware",
   pillar_application: "Application",
 });

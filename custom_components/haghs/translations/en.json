@@ -345,7 +345,19 @@
     "panel_export_csv_title": "Zombie list",
     "panel_export_cap_csv": "// csv",
     "panel_export_download_csv": "Download .csv",
-    "panel_export_note": "Files are made in Home Assistant and stay on this device. In the companion app \"Copy\" works where a download does not."
+    "panel_export_note": "Files are made in Home Assistant and stay on this device. In the companion app \"Copy\" works where a download does not.",
+    "panel_export_anonymize_csv": "Anonymize names",
+    "panel_export_copy_failed": "Copying did not work here. Use the download, or select the text and copy it.",
+    "panel_export_csv_empty": "No zombies: the list has only its header line.",
+    "panel_export_preview_cut": "Preview of the first lines; Copy and Download take all {count} lines.",
+    "export_note_computed": "HAGHS computed these scores with its published formula. Do not recompute or reweight them; explain them.",
+    "export_note_informational": "Dead devices, empty devices, entities without a unique ID, sensors that have not reported for a while and notes without points only inform; they do not change the score.",
+    "export_note_zombie": "A zombie is an entity that stayed unavailable or unknown past the grace period. It is not an order to delete it: the device may be offline, asleep or out of battery.",
+    "export_note_disable": "Prefer disabling an entity over deleting it: disabling can be undone, deleting cannot.",
+    "export_note_integration": "Never advise removing an integration that a device still uses.",
+    "export_note_updates": "Before advising an update, check its release notes for breaking changes.",
+    "export_note_secrets": "This report contains no passwords, tokens or other secrets.",
+    "export_note_pseudonyms": "Names are pseudonyms (for example sensor.entity_001, device_001, area_001); use them as they are when you refer to an entry."
   },
   "config": {
     "step": {

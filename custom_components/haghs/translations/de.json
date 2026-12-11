@@ -345,7 +345,19 @@
     "panel_export_csv_title": "Zombieliste",
     "panel_export_cap_csv": "// CSV",
     "panel_export_download_csv": ".csv herunterladen",
-    "panel_export_note": "Die Dateien entstehen in Home Assistant und bleiben auf diesem Gerät. In der Companion-App funktioniert „Kopieren“, wo ein Download nicht geht."
+    "panel_export_note": "Die Dateien entstehen in Home Assistant und bleiben auf diesem Gerät. In der Companion-App funktioniert „Kopieren“, wo ein Download nicht geht.",
+    "panel_export_anonymize_csv": "Namen anonymisieren",
+    "panel_export_copy_failed": "Kopieren hat hier nicht funktioniert. Nutze den Download oder markiere den Text und kopiere ihn.",
+    "panel_export_csv_empty": "Keine Zombies: Die Liste hat nur ihre Kopfzeile.",
+    "panel_export_preview_cut": "Vorschau der ersten Zeilen; Kopieren und Herunterladen nehmen alle {count} Zeilen.",
+    "export_note_computed": "HAGHS hat diese Werte mit seiner veröffentlichten Formel berechnet. Rechne sie nicht neu und gewichte sie nicht um; erkläre sie.",
+    "export_note_informational": "Tote Geräte, Geräte ohne Entität, Entitäten ohne eindeutige ID, Sensoren, die sich länger nicht gemeldet haben, und Hinweise ohne Punkte informieren nur; sie ändern den Score nicht.",
+    "export_note_zombie": "Ein Zombie ist eine Entität, die über die Karenzzeit hinaus nicht verfügbar oder unbekannt war. Das ist kein Auftrag, sie zu löschen: Das Gerät kann offline sein, schlafen oder eine leere Batterie haben.",
+    "export_note_disable": "Deaktivieren ist besser als Löschen: Deaktivieren lässt sich rückgängig machen, Löschen nicht.",
+    "export_note_integration": "Rate nie, eine Integration zu entfernen, die ein Gerät noch nutzt.",
+    "export_note_updates": "Prüfe vor jeder Update-Empfehlung die Versionshinweise auf inkompatible Änderungen.",
+    "export_note_secrets": "Dieser Bericht enthält keine Passwörter, Tokens oder anderen Geheimnisse.",
+    "export_note_pseudonyms": "Namen sind Pseudonyme (zum Beispiel sensor.entity_001, device_001, area_001); verwende sie unverändert, wenn du dich auf einen Eintrag beziehst."
   },
   "config": {
     "step": {

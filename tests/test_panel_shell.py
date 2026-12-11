@@ -20,7 +20,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.haghs import panel
 from custom_components.haghs.const import DOMAIN
 from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator, _PsiData
-from custom_components.haghs.panel import api, options_api, snapshot
+from custom_components.haghs.panel import api, export, options_api, snapshot
 from tests import panel_fixtures as pf
 from tests.test_panel import _patches
 from tests.test_panel_api import _client, _loaded_entry
@@ -368,6 +368,8 @@ async def test_register_runs_the_real_imports_in_the_executor(hass: HomeAssistan
         (hass, api.ws_subscribe),
         (hass, options_api.ws_options_get),
         (hass, options_api.ws_options_set),
+        (hass, export.ws_report),
+        (hass, export.ws_zombies_csv),
     ]
 
 
@@ -498,8 +500,13 @@ async def test_a_package_command_that_cannot_register_keeps_the_panel(
 
 
 def test_no_package_module_ships_yet() -> None:
-    """The list is in place, the modules come with their packages: so far P5 (settings)."""
-    assert api.package_commands() == [options_api.ws_options_get, options_api.ws_options_set]
+    """The list is in place, the modules come with their packages: so far P5 (settings) and P6 (export)."""
+    assert api.package_commands() == [
+        options_api.ws_options_get,
+        options_api.ws_options_set,
+        export.ws_report,
+        export.ws_zombies_csv,
+    ]
 
 
 # --- Carried over from the P1b review --------------------------------------------------------------------------
