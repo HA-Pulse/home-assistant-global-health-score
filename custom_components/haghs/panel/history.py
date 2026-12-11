@@ -43,7 +43,7 @@ from homeassistant.util.hass_dict import HassKey
 
 from ..const import BACKUP_STARTUP_GRACE_MINUTES, DEFAULT_BATTERY_GRACE_MINUTES, DOMAIN
 from . import HISTORY_STORE_KEY
-from .actions import ActionLog, async_get_action_log
+from .actions import DATA_ACTION_LOGS, ActionLog
 from .api import async_entry_context
 
 if TYPE_CHECKING:
@@ -206,7 +206,6 @@ class _Runtime:
     first_cycle_at: datetime | None = None
     last_rev: int | None = None
     detach: CALLBACK_TYPE | None = None
-    log: ActionLog | None = None
 
 
 class EntryHistory:
@@ -516,6 +515,13 @@ def _actions_since(log: ActionLog | None, since: datetime | None) -> list[dict[s
     return result
 
 
+def _loaded_log(hass: HomeAssistant, entry_id: str) -> ActionLog | None:
+    """The entry's action log if a panel command loaded it in this run, else None. Only actions of this run mark a
+    move, and every one of them loaded the log first, so the history never loads it itself: an action log of another
+    shape or version is met by the panel's actions and their repairs, not by a setup."""
+    return hass.data.get(DATA_ACTION_LOGS, {}).get(entry_id)
+
+
 @callback
 def _async_observe(
     hass: HomeAssistant, history: EntryHistory, coord: HaghsDataUpdateCoordinator
@@ -539,7 +545,7 @@ def _async_observe(
             cycle,
             settling_of(coord),
             excluded=excluded,
-            actions=_actions_since(runtime.log, since),
+            actions=_actions_since(_loaded_log(hass, history.entry_id), since),
         )
         if runtime.first_cycle_at is None:
             runtime.first_cycle_at = cycle.t
@@ -556,7 +562,6 @@ async def async_follow(
     """Record every result of ``coord`` (and the one it has now) into the entry's history; returns the history and
     the callback that stops following."""
     history = await async_get_history(hass, entry.entry_id)
-    history.runtime.log = await async_get_action_log(hass, entry.entry_id)
     history.detach()
     history.start(boot=coord._boot_time, options=options_hash(entry))
     remove = coord.async_add_listener(lambda: _async_observe(hass, history, coord))

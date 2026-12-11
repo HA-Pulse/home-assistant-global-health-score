@@ -11,6 +11,7 @@ import {
 } from "../../custom_components/haghs/panel/frontend/row-hooks.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { NOT_LOADED_AFTER_MS, SnapshotSource } from "../../custom_components/haghs/panel/frontend/ws.js";
+import { fakeDocument } from "./actions-support.mjs";
 
 const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
 const sample = JSON.parse(readFileSync(new URL("../fixtures/panel/snapshot-sample.json", import.meta.url)));
@@ -186,11 +187,43 @@ test("missing hook modules mean no buttons; the page draws once when the imports
   resetRowHooks();
 });
 
-test("the real imports: P3 alone ships neither module", async () => {
+test("the real imports: P4's row-actions.js ships its two hooks, P7's module is not there yet", async () => {
   resetRowHooks();
   rowHooks(() => {});
   for (let i = 0; i < 10 && rowHooks() === null; i++) await new Promise((resolve) => setTimeout(resolve, 5));
-  assert.deepEqual(rowHooks(), { reversible: null, irreversible: null });
+  const hooks = rowHooks();
+  assert.deepEqual(Object.keys(hooks).sort(), ["irreversible", "reversible"]);
+  assert.equal(hooks.irreversible, null);
+  assert.equal(typeof hooks.reversible.zombieActions, "function");
+  assert.equal(typeof hooks.reversible.exclusionActions, "function");
+  resetRowHooks();
+});
+
+test("through hookContext the real P4 hooks draw Ignore and Disable for a zombie and Undo for a labelled row", async () => {
+  resetRowHooks();
+  rowHooks(() => {});
+  for (let i = 0; i < 10 && rowHooks() === null; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  const { reversible } = rowHooks();
+  const raw = {
+    hass: { themes: { darkMode: false } }, entry: { entry_id: "e1" }, t: (key) => EN[key],
+    call: () => Promise.reject(new Error("not called")), refresh: () => {},
+  };
+  const on = hookContext({
+    ...raw, snapshot: { ...sample, actions_enabled: { ...sample.actions_enabled, ignore: true, disable: true, unignore: true } },
+  });
+  const original = globalThis.document;
+  globalThis.document = fakeDocument();
+  try {
+    const zombie = hookNodes(reversible, "zombieActions", sample.zombies.items[0], on);
+    assert.deepEqual(zombie.map((node) => node.textContent), [EN.panel_action_ignore, EN.panel_action_disable]);
+    const row = { entity_id: "sensor.a", entity_ids: ["sensor.a"], undo: { kind: "remove_label", label_id: "ignore" } };
+    assert.deepEqual(hookNodes(reversible, "exclusionActions", row, on).map((node) => node.textContent),
+      [EN.panel_action_undo]);
+    // The sample snapshot allows no action: no buttons.
+    assert.deepEqual(hookNodes(reversible, "zombieActions", sample.zombies.items[0], hookContext({ ...raw, snapshot: sample })), []);
+  } finally {
+    globalThis.document = original;
+  }
   resetRowHooks();
 });
 

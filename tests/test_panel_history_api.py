@@ -310,3 +310,29 @@ def pf_entry(hass: HomeAssistant) -> Any:
     entry = MockConfigEntry(domain=DOMAIN, title="Cancelled", data={}, options={})
     entry.add_to_hass(hass)
     return entry
+
+
+async def test_the_history_never_loads_the_action_log_itself(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    """Setup, cycles and reloads leave the action log alone (a log of another shape or version is met by the panel's
+    actions and their repairs, never by a setup); the list command loads it like every panel command does (RED with
+    the log loaded by the history's setup: P4's and P5's tests found the log loaded before any action)."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.haghs.const import DOMAIN
+    from custom_components.haghs.panel import actions
+
+    _started_hours_ago(hass, 5)
+    client = await _client(hass, hass_ws_client)
+    entry = await _loaded_entry(hass)
+    await _refresh(hass, entry)
+    assert entry.entry_id in hass.data.get(history.DATA_HISTORY, {})
+    assert entry.entry_id not in hass.data.get(actions.DATA_ACTION_LOGS, {})
+    assert [
+        key
+        for (domain, key) in ir.async_get(hass).issues
+        if domain == DOMAIN and key.startswith("action_log")
+    ] == []
+    assert (await _list(client, entry.entry_id))["success"] is True
+    assert entry.entry_id in hass.data[actions.DATA_ACTION_LOGS]

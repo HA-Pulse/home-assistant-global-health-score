@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from custom_components.haghs.panel import history
+from custom_components.haghs.panel.actions import DATA_ACTION_LOGS
 from custom_components.haghs.panel.history import Cycle, EntryHistory, Settling
 
 ENTRY = "history_entry"
@@ -317,7 +318,7 @@ async def test_actions_before_the_first_cycle_of_a_run_never_mark_a_move(
             "result": "ok",
         },
     ]
-    again.runtime.log = Mock(entries=Mock(return_value=entries))
+    hass.data[DATA_ACTION_LOGS] = {ENTRY: Mock(entries=Mock(return_value=entries))}
     coord = Mock(result_rev=0)
     with (
         patch.object(history, "cycle_of", Mock(side_effect=[cycle(180, 90), cycle(210, 95)])),
