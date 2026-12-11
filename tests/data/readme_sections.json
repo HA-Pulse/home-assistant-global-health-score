@@ -3,6 +3,7 @@
   "sections": [
     {"heading": "Abstract"},
     {"heading": "Mission"},
+    {"heading": "The HAGHS panel", "full": "docs/panel.md"},
     {"heading": "Table of Contents"},
     {"heading": "The HAGHS Standard"},
     {"heading": "Pillar 1: Hardware Performance (40%)", "full": "docs/scoring.md#pillar-1-hardware-performance-40"},

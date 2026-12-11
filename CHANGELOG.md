@@ -379,6 +379,23 @@ Files changed: `custom_components/haghs/panel/actions.py`,
 `tests/js/irreversible.test.mjs` (new), `tests/js/actions-support.mjs`,
 `CHANGELOG.md`.
 
+### The panel in the README and its own docs page
+
+The README gets a section "The HAGHS panel" right after the introduction, with
+three screenshots from a test instance, what the panel shows, what it can do
+and how it keeps changes safe. The panel part of `docs/cards.md` moves to its
+own page `docs/panel.md`; its introduction now names every action, including
+delete, install and back up, and the notes about the page being built in parts
+during the betas are gone. `docs/cards.md` keeps a pointer under its old
+heading. The README no longer calls the panel read-only, and the configuration
+part says that the gear of the entry opens the panel's settings. Two new FAQ
+entries: what the panel is, and whether HAGHS can delete something in Home
+Assistant. No change to code, score or attributes.
+Files changed: `README.md`, `docs/panel.md` (new), `docs/cards.md`,
+`docs/faq.md`, `docs/changelog.md`, `docs/images/panel-overview-dark.png`
+(new), `docs/images/panel-zombies.png` (new), `docs/images/panel-phone.png`
+(new), `tests/data/readme_sections.json`, `CHANGELOG.md`.
+
 ### Release v2.6.0b1
 
 Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with
@@ -452,7 +469,7 @@ when healthy and in the text colour in the attention and critical bands, so it
 stays readable. The page goes when the last enabled HAGHS
 entry is deleted or disabled, and comes back when an entry is enabled again.
 Score, partial scores, attributes and recommendations are unchanged. Details:
-[docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md#the-haghs-panel).
+[docs/panel.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
 Files changed: `custom_components/haghs/__init__.py`,
 `custom_components/haghs/config_flow.py`, `custom_components/haghs/const.py`,
 `custom_components/haghs/manifest.json`,

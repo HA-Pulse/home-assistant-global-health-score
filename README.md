@@ -33,7 +33,28 @@ As Home Assistant matures into a mission-critical Smart Home OS, the need for a 
 - [Tristans Smartes Heim Youtube Video](https://www.youtube.com/watch?v=oDUdchF1mww&t=20s) - Clean up your Home Assistant (German)
 ---
 
+## The HAGHS panel
+
+> **Short version.** Since v2.6.0 (beta); every page, action and setting is in [docs/panel.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
+
+HAGHS's own page at `/haghs`, no card needed: it shows what to fix first and lets you act on it.
+
+<img width="830" alt="Panel overview" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/panel-overview-dark.png" />
+
+<img width="560" alt="Panel zombies" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/panel-zombies.png" /> <img width="230" alt="Panel on a phone" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/panel-phone.png" />
+
+- **See:** what helps most, with the points each fix gains for the global score; coverage of every check; zombies grouped by integration, device or area; what is excluded and why; the score history.
+- **Act:** recalculate, ignore, disable, undo, delete, install updates, back up now.
+- **Set up and export:** every HAGHS setting in the panel; a report for an AI assistant; the zombie list as CSV.
+
+**Safety:** administrators only. Every change to an entity, device, update or backup shows a preview first and needs your confirmation; all of it can be undone except deleting, installing updates and starting a backup. Everything runs locally.
+
+[All panel features →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md)
+
+---
+
 ## Table of Contents
+- [The HAGHS panel](#the-haghs-panel)
 - [The HAGHS Standard](#the-haghs-standard)
 - [Pillar 1: Hardware Performance (40%)](#pillar-1-hardware-performance-40)
 - [Pillar 2: Application Hygiene (60%)](#pillar-2-application-hygiene-60)
@@ -49,6 +70,7 @@ As Home Assistant matures into a mission-critical Smart Home OS, the need for a 
 - [Configuration and labels](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md): every option, external databases, ignore labels, dynamic exclusions, pattern-based ignore, stale reporting
 - [Scoring](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md): every component, threshold, penalty and cap of both pillars
 - [Sensor attributes](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/attributes.md): every attribute with type and meaning
+- [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md): every page, action and setting
 - [Dashboard cards](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md): installation, entity ID, Lite vs. Pro
   - [Lite card YAML](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml) · [Pro card YAML](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/pro.yaml)
 - [FAQ](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/faq.md): every question with its full answer
@@ -119,7 +141,7 @@ Where the Linux kernel provides PSI, nothing is needed. Otherwise add the built-
 2.  Go to **Settings > Devices & Services > Integrations > Add Integration** and search for **HAGHS**.
 3.  Follow the setup mask: CPU and RAM sensors (only used without PSI), storage type, ignore labels and patterns, optionally a database size sensor for an external database.
 
-Change any of it later in **Settings > Devices & Services > Integrations > HAGHS > Configure**; changes apply immediately, no restart required.
+Change any of it later in **Settings > Devices & Services > Integrations > HAGHS**; since v2.6.0 the gear of a loaded entry opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) instead of the options dialog. Changes apply immediately, no restart required.
 
 [All configuration options →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md)
 
@@ -173,11 +195,11 @@ Planned features, declined items, and completed milestones live in [`ROADMAP.md`
 
 ## UI Integration
 
-> **Short version.** Installation, entity ID, the Lite vs. Pro comparison and the HAGHS panel are in [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
+> **Short version.** Installation, entity ID and the Lite vs. Pro comparison are in [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
 
 HAGHS provides all data as sensor attributes; two ready-to-use dashboard cards show them. Both are wired to `sensor.system_ha_global_health_score`.
 
-Since v2.6.0 HAGHS also brings its own read-only page at `/haghs` for administrators (sidebar item optional), see [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md#the-haghs-panel).
+Since v2.6.0 HAGHS also has its own page for administrators, see [The HAGHS panel](#the-haghs-panel).
 
 **HAGHS Lite v1.4 (Quick Check):** a compact card for a fast overview, score, sub-scores, and actionable links. Configuration: [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml).
 
