@@ -39,6 +39,10 @@ As Home Assistant matures into a mission-critical Smart Home OS, the need for a 
 
 HAGHS's own page at `/haghs`, no card needed: it shows what to fix first and lets you act on it.
 
+<img width="830" alt="Panel overview" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/panel-overview-dark.png" />
+
+<img width="560" alt="Panel zombies" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/panel-zombies.png" /> <img width="230" alt="Panel on a phone" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/panel-phone.png" />
+
 - **See:** what helps most, with the points each fix gains for the global score; coverage of every check; zombies grouped by integration, device or area; what is excluded and why; the score history.
 - **Act:** recalculate, ignore, disable, undo, delete, install updates, back up now.
 - **Set up and export:** every HAGHS setting in the panel; a report for an AI assistant; the zombie list as CSV.
