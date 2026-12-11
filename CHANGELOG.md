@@ -396,6 +396,27 @@ Files changed: `README.md`, `docs/panel.md` (new), `docs/cards.md`,
 (new), `docs/images/panel-zombies.png` (new), `docs/images/panel-phone.png`
 (new), `tests/data/readme_sections.json`, `CHANGELOG.md`.
 
+### Documentation follows the panel of v2.6.0b2 (doc audit before the beta)
+
+The panel page and one option text now say what the code of v2.6.0b2 does:
+"changes with load" is on every hardware row except power; the Excluded page
+has one filter per group (disabled and "Integrations and Core" each gather
+several kinds); the history's dotted restart line only shows when the score
+settled where it was; a history file that is no valid JSON is renamed by Home
+Assistant itself and the history starts again; **Install…** and **Back up
+now** sit on their rows of "What helps most" (Install only for exactly one
+counted update); the action log writes `error`, not "failed"; the commands
+take `version` and `backup` for an install and answer `confirm_required: true`
+with the preview. The help text of **Show HAGHS in the sidebar** names the
+gear of the HAGHS entry instead of a link at the top of the options form, in
+English and German; `docs/configuration.md` is regenerated from it.
+Files changed: `custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/en.json`,
+`custom_components/haghs/translations/de.json`,
+`custom_components/haghs/translations/ja.json`,
+`custom_components/haghs/translations/pt-BR.json`, `docs/panel.md`,
+`docs/configuration.md`, `CHANGELOG.md`.
+
 ### Release v2.6.0b1
 
 Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with

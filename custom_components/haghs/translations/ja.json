@@ -583,7 +583,7 @@
           "backup_external_sensor": "Home Assistant の外で行うバックアップ（例：Proxmox や NAS）用：最後に成功したバックアップの時刻を持つタイムスタンプのセンサー、または日時ヘルパー（input_datetime）。HAGHS は自分のバックアップソースと同じように確認します：下の最大経過日数より古いと、すべてのソースで一度だけアプリケーションから 30 ポイント差し引きます。利用できないセンサーは古いとは見なされません。応答がないままで、ほかのソースも正常なバックアップを報告しない場合、「バックアップが見つかりません」の 14 日間が進みます。HAGHS はローカルで読み取り、エンティティ名からバックアップを推測することはありません。",
           "backup_external_max_age_days": "外部センサーの最後のバックアップが許される経過日数。1 から 60 までの整数の日数。既定値：8。",
           "backup_outside_ha": "バックアップが Home Assistant の外で行われ、Home Assistant に何も報告されない場合にオンにします。どのソースも正常または古いと報告しない間、HAGHS はバックアップの状態をあなたが確認済みとして表示し、すでに発生している減点も含めて何も差し引きません。オフのままで正常なバックアップがない場合、HAGHS が最後に正常なバックアップを確認してから 14 日後に 30 ポイントが差し引かれます。5 分間バックアップが確認できないと修復が表示されます。Home Assistant や外部センサーが報告する古いバックアップは引き続き差し引かれます。",
-          "show_panel_in_sidebar": "Shows the HAGHS panel (score, both pillars and what moves the score) as an item in the sidebar for administrators. Switched off, the panel stays reachable through the link at the top of this form."
+          "show_panel_in_sidebar": "Shows the HAGHS panel (score, what helps most, zombies, history and settings) as an item in the sidebar for administrators. Switched off, the panel stays reachable through the gear of the HAGHS entry under Settings > Devices & services, or at /haghs."
         }
       }
     }
