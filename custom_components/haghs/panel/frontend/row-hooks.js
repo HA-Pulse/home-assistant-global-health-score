@@ -6,11 +6,18 @@ let loaded = null; // {reversible, irreversible} once both imports settled
 let loading = null;
 const waiting = new Set();
 
-// Import a module, or null when it is not shipped (or fails to load): the page then shows no buttons.
-export async function optionalModule(load) {
+// Import a module, or null when it is not shipped (or fails to load): the page then shows no buttons. Either way
+// the console says so: a module that is not there fails as a TypeError (the browser could not fetch it), a warning;
+// a shipped module that fails to load or run (a syntax or evaluation error) is an error.
+export async function optionalModule(load, name = "a row action module") {
   try {
     return await load();
-  } catch {
+  } catch (error) {
+    if (error instanceof TypeError) {
+      console.warn(`HAGHS panel: ${name} is not loaded (not shipped or not reachable); its buttons stay hidden`, error);
+    } else {
+      console.error(`HAGHS panel: ${name} failed to load; its buttons stay hidden`, error);
+    }
     return null;
   }
 }
@@ -24,7 +31,10 @@ export function rowHooks(redraw, importers = null) {
       reversible: () => import("./row-actions.js"),
       irreversible: () => import("./row-actions-irreversible.js"),
     };
-    loading = Promise.all([optionalModule(load.reversible), optionalModule(load.irreversible)]).then(
+    loading = Promise.all([
+      optionalModule(load.reversible, "row-actions.js"),
+      optionalModule(load.irreversible, "row-actions-irreversible.js"),
+    ]).then(
       ([reversible, irreversible]) => {
         loaded = { reversible, irreversible };
         const callbacks = [...waiting];

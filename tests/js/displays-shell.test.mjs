@@ -187,6 +187,26 @@ test("missing hook modules mean no buttons; the page draws once when the imports
   resetRowHooks();
 });
 
+test("a hook module that is not there warns, a shipped one that fails to load is an error; both draw no buttons", async () => {
+  const seen = [];
+  const original = { warn: console.warn, error: console.error };
+  console.warn = (message) => seen.push(["warn", message]);
+  console.error = (message) => seen.push(["error", message]);
+  try {
+    const missing = () => Promise.reject(new TypeError("Failed to fetch dynamically imported module"));
+    const broken = () => Promise.reject(new SyntaxError("Unexpected token"));
+    assert.equal(await optionalModule(missing, "row-actions-irreversible.js"), null);
+    assert.equal(await optionalModule(broken, "row-actions.js"), null);
+    assert.equal(await optionalModule(() => Promise.resolve(7), "x.js"), 7);
+  } finally {
+    Object.assign(console, original);
+  }
+  assert.deepEqual(seen, [
+    ["warn", "HAGHS panel: row-actions-irreversible.js is not loaded (not shipped or not reachable); its buttons stay hidden"],
+    ["error", "HAGHS panel: row-actions.js failed to load; its buttons stay hidden"],
+  ]);
+});
+
 test("the real imports: P4's row-actions.js ships its two hooks, P7's module is not there yet", async () => {
   resetRowHooks();
   rowHooks(() => {});
