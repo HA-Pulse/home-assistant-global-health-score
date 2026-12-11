@@ -114,7 +114,7 @@ test("tabs lists the available tab pages in order, marks the current one and car
   const snapshot = fixture("snapshot-sample");
   assert.deepEqual(tabs(ALL, "zombies", snapshot), [
     { id: "overview", label: "panel_tab_overview", icon: "home", count: null, on: false },
-    { id: "zombies", label: "panel_tab_zombies", icon: "ghost", count: 4, on: true },
+    { id: "zombies", label: "panel_tab_zombies", icon: "zombie", count: 4, on: true },
     { id: "excluded", label: "panel_tab_excluded", icon: "eye_off", count: 0, on: false },
     { id: "history", label: "panel_tab_history", icon: "history", count: null, on: false },
     { id: "settings", label: "panel_tab_settings", icon: "cog", count: null, on: false },

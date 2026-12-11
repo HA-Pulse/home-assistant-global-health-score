@@ -429,6 +429,30 @@ and a link. The current one is "The HAGHS panel"; the exception is checked in
 review. No change to code, score or `docs/` pages.
 Files changed: `CONTRIBUTING.md`, `CHANGELOG.md`.
 
+### Panel: a zombie icon and the HAGHS logo in the sidebar
+
+Looks only; scores, attributes and rights stay as they are. The ghost on the
+Zombies tab and on the zombie row of "What helps most" was too close to
+Spook's; it is now a zombie head of its own (stitched forehead, drooping lid,
+round eye, a row of teeth), filled like the other tab icons and drawn with the
+even-odd rule for its cut-outs. The sidebar item shows the HAGHS logo (the
+squircle with the ECG line, in one colour) instead of `mdi:heart-pulse`: like
+HACS, HAGHS ships its own icon set `haghs` (`iconset.js`), which Home
+Assistant loads on every page once the panel is set up; the module only adds
+`haghs:logo` to `window.customIcons` and does nothing else. Without the
+frontend's module list (a stripped setup) the sidebar keeps
+`mdi:heart-pulse`. The three panel images of the README and the panel gallery
+are taken again.
+Files changed: `custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/frontend/iconset.js` (new),
+`custom_components/haghs/panel/frontend/dom.js`,
+`custom_components/haghs/panel/frontend/router.js`,
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`tests/js/shell-router.test.mjs`, `tests/js/panel-icons.test.mjs` (new),
+`tests/test_panel_iconset.py` (new), `docs/panel.md`,
+`docs/images/panel-overview-dark.png`, `docs/images/panel-zombies.png`,
+`docs/images/panel-phone.png`, `CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with

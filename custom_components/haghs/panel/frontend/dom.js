@@ -12,14 +12,17 @@ export const ICONS = {
   info: "M3 7h18v12H3zM8 7V5h8v2",
   // Tabs and toolbar (the sketch's filled set).
   home: "M12 3 3 10v11h6v-6h6v6h6V10z",
-  ghost: "M12 2a8 8 0 0 0-8 8v12l3-3 3 3 2-2 2 2 3-3 3 3V10a8 8 0 0 0-8-8zm-3 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z",
+  // A zombie head (stitched forehead, drooping lid, round eye, row of teeth); its holes need the even-odd rule.
+  zombie: "M12 2.5c4.7 0 8 3.2 8 7.8v4.2c0 3.8-2.6 7-6 7h-4c-3.4 0-6-3.2-6-7v-4.2C4 5.7 7.3 2.5 12 2.5zM8 6h2v1.1H8zM11 5.6h2v1.1h-2zM14 6h2v1.1h-2zM6.5 10h4a2 2 0 0 1-4 0zM13.5 11a2 2 0 1 0 4 0a2 2 0 1 0-4 0zM7 15h10v2.5l-1.5-1.2-1.5 1.2-1.5-1.2-1.5 1.2-1.5-1.2-1.5 1.2L7 16.3z",
   eye_off: "M2 5.3 3.3 4 20 20.7 18.7 22l-3.1-3.1A11 11 0 0 1 12 19.5C7 19.5 2.7 16.4 1 12c.8-2 2.1-3.8 3.8-5.1zM12 4.5c5 0 9.3 3.1 11 7.5a11.6 11.6 0 0 1-3.4 4.7l-2.9-2.9A5 5 0 0 0 10.2 7.3L7.9 5A11.6 11.6 0 0 1 12 4.5z",
   history: "M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 2.1 5l-1.4 1.4A9 9 0 1 0 13 3zm-1 5v5l4.3 2.5.7-1.2-3.5-2.1V8z",
   cog: "M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z",
   download: "M5 20h14v-2H5zm7-3 5-5-1.4-1.4-2.6 2.6V4h-2v9.2L8.4 10.6 7 12z",
   recalculate: "M17.6 6.4A8 8 0 1 0 19.7 14h-2.1A6 6 0 1 1 12 6a5.9 5.9 0 0 1 4.2 1.8L13 11h7V4z",
 };
-export const FILLED = new Set(["menu", "home", "ghost", "eye_off", "history", "cog", "download", "recalculate"]);
+export const FILLED = new Set(["menu", "home", "zombie", "eye_off", "history", "cog", "download", "recalculate"]);
+// Filled icons whose cut-outs are drawn with the even-odd rule (the others wind their holes for nonzero).
+export const EVENODD = new Set(["zombie"]);
 
 export function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -44,7 +47,9 @@ export function icon(name) {
     svg.setAttribute("stroke-linecap", "round");
     svg.setAttribute("stroke-linejoin", "round");
   }
-  svg.append(svgEl("path", { d: ICONS[name] }));
+  const path = svgEl("path", { d: ICONS[name] });
+  if (EVENODD.has(name)) path.setAttribute("fill-rule", "evenodd");
+  svg.append(path);
   return svg;
 }
 
