@@ -243,6 +243,23 @@ async def test_a_clean_load_after_a_restart_removes_a_repair_left_from_before(
     assert _issue(hass) is None
 
 
+async def test_the_moved_aside_repair_stays_after_a_restart_with_no_new_file_yet(
+    hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path
+) -> None:
+    """The kept file is still there: a restart whose new log has no file yet never takes the notice away."""
+    _unreadable(hass_storage, storage_dir)
+    await _load(hass)
+    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
+    hass_storage.pop(
+        KEY, None
+    )  # the restart: the new log has not been saved yet, so there is no file
+    assert not (storage_dir / KEY).exists()
+    log = await _load(hass)
+    assert log.blocked is False
+    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
+    assert len(_set_aside(storage_dir)) == 1
+
+
 async def test_removing_the_log_removes_its_repair(
     hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path
 ) -> None:

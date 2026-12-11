@@ -347,7 +347,9 @@ class _Ignore(_Action):
             ignore_labels = raw if label_id in raw else [*raw, label_id]
             context.before = {**context.before, "ignore_labels": raw}
             try:
-                self.hass.config_entries.async_update_entry(
+                # True only when the options changed (and so the entry reloads); a stale id of a deleted
+                # haghs_ignore that came back under the same id changes nothing, so the panel recalculates now.
+                changed = self.hass.config_entries.async_update_entry(
                     self.entry, options={**self.entry.options, CONF_IGNORE_LABELS: ignore_labels}
                 )
             except Exception:
@@ -355,7 +357,7 @@ class _Ignore(_Action):
                 # action is logged as refused or failed with the error, as any other.
                 registry.async_update_entity(entity_id, labels=previous)
                 raise
-            self.options_changed = True
+            self.options_changed = changed is True
             after.update(ignore_labels=ignore_labels, label_created=created)
         context.after = after
 

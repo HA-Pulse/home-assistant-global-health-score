@@ -139,7 +139,7 @@ Assistant's entity settings make. Only administrators can run them.
   HAGHS starts an empty log. That repair is Home Assistant's and counts in the score like any other repair. A log
   that loads but is not one HAGHS wrote (wrong shape or type) is never overwritten: HAGHS renames it to
   `haghs.actions.<entry id>.unreadable-<date>-<time>` in the `.storage` folder, logs a warning, raises its own repair
-  and starts a new log. A log that stays unreadable where it is pauses all actions: one that cannot be renamed (a
+  (it stays until you confirm it, also across restarts) and starts a new log. A log that stays unreadable where it is pauses all actions: one that cannot be renamed (a
   repair says so), one written by a newer HAGHS after going back a version (a repair says so) and one that cannot be
   read at all because of an I/O or permission error (a warning in the Home Assistant log says so). Then HAGHS never
   writes into the file or over it, and every action, also Recalculate and saving the settings, is refused with the message that the action

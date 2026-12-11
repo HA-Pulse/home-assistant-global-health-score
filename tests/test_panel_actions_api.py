@@ -876,6 +876,18 @@ async def test_the_ignore_result_says_whether_the_entry_reloads(
     assert (done["rev"], done["reloading"]) == (None, True)
 
 
+async def test_ignore_says_no_reload_when_the_ignore_labels_stay_the_same(
+    hass: HomeAssistant, client: Any
+) -> None:
+    """A stale `haghs_ignore` id in the options (label deleted in HA): the label is made again under the same id,
+    the options do not change, nothing reloads, so the result says so and the panel recalculates now."""
+    entry = await _setup(hass, labels=(), options={CONF_IGNORE_LABELS: ["haghs_ignore"]})
+    done = await _do(client, "ignore", entry, entity_id=ZOMBIE)
+    assert (done["reloading"], isinstance(done["rev"], int)) == (False, True)
+    assert "haghs_ignore" in er.async_get(hass).async_get(ZOMBIE).labels
+    assert entry.options[CONF_IGNORE_LABELS] == ["haghs_ignore"]
+
+
 async def _setup_second(hass: HomeAssistant) -> MockConfigEntry:
     """A second HAGHS entry without ignore labels (Ignore then adds one and the entry reloads)."""
     entry = MockConfigEntry(

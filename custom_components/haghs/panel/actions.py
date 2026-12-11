@@ -67,6 +67,8 @@ ERROR_CODES: tuple[str, ...] = (
 ACTION_LOG_UNREADABLE = "action_log_unreadable"
 ACTION_LOG_UNREADABLE_NOT_MOVED = "action_log_unreadable_not_moved"
 ACTION_LOG_NEWER_VERSION = "action_log_newer_version"
+# The repairs that say panel actions are paused; a clean read lifts them, the "moved aside" notice stays.
+_PAUSE_REPAIRS = frozenset({ACTION_LOG_UNREADABLE_NOT_MOVED, ACTION_LOG_NEWER_VERSION})
 
 
 def action_log_key(entry_id: str) -> str:
@@ -190,11 +192,20 @@ class ActionLog:
                 self._keep_in_place(err)
                 entries = []
             else:
-                # A clean read: a repair left from an earlier run (it is persistent) no longer applies.
-                ir.async_delete_issue(self._hass, DOMAIN, action_log_issue_id(self._entry_id))
+                # A clean read: a "paused" repair left from an earlier run (it is persistent) no longer applies. The
+                # "moved aside" repair stays until the user confirms it: the new log may have no file yet, and its
+                # clean read says nothing about the file that was kept.
+                self._delete_pause_repair()
             self._entries = [e for e in entries if isinstance(e, dict)]
             self._prune(dt_util.utcnow())
             self._loaded = True
+
+    def _delete_pause_repair(self) -> None:
+        """Delete this log's repair only when it says actions are paused (not moved, newer version)."""
+        issue_id = action_log_issue_id(self._entry_id)
+        issue = ir.async_get(self._hass).async_get_issue(DOMAIN, issue_id)
+        if issue is not None and issue.translation_key in _PAUSE_REPAIRS:
+            ir.async_delete_issue(self._hass, DOMAIN, issue_id)
 
     def _keep_newer(self, err: UnsupportedStorageVersionError) -> None:
         """Leave the log of a newer HAGHS in place, never write over it, warn and raise the repair."""
