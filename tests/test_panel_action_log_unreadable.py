@@ -122,6 +122,59 @@ async def test_an_unreadable_log_is_moved_aside_with_the_date_and_a_new_one_star
     assert aside.read_bytes() == UNREADABLE
 
 
+# What Home Assistant's real Store raises for valid JSON without its storage envelope, the same on 2026.6.0 and
+# 2026.11.0 (checked with a real Store on disk, no test mock; both test harnesses refuse these shapes themselves).
+_NO_ENVELOPE = [
+    ({"key": KEY, "data": {"entries": []}}, KeyError("version")),
+    ({"version": 1, "key": KEY}, KeyError("data")),
+    (["not", "an", "envelope"], TypeError("list indices must be integers or slices, not str")),
+    (None, TypeError("argument of type 'NoneType' is not a container or iterable")),
+    (
+        {"version": "1", "key": KEY, "data": {"entries": []}},
+        TypeError("'>' not supported between instances of 'str' and 'int'"),
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("content", "error"),
+    _NO_ENVELOPE,
+    ids=["no-version", "no-data", "a-list", "null", "text-version"],
+)
+async def test_valid_json_without_the_storage_envelope_is_moved_aside_too(
+    hass: HomeAssistant,
+    storage_dir: Path,
+    freezer,
+    caplog,
+    content: Any,
+    error: Exception,
+) -> None:
+    """Store fails on its own fields (KeyError, TypeError) before HAGHS sees the content: still a file HAGHS did not
+    write, so it is renamed aside with a repair and a new log starts (never blocked as if the read had failed)."""
+    freezer.move_to(NOW)
+    path = storage_dir / KEY
+    path.write_text(json.dumps(content))
+    on_disk = path.read_bytes()
+    with (
+        patch.object(Store, "async_load", side_effect=error),
+        caplog.at_level(logging.WARNING),
+    ):
+        log = await _load(hass)
+    aside = storage_dir / f"{KEY}.unreadable-20261210-120000"
+    assert not path.exists()
+    assert aside.read_bytes() == on_disk
+    assert log.blocked is False
+    assert log.entries() == []
+    issue = _issue(hass)
+    assert (issue.translation_key, issue.translation_placeholders) == (
+        actions.ACTION_LOG_UNREADABLE,
+        {"aside_path": str(aside)},
+    )
+    record = next(r for r in caplog.records if "it was moved aside" in r.getMessage())
+    assert record.levelname == "WARNING"
+    assert "no storage envelope" in str(record.exc_info[1])
+
+
 async def test_a_second_unreadable_log_in_the_same_second_gets_its_own_name(
     hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path, freezer
 ) -> None:

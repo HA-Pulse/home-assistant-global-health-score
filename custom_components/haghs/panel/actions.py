@@ -154,7 +154,13 @@ class ActionLog:
 
     async def _async_read(self) -> list[Any]:
         """The stored entries (empty without a file); raises when the log cannot be used."""
-        stored = await self._store.async_load()
+        try:
+            stored = await self._store.async_load()
+        except (KeyError, TypeError) as err:
+            # Valid JSON without Home Assistant's storage envelope (no "version" or "data", a list, null, a version
+            # that is no number): Store fails on its own fields before HAGHS sees the content. It is a file HAGHS did
+            # not write, not a failed read, so it is moved aside like any other content of the wrong shape.
+            raise _UnreadableLog(f"no storage envelope: {type(err).__name__}: {err}") from err
         if stored is None:
             return []
         found = stored.get("entries") if isinstance(stored, dict) else None
