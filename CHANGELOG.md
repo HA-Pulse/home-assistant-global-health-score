@@ -340,6 +340,10 @@ An install is `error` only when Home Assistant's call failed; when the new
 version does not show (within a minute, or after a restart) it is `unknown`
 with a link to the updates page, and it turns `ok` once the version shows
 later.
+The History page lists the actions of its range with the result `unknown`
+under the moves, each with its link. While the action log cannot be read,
+the four commands are refused with `log_unreadable` like every other action,
+and an install or backup is not finished into it.
 The snapshot offers each action only while it has a target in the last cycle,
 and its zombie rows (`removable`, `device_removable`) now apply the same Home
 Assistant rules the delete commands check: an entity only when no integration
