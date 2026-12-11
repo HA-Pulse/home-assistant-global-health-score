@@ -51,7 +51,13 @@ to every pull request (feature, fix or docs) and are checked by
 - **Where things go:** a new feature gets at most one to three sentences plus a
   link in the README. Details, tables, YAML examples and options go into the
   matching page under `docs/`; extend an existing page, add a new one only when
-  none fits.
+  none fits. One exception at a time: on the maintainer's explicit request, one
+  lead feature may have its own README section with, besides the short-section
+  notice, one intro sentence, at most three images, a short list, a short
+  safety note and the link to its docs page, within the length budget. Every
+  other new feature keeps one to three sentences and a link. The current lead
+  feature section is "The HAGHS panel". This exception is checked in review,
+  not by the test.
 - **Attributes:** every attribute is documented in `docs/attributes.md`. The
   README table lists only the most used ones; adding one there means another
   one leaves.
