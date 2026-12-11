@@ -65,20 +65,12 @@ async def test_admin_reads_the_snapshot_of_a_loaded_entry(
     assert snapshot["format"] == "haghs-snapshot/1"
     assert snapshot["rev"] == entry.runtime_data.result_rev
     assert snapshot["scores"]["global"] == entry.runtime_data.data["global_score"]
-    assert snapshot["actions_enabled"] == dict.fromkeys(
-        (
-            "recalculate",
-            "ignore",
-            "unignore",
-            "disable",
-            "enable",
-            "delete_entity",
-            "delete_device",
-            "install_update",
-            "start_backup",
+    assert snapshot["actions_enabled"] == {
+        **dict.fromkeys(("recalculate", "ignore", "unignore", "disable", "enable"), True),
+        **dict.fromkeys(
+            ("delete_entity", "delete_device", "install_update", "start_backup"), False
         ),
-        False,
-    )
+    }
 
 
 async def test_a_user_without_admin_rights_is_refused(

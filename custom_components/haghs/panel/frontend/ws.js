@@ -12,7 +12,7 @@ export const SNAPSHOT = "haghs/panel/snapshot";
 export const ERROR_CODES = Object.freeze([
   "not_found", "not_loaded", "incomplete", "invalid_format", "confirm_required", "not_a_zombie", "not_excluded",
   "not_removable", "device_disabled", "no_ignore_label", "changed", "rate_limited", "busy", "ha_refused", "error",
-  "unauthorized",
+  "unauthorized", "log_unreadable",
 ]);
 // Codes whose message comes from Home Assistant and is shown next to the panel's own text.
 export const HA_MESSAGE_CODES = Object.freeze(["not_removable", "ha_refused"]);

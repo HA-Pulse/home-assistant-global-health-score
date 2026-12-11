@@ -6,7 +6,7 @@ Installation, entity ID, the Lite vs. Pro comparison and the HAGHS panel. The ca
 
 ## UI Integration
 
-HAGHS provides all data as sensor attributes. The dashboard cards below are Lovelace configurations, keeping a clean separation between backend (sensor) and frontend (UI); since v2.6.0 HAGHS also brings its own page, see [The HAGHS panel](#the-haghs-panel). It shows the score and, for administrators, changes the HAGHS options (the gear of the integration opens it, see [Settings](#settings)).
+HAGHS provides all data as sensor attributes. The dashboard cards below are Lovelace configurations, keeping a clean separation between backend (sensor) and frontend (UI); since v2.6.0 HAGHS also brings its own page, see [The HAGHS panel](#the-haghs-panel). It shows the score and, for administrators, changes the HAGHS options (the gear of the integration opens it, see [Settings](#settings)) and, after a confirmation, can ignore, disable or recalculate (see [Actions](#actions)).
 
 Below are two ready-to-use card configurations:
 
@@ -56,7 +56,7 @@ Configuration: [docs/cards/pro.yaml](https://github.com/HA-Pulse/home-assistant-
 
 ## The HAGHS panel
 
-Since v2.6.0 HAGHS brings its own page at `/haghs`, without a card to install. It shows the score with its band, both pillars with what lowers them (up to four rows per pillar; with more, three rows and "+N more", which opens the rest) and, under "what moves the score", every deduction and bonus with its points, largest first; where you can act, a link opens the matching Home Assistant page (the "no backup detected" row opens the HAGHS integration page), the database and the Config-Audit bonus link to the scoring docs, and the hardware rows and formula adjustments have no link. Notes that cost no points (dead devices, devices without entities, sensors that have not reported for a while and are not watched, entities without a unique ID, CPU/RAM not measured, backup not verified, no backup detected during the 14 days before its points, Core lag ignored by label or pattern) follow without points. The page reads the same score sensor as the cards and changes nothing.
+Since v2.6.0 HAGHS brings its own page at `/haghs`, without a card to install. It shows the score with its band, both pillars with what lowers them (up to four rows per pillar; with more, three rows and "+N more", which opens the rest) and, under "what moves the score", every deduction and bonus with its points, largest first; where you can act, a link opens the matching Home Assistant page (the "no backup detected" row opens the HAGHS integration page), the database and the Config-Audit bonus link to the scoring docs, and the hardware rows and formula adjustments have no link. Notes that cost no points (dead devices, devices without entities, sensors that have not reported for a while and are not watched, entities without a unique ID, CPU/RAM not measured, backup not verified, no backup detected during the 14 days before its points, Core lag ignored by label or pattern) follow without points. The page reads the same score sensor as the cards. It changes something only when an administrator confirms an action: recalculate now, ignore or disable a zombie entity, or undo an ignore or disable (an entity's labels or its disabled state through Home Assistant's entity registry; without an ignore label, Ignore creates `haghs_ignore` and adds it to the entry's ignore labels). See [Actions](#actions).
 
 - **Who sees it:** administrators only, like the HAGHS options.
 - **Sidebar:** the option **Show HAGHS in the sidebar** (on by default, see [Configuration](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md#3-options-flow-runtime-settings)) adds the item "HAGHS". Switched off, the page stays reachable through the link at the top of the HAGHS options or directly at `/haghs`. With several HAGHS entries the item shows while at least one of them has the option on.
@@ -85,7 +85,7 @@ The page is built in parts during the v2.6.0 betas. Each part below says what it
 - **Pages not shipped yet** stay hidden: no tab, and their URL shows the overview.
 - **Layout:** on a desktop, five tabs sit under the top bar (Overview, Zombies with the zombie count, Excluded with the number of excluded rows, History, Settings), with Export and Recalculate as icons in the top bar. Recalculate stays off until the snapshot allows it. On a phone the tabs become a bottom bar with icon and label, clear of the home indicator. With only one page available there are no tabs.
 - **Reloads:** while the entry reloads, the page keeps the entry and its last state on screen for up to 60 seconds, says it is reloading and reads again when the entry is back.
-- **Errors:** every command answers with a fixed code (`not_found`, `not_loaded`, `incomplete`, `invalid_format`, `confirm_required`, `not_a_zombie`, `not_excluded`, `not_removable`, `device_disabled`, `no_ignore_label`, `changed`, `rate_limited`, `busy`, `ha_refused`, `error`, and Home Assistant's `unauthorized`), each with a translated text. For `not_removable` and `ha_refused`, Home Assistant's own message follows.
+- **Errors:** every command answers with a fixed code (`not_found`, `not_loaded`, `incomplete`, `invalid_format`, `confirm_required`, `not_a_zombie`, `not_excluded`, `not_removable`, `device_disabled`, `no_ignore_label`, `changed`, `rate_limited`, `busy`, `log_unreadable`, `ha_refused`, `error`, and Home Assistant's `unauthorized`), each with a translated text. For `not_removable` and `ha_refused`, Home Assistant's own message follows.
 - **Incomplete cycle:** without a complete calculation, the list pages say that gains, groups and coverage follow after the next complete cycle; the overview keeps its own banner.
 
 **WebSocket commands so far** (administrators only; each takes the `entry_id` of a HAGHS entry):
@@ -105,7 +105,63 @@ What helps most, zombie groups, the Excluded list, history and coverage. Planned
 
 ### Actions
 
-Recalculate, ignore, disable and undo, all reversible. Planned for v2.6.0b2.
+Recalculate, Ignore, Disable and their undo. Every action can be taken back, asks for confirmation (except
+Recalculate, which changes no data) and goes through Home Assistant's own entity registry, the same change Home
+Assistant's entity settings make. Only administrators can run them.
+
+- **Recalculate** (the toolbar icon): calculates the score now instead of at the next interval. At most once every
+  10 seconds per HAGHS entry; a recalculation is not a move of the score by itself.
+- **Ignore** (per zombie): adds the ignore label to the entity, so HAGHS stops counting it. The label is the first of
+  your ignore labels; with several, the dialog lets you pick one. Without any ignore label, the dialog says that HAGHS
+  creates the label `haghs_ignore` (or reuses it, if a label of that name exists) and adds it to the ignore labels of
+  this entry (the entry reloads); undoing the Ignore later leaves that label and the setting in place.
+- **Disable** (per zombie): disables the entity in Home Assistant (`disabled by: user`). The dialog says that this
+  hides the problem and does not fix it: the device stays offline.
+- **Undo** in the Excluded list, only for rows of exactly one entity, also for ignores and disables made in Home
+  Assistant before HAGHS: **Undo** removes exactly the row's label from the entity; **Enable** enables the entity
+  again. Home Assistant then reloads the entity's integration after about 30 seconds (the dialog says so; an
+  integration that cannot reload needs a restart). Enable is refused while the entity's device or integration entry
+  is disabled, and is offered only for an entity you disabled (not one an integration or Home Assistant disabled).
+  When another ignore label on the entity, its device or its area still excludes it, the Undo dialog names it.
+  Labels on a device or area, patterns and disabled devices or entries link to their place instead.
+- **Only what HAGHS shows:** Ignore and Disable work only on an entity of the current zombie list that is still
+  counted, Undo and Enable only on a row of the Excluded list. Ignore and Disable wait for a complete calculation
+  (`incomplete` until then). The dialog shows what changes and the gain for the global score, computed with the
+  score formula itself.
+- **One at a time:** one action per HAGHS entry runs at a time (`busy` otherwise). After each action HAGHS
+  calculates again, so the page shows the new score at once. An Ignore that adds a new ignore label reloads the
+  entry instead; the dialog says so and the page updates after the reload.
+- **Action log:** every confirmed action, also a refused or failed one, is kept in the entry's action log (the last
+  500, at most one year; removed with the entry). Opening a dialog (the preview) is not logged. The Excluded list
+  marks rows set in HAGHS.
+- **A damaged action log:** a log that is no valid JSON (for example after an unclean shutdown) is handled by Home
+  Assistant itself: it renames the file to `haghs.actions.<entry id>.corrupt.<time>`, raises its own repair and
+  HAGHS starts an empty log. That repair is Home Assistant's and counts in the score like any other repair. A log
+  that loads but is not one HAGHS wrote (wrong shape or type) is never overwritten: HAGHS renames it to
+  `haghs.actions.<entry id>.unreadable-<date>-<time>` in the `.storage` folder, logs a warning, raises its own repair
+  for that file (it stays until you confirm it, also across restarts and after the entry is deleted) and starts a new log. A log that stays unreadable where it is pauses all actions: one that cannot be renamed (a
+  repair says so), one written by a newer HAGHS after going back a version (a repair says so) and one that cannot be
+  read at all because of an I/O or permission error (a warning in the Home Assistant log says so). Then HAGHS never
+  writes into the file or over it, and every action, also Recalculate and saving the settings, is refused with the message that the action
+  log cannot be read right now (`log_unreadable`); nothing is changed or logged. Each refused action reads the file
+  once more: as soon as it can be read again (for example restored from a backup, or after updating HAGHS), the
+  next action runs as usual and the repair goes away. HAGHS's own repairs do not count in the score. Removing the
+  entry leaves a file that HAGHS kept this way in place.
+
+**WebSocket commands of the actions** (administrators only; each takes the `entry_id` of a loaded HAGHS entry).
+Without `confirm: true` a write changes nothing and answers `{"ok": false, "code": "confirm_required",
+"preview": …}` with what the dialog shows (`haghs-action-preview/1`); with it, `{"ok": true, "log_id", "rev"}`.
+
+| Command | Parameters | Result |
+|---|---|---|
+| `haghs/recalculate` | – | `{ok, log_id, rev}`; `rate_limited` within 10 s |
+| `haghs/action/ignore` | `entity_id`, `label_id` (optional), `confirm` | `{ok, log_id, rev, reloading}` (`reloading` is `true` and `rev` `null` when the entry reloads for a new ignore label) |
+| `haghs/action/unignore` | `entity_id`, `label_id`, `confirm` | `{ok, log_id, rev}` |
+| `haghs/action/disable` | `entity_id`, `confirm` | `{ok, log_id, rev}` |
+| `haghs/action/enable` | `entity_id`, `confirm` | `{ok, log_id, rev, reload_after_s}` (30, or `null` when Home Assistant needs a restart) |
+
+With these commands the snapshot's `actions_enabled` turns on `recalculate`, `ignore`, `unignore`, `disable` and
+`enable`.
 
 ### Settings
 
@@ -127,7 +183,7 @@ The Settings tab shows every option of the HAGHS options dialog, with the dialog
 | `haghs/options/get` | – | `haghs-options/1`: `values`, `schema` (one field per option with the serialized selector), `sections` |
 | `haghs/options/set` | `changes`: the changed fields only | `{format, ok, values, errors}` |
 
-`haghs/options/set` refuses a key that is not a field of the options form as `base` (whatever its value, `null` included), merges `changes` with the stored values, applies the options flow's form schema (a refused field: `invalid_format`), then `options_schema.validate_options` (the options flow's error keys: `invalid_stale_threshold`, `invalid_backup_max_age`, `invalid_backup_sensor`, `conditional_ignore_incomplete`). `null` or `""` clears a field that may be empty (nullable, or without a default); for a field with a default it is `invalid_format` (unlike the options dialog, which fills an empty field with its default). With errors, `ok` is false, nothing is saved and `values` are the stored values. A change that leaves the shown values as they are saves, logs and reloads nothing. Send one change at a time and wait for its answer: a second write while one runs is refused as `busy`, and so is a save while the entry's setup or reload has not ended after 30 seconds. The page reads field names, descriptions and error texts with `frontend/get_translations` (category `options`), labels with `config/label_registry/list` and the entries that are not loaded with `config_entries/get`.
+`haghs/options/set` refuses a key that is not a field of the options form as `base` (whatever its value, `null` included), merges `changes` with the stored values, applies the options flow's form schema (a refused field: `invalid_format`), then `options_schema.validate_options` (the options flow's error keys: `invalid_stale_threshold`, `invalid_backup_max_age`, `invalid_backup_sensor`, `conditional_ignore_incomplete`). `null` or `""` clears a field that may be empty (nullable, or without a default); for a field with a default it is `invalid_format` (unlike the options dialog, which fills an empty field with its default). With errors, `ok` is false, nothing is saved and `values` are the stored values. A change that leaves the shown values as they are saves, logs and reloads nothing. Send one change at a time and wait for its answer: a second write while one runs is refused as `busy`, and so is a save while the entry's setup or reload has not ended after 30 seconds. While the action log cannot be read (see [Actions](#actions)), a save is refused as `log_unreadable` and nothing is stored. The page reads field names, descriptions and error texts with `frontend/get_translations` (category `options`), labels with `config/label_registry/list` and the entries that are not loaded with `config_entries/get`.
 
 ### Export
 

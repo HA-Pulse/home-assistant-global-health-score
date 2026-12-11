@@ -4,10 +4,11 @@ Removable as a whole: the integration imports this package through a guarded imp
 `panel/` leaves the score sensor untouched. The page reads the score sensor's state and attributes, the
 panel config below and the admin-only WebSocket commands of `api.py` (v2.6.0b2: `haghs/panel/snapshot` and the
 subscription `haghs/panel/subscribe`, plus the commands of the package modules `api.PACKAGE_MODULES` lists, such as
-`options_api.py` with `haghs/options/get` and `haghs/options/set`, the settings, which save through the write layer
-in `actions.py`). There is no REST endpoint. The page stays registered while an entry reloads (saving options); only
-disabling or deleting the last enabled entry takes it away. The panel is the config panel of the domain
-(`config_panel_domain`): while it is registered, the gear of a HAGHS entry opens it instead of the options dialog.
+`options_api.py` with `haghs/options/get` and `haghs/options/set`, the settings, and `actions_api.py`, the
+reversible actions). Every write goes through the write layer in `actions.py`; there is no REST endpoint. The page
+stays registered while an entry reloads (saving options); only disabling or deleting the last enabled entry takes
+it away. The panel is the config panel of the domain (`config_panel_domain`): while it is registered, the gear of a
+HAGHS entry opens it instead of the options dialog.
 """
 
 from __future__ import annotations
