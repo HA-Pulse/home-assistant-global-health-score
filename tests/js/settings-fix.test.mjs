@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { change, render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+import { ChangeQueue, change, render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { fixture, loaded, server, tick } from "./settings-support.mjs";
 
 test("a failure while handling one save's answer does not stop the next save; the page shows it on that field", async (t) => {
@@ -51,6 +51,38 @@ test("a failure while handling one save's answer does not stop the next save; th
   assert.equal(fake.stored.stale_threshold_hours, 48);
   assert.equal(errors.mock.callCount(), 1);
   assert.deepEqual(rejections, []);
+});
+
+test("when showing a failed answer fails as well, both are logged and the next save is still sent", async (t) => {
+  const errors = t.mock.method(console, "error", () => {});
+  const sent = [];
+  const handled = [];
+  const queue = new ChangeQueue(
+    async (item) => {
+      sent.push(item);
+      return { ok: true };
+    },
+    (item) => {
+      handled.push(item);
+      if (item === "first") throw new Error("handling failed");
+    },
+    () => {
+      throw new Error("showing failed");
+    },
+  );
+  queue.push("first");
+  queue.push("second");
+  await tick();
+  assert.deepEqual(sent, ["first", "second"]);
+  assert.deepEqual(handled, ["first", "second"]);
+  assert.equal(queue.running, null);
+  assert.deepEqual(
+    errors.mock.calls.map((call) => [call.arguments[0], call.arguments[1].message]),
+    [
+      ["HAGHS settings: handling the answer to a save failed", "handling failed"],
+      ["HAGHS settings: showing that failure failed as well", "showing failed"],
+    ],
+  );
 });
 
 test("a stored value outside a select's choices is shown as such and selected; picking a real choice sends it", async () => {
