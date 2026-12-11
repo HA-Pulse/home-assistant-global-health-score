@@ -8,58 +8,11 @@ import { test } from "node:test";
 import * as settings from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
+// The shared stand-ins; importing them installs the stand-in `document`.
+import { FakeNode, fixture } from "./settings-support.mjs";
 
 const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
-const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/${name}.json`, import.meta.url)));
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-class FakeNode {
-  constructor(tag) {
-    this.tagName = tag.toUpperCase();
-    this.children = [];
-    this.attributes = {};
-    this.dataset = {};
-    this.style = { setProperty() {} };
-    this.className = "";
-    this.textContent = "";
-    this.listeners = {};
-    const node = this;
-    this.classList = {
-      add: (name) => { node.className = `${node.className} ${name}`.trim(); },
-      toggle() {},
-    };
-  }
-
-  append(...nodes) {
-    this.children.push(...nodes);
-  }
-
-  setAttribute(name, value) {
-    this.attributes[name] = String(value);
-  }
-
-  getAttribute(name) {
-    return this.attributes[name] ?? null;
-  }
-
-  addEventListener(type, listener) {
-    (this.listeners[type] ??= []).push(listener);
-  }
-
-  get text() {
-    return [this.textContent, ...this.children.map((child) => child.text)].join(" ");
-  }
-
-  all(predicate) {
-    const found = predicate(this) ? [this] : [];
-    return found.concat(...this.children.map((child) => child.all(predicate)));
-  }
-}
-
-globalThis.document = {
-  createElement: (tag) => new FakeNode(tag),
-  createElementNS: (_ns, tag) => new FakeNode(tag),
-};
 
 function context(answers, section = null) {
   const calls = [];

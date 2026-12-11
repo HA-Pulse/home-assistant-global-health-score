@@ -20,10 +20,14 @@ export class FakeNode {
     this.children = [];
     this.attributes = {};
     this.dataset = {};
+    this.style = { setProperty() {} };
     this.className = "";
     this.textContent = "";
     const node = this;
-    this.classList = { add: (name) => { node.className = `${node.className} ${name}`.trim(); } };
+    this.classList = {
+      add: (name) => { node.className = `${node.className} ${name}`.trim(); },
+      toggle() {},
+    };
   }
 
   append(...nodes) {
@@ -32,6 +36,10 @@ export class FakeNode {
 
   setAttribute(name, value) {
     this.attributes[name] = String(value);
+  }
+
+  getAttribute(name) {
+    return this.attributes[name] ?? null;
   }
 
   addEventListener(type, listener) {
