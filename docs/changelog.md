@@ -6,6 +6,17 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
+### [v2.6.0b2] - 2026-12-11 (beta)
+
+**Highlights**
+
+* **The HAGHS panel becomes the place to work on your score.** "What helps most" lists each deduction with where to fix it and what fixing it brings for the global score; "Coverage" says what each check measures. New pages: Zombies (grouped by integration, device or area), Excluded (every exclusion with where it was set) and History (the global score over 7 days, 30 days or a year with the reasons for each move). Details: [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
+* **Actions with preview and log (#281, #283).** For administrators: recalculate, ignore or disable a zombie entity and undo it, delete a zombie entity or device, install a pending update (with a backup first where offered) and start a backup. Each shows what will change and runs only after you confirm it; every confirmed action goes into the entry's action log.
+* **Settings and export in the panel (#279, #282).** Every HAGHS option in six sections, and a report for an AI assistant and the zombie list as CSV, anonymized by default.
+* **Global score without a lost point (#276).** The score is computed as `(hardware × 4 + application × 6) // 10`, so 0.4 and 0.6 no longer lose a point to binary rounding.
+
+**Upgrade notes:** The global score rises by 1 for some hardware / application pairs, all with a hardware score below 20 (for example hardware 3 and application 48 give 30 instead of 29); every other pair keeps its score. While the panel is registered, the gear of a HAGHS entry under Settings > Devices & services opens the panel's Settings instead of the options dialog (an entry with a setup problem still gets the options dialog). The panel can now change things, only for administrators and only after a confirmation; ignore, disable and their undo can be taken back, a delete, an installed update and a backup cannot. Each entry gets two new stores, the action log `haghs.actions.<entry_id>` and the score history `haghs.history.<entry_id>`, both removed with the entry. No attribute is renamed or removed, and no new attribute.
+
 ### [v2.6.0b1] - 2026-12-11 (beta)
 
 **Highlights**
