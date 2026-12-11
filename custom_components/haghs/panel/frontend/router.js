@@ -25,6 +25,12 @@ export function entryParam(search) {
   return query.get("entry") || query.get("config_entry") || null;
 }
 
+// Whether two URLs name the same entry (both none counts as the same): a held entry stays held while the query
+// changes otherwise, e.g. when a tab link writes ?config_entry=<id> as ?entry=<id> or drops other parameters.
+export function sameEntryUrl(search, other) {
+  return entryParam(search) === entryParam(other);
+}
+
 // The ids of the pages whose module says it is available; the overview always is.
 export function availablePages(modules) {
   return PAGES.filter((page) => page.id === "overview" || modules?.[page.id]?.available === true).map((page) => page.id);

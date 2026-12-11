@@ -42,10 +42,25 @@ export function settleActions({ recalculating, actionError }, state) {
   };
 }
 
+// How long `{rev: null}` may last before the page says the entry is not loaded (the shell holds an entry that left
+// its list through a reload just as long): a reload is back within seconds, an entry in setup retry or whose
+// reload failed stays away, and the page must not show "Loading…" for it forever (P3 must item, #278 review).
+export const NOT_LOADED_AFTER_MS = 60_000;
+
 // status: "idle" (no entry), "loading" (no snapshot yet), "ok", "reloading" (the entry reloads; the last snapshot
 // stays), "error" (`error` says why; a snapshot read before stays). `offline` while the connection is lost.
+// `timers` (tests): {set(fn, ms) -> handle, clear(handle)} for the not-loaded timeout.
 export class SnapshotSource {
-  constructor(onChange = () => {}) {
+  constructor(onChange = () => {}, timers = null) {
+    this._timers = timers ?? {
+      set: (fn, ms) => {
+        const handle = setTimeout(fn, ms);
+        handle?.unref?.(); // Node (the tests) need not wait for it; browsers return a number
+        return handle;
+      },
+      clear: (handle) => clearTimeout(handle),
+    };
+    this._notLoadedTimer = null;
     this._onChange = onChange;
     this._hass = null;
     this._connection = null;
@@ -116,6 +131,25 @@ export class SnapshotSource {
     this._eventRev = undefined;
     this._reading = false;
     this._again = false;
+    this._stopNotLoaded();
+  }
+
+  // `{rev: null}` (or a not_loaded read after it) starts the timeout once; a real rev or another entry stops it.
+  // Only a page without any snapshot turns into the error; one with a snapshot keeps it as "reloading" (the shell's
+  // own reload hold decides when to move on).
+  _startNotLoaded(generation) {
+    if (this._notLoadedTimer !== null) return;
+    this._notLoadedTimer = this._timers.set(() => {
+      this._notLoadedTimer = null;
+      if (generation !== this._generation || this._eventRev !== null || this.state.snapshot) return;
+      this._set({ status: "error", error: { code: "not_loaded", message: null } });
+    }, NOT_LOADED_AFTER_MS);
+  }
+
+  _stopNotLoaded() {
+    if (this._notLoadedTimer === null) return;
+    this._timers.clear(this._notLoadedTimer);
+    this._notLoadedTimer = null;
   }
 
   // Read the snapshot now (after an action).
@@ -161,8 +195,10 @@ export class SnapshotSource {
     this._eventRev = event?.rev ?? null;
     if (this._eventRev === null) {
       this._set({ status: this.state.snapshot ? "reloading" : "loading", error: null });
+      this._startNotLoaded(generation);
       return;
     }
+    this._stopNotLoaded();
     void this._read(generation);
   }
 
@@ -185,6 +221,7 @@ export class SnapshotSource {
       // stays and the next rev brings the new one. Also on first open, before any snapshot.
       if (found.code === "not_loaded" && this._eventRev === null) {
         this._set({ status: "reloading", error: null });
+        this._startNotLoaded(generation); // after Retry too: a lasting not-loaded state says so again
         return;
       }
       this._set({ status: "error", error: found });

@@ -30,7 +30,7 @@ from custom_components.haghs.const import (
     CONF_IGNORE_PATTERNS,
     CONF_IGNORED_INTEGRATION_ENTRIES,
 )
-from custom_components.haghs.panel import actions, api, export
+from custom_components.haghs.panel import actions, api, export, history
 from tests import panel_fixtures as pf
 
 VERSIONS = {"haghs": pf.FIXTURE_HAGHS_VERSION, "home_assistant": pf.FIXTURE_HA_VERSION}
@@ -402,8 +402,9 @@ async def test_history_section_is_left_out_without_the_history_module(
 ) -> None:
     freezer.move_to(pf.FROZEN)
     coord = await pf.scenario_sample(hass)
-    assert export.HISTORY_MODULE is None
-    assert await export.async_history(hass, pf.HAGHS_ENTRY) is None
+    assert export.HISTORY_MODULE is history  # shipped with P3; the case without it:
+    with patch.object(export, "HISTORY_MODULE", None):
+        assert await export.async_history(hass, pf.HAGHS_ENTRY) is None
     markdown = (await build(hass, coord, history=None))["markdown"]
     assert "## History (30 days)" not in markdown
     assert "history" not in data_block(markdown)
@@ -471,8 +472,8 @@ def test_a_broken_history_module_never_takes_the_export_along(
 
 
 def test_the_history_module_is_resolved_at_import() -> None:
-    """Missing history module: None; present: the module itself, imported by its full name."""
-    assert export._load_history_module() is None
+    """Shipped (P3): the real history module; missing: None; present: the module itself, imported by its full name."""
+    assert export._load_history_module() is history
     module = types.ModuleType("history")
     with patch.object(export.importlib, "import_module", Mock(return_value=module)) as load:
         assert export._load_history_module() is module

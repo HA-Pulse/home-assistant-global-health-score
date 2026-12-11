@@ -1,0 +1,43 @@
+{
+ "actions": [],
+ "days": 30,
+ "format": "haghs-history/1",
+ "moves": [
+  {
+   "from": 89,
+   "kind": "move",
+   "reasons": [
+    {
+     "after": -5,
+     "before": 0,
+     "count_after": 1,
+     "count_before": null,
+     "source": "updates"
+    }
+   ],
+   "t": "2026-12-08T09:12:00+00:00",
+   "to": 86
+  },
+  {
+   "from": 86,
+   "kind": "restart",
+   "reasons": [],
+   "t": "2026-12-08T10:00:00+00:00",
+   "to": 86
+  }
+ ],
+ "points": [
+  {
+   "application": 82,
+   "global": 89,
+   "hardware": 100.0,
+   "t": "2026-12-07T10:00:00+00:00"
+  },
+  {
+   "application": 77,
+   "global": 86,
+   "hardware": 100.0,
+   "t": "2026-12-08T09:12:00+00:00"
+  }
+ ]
+}

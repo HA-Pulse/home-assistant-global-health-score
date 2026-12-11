@@ -1,0 +1,51 @@
+{
+ "actions": [
+  {
+   "action": "ignore",
+   "id": "log_power",
+   "result": "ok",
+   "target": "sensor.smart_plug_power",
+   "ts": "2026-12-09T11:02:00+00:00"
+  },
+  {
+   "action": "ignore",
+   "id": "log_energy",
+   "result": "ok",
+   "target": "sensor.smart_plug_energy",
+   "ts": "2026-12-09T11:02:00+00:00"
+  }
+ ],
+ "days": 30,
+ "format": "haghs-history/1",
+ "moves": [
+  {
+   "from": 94,
+   "kind": "exclusion",
+   "reasons": [
+    {
+     "after": -3,
+     "before": -10,
+     "count_after": 1,
+     "count_before": 4,
+     "source": "zombies"
+    }
+   ],
+   "t": "2026-12-09T11:02:00+00:00",
+   "to": 98
+  }
+ ],
+ "points": [
+  {
+   "application": 90,
+   "global": 94,
+   "hardware": 100.0,
+   "t": "2026-12-09T09:00:00+00:00"
+  },
+  {
+   "application": 97,
+   "global": 98,
+   "hardware": 100.0,
+   "t": "2026-12-09T11:02:00+00:00"
+  }
+ ]
+}

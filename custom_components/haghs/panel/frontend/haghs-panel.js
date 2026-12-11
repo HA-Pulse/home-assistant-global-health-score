@@ -13,7 +13,7 @@ import * as overview from "./pages/overview.js";
 import * as settings from "./pages/settings.js";
 import * as zombies from "./pages/zombies.js";
 import {
-  PAGES, availablePages, entryOptions, entryParam, pageHref, resolveRoute, tabs, unlistedEntry,
+  PAGES, availablePages, entryOptions, entryParam, pageHref, resolveRoute, sameEntryUrl, tabs, unlistedEntry,
 } from "./router.js";
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
@@ -134,8 +134,10 @@ class HaghsPanel extends HTMLElement {
   _pickEntry(entries, search) {
     const chosen = this._entryId ? entries.find((item) => item.entry_id === this._entryId) : null;
     const shown = this._shownEntry;
+    // The URL may change meanwhile without naming another entry (a tab or Export link rewrites the query, e.g.
+    // ?config_entry= becomes ?entry=): only another named entry ends the hold (P3 must item, #278 review).
     const vanished = Boolean(shown) && !entries.some((item) => item.entry_id === shown.entry_id)
-      && (!this._entryId || this._entryId === shown.entry_id) && search === this._shownSearch;
+      && (!this._entryId || this._entryId === shown.entry_id) && sameEntryUrl(search, this._shownSearch);
     if (vanished) {
       if (this._vanishedAt === null) {
         this._vanishedAt = Date.now();
