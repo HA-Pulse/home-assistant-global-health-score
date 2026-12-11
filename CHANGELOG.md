@@ -339,7 +339,10 @@ the backup still ran after two hours.
 An install is `error` only when Home Assistant's call failed; when the new
 version does not show (within a minute, or after a restart) it is `unknown`
 with a link to the updates page, and it turns `ok` once the version shows
-later.
+later. An install or backup that was running when Home Assistant restarted
+also ends as `unknown` when the entity it waits for does not come back (the
+update entity was removed or disabled, or the backup's attempt sensor is
+disabled), instead of staying `pending`.
 The History page lists the actions of its range with the result `unknown`
 under the moves, each with its link. While the action log cannot be read,
 the four commands are refused with `log_unreadable` like every other action,
@@ -358,14 +361,19 @@ Files changed: `custom_components/haghs/panel/actions.py`,
 `custom_components/haghs/panel/api.py`,
 `custom_components/haghs/panel/snapshot.py`,
 `custom_components/haghs/panel/frontend/row-actions-irreversible.js` (new),
+`custom_components/haghs/panel/frontend/history-model.js`,
+`custom_components/haghs/panel/frontend/pages/history.js`,
 `custom_components/haghs/panel/frontend/texts.js`,
 `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/*.json`, `docs/cards.md`,
 `tests/fixtures/panel/snapshot-*.json`,
 `tests/fixtures/panel/schema/actions.schema.json`, `tests/test_panel_shell.py`,
-`tests/test_panel_snapshot.py`, `tests/test_panel_irreversible.py`,
-`tests/test_panel_irreversible_updates.py`,
-`tests/js/irreversible.test.mjs` (the last three new), `CHANGELOG.md`.
+`tests/test_panel_snapshot.py`, `tests/test_panel_actions_api.py`,
+`tests/js/displays.test.mjs`, `tests/js/displays-shell.test.mjs`,
+`tests/test_panel_irreversible.py` (new),
+`tests/test_panel_irreversible_updates.py` (new),
+`tests/test_panel_irreversible_log_blocked.py` (new),
+`tests/js/irreversible.test.mjs` (new), `CHANGELOG.md`.
 
 ### Release v2.6.0b1
 

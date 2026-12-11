@@ -1355,3 +1355,72 @@ async def test_a_follower_that_fails_is_logged_and_its_entry_stays_pending(
     )
     irr.resolve_lost(hass, entry.entry_id, await actions.async_get_action_log(hass, entry.entry_id))
     assert (await log_entries(hass, entry))[0]["result"] == "ok"
+
+
+# --- round 3 (Deniz 2026-12-11): an entity that never comes back ends a lost action as unknown -------------------
+
+
+def _pending(log: actions.ActionLog, log_id: str, action: str, target: str | None) -> None:
+    log.append(
+        {
+            "id": log_id,
+            "ts": dt_util.utcnow().isoformat(),
+            "action": action,
+            "target": target,
+            "result": "pending",
+            "after": {"version": "2.0"} if action == "install_update" else None,
+            "error_code": None,
+        }
+    )
+
+
+@pytest.mark.parametrize("gone", ["removed", "disabled"])
+async def test_a_lost_install_whose_entity_is_gone_is_unknown(
+    hass: HomeAssistant, hass_ws_client, measured, gone: str
+) -> None:
+    """HA restarted during the install and the update entity does not come back (removed, or disabled: neither
+    ever gets a state again): unknown, not pending for good. One still registered and enabled stays pending."""
+    _client, entry = await setup(hass, hass_ws_client)
+    log = await actions.async_get_action_log(hass, entry.entry_id)
+    ent_reg = er.async_get(hass)
+    waiting = ent_reg.async_get_or_create(
+        "update", "test_platform", "uid_waiting", suggested_object_id="waiting_firmware"
+    )
+    target = "update.gone_firmware"
+    if gone == "disabled":
+        ent_reg.async_get_or_create(
+            "update",
+            "test_platform",
+            "uid_gone",
+            suggested_object_id="gone_firmware",
+            disabled_by=er.RegistryEntryDisabler.USER,
+        )
+    _pending(log, "gone", "install_update", target)
+    _pending(log, "waiting", "install_update", waiting.entity_id)
+    irr.resolve_lost(hass, entry.entry_id, log)
+    assert [(e["id"], e["result"], e["error_code"], e["after"]) for e in log.entries()] == [
+        ("gone", "unknown", None, {"version": "2.0"}),
+        ("waiting", "pending", None, {"version": "2.0"}),  # registered and enabled: not back yet
+    ]
+
+
+async def test_a_lost_backup_whose_attempt_sensor_is_disabled_is_unknown(
+    hass: HomeAssistant, hass_ws_client, measured
+) -> None:
+    """HA restarted during the panel's backup and its attempt sensor is disabled (it never gets a state): the
+    result is unknown, not pending for good. With the sensor enabled but not back yet it stays pending."""
+    _client, entry = await setup(hass, hass_ws_client)
+    log = await actions.async_get_action_log(hass, entry.entry_id)
+    ent_reg = er.async_get(hass)
+    attempt = ent_reg.async_get_or_create(
+        "sensor",
+        "backup",
+        "last_attempted_automatic_backup",
+        suggested_object_id="backup_last_attempted_automatic_backup",
+    )
+    _pending(log, "b", "start_backup", None)
+    irr.resolve_lost(hass, entry.entry_id, log)
+    assert log.entries()[0]["result"] == "pending"  # enabled, not back yet
+    ent_reg.async_update_entity(attempt.entity_id, disabled_by=er.RegistryEntryDisabler.USER)
+    irr.resolve_lost(hass, entry.entry_id, log)
+    assert [(e["result"], e["error_code"]) for e in log.entries()] == [("unknown", None)]

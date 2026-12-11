@@ -425,9 +425,15 @@ async def _follow_backup(
 
 
 def _backup_entity(hass: HomeAssistant, domain: str, unique_id: str) -> str | None:
-    """An entity of the backup integration, found through the entity registry (not by a fixed ID)."""
+    """An entity of the backup integration, found through the entity registry (not by a fixed ID). A disabled one
+    counts as absent: it never gets a state, so waiting for it would keep a lost backup pending for good."""
     for entry in er.async_get(hass).entities.values():
-        if entry.platform == "backup" and entry.domain == domain and entry.unique_id == unique_id:
+        if (
+            entry.platform == "backup"
+            and entry.domain == domain
+            and entry.unique_id == unique_id
+            and entry.disabled_by is None
+        ):
             return entry.entity_id
     return None
 
@@ -505,10 +511,11 @@ def resolve_lost(hass: HomeAssistant, entry_id: str, log: ActionLog) -> None:
     """Finish pending installs and backups nobody follows in this process (Home Assistant restarted meanwhile).
 
     An install is ok when the entity now reports the target version, unknown when it reports another one and no
-    install runs (HA reported no failure); anything else stays pending (the entity is not back yet). An install
+    install runs (HA reported no failure) or when its entity is gone (removed or disabled); anything else stays
+    pending (the entity is not back yet). An install
     that ended unknown turns ok once its entity reports the target version (later cycles, or after a restart). A
     backup as `backup_outcome` reads HA's backup entities: ok, error or unknown; pending only while those entities
-    are not back yet. Nothing else changes a finished entry. While the log cannot be read in place (`blocked`), it
+    are not back yet (a disabled one counts as absent). Nothing else changes a finished entry. While the log cannot be read in place (`blocked`), it
     changes nothing: the entries are not known, and the file is never written over (Deniz 2026-12-11, P4 r2).
     """
     if log.blocked:
@@ -530,9 +537,16 @@ def resolve_lost(hass: HomeAssistant, entry_id: str, log: ActionLog) -> None:
 
 
 def _resolve_install(hass: HomeAssistant, log: ActionLog, record: dict[str, Any]) -> None:
-    """A pending install nobody follows: ok or unknown once its entity is back and not installing. An unknown one:
-    ok once its entity reports the target version."""
-    state = hass.states.get(str(record.get("target")))
+    """A pending install nobody follows: ok or unknown once its entity is back and not installing; unknown when its
+    entity is gone (no state and no enabled registry entry: removed or disabled, so it never comes back with a
+    state). An unknown one: ok once its entity reports the target version."""
+    target = str(record.get("target"))
+    state = hass.states.get(target)
+    if state is None and record.get("result") == "pending":
+        registered = er.async_get(hass).async_get(target)
+        if registered is None or registered.disabled_by is not None:
+            log.resolve(record["id"], "unknown", after=record.get("after"))
+            return
     if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
         return
     version = (record.get("after") or {}).get("version")
