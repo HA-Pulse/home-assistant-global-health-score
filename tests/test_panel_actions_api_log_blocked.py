@@ -178,6 +178,44 @@ async def test_once_the_log_can_be_read_again_the_next_action_runs_and_is_logged
     )
 
 
+@pytest.mark.parametrize("cause", CAUSES)
+async def test_saving_settings_waits_for_a_readable_log_too(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    storage_dir: Path,
+    client: Any,
+    cause: str,
+) -> None:
+    """The panel's settings save (`haghs/options/set`) writes into the log like every action: while the log cannot
+    be read it is refused with `log_unreadable` and stores nothing; once the log is readable it saves and logs."""
+    entry = await _setup(hass)
+    key = actions.action_log_key(entry.entry_id)
+    options = dict(entry.options)
+    wanted = int({**entry.data, **entry.options}.get("update_interval", 60)) + 60
+    with _blocked(hass_storage, storage_dir, key, cause):
+        stored = json.loads(json.dumps(hass_storage[key]))
+        response = await _call(
+            client, "haghs/options/set", entry, changes={"update_interval": wanted}
+        )
+        assert response["success"] is False
+        assert response["error"] == REFUSED
+        await _flushed(hass)
+        assert dict(entry.options) == options  # nothing stored
+        assert _log(hass, entry).entries() == []  # nothing logged
+        assert hass_storage[key] == stored  # the file is never written over
+        if cause != "read-error":
+            hass_storage[key] = _envelope(key, GOOD)
+            _log(hass, entry)._store._data = None  # the minimum harness's copy (see the test above)
+    response = await _call(client, "haghs/options/set", entry, changes={"update_interval": wanted})
+    assert response["success"] is True, response
+    assert response["result"]["ok"] is True
+    await hass.async_block_till_done()
+    assert hass.config_entries.async_get_entry(entry.entry_id).options["update_interval"] == wanted
+    log = _log(hass, entry)
+    assert log.blocked is False
+    assert [(e["action"], e["result"]) for e in log.entries()][-1] == ("options", "ok")
+
+
 async def test_a_log_that_stays_unreadable_stays_blocked_quietly(
     hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path, caplog
 ) -> None:

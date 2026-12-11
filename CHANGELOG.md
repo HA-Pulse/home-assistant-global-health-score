@@ -232,7 +232,8 @@ that loads but is not one HAGHS wrote is no longer started over in place: it
 is renamed with the date and time, a warning and a HAGHS repair say so, and a
 new log starts. A log that stays unreadable in place (it cannot be renamed,
 it is of a newer HAGHS after a downgrade, or an I/O or permission error) is
-never written into or over: every action, also Recalculate, is refused with
+never written into or over: every action, also Recalculate and saving the
+settings, is refused with
 the new error `log_unreadable` ("the action log can't be read right now")
 until a new read finds it readable again; removing the entry keeps such a
 file too. HAGHS's own repairs do not count in the score. A log
