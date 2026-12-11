@@ -157,7 +157,7 @@ async def test_once_the_log_can_be_read_again_the_next_action_runs_and_is_logged
             _log(hass, entry)._store._data = None
     if cause != "read-error":
         assert ir.async_get(hass).async_get_issue(
-            DOMAIN, actions.action_log_issue_id(entry.entry_id)
+            DOMAIN, actions.action_log_pause_issue_id(entry.entry_id)
         )
     done = await _do(client, "ignore", entry, entity_id=ZOMBIE)
     assert done["ok"] is True
@@ -171,11 +171,8 @@ async def test_once_the_log_can_be_read_again_the_next_action_runs_and_is_logged
     assert [(e["action"], e["result"]) for e in log.entries()][1:] == [("ignore", "ok")]
     await _flushed(hass)
     assert hass_storage[key]["data"] == {"entries": log.entries()}
-    # The repair of the unreadable log goes with it.
-    assert (
-        ir.async_get(hass).async_get_issue(DOMAIN, actions.action_log_issue_id(entry.entry_id))
-        is None
-    )
+    # The "paused" repair goes with it (a read error raised none), and no other HAGHS repair is left.
+    assert [issue_id for (domain, issue_id) in ir.async_get(hass).issues if domain == DOMAIN] == []
 
 
 @pytest.mark.parametrize("cause", CAUSES)

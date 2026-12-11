@@ -62,12 +62,16 @@ ERROR_CODES: tuple[str, ...] = (
 )
 
 
-# The repair of an unreadable action log (one per entry; its own repairs never count in the score, see
-# `HaghsDataUpdateCoordinator._calc_repairs`). The issue id is also the translation key of the moved-aside case.
+# The repairs of an unreadable action log (HAGHS's own repairs never count in the score, see
+# `HaghsDataUpdateCoordinator._calc_repairs`). Two kinds with separate ids, so one never replaces the other:
+# - "moved aside" (`action_log_unreadable`): one per kept file, its stamp in the id; only the user's confirmation
+#   removes it (no restart, unblock, later block or entry removal does);
+# - "actions are paused" (`action_log_unreadable_not_moved`, `action_log_newer_version`): one per entry; it goes as
+#   soon as the log can be read again or the entry is deleted.
 ACTION_LOG_UNREADABLE = "action_log_unreadable"
 ACTION_LOG_UNREADABLE_NOT_MOVED = "action_log_unreadable_not_moved"
 ACTION_LOG_NEWER_VERSION = "action_log_newer_version"
-# The repairs that say panel actions are paused; a clean read lifts them, the "moved aside" notice stays.
+ACTION_LOG_PAUSED = "action_log_paused"
 _PAUSE_REPAIRS = frozenset({ACTION_LOG_UNREADABLE_NOT_MOVED, ACTION_LOG_NEWER_VERSION})
 
 
@@ -75,8 +79,14 @@ def action_log_key(entry_id: str) -> str:
     return f"{DOMAIN}.actions.{entry_id}"
 
 
-def action_log_issue_id(entry_id: str) -> str:
-    return f"{ACTION_LOG_UNREADABLE}_{entry_id}"
+def action_log_issue_id(entry_id: str, aside_path: str) -> str:
+    """The "moved aside" repair of one kept file: the stamp of its name (``….unreadable-<stamp>``) is in the id."""
+    return f"{ACTION_LOG_UNREADABLE}_{entry_id}_{aside_path.rsplit('.unreadable-', 1)[-1]}"
+
+
+def action_log_pause_issue_id(entry_id: str) -> str:
+    """The "actions are paused" repair of one entry (not moved, newer version)."""
+    return f"{ACTION_LOG_PAUSED}_{entry_id}"
 
 
 class _UnreadableLog(Exception):
@@ -169,7 +179,7 @@ class ActionLog:
             self._entries = [e for e in entries if isinstance(e, dict)]
             self._prune(dt_util.utcnow())
             self._save_blocked = False
-            ir.async_delete_issue(self._hass, DOMAIN, action_log_issue_id(self._entry_id))
+            self._delete_pause_repair()  # a "moved aside" notice from before stays until the user confirms it
             _LOGGER.info("HAGHS: The panel action log can be read again; panel actions go on")
             return True
 
@@ -201,11 +211,8 @@ class ActionLog:
             self._loaded = True
 
     def _delete_pause_repair(self) -> None:
-        """Delete this log's repair only when it says actions are paused (not moved, newer version)."""
-        issue_id = action_log_issue_id(self._entry_id)
-        issue = ir.async_get(self._hass).async_get_issue(DOMAIN, issue_id)
-        if issue is not None and issue.translation_key in _PAUSE_REPAIRS:
-            ir.async_delete_issue(self._hass, DOMAIN, issue_id)
+        """Delete only this entry's "actions are paused" repair; a "moved aside" one has its own id and stays."""
+        ir.async_delete_issue(self._hass, DOMAIN, action_log_pause_issue_id(self._entry_id))
 
     def _keep_newer(self, err: UnsupportedStorageVersionError) -> None:
         """Leave the log of a newer HAGHS in place, never write over it, warn and raise the repair."""
@@ -259,11 +266,16 @@ class ActionLog:
         self._async_raise_issue(ACTION_LOG_UNREADABLE, {"aside_path": moved})
 
     def _async_raise_issue(self, translation_key: str, placeholders: dict[str, str]) -> None:
+        issue_id = (
+            action_log_pause_issue_id(self._entry_id)
+            if translation_key in _PAUSE_REPAIRS
+            else action_log_issue_id(self._entry_id, placeholders["aside_path"])
+        )
         try:
             ir.async_create_issue(
                 self._hass,
                 DOMAIN,
-                action_log_issue_id(self._entry_id),
+                issue_id,
                 is_fixable=True,
                 is_persistent=True,
                 severity=ir.IssueSeverity.WARNING,
@@ -292,7 +304,9 @@ class ActionLog:
             not self._save_blocked
         ):  # a file kept for the user (not moved, newer version) stays on disk
             await self._store.async_remove()
-        ir.async_delete_issue(self._hass, DOMAIN, action_log_issue_id(self._entry_id))
+        # "Actions are paused" no longer applies to a deleted entry; the "moved aside" notice stays with its file in
+        # .storage until the user confirms it.
+        self._delete_pause_repair()
 
     def entries(self) -> list[dict[str, Any]]:
         """Oldest first."""

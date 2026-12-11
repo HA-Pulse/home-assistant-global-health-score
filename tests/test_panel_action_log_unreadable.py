@@ -66,8 +66,22 @@ async def _load(hass: HomeAssistant) -> ActionLog:
     return log
 
 
+def _log_issues(hass: HomeAssistant) -> list[ir.IssueEntry]:
+    """Every action log repair of ENTRY: the "moved aside" ones (one per kept file) and the "paused" one."""
+    aside = f"{actions.ACTION_LOG_UNREADABLE}_{ENTRY}_"
+    paused = actions.action_log_pause_issue_id(ENTRY)
+    return [
+        issue
+        for (domain, issue_id), issue in ir.async_get(hass).issues.items()
+        if domain == DOMAIN and (issue_id.startswith(aside) or issue_id == paused)
+    ]
+
+
 def _issue(hass: HomeAssistant) -> ir.IssueEntry | None:
-    return ir.async_get(hass).async_get_issue(DOMAIN, actions.action_log_issue_id(ENTRY))
+    """The one action log repair of ENTRY, or None (a test with more than one looks at `_log_issues`)."""
+    found = _log_issues(hass)
+    assert len(found) <= 1, [issue.issue_id for issue in found]
+    return found[0] if found else None
 
 
 async def _saved(hass: HomeAssistant) -> None:
@@ -229,7 +243,7 @@ async def test_a_clean_load_after_a_restart_removes_a_repair_left_from_before(
     ir.async_create_issue(
         hass,
         DOMAIN,
-        actions.action_log_issue_id(ENTRY),
+        actions.action_log_pause_issue_id(ENTRY),
         is_fixable=True,
         is_persistent=True,
         severity=ir.IssueSeverity.WARNING,
@@ -260,14 +274,81 @@ async def test_the_moved_aside_repair_stays_after_a_restart_with_no_new_file_yet
     assert len(_set_aside(storage_dir)) == 1
 
 
-async def test_removing_the_log_removes_its_repair(
+async def test_the_moved_aside_repair_stays_when_a_read_error_clears_later(
     hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path
 ) -> None:
+    """Moved aside, then a restart with a read error (no repair of its own), then readable again: the block lifts,
+    the notice about the kept file stays until the user confirms it."""
+    _unreadable(hass_storage, storage_dir)
+    await _load(hass)
+    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": {"entries": []}}
+    (storage_dir / KEY).write_text("{}")
+    with patch.object(Store, "async_load", side_effect=OSError("disk")):
+        log = await _load(hass)
+    assert log.blocked is True
+    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
+    assert await log.async_try_unblock() is True
+    assert log.blocked is False
+    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
+    assert len(_set_aside(storage_dir)) == 1
+
+
+async def test_a_later_pause_never_replaces_an_unconfirmed_moved_aside_repair(
+    hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path
+) -> None:
+    """Moved aside, then a log of a newer HAGHS: both repairs stand side by side; readable again, only the pause
+    goes."""
+    _unreadable(hass_storage, storage_dir)
+    await _load(hass)
+    (aside,) = _log_issues(hass)
+    hass_storage[KEY] = {"version": 9, "key": KEY, "data": {"entries": []}}
+    (storage_dir / KEY).write_text("{}")
+    log = await _load(hass)
+    assert log.blocked is True
+    found = {issue.issue_id: issue.translation_key for issue in _log_issues(hass)}
+    assert found == {
+        aside.issue_id: actions.ACTION_LOG_UNREADABLE,
+        actions.action_log_pause_issue_id(ENTRY): actions.ACTION_LOG_NEWER_VERSION,
+    }
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": {"entries": []}}
+    log._store._data = (
+        None  # the minimum HA harness keeps its first answer; real HA reads the file again
+    )
+    assert await log.async_try_unblock() is True
+    assert [issue.issue_id for issue in _log_issues(hass)] == [aside.issue_id]
+    assert aside.translation_placeholders == {"aside_path": str(_set_aside(storage_dir)[0])}
+
+
+async def test_a_second_moved_aside_file_gets_its_own_repair(
+    hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path
+) -> None:
+    """Two kept files, two notices: the second never replaces the first, each names its own file."""
+    _unreadable(hass_storage, storage_dir)
+    await _load(hass)
+    _unreadable(hass_storage, storage_dir)
+    await _load(hass)
+    kept = [str(path) for path in _set_aside(storage_dir)]
+    assert len(kept) == 2
+    issues = _log_issues(hass)
+    assert sorted(issue.translation_placeholders["aside_path"] for issue in issues) == kept
+    assert {issue.translation_key for issue in issues} == {actions.ACTION_LOG_UNREADABLE}
+    assert sorted(issue.issue_id for issue in issues) == sorted(
+        actions.action_log_issue_id(ENTRY, path) for path in kept
+    )
+
+
+async def test_removing_the_entry_keeps_the_moved_aside_repair(
+    hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path
+) -> None:
+    """The renamed file stays in .storage after the entry is deleted, so its notice stays until the user confirms it
+    (Deniz, card on round 6: no path deletes the moved-aside repair; until r8 removal deleted it)."""
     _unreadable(hass_storage, storage_dir)
     await actions.async_get_action_log(hass, ENTRY)
-    assert _issue(hass) is not None
+    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
     await actions.async_remove_action_log(hass, ENTRY)
-    assert _issue(hass) is None
+    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
+    assert len(_set_aside(storage_dir)) == 1
 
 
 async def test_the_repair_does_not_count_in_the_score(
@@ -287,8 +368,12 @@ async def test_the_repair_can_be_confirmed(
 ) -> None:
     from homeassistant.components.repairs import ConfirmRepairFlow
 
-    flow = await repairs.async_create_fix_flow(hass, actions.action_log_issue_id(ENTRY), None)
-    assert isinstance(flow, ConfirmRepairFlow)
+    for issue_id in (
+        actions.action_log_issue_id(ENTRY, f"{storage_dir / KEY}.unreadable-20261210-120000"),
+        actions.action_log_pause_issue_id(ENTRY),
+    ):
+        flow = await repairs.async_create_fix_flow(hass, issue_id, None)
+        assert isinstance(flow, ConfirmRepairFlow)
 
 
 def test_the_repair_texts_are_translated() -> None:
