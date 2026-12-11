@@ -6,13 +6,24 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
+### [v2.6.0b2] - 2026-12-11 (beta)
+
+**Highlights**
+
+* **The HAGHS panel becomes the place to work on your score.** "What helps most" lists each deduction with where to fix it and what fixing it brings for the global score; "Coverage" says what each check measures. New pages: Zombies (grouped by integration, device or area), Excluded (every exclusion with where it was set) and History (the global score over 7 days, 30 days or a year with the reasons for each move). Details: [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
+* **Actions with preview and log (#281, #283).** For administrators: recalculate, ignore or disable a zombie entity and undo it, delete a zombie entity or device, install a pending update (with a backup first where offered) and start a backup. Each shows what will change and runs only after you confirm it; every confirmed action goes into the entry's action log.
+* **Settings and export in the panel (#279, #282).** Every HAGHS option in six sections, and a report for an AI assistant and the zombie list as CSV, anonymized by default.
+* **Global score without a lost point (#276).** The score is computed as `(hardware × 4 + application × 6) // 10`, so 0.4 and 0.6 no longer lose a point to binary rounding.
+
+**Upgrade notes:** The global score rises by 1 for some hardware / application pairs, all with a hardware score below 20 (for example hardware 3 and application 48 give 30 instead of 29); every other pair keeps its score. While the panel is registered, the gear of a HAGHS entry under Settings > Devices & services opens the panel's Settings instead of the options dialog (an entry with a setup problem still gets the options dialog). The panel can now change things, only for administrators and only after a confirmation; ignore, disable and their undo can be taken back, a delete, an installed update and a backup cannot. Each entry gets two new stores, the action log `haghs.actions.<entry_id>` and the score history `haghs.history.<entry_id>`, both removed with the entry. No attribute is renamed or removed, and no new attribute.
+
 ### [v2.6.0b1] - 2026-12-11 (beta)
 
 **Highlights**
 
 * **No backup detected (#254).** An instance without a working backup no longer passes silently: after 5 minutes without one, a recommendation and a repair name the day the backup source went silent and the day the points start; 14 days later Backup Health deducts its 30 points (`backup_missing_since`). Backups made elsewhere count through an **external backup sensor** (a timestamp sensor or a date-and-time helper, stale after 8 days by default, 1–60 days) or the switch **Backups are made outside Home Assistant** (`backup_status` `user_confirmed`).
 * **Core lag follows the ignore rules (#256).** An ignore label or pattern on the Home Assistant Core update entity switches Core lag off, as it already removed that entity from the pending updates; a Core 3 or more months behind then shows without points (`rec_core_lag_ignored`).
-* **The HAGHS panel (#267).** A read-only page at `/haghs` for administrators: the score with its band, both pillars, and every deduction and bonus with its points and a link where you can act. Option **Show HAGHS in the sidebar** (on by default). Details: [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md#the-haghs-panel).
+* **The HAGHS panel (#267).** A read-only page at `/haghs` for administrators: the score with its band, both pillars, and every deduction and bonus with its points and a link where you can act. Option **Show HAGHS in the sidebar** (on by default). Details: [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
 * **`score_deductions` (#266).** A new attribute lists what moved each pillar away from 100, one entry per source with its points.
 
 **Upgrade notes:** Instances without a working backup lose 30 application points (18 points of the total score) 14 days after the update unless they confirm their backups in the HAGHS options (external backup sensor or the switch); a backup sensor you disabled or ignored by label or pattern, the v2.5 way, still counts as confirmed while no other source names a cause. The start delay for backup recommendations drops from 15 to 5 minutes. Where the Core update entity carries an ignore label or matches an ignore pattern while Core is 3 or more months behind, the application score rises by up to 20 points (the total by up to 12); remove the label or pattern to count Core lag again. No attribute is renamed or removed; new attributes: `score_deductions`, `backup_missing_since`, `backup_external_last_success`, `backup_external_age_hours`, `backup_external_max_age_hours`, flag `rec_core_lag_ignored`. The Lite and Pro cards show "No backup detected": copy the new YAML to get it.

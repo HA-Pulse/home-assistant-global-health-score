@@ -1,0 +1,170 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "haghs-history/1",
+ "type": "object",
+ "properties": {
+  "format": {
+   "enum": [
+    "haghs-history/1"
+   ]
+  },
+  "days": {
+   "enum": [
+    7,
+    30,
+    365
+   ]
+  },
+  "points": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "t": {
+      "type": "string"
+     },
+     "global": {
+      "type": "integer"
+     },
+     "hardware": {
+      "type": "number"
+     },
+     "application": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "t",
+     "global",
+     "hardware",
+     "application"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "moves": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "t": {
+      "type": "string"
+     },
+     "from": {
+      "type": "integer"
+     },
+     "to": {
+      "type": "integer"
+     },
+     "kind": {
+      "enum": [
+       "move",
+       "exclusion",
+       "setting",
+       "restart"
+      ]
+     },
+     "reasons": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "source": {
+         "type": "string"
+        },
+        "before": {
+         "type": "number"
+        },
+        "after": {
+         "type": "number"
+        },
+        "count_before": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "count_after": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "source",
+        "before",
+        "after",
+        "count_before",
+        "count_after"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "t",
+     "from",
+     "to",
+     "kind",
+     "reasons"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "actions": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "ts": {
+      "type": "string"
+     },
+     "action": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "target": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "result": {
+      "enum": [
+       "ok",
+       "refused",
+       "error",
+       "pending",
+       null
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "ts",
+     "action",
+     "target",
+     "result"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "required": [
+  "format",
+  "days",
+  "points",
+  "moves",
+  "actions"
+ ],
+ "additionalProperties": false
+}

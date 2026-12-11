@@ -1,0 +1,208 @@
+{
+ "actions_enabled": {
+  "delete_device": false,
+  "delete_entity": false,
+  "disable": false,
+  "enable": false,
+  "ignore": false,
+  "install_update": false,
+  "recalculate": false,
+  "start_backup": false,
+  "unignore": false
+ },
+ "backup": {
+  "can_start": false,
+  "reason": "no_backup_service",
+  "status": "user_confirmed"
+ },
+ "complete": true,
+ "computed_at": "2026-12-09T12:00:00+00:00",
+ "coverage": [
+  {
+   "check": "cpu",
+   "detail": "psi",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "ram",
+   "detail": "psi",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "io",
+   "detail": "psi",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "disk",
+   "detail": "sd-card",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "power",
+   "detail": null,
+   "reason_key": "power_not_measured",
+   "status": "not_measured"
+  },
+  {
+   "check": "zombies",
+   "detail": 701,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "integrations",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "backup",
+   "detail": "none",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "updates",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "database",
+   "detail": "auto",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "repairs",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "stale",
+   "detail": 24,
+   "reason_key": "no_watch_labels",
+   "status": "off"
+  },
+  {
+   "check": "dead_devices",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "empty_devices",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "zombie_reasons",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  }
+ ],
+ "exclusions": {
+  "counts": {},
+  "items": [],
+  "truncated": false
+ },
+ "format": "haghs-snapshot/1",
+ "formula": "(100 × 0.4) + (99 × 0.6) → 99",
+ "gains": {
+  "held": [
+   {
+    "pillar": "application",
+    "points": 10,
+    "source": "config_bonus"
+   }
+  ],
+  "rows": [
+   {
+    "blocked_by": null,
+    "blockers": [],
+    "count": 1,
+    "fix": "/config/entities",
+    "gain": 1,
+    "pillar": "application",
+    "points": -1,
+    "score_after": 100,
+    "source": "zombies",
+    "volatile": false
+   }
+  ],
+  "together": {
+   "blocked_by": null,
+   "blockers": [],
+   "gain": 1,
+   "score_after": 100
+  }
+ },
+ "rev": 1,
+ "scores": {
+  "application": 99,
+  "global": 99,
+  "hardware": 100.0
+ },
+ "updates": [],
+ "zombies": {
+  "denominator": 701,
+  "groups": {
+   "area": [
+    {
+     "blocked_by": null,
+     "blockers": [],
+     "count": 1,
+     "gain": 1,
+     "key": null,
+     "name": null
+    }
+   ],
+   "device": [
+    {
+     "blocked_by": null,
+     "blockers": [],
+     "count": 1,
+     "gain": 1,
+     "key": null,
+     "name": null
+    }
+   ],
+   "integration": [
+    {
+     "blocked_by": null,
+     "blockers": [],
+     "count": 1,
+     "gain": 1,
+     "key": "test_platform",
+     "name": "test_platform"
+    }
+   ]
+  },
+  "items": [
+   {
+    "area_id": null,
+    "area_name": null,
+    "device_id": null,
+    "device_name": null,
+    "device_removable": false,
+    "domain": "sensor",
+    "entity_id": "sensor.lonely_sensor",
+    "integration": "test_platform",
+    "name": "sensor.lonely_sensor",
+    "reason": "integration_not_loaded",
+    "removable": false,
+    "removable_reason": "still_provided",
+    "since": "2026-12-09T10:00:00+00:00"
+   }
+  ],
+  "total": 1
+ }
+}

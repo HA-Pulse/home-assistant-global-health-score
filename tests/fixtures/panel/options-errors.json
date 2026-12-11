@@ -1,0 +1,29 @@
+{
+ "errors": {
+  "backup_external_sensor": "invalid_backup_sensor",
+  "conditional_ignore_entity": "conditional_ignore_incomplete",
+  "stale_threshold_hours": "invalid_stale_threshold"
+ },
+ "format": "haghs-options/1",
+ "ok": false,
+ "values": {
+  "backup_external_max_age_days": 8,
+  "backup_external_sensor": null,
+  "backup_outside_ha": false,
+  "battery_grace_minutes": 60,
+  "conditional_ignore_entity": null,
+  "conditional_ignore_labels": [],
+  "cpu_sensor": null,
+  "db_sensor": null,
+  "ignore_labels": [],
+  "ignore_patterns": [],
+  "ignored_integration_entries": [],
+  "ram_sensor": null,
+  "show_panel_in_sidebar": true,
+  "stale_threshold_hours": 24,
+  "stale_watch_labels": [],
+  "storage_type": "sd-card",
+  "update_interval": 60,
+  "zombie_grace_minutes": 5
+ }
+}

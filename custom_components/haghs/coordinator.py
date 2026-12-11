@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import fnmatch
 import logging
-import math
 import os
 import re
 import shutil
@@ -98,11 +97,7 @@ from .const import (
     REC_TEMPLATES,
     RECORDER_GOOD_KEEP_DAYS,
     REPAIR_LIST_CAP,
-    REPAIR_PENALTY_CAP,
-    REPAIR_PENALTY_PER_ISSUE,
     STALE_LIST_CAP,
-    STALE_PENALTY_CAP,
-    STALE_PENALTY_PER_ENTITY,
     UNREGISTERED_LIST_CAP,
     UPDATE_FIRST_SEEN_NO_BACKUP_KEY,
     UPDATE_FIRST_SEEN_STORE_VERSION,
@@ -113,6 +108,21 @@ from .const import (
     backup_missing_store_key,
     entry_issue_id,
     entry_store_key,
+)
+from .exclusions import Exclusion, ExclusionContext, IgnorePattern, exclusion_for
+from .exclusions import parent_of as _parent_of
+from .scoring import (
+    AppTerms,
+    Component,
+    ScoreInputs,
+    application_totals,
+    global_score,
+    hardware_score,
+    integration_penalty,
+    repair_penalty,
+    stale_penalty,
+    update_penalty,
+    zombie_penalty,
 )
 
 if TYPE_CHECKING:  # type only; not needed at runtime
@@ -244,6 +254,8 @@ class _HardwareResult:
     cpu_ram_source: str | None = None
     # What moved the pillar away from 100, for `score_deductions` (empty in the neutral result).
     deductions: list[dict[str, Any]] = field(default_factory=list)
+    # The components the score was averaged from (the panel's gain engine; empty in the neutral result).
+    components: tuple[Component, ...] = ()
 
 
 def _points(value: float) -> int | float:
@@ -322,6 +334,8 @@ class _ApplicationResult:
     empty_device_ids: list[str] = field(default_factory=list)
     # What moved the pillar away from 100, for `score_deductions` (empty in the neutral result).
     deductions: list[dict[str, Any]] = field(default_factory=list)
+    # The terms the score was computed from (the panel's gain engine; None in the neutral result).
+    terms: AppTerms | None = None
 
 
 @dataclass
@@ -429,12 +443,6 @@ def _child_device_entries(dev_reg: dr.DeviceRegistry) -> list[Any]:
     return children
 
 
-def _parent_of(dev_reg: dr.DeviceRegistry, device: Any) -> Any:
-    """The parent device of a child device (#219), ``None`` for a main device or older HA versions."""
-    parent_id = getattr(device, "parent_device_id", None)
-    return dev_reg.async_get(parent_id) if parent_id else None
-
-
 async def async_report_unreadable_first_seen_store(
     hass: HomeAssistant, entry_id: str, store_path: str, err: Exception
 ) -> bool:
@@ -536,6 +544,16 @@ def _compile_patterns(raw: list[str] | None) -> list[re.Pattern[str]]:
     return compiled
 
 
+def _compile_pattern_list(raw: list[str] | None) -> list[IgnorePattern]:
+    """The valid ignore patterns, each with the glob the user wrote (the panel shows it)."""
+    return [
+        IgnorePattern(glob, regex)
+        for glob in raw or []
+        if glob
+        for regex in _compile_patterns([glob])
+    ]
+
+
 class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Coordinator that calculates the Global Health Score."""
 
@@ -572,9 +590,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._ignored_integration_entries: set[str] = set(
             opts.get(CONF_IGNORED_INTEGRATION_ENTRIES) or []
         )
-        self._ignore_patterns: list[re.Pattern[str]] = _compile_patterns(
+        self._ignore_pattern_list: list[IgnorePattern] = _compile_pattern_list(
             opts.get(CONF_IGNORE_PATTERNS)
         )
+        self._ignore_patterns: list[re.Pattern[str]] = [p.regex for p in self._ignore_pattern_list]
         self._storage_type: str = opts.get(CONF_STORAGE_TYPE, DEFAULT_STORAGE_TYPE)
         # Backup Health v2.6 (#254): backups made outside Home Assistant.
         self._backup_external: str | None = opts.get(CONF_BACKUP_EXTERNAL_SENSOR) or None
@@ -636,6 +655,30 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ).setdefault(entry.entry_id, {})
         # Set by every _calc_updates (#256): the Core lag of this cycle is ignored by label or pattern.
         self._core_lag_ignored = False
+        # Set by every _calc_zombies: the entities in the zombie domains (the zombie penalty's denominator).
+        self._zombie_denominator = 0
+        # The inputs of the last result, for the panel's gain engine; complete=False until a full cycle.
+        self.score_inputs = ScoreInputs(complete=False)
+        # The facts of the last result the panel shows in full (the attributes stay capped): every zombie with
+        # since and reason, the zombie denominator, every pending update with whether it counts. Not in any
+        # attribute or the recorder. Each attempt collects them in the _attempt_* fields; a result takes them over
+        # (_commit_cycle_facts), so a failed attempt never mixes its lists with the kept result.
+        self.cycle_zombies: dict[str, dict[str, str | None]] = {}
+        self.cycle_zombie_denominator = 0
+        self.cycle_updates: dict[str, bool] = {}
+        # Whether the result's zombie detection waited for the start (the registries may be ready by now).
+        self.cycle_zombies_deferred = False
+        self._attempt_zombies_deferred = False
+        # Which hardware components the result measured, and which pillars fell back (for the coverage tiles).
+        self.cycle_measured: dict[str, bool] = {}
+        self.cycle_fallbacks: frozenset[str] = frozenset()
+        self._attempt_zombies: dict[str, dict[str, str | None]] = {}
+        self._attempt_updates: dict[str, bool] = {}
+        # Counts every new result, so an open panel knows when to read again; and when it was computed.
+        self.result_rev = 0
+        self.result_at: datetime | None = None
+        # The hardware pillar of the result before it is rounded down for the attribute (the panel's formula line).
+        self.result_hardware = 100.0
         # When "no backup detected" was first seen (#254), per entry and kept across reloads and restarts.
         self._backup_missing_since: dict[str, datetime] = hass_data.setdefault(
             DATA_BACKUP_MISSING_SINCE, {}
@@ -740,47 +783,32 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ``labels`` replaces the active ignore labels (Backup Health #254 checks the
         configured ones without the conditional labels).
         """
-        if labels is None:
-            labels = self.ignore_labels
-        if entity_entry is not None and entity_entry.disabled_by is not None:
-            return True
+        return self.exclusion_for(entity_id, entity_entry, labels) is not None
 
-        if self._ignore_patterns and any(p.match(entity_id) for p in self._ignore_patterns):
-            return True
+    def exclusion_for(
+        self,
+        entity_id: str,
+        entity_entry: er.RegistryEntry | None,
+        labels: list[str] | None = None,
+    ) -> Exclusion | None:
+        """Why the entity is not counted (`exclusions.exclusion_for`), or None when it is."""
+        return exclusion_for(self.hass, entity_id, entity_entry, self._exclusion_context(labels))
 
-        if not labels or entity_entry is None:
-            return False
-
-        entity_labels = entity_entry.labels or set()
-        if any(label in entity_labels for label in labels):
-            return True
-
-        dev_reg = dr.async_get(self.hass)
-        device_entry = None
-        if entity_entry.device_id:
-            device_entry = dev_reg.async_get(entity_entry.device_id)
-            if device_entry:
-                device_labels = device_entry.labels or set()
-                if any(label in device_labels for label in labels):
-                    return True
-                # A label on the parent covers its child devices too (#219).
-                parent = _parent_of(dev_reg, device_entry)
-                if parent is not None and any(
-                    label in (parent.labels or set()) for label in labels
-                ):
-                    return True
-
-        # Use HA's own inheritance rules where available. Older supported
-        # cores only provide explicit entity and device area assignments.
-        resolve_area = getattr(er, "async_get_effective_area_id", None)
-        if resolve_area is not None:
-            area_id = resolve_area(self.hass, entity_entry)
-        else:
-            area_id = entity_entry.area_id or (device_entry.area_id if device_entry else None)
-        if area_id is None:
-            return False
-        area_entry = ar.async_get(self.hass).async_get_area(area_id)
-        return area_entry is not None and any(label in area_entry.labels for label in labels)
+    def _exclusion_context(self, labels: list[str] | None = None) -> ExclusionContext:
+        """The labels and patterns of this cycle; explicit ``labels`` replace the active ignore labels."""
+        if labels is not None:
+            return ExclusionContext(labels=labels, patterns=self._ignore_pattern_list)
+        conditional = (
+            frozenset(set(self._conditional_labels) - set(self._base_ignore_labels))
+            if self._conditional_active
+            else frozenset()
+        )
+        return ExclusionContext(
+            labels=self.ignore_labels,
+            patterns=self._ignore_pattern_list,
+            conditional=conditional,
+            helper=self._conditional_entity,
+        )
 
     # ------------------------------------------------------------------
     # Main update — orchestrates sub-calculations with safety net
@@ -801,6 +829,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return await self._async_update_data_inner()
         except Exception:
             _LOGGER.exception("HAGHS: update cycle failed — keeping last result")
+            self.score_inputs = ScoreInputs(complete=False)
+            self.result_rev += 1
+            self.result_at = dt_util.utcnow()
             result = dict(self.data) if self.data else self._neutral_result()
             result.update(self._failure_attributes())
             result["update_cycle_failed"] = True
@@ -859,15 +890,13 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         app: _ApplicationResult,
     ) -> dict[str, Any]:
         """Assemble the final result dict from the two pillar results."""
-        global_score = max(
-            0, min(100, math.floor((hw.hardware_score * 0.4) + (app.app_score * 0.6)))
-        )
+        score = global_score(hw.hardware_score, app.app_score)
 
         advice = self._build_recommendations(hw, app)
         rec_flags = self._build_rec_flags(hw, app)
 
-        return {
-            "global_score": int(global_score),
+        result = {
+            "global_score": score,
             "hardware_score": int(hw.hardware_score),
             "application_score": app.app_score,
             "score_deductions": hw.deductions + app.deductions,
@@ -913,6 +942,14 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             **rec_flags,
             **self._stale_attributes(app.stale),
         }
+        # The panel's view of this result, taken over only once the result is complete (a failure above keeps the
+        # last result and its facts together).
+        self.score_inputs = self._score_inputs(hw, app, score)
+        self._commit_cycle_facts(applied=not self._pillar_failed("application"), hw=hw)
+        self.result_hardware = hw.hardware_score
+        self.result_rev += 1
+        self.result_at = dt_util.utcnow()
+        return result
 
     def _stale_attributes(self, stale: _StaleResult) -> dict[str, Any]:
         """Expose current findings and the effective reporting threshold."""
@@ -924,6 +961,45 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "stale_penalty": stale.penalty,
             "stale_threshold_hours": self.stale_threshold_hours,
         }
+
+    def _score_inputs(
+        self, hw: _HardwareResult, app: _ApplicationResult, score: int
+    ) -> ScoreInputs:
+        """The inputs of this result for the gain engine; incomplete when a pillar fell back, or when the inputs do
+        not give this very score again (then no gain could be trusted)."""
+        if (
+            not hw.components
+            or app.terms is None
+            or self._pillar_fallbacks
+            # Zombies deferred during the start: gains would leave them out. The attempt's own flag, not the
+            # registries' state now: they may have become ready while this attempt ran (P1b review).
+            or self._attempt_zombies_deferred
+        ):
+            return ScoreInputs(complete=False)
+        inputs = ScoreInputs(components=hw.components, power_penalty=hw.p_power, app=app.terms)
+        if (inputs.hardware, inputs.application, inputs.score) != (
+            hw.hardware_score,
+            app.app_score,
+            score,
+        ):
+            _LOGGER.debug("HAGHS: score inputs do not reproduce the score; gains are not shown")
+            return ScoreInputs(complete=False)
+        return inputs
+
+    def _commit_cycle_facts(self, *, applied: bool, hw: _HardwareResult | None = None) -> None:
+        """The zombie and update lists of this attempt go with its result; none when the application pillar fell
+        back or the result is the neutral one (the attributes show no zombies then either). Also the measured
+        hardware components and the pillars that fell back."""
+        self.cycle_measured = {c.name: c.measured for c in (hw.components if hw else ())}
+        self.cycle_fallbacks = frozenset(self._pillar_fallbacks)
+        if applied:
+            self.cycle_zombies = self._attempt_zombies
+            self.cycle_zombie_denominator = self._zombie_denominator
+            self.cycle_updates = self._attempt_updates
+            self.cycle_zombies_deferred = self._attempt_zombies_deferred
+        else:
+            self.cycle_zombies, self.cycle_zombie_denominator, self.cycle_updates = {}, 0, {}
+            self.cycle_zombies_deferred = False
 
     def _pillar_failed(self, name: str) -> bool:
         """Whether *name* fell back to its neutral result in the current update attempt."""
@@ -964,11 +1040,14 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         hw = _HardwareResult()
         app = _ApplicationResult()
-        global_score = max(
-            0, min(100, math.floor((hw.hardware_score * 0.4) + (app.app_score * 0.6)))
-        )
+        score = global_score(hw.hardware_score, app.app_score)
+        self.score_inputs = ScoreInputs(complete=False)
+        self._commit_cycle_facts(applied=False)
+        self.result_hardware = hw.hardware_score
+        self.result_rev += 1
+        self.result_at = dt_util.utcnow()
         return {
-            "global_score": int(global_score),
+            "global_score": score,
             "hardware_score": int(hw.hardware_score),
             "application_score": app.app_score,
             "score_deductions": hw.deductions + app.deductions,
@@ -1185,11 +1264,14 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The average of the measured components: CPU and RAM when measured, I/O when PSI provides it, Disk
         # always. With everything measured that is (CPU + RAM + I/O + Disk) / 4, without I/O / 3.
         # Power penalty is applied as a flat deduction (not averaged)
-        components: list[float] = [score_cpu] if cpu_measured else []
-        components += [score_ram] if ram_measured else []
-        components += [score_io] if psi.io is not None else []
-        components.append(score_disk)
-        hardware_final = max(0.0, min(100.0, sum(components) / len(components) - p_power))
+        parts = (
+            Component("cpu", score_cpu, cpu_measured),
+            Component("ram", score_ram, ram_measured),
+            Component("io", score_io, psi.io is not None),
+            Component("disk", score_disk, True),
+        )
+        components = [part.score for part in parts if part.measured]
+        hardware_final = hardware_score(components, p_power)
         # score_deductions: every averaged component costs its gap to 100 divided by the number averaged; power is
         # flat; floor_0 is what the clamp at 0 gave back (0 unless power pushed the pillar below 0).
         averaged = [
@@ -1246,6 +1328,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ram_used_psi=psi.memory is not None,
             cpu_ram_source=cpu_ram_source,
             deductions=deductions,
+            components=parts,
         )
 
     # -- CPU penalty tiers -------------------------------------------------
@@ -1394,27 +1477,16 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # H. EMPTY DEVICES (#93) — informational, no score impact
         empty = self._informational("empty devices", self._calc_empty_devices, _DeviceList())
 
-        raw = (
-            100
-            - p_zombie
-            - p_integration
-            - p_backup
-            - p_updates
-            - p_db
-            - p_repairs
-            - stale.penalty
-            + config_bonus
-        )
-        clamped = max(0, min(100, raw))
-        app_final = clamped
-
         # Hard cap: a perfect 100 must always reflect zero detected issues.
         # On large instances the ratio-based p_zombie can be small enough
         # that config_bonus fully offsets it, which would otherwise hide
         # existing zombies behind a 100 score. Open repairs block the cap
         # too: the bonus must never mask a broken integration.
-        if zombie_count > 0 or repair_count > 0 or stale.watch_count > 0:
-            app_final = min(99, app_final)
+        raw, clamped, app_final = application_totals(
+            (p_zombie, p_integration, p_backup, p_updates, p_db, p_repairs, stale.penalty),
+            config_bonus,
+            zombie_count > 0 or repair_count > 0 or stale.watch_count > 0,
+        )
 
         # score_deductions: the terms of `raw`, then what the clamp to 0..100 and the hard cap at 99 changed.
         # p_updates holds the Core lag; the updates entry is the rest, so the min(35) cap stays there.
@@ -1471,6 +1543,18 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             empty_device_count=empty.count,
             empty_device_list=empty.names,
             empty_device_ids=empty.ids,
+            terms=AppTerms(
+                zombie_count=zombie_count,
+                zombie_denominator=self._zombie_denominator,
+                integration_count=integration_unhealthy_count,
+                backup_penalty=p_backup,
+                update_count=update_count,
+                core_lag_penalty=p_core_lag,
+                database_penalty=p_db,
+                repair_count=repair_count,
+                stale_watch_count=stale.watch_count,
+                config_bonus=config_bonus,
+            ),
         )
 
     # ------------------------------------------------------------------
@@ -1509,7 +1593,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             candidates=candidates[:STALE_LIST_CAP],
             watch_count=len(watched),
             watch_entities=watched[:STALE_LIST_CAP],
-            penalty=min(STALE_PENALTY_CAP, STALE_PENALTY_PER_ENTITY * len(watched)),
+            penalty=stale_penalty(len(watched)),
         )
 
     def _effective_seen(self, state: State) -> datetime:
@@ -1574,6 +1658,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Defer detection until HA is fully running. Otherwise the entity
         # registry may not yet be loaded from storage and ignore labels would
         # be missing, producing false positives right after boot (#13).
+        self._zombie_denominator = 0
+        self._attempt_zombies = {}
+        self._attempt_zombies_deferred = not self._registries_ready
         if not self._registries_ready:
             _LOGGER.debug("HAGHS: HA still starting up — deferring zombie detection")
             return [], 0, 0, {}, [], 0, {}, {}, {}, {}, {}
@@ -1660,11 +1747,15 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Ratio-based penalty: percentage of zombies relative to entities in
         # ZOMBIE_DOMAINS only. Factor 7 + ceil ensures zombies are visible on
         # all instance sizes. Unregistered entities do not contribute (#98).
-        if zombie_domain_total > 0:
-            zombie_ratio_pct = (zombie_count / zombie_domain_total) * 100
-            p_zombie = min(20, math.ceil(zombie_ratio_pct * 7))
-        else:
-            p_zombie = 0
+        p_zombie = zombie_penalty(zombie_count, zombie_domain_total)
+        self._zombie_denominator = zombie_domain_total
+        self._attempt_zombies = {
+            entity_id: {
+                "since": zombie_since[entity_id],
+                "reason": zombie_reasons.get(entity_id) if reasons_ok else None,
+            }
+            for entity_id in zombie_list
+        }
 
         # Cap the lists for state attributes (counts + per_domain stay full).
         return (
@@ -1939,7 +2030,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         if unhealthy_count is None:
             unhealthy_count = self._count_unhealthy_integrations()
-        return min(15, unhealthy_count * 5)
+        return integration_penalty(unhealthy_count)
 
     async def _async_calc_maintenance(self) -> tuple[float, int, float]:
         """Calculate DB penalty with dynamic limit based on entity count."""
@@ -2447,6 +2538,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         pending_updates: list[str] = []
         currently_pending: set[str] = set()
         changed = False
+        self._attempt_updates = {}
 
         for state in self.hass.states.async_all():
             if state.domain != "update" or state.state != "on":
@@ -2469,7 +2561,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             first_seen = self._update_first_seen[state.entity_id]
             name = state.attributes.get("friendly_name", state.entity_id)
             pending_updates.append(name)
-            if now - first_seen >= grace:
+            counted = now - first_seen >= grace
+            self._attempt_updates[state.entity_id] = counted
+            if counted:
                 update_count += 1
 
         # Prune entries for updates that are done (installed or skipped: state
@@ -2520,7 +2614,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 except (ValueError, IndexError):
                     pass
 
-        p_updates = min(35, (update_count * 5) + p_core_lag)
+        p_updates = update_penalty(update_count, p_core_lag)
         return p_backup, update_count, p_updates, p_core_lag, pending_updates
 
     # ------------------------------------------------------------------
@@ -2573,7 +2667,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.warning("HAGHS: Failed to read the issue registry", exc_info=True)
             return 0, 0, []
 
-        penalty = min(REPAIR_PENALTY_CAP, len(identifiers) * REPAIR_PENALTY_PER_ISSUE)
+        penalty = repair_penalty(len(identifiers))
         return penalty, len(identifiers), identifiers[:REPAIR_LIST_CAP]
 
     # ------------------------------------------------------------------

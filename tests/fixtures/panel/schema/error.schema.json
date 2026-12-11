@@ -1,0 +1,36 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "panel WebSocket error",
+ "type": "object",
+ "properties": {
+  "code": {
+   "enum": [
+    "not_found",
+    "not_loaded",
+    "incomplete",
+    "invalid_format",
+    "confirm_required",
+    "not_a_zombie",
+    "not_excluded",
+    "not_removable",
+    "device_disabled",
+    "no_ignore_label",
+    "changed",
+    "rate_limited",
+    "busy",
+    "log_unreadable",
+    "ha_refused",
+    "error",
+    "unauthorized"
+   ]
+  },
+  "message": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "code",
+  "message"
+ ],
+ "additionalProperties": false
+}

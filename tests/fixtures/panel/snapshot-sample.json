@@ -1,0 +1,312 @@
+{
+ "actions_enabled": {
+  "delete_device": false,
+  "delete_entity": false,
+  "disable": false,
+  "enable": false,
+  "ignore": false,
+  "install_update": false,
+  "recalculate": false,
+  "start_backup": false,
+  "unignore": false
+ },
+ "backup": {
+  "can_start": false,
+  "reason": "no_backup_service",
+  "status": "user_confirmed"
+ },
+ "complete": true,
+ "computed_at": "2026-12-09T12:00:00+00:00",
+ "coverage": [
+  {
+   "check": "cpu",
+   "detail": "psi",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "ram",
+   "detail": "psi",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "io",
+   "detail": "psi",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "disk",
+   "detail": "sd-card",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "power",
+   "detail": null,
+   "reason_key": "power_not_measured",
+   "status": "not_measured"
+  },
+  {
+   "check": "zombies",
+   "detail": 64,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "integrations",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "backup",
+   "detail": "none",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "updates",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "database",
+   "detail": "auto",
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "repairs",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "stale",
+   "detail": 24,
+   "reason_key": "no_watch_labels",
+   "status": "off"
+  },
+  {
+   "check": "dead_devices",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "empty_devices",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  },
+  {
+   "check": "zombie_reasons",
+   "detail": null,
+   "reason_key": null,
+   "status": "measured"
+  }
+ ],
+ "exclusions": {
+  "counts": {},
+  "items": [],
+  "truncated": false
+ },
+ "format": "haghs-snapshot/1",
+ "formula": "(97.5 × 0.4) + (70 × 0.6) → 81",
+ "gains": {
+  "held": [],
+  "rows": [
+   {
+    "blocked_by": null,
+    "blockers": [],
+    "count": 4,
+    "fix": "/config/entities",
+    "gain": 12,
+    "pillar": "application",
+    "points": -20,
+    "score_after": 93,
+    "source": "zombies",
+    "volatile": false
+   },
+   {
+    "blocked_by": null,
+    "blockers": [],
+    "count": 1,
+    "fix": "/config/repairs",
+    "gain": 3,
+    "pillar": "application",
+    "points": -5,
+    "score_after": 84,
+    "source": "repairs",
+    "volatile": false
+   },
+   {
+    "blocked_by": null,
+    "blockers": [],
+    "count": 1,
+    "fix": "/config/updates",
+    "gain": 3,
+    "pillar": "application",
+    "points": -5,
+    "score_after": 84,
+    "source": "updates",
+    "volatile": false
+   },
+   {
+    "blocked_by": null,
+    "blockers": [],
+    "count": null,
+    "fix": "/config/hardware",
+    "gain": 1,
+    "pillar": "hardware",
+    "points": -2.5,
+    "score_after": 82,
+    "source": "cpu",
+    "volatile": true
+   }
+  ],
+  "together": {
+   "blocked_by": null,
+   "blockers": [],
+   "gain": 19,
+   "score_after": 100
+  }
+ },
+ "rev": 1,
+ "scores": {
+  "application": 70,
+  "global": 81,
+  "hardware": 97.5
+ },
+ "updates": [
+  {
+   "core": false,
+   "counted": true,
+   "entity_id": "update.zigbee_firmware",
+   "has_release_notes": true,
+   "installed": "1.2.0",
+   "latest": "1.3.0",
+   "release_url": "https://example.invalid/update.zigbee_firmware",
+   "supports_backup": true,
+   "supports_progress": true,
+   "title": "Zigbee Firmware"
+  }
+ ],
+ "zombies": {
+  "denominator": 64,
+  "groups": {
+   "area": [
+    {
+     "blocked_by": null,
+     "blockers": [],
+     "count": 3,
+     "gain": 5,
+     "key": "kitchen",
+     "name": "Kitchen"
+    },
+    {
+     "blocked_by": "penalty_cap",
+     "blockers": [],
+     "count": 1,
+     "gain": 0,
+     "key": null,
+     "name": null
+    }
+   ],
+   "device": [
+    {
+     "blocked_by": null,
+     "blockers": [],
+     "count": 3,
+     "gain": 5,
+     "key": "device_smart_plug",
+     "name": "Smart Plug"
+    },
+    {
+     "blocked_by": "penalty_cap",
+     "blockers": [],
+     "count": 1,
+     "gain": 0,
+     "key": "device_desk_lamp",
+     "name": "Desk Lamp"
+    }
+   ],
+   "integration": [
+    {
+     "blocked_by": null,
+     "blockers": [],
+     "count": 4,
+     "gain": 12,
+     "key": "test_platform",
+     "name": "test_platform"
+    }
+   ]
+  },
+  "items": [
+   {
+    "area_id": null,
+    "area_name": null,
+    "device_id": "device_desk_lamp",
+    "device_name": "Desk Lamp",
+    "device_removable": false,
+    "domain": "light",
+    "entity_id": "light.desk_lamp",
+    "integration": "test_platform",
+    "name": "light.desk_lamp",
+    "reason": "integration_not_loaded",
+    "removable": false,
+    "removable_reason": "still_provided",
+    "since": "2026-12-09T10:00:00+00:00"
+   },
+   {
+    "area_id": "kitchen",
+    "area_name": "Kitchen",
+    "device_id": "device_smart_plug",
+    "device_name": "Smart Plug",
+    "device_removable": false,
+    "domain": "sensor",
+    "entity_id": "sensor.smart_plug_energy",
+    "integration": "test_platform",
+    "name": "sensor.smart_plug_energy",
+    "reason": "integration_not_loaded",
+    "removable": false,
+    "removable_reason": "still_provided",
+    "since": "2026-12-09T10:00:00+00:00"
+   },
+   {
+    "area_id": "kitchen",
+    "area_name": "Kitchen",
+    "device_id": "device_smart_plug",
+    "device_name": "Smart Plug",
+    "device_removable": false,
+    "domain": "sensor",
+    "entity_id": "sensor.smart_plug_power",
+    "integration": "test_platform",
+    "name": "sensor.smart_plug_power",
+    "reason": "integration_not_loaded",
+    "removable": false,
+    "removable_reason": "still_provided",
+    "since": "2026-12-09T10:00:00+00:00"
+   },
+   {
+    "area_id": "kitchen",
+    "area_name": "Kitchen",
+    "device_id": "device_smart_plug",
+    "device_name": "Smart Plug",
+    "device_removable": false,
+    "domain": "sensor",
+    "entity_id": "sensor.smart_plug_voltage",
+    "integration": "test_platform",
+    "name": "sensor.smart_plug_voltage",
+    "reason": "integration_not_loaded",
+    "removable": false,
+    "removable_reason": "still_provided",
+    "since": "2026-12-09T10:00:00+00:00"
+   }
+  ],
+  "total": 4
+ }
+}

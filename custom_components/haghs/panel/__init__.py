@@ -1,9 +1,14 @@
-"""The HAGHS panel: one read-only page at /haghs for administrators.
+"""The HAGHS panel: one page at /haghs for administrators.
 
 Removable as a whole: the integration imports this package through a guarded import, so deleting
-`panel/` leaves the score sensor untouched. The page reads only what the browser already has (the
-score sensor's state and attributes) plus the panel config below; it adds no WebSocket command, no
-REST endpoint and no write path.
+`panel/` leaves the score sensor untouched. The page reads the score sensor's state and attributes, the
+panel config below and the admin-only WebSocket commands of `api.py` (v2.6.0b2: `haghs/panel/snapshot` and the
+subscription `haghs/panel/subscribe`, plus the commands of the package modules `api.PACKAGE_MODULES` lists, such as
+`options_api.py` with `haghs/options/get` and `haghs/options/set`, the settings, and `actions_api.py`, the
+reversible actions). Every write goes through the write layer in `actions.py`; there is no REST endpoint. The page
+stays registered while an entry reloads (saving options); only disabling or deleting the last enabled entry takes
+it away. The panel is the config panel of the domain (`config_panel_domain`): while it is registered, the gear of a
+HAGHS entry opens it instead of the options dialog.
 """
 
 from __future__ import annotations
@@ -11,6 +16,8 @@ from __future__ import annotations
 import asyncio
 import functools
 import hashlib
+import logging
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -20,9 +27,14 @@ from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntr
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
 
 from ..const import CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR, DOMAIN
+from . import api
+from .actions import async_remove_action_log
+
+_LOGGER = logging.getLogger(__name__)
 
 PANEL_URL_PATH = "haghs"
 PANEL_ELEMENT = "haghs-panel"
@@ -31,6 +43,9 @@ PANEL_ICON = "mdi:heart-pulse"
 STATIC_URL = "/api/haghs/static"
 PANEL_MODULE = "haghs-panel.js"
 FRONTEND_DIR = Path(__file__).parent / "frontend"
+# The history's store key (`history.history_key`), here so a deleted entry's history goes without importing the
+# package module in the event loop.
+HISTORY_STORE_KEY = f"{DOMAIN}.history.{{entry_id}}"
 
 
 @dataclass
@@ -39,6 +54,7 @@ class _PanelState:
 
     static_registered: bool = False
     watching_entries: bool = False  # listens for a HAGHS entry being disabled (once per process)
+    commands_registered: bool = False  # the WebSocket commands (once per process)
     registered: bool = False  # the panel at /haghs is HAGHS's own
     version: str = ""
     # entry_id -> show the sidebar item, in setup order
@@ -95,6 +111,10 @@ def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
             "entries": entries,
         },
         require_admin=True,
+        # The gear on a HAGHS entry opens the panel (`/haghs?config_entry=<id>`) instead of the options dialog; only
+        # while this registration stands (without it the gear opens the options flow as before; HA's frontend also
+        # keeps the options dialog for an entry with a setup problem).
+        config_panel_domain=DOMAIN,
         # The first registration never takes over a panel someone else put at /haghs (it raises instead).
         update=state.registered,
         show_in_sidebar=any(state.entries.values()),
@@ -112,6 +132,17 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         return
     state = hass.data.setdefault(DATA_PANEL, _PanelState())
     async with state.lock:  # entries set up at the same time register the static path once
+        if not state.commands_registered:
+            # First: the commands need no static file, so a failing static path never takes them along. Set before
+            # the registration: once per process, also when something in it fails (no retry on every entry setup).
+            # A cancelled setup (timeout, shutdown) is no failure: the next setup registers again (registering a
+            # command twice only replaces it), so the package commands are not lost until a restart.
+            state.commands_registered = True
+            try:
+                await api.async_register_commands(hass)
+            except asyncio.CancelledError:
+                state.commands_registered = False
+                raise
         if not state.static_registered:
             # HA cannot take a static route back, so it is registered once per process. The files hash is part
             # of the path, so the relative imports of the entry module are versioned too: after an update the
@@ -137,6 +168,7 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         options.get(CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR)
     )
     _async_register(hass, state)
+    await _async_package_hooks(hass, "async_setup_entry", entry)
 
     @callback
     def _async_entity_renamed(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
@@ -174,6 +206,33 @@ def async_unload_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     # The last entry leaving keeps the page: saving options reloads the entry, and an open /haghs page must not
     # be sent away meanwhile. Without entries the sidebar item hides and the page points to the integration.
     _async_register(hass, state)
+
+
+async def _async_package_hooks(hass: HomeAssistant, hook: str, *args: object) -> None:
+    """Run an optional per-entry hook of every package module that is loaded (imported by the registration).
+
+    Package modules may expose `async_setup_entry(hass, entry)` (after the entry joined the panel, on every setup
+    and reload) and `async_remove_entry(hass, entry_id)` (the entry was deleted). Only modules already imported
+    are asked (no import in the event loop); a failing hook is logged and never stops the entry or the others.
+    """
+    for name in api.PACKAGE_MODULES:
+        module = sys.modules.get(f"{__package__}.{name}")
+        function = getattr(module, hook, None) if module is not None else None
+        if function is None:
+            continue
+        try:
+            await function(hass, *args)
+        except Exception:  # one package's data must not take the entry or the other packages along
+            _LOGGER.exception("HAGHS panel: %s of package module %s failed", hook, name)
+
+
+async def async_remove_entry_data(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """A deleted entry's panel data (its action log, and what the packages keep, e.g. the history) goes with it."""
+    await async_remove_action_log(hass, entry.entry_id)
+    await _async_package_hooks(hass, "async_remove_entry", entry.entry_id)
+    # The history module may never have been imported in this run (the entry's setup failed, or the panel did not
+    # register): its file goes anyway, like the action log's (a file already removed by the hook is no error).
+    await Store(hass, 1, HISTORY_STORE_KEY.format(entry_id=entry.entry_id)).async_remove()
 
 
 @callback

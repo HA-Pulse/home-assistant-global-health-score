@@ -3,7 +3,438 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.6.0 (beta v2.6.0b1, 2026-12-11)
+## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11)
+
+### Global score without a lost point
+
+**Behaviour change:** the global score is now computed as
+`(hardware × 4 + application × 6) // 10` instead of `floor(hardware × 0.4 +
+application × 0.6)`. The weights stay 40/60 and the score is still rounded
+down, but 0.4 and 0.6 have no exact binary value, so a few pairs came out one
+point too low (hardware 3 and application 48 gave 29 instead of 30). All of
+them have a hardware score below 20; every other pair keeps its score.
+Files changed: `custom_components/haghs/scoring.py` (new),
+`custom_components/haghs/coordinator.py`, `docs/scoring.md`, `CHANGELOG.md`,
+`tests/test_global_score_rounding.py` (new).
+
+### Panel foundations (no visible change)
+
+Groundwork for the panel of v2.6.0b2; scores, attributes, recommendations and
+the options form stay as they are. The pillar formulas live in one module that
+the coordinator and a new gain engine share ("what does fixing this bring":
+the change of the global score, with the reason when it is 0); why an entity
+is not counted is one exclusion model behind the existing ignore check; the
+options form is built from one option table, which also gives the panel its
+settings schema and the same checks. The coordinator keeps the facts of its
+last cycle in memory (every zombie, every pending update), and the new
+administrator-only WebSocket command `haghs/panel/snapshot` returns them with
+the gains, the exclusions and the coverage of each check. The write layer the
+panel actions will use (one runner, an action log per entry kept for 365 days
+and 500 entries, removed with the entry) has no command yet. Shared test data:
+JSON Schemas and payload fixtures from real coordinator runs, checked in
+Python and JavaScript.
+Files changed: `custom_components/haghs/__init__.py`,
+`custom_components/haghs/config_flow.py`,
+`custom_components/haghs/coordinator.py`,
+`custom_components/haghs/exclusions.py` (new),
+`custom_components/haghs/options_schema.py` (new),
+`custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/actions.py` (new),
+`custom_components/haghs/panel/api.py` (new),
+`custom_components/haghs/panel/snapshot.py` (new),
+`custom_components/haghs/repairs.py`, `custom_components/haghs/scoring.py`,
+`script/gen_docs.py`, `requirements_test.txt`, `requirements_test_min.txt`,
+`tests/fixtures/panel/schema/*.schema.json` (new),
+`tests/fixtures/panel/*.json` (new payload fixtures), `tests/js/schema.mjs`
+(new), `tests/js/panel-payloads.test.mjs` (new), `tests/panel_fixtures.py`
+(new), `tests/test_scoring_formulas.py`, `tests/test_gain_engine.py`,
+`tests/test_gain_invariant_e2e.py`, `tests/test_exclusion_model.py`,
+`tests/test_options_schema.py`, `tests/test_panel_actions.py`,
+`tests/test_panel_api.py`, `tests/test_panel_cycle_facts.py`,
+`tests/test_panel_payloads.py`, `tests/test_panel_snapshot.py` (all new),
+`CHANGELOG.md`.
+
+### Panel shell
+
+The frame of the panel pages of v2.6.0b2. Routes `/haghs`, `/haghs/zombies`,
+`/haghs/excluded`, `/haghs/history`, `/haghs/settings` and `/haghs/export`,
+one module per page; a page whose part is not shipped yet stays hidden, so
+this part alone still shows the overview only. Tabs under the toolbar (on
+phones a bottom bar with icon and label, clear of the home indicator), Export
+and Recalculate as toolbar icons (Recalculate stays off until its command
+exists). The page reads the new administrator-only subscription
+`haghs/panel/subscribe` (a new revision after every result; it follows the
+entry through a reload) and then the snapshot again; it shows loading,
+reloading, offline, error (one translated text per error code) and
+"not loaded" states. Saving options no longer blanks the open page: it keeps
+the entry and its last state until the reload is done. Links into the panel
+use `?entry=<id>` (the options dialog too); the older `?config_entry=` still
+works, and a bare `/haghs?config_entry=<id>`, Home Assistant's gear link,
+opens that entry's settings once the settings page is there. A link to an
+entry that is not loaded never shows another entry. On the overview the
+status word in the "needs attention" band now uses the theme's warning
+colour like the gauge arc, and the pillar tiles keep "/100" on the line of
+their number. All panel texts of v2.6.0b2 in English and German. Fixes from
+the foundations review: gains stay off for a cycle whose zombie check waited
+for the start even when Home Assistant finished starting during that cycle,
+and the formula line of an incomplete result keeps the unrounded hardware
+pillar. The panel section of `docs/cards.md` now has one part per package:
+the shell with routes, links, errors and the WebSocket commands so far, and a
+line for each part still to come. A later part whose module fails to load is
+logged as an error and left out; the page and the other parts keep working.
+Files changed: `custom_components/haghs/config_flow.py`,
+`custom_components/haghs/coordinator.py`,
+`custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/api.py`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/dom.js` (new),
+`custom_components/haghs/panel/frontend/router.js` (new),
+`custom_components/haghs/panel/frontend/ws.js` (new),
+`custom_components/haghs/panel/frontend/pages/*.js` (new),
+`custom_components/haghs/panel/frontend/styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/panel/frontend/view-model.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`, `docs/cards.md`,
+`tests/test_panel_shell.py`, `tests/test_panel_shell_reload.py`,
+`tests/js/shell-router.test.mjs`, `tests/js/shell-ws.test.mjs`,
+`tests/js/shell-pages.test.mjs` (all new), `CHANGELOG.md`.
+
+### Panel settings: the options in the panel
+
+New Settings tab in the HAGHS panel (`/haghs/settings`): every option of the
+options dialog, with the dialog's names and descriptions, in six sections
+(Ignore, Zombies & stale, Backup, Measurement, Integrations, Panel), each with
+its own address `/haghs/settings?section=<id>`; a list on the left on a
+desktop, chips on a phone. Switches, choices and lists save on change, numbers
+and texts on Enter or when the field is left, one change after the other;
+"saved ✓" or the error shows next to the field. The conditional ignore labels
+and their helper are held on the page with the "both or neither" error and
+saved together once both or neither are set. HAGHS entries that are not
+loaded are listed on the page and open their settings, with a note that the
+entry is not loaded. Typing survives the page's live updates. Each change
+is applied to the saved values when it is sent, and the page reads the saved
+values again after every new result or reload of the entry, so a change made
+in another tab or in the options dialog is never undone; a save refused
+because of a field in another section names that field and its section with
+a link. A key that is not an option is refused as `base` also when it is
+empty.
+Fixed: an error on the page while handling the answer to one save no longer
+stops the saves after it; that save's field shows the error and the next save
+runs. Fixed: a choice whose saved value is not in its list shows "Current
+value: … (not in the list)" instead of silently showing the first choice, so
+picking the first choice saves it.
+
+Two new administrator-only WebSocket commands for the settings page of the
+panel. `haghs/options/get` returns the options form of an entry (values,
+fields, sections). `haghs/options/set` takes the changed fields, checks them
+with the options flow's own form schema and the same checks as the options
+flow (same error keys; a field of the wrong type or out of range is refused
+as `invalid_format`), and saves nothing while anything is refused, so the
+conditional ignore labels and their helper are saved together or not at
+all. A valid change is stored exactly as the options flow stores it and
+reloads the entry as before; every save and every refused save is written to
+the panel's action log (action `options`). Emptying a field that has a
+default (for example the update interval) is refused instead of silently
+resetting it; fields that may be empty are cleared as before. Resending
+values that do not change anything saves, logs and reloads nothing. A change
+sent while the entry still reloads from the last save waits for that reload
+and is refused as `busy` if the reload does not end. The settings also
+work for an entry that is not loaded (setup error, setup retry, unloaded):
+the options are stored as the options flow stores them and take effect at the
+entry's next setup; a disabled entry has no settings, as in Home Assistant.
+**Behaviour change:** while the HAGHS panel is registered, the gear of a
+HAGHS entry on Settings > Devices & services opens the panel's Settings for
+that entry instead of the options dialog (Home Assistant still opens the options dialog
+for an entry with a setup problem, and always when the panel could not be
+registered). The options flow is unchanged.
+Files changed: `custom_components/haghs/panel/options_api.py` (new),
+`custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/api.py` (docstring),
+`custom_components/haghs/panel/frontend/pages/settings.js`,
+`custom_components/haghs/panel/frontend/haghs-panel.js` (no "reloading"
+banner for an entry that is not loaded),
+`custom_components/haghs/panel/frontend/styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`custom_components/haghs/options_schema.py`, `docs/cards.md`,
+`tests/test_panel.py`, `tests/test_panel_shell.py`,
+`tests/js/shell-pages.test.mjs`, `tests/js/settings.test.mjs` (new),
+`tests/js/settings-render.test.mjs` (new),
+`tests/js/settings-review.test.mjs` (new),
+`tests/js/settings-fix.test.mjs` (new),
+`tests/js/settings-support.mjs` (new, the stand-ins the settings tests share),
+`tests/test_panel_options.py` (new),
+`tests/test_panel_options_flow_parity.py` (new),
+`tests/test_panel_options_states.py` (new),
+`tests/test_panel_options_gear.py` (new),
+`tests/test_panel_options_review.py` (new), `CHANGELOG.md`.
+
+### Panel export: report for an AI assistant and zombie CSV
+
+The panel's Export page (download icon in the top bar) shows both files with
+a preview, an anonymize switch per card (on by default), Copy (clipboard,
+with a fallback where Home Assistant runs without HTTPS) and Download (file
+name with the date); in the companion app Copy is the reliable way. Two new
+administrator-only WebSocket commands build the files from the last complete
+calculation, in Home Assistant and without any outbound call.
+`haghs/export/report` returns a
+markdown report (`haghs-report/1`) with fixed English headings (summary,
+what moves the score, what helps most, zombies, excluded, coverage, notes for
+AI, data); the history section follows with the History tab. The notes for
+AI are translated (English, German; Portuguese and Japanese English for now),
+and the data section is one JSON block with the scores, `score_deductions`,
+gains, lists and versions. `haghs/export/zombies_csv` returns every zombie as
+CSV (RFC 4180, `since` in ISO 8601, the device group's gain). Both anonymize
+by default: entity IDs, names, devices, areas, integration titles, labels and
+patterns become stable pseudonyms (`sensor.entity_001`, `device_001`,
+`area_001`), numbered and listed in an order of their own, not the alphabet of
+the real names; domains, reasons and numbers stay. A CSV text cell that would
+start a formula gets an apostrophe; names in the report show as plain text.
+A history that cannot be read leaves the report without its history section.
+No score, attribute or option changes.
+Files changed: `custom_components/haghs/panel/export.py` (new),
+`custom_components/haghs/panel/frontend/pages/export.js`,
+`custom_components/haghs/panel/frontend/pages/export-model.js` (new),
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`docs/cards.md`, `tests/panel_fixtures.py`,
+`tests/fixtures/panel/schema/export/report.schema.json` (new),
+`tests/fixtures/panel/report-sample*.md`,
+`tests/fixtures/panel/zombies-sample*.csv` (new), `tests/test_panel_export.py`,
+`tests/test_panel_export_fixtures.py`, `tests/js/export-model.test.mjs`,
+`tests/js/export-page.test.mjs` (new), `tests/test_panel_shell.py`,
+`tests/js/shell-pages.test.mjs`, `CHANGELOG.md`.
+
+### Panel actions: recalculate, ignore, disable, undo
+
+The first writes of the panel, all reversible and for administrators only.
+Recalculate in the toolbar (at most every 10 seconds per entry); Ignore and
+Disable per zombie; Undo (remove exactly that label) and Enable for the rows
+of one entity in the Excluded list, also for ignores and disables made in
+Home Assistant before. Each action shows a dialog with what changes, the gain
+for the global score (from the score formula) and the way back, and runs only
+after it is confirmed. HAGHS changes the entity's labels or its disabled state
+through Home Assistant's entity registry, the same change Home Assistant's own
+entity settings make; Ignore and Disable only for an entity of the current
+zombie list, Undo and Enable only for a row of the Excluded list; Enable is
+refused while the device is disabled and says that Home Assistant reloads the
+integration about 30 seconds later; it is offered only for entities the user
+disabled. Undo names another label that still excludes the entity. Without
+any ignore label, Ignore creates the label `haghs_ignore` (or reuses an
+existing one of that name) and adds it to the ignore labels of the entry (as
+the setup does; the entry reloads and the dialog says so). A row button stays
+disabled while its dialog is open. Every confirmed
+action, also a refused one, goes into the entry's action log (opening a
+dialog does not), and HAGHS calculates again right after it. An action log
+that loads but is not one HAGHS wrote is no longer started over in place: it
+is renamed with the date and time, a warning and a HAGHS repair say so, and a
+new log starts. A log that stays unreadable in place (it cannot be renamed,
+it is of a newer HAGHS after a downgrade, or an I/O or permission error) is
+never written into or over: every action, also Recalculate and saving the
+settings, is refused with
+the new error `log_unreadable` ("the action log can't be read right now")
+until a new read finds it readable again; removing the entry keeps such a
+file too. HAGHS's own repairs do not count in the score. A log
+that is no valid JSON is still handled by Home Assistant itself (renamed to
+`.corrupt.<time>`, Home Assistant's repair, which counts like any other
+repair). New administrator-only WebSocket commands
+`haghs/recalculate` and `haghs/action/ignore`, `unignore`, `disable`,
+`enable`; the snapshot's `actions_enabled` turns on each of these five once
+its own command is registered. The
+shared dialog of the panel (confirmation, preview, error, destructive style
+in the theme's error colour) and the row hooks the zombie and Excluded pages
+use. Texts in English and German.
+Files changed: `custom_components/haghs/panel/actions_api.py` (new),
+`custom_components/haghs/panel/actions.py`,
+`custom_components/haghs/panel/api.py`,
+`custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/frontend/dialogs.js` (new),
+`custom_components/haghs/panel/frontend/row-actions.js` (new),
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/panel/frontend/ws.js` (the code `log_unreadable`),
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`, `docs/cards.md`,
+`tests/test_panel_actions_api.py`,
+`tests/test_panel_actions_api_log_blocked.py`,
+`tests/test_panel_action_log_unreadable.py`,
+`tests/fixtures/panel/schema/actions_api/*.schema.json`,
+`tests/js/actions-dialogs.test.mjs`, `tests/js/actions-row.test.mjs`,
+`tests/js/actions-support.mjs` (all new), `tests/test_panel_api.py`,
+`tests/test_panel_shell.py`, `tests/fixtures/panel/errors-all-codes.json`,
+`tests/fixtures/panel/schema/error.schema.json`, `CHANGELOG.md`.
+
+### Panel overview and lists
+
+The overview gets "What helps most" (each deduction with its points, where to
+fix it and its gain for the global score, "+0" with the reason, everything
+together, the bonus held already) and "Coverage" (one tile per check with
+what was measured, and a sentence on what is not measured and what that
+means); the formula line `(96.67 × 0.4) + (84 × 0.6) → 89` moves into the
+score card. With them the advisor card keeps its notes and the sensor text.
+New pages: Zombies (grouped by integration, device or area or as one list,
+search, the gain per group, reason and since per zombie, the neutral "can be
+deleted" chip), Excluded (every exclusion with where it was set, "would
+count", filters with counts, links to the device, area, integration or
+setting) and History (the global score over 7 days, 30 days or a year with
+the moves and their reasons; a rise by excluding is marked, a restart is no
+move). The history is recorded per entry in `haghs.history.<entry_id>` (the
+newest 500 moves, at most 365 days, removed with the entry) and read with the
+new administrator-only command `haghs/history/list`. Buttons on the rows come
+with the action parts; a part that is not shipped means no buttons. Scores,
+deductions and what is counted do not change. Fixes from the shell review:
+the panel commands of later parts register again after a cancelled first
+setup; a page that gets no snapshot because its entry stays not loaded says
+so after 60 seconds instead of loading forever; a tab click while the entry
+reloads no longer ends the reload hold.
+Files changed: `custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/history.py` (new),
+`custom_components/haghs/panel/frontend/displays.js` (new),
+`custom_components/haghs/panel/frontend/displays-styles.js` (new),
+`custom_components/haghs/panel/frontend/history-model.js` (new),
+`custom_components/haghs/panel/frontend/row-hooks.js` (new),
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/router.js`,
+`custom_components/haghs/panel/frontend/ws.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/pages/zombies.js`,
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
+`custom_components/haghs/panel/frontend/pages/history.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`, `docs/cards.md`,
+`tests/panel_fixtures.py`, `tests/fixtures/panel/history/*.json`,
+`tests/fixtures/panel/schema/history/history.schema.json`,
+`tests/test_panel_history.py`, `tests/test_panel_history_api.py`,
+`tests/test_panel_history_fixtures.py`, `tests/test_panel_displays.py`,
+`tests/js/displays.test.mjs`, `tests/js/displays-history.test.mjs`,
+`tests/js/displays-shell.test.mjs` (all new), `CHANGELOG.md`.
+
+### Panel: delete, install, back up
+
+The panel's irreversible actions, administrators only, each behind a dialog
+that shows what will happen: delete a zombie entity (only where Home
+Assistant's own rule allows it: no state, or a restored state), delete a
+device whose entities are all zombies (only when its integration allows
+removing it; entities of other integrations stay and lose only the link),
+install a pending update (with a backup first, ticked by default where the
+update offers one; live progress; a Core update needs its own confirmation)
+and start a backup with the automatic
+backup settings. New WebSocket commands `haghs/action/delete_entity`,
+`haghs/action/delete_device`, `haghs/action/install_update` and
+`haghs/action/start_backup`; without the confirmation they only return the
+preview, and a delete refuses with `changed` when the confirmed list is no
+longer current. Each call goes to Home Assistant's own API (the registries as
+HA's config pages use them, `update.install` and `backup.create_automatic`
+with the administrator's context). The action log records what was removed;
+an install or a backup stays `pending` until Home Assistant's call ends and
+is finished after a restart from the update entity or Home Assistant's backup
+entities. A backup is `ok` only when Home Assistant recorded a successful
+automatic backup after it started and `error` only when Home Assistant
+reported it as failed (its backup event); otherwise the new log result
+`unknown` shows "Result unknown" with a link to the backup page, also when
+the backup still ran after two hours.
+An install is `error` only when Home Assistant's call failed; when the new
+version does not show (within a minute, or after a restart) it is `unknown`
+with a link to the updates page, and it turns `ok` once the version shows
+later. An install or backup that was running when Home Assistant restarted
+also ends as `unknown` when the entity it waits for does not come back (the
+update entity was removed or disabled, or the backup's attempt sensor is
+disabled), instead of staying `pending`.
+The History page lists the actions of its range with the result `unknown`
+under the moves, each with its link. While the action log cannot be read,
+the four commands are refused with `log_unreadable` like every other action,
+and an install or backup is not finished into it.
+The snapshot offers each action only while it has a target in the last cycle,
+and its zombie rows (`removable`, `device_removable`) now apply the same Home
+Assistant rules the delete commands check: an entity only when no integration
+provides it (no state, or a restored one), a device only when it belongs to one
+integration that supports removing devices and is no composite device, and
+whose enabled entities all still do not work right now (one that works again
+since the last cycle keeps the device). So the menu offers exactly what the
+server accepts. The delete dialog marks a disabled entity that goes with its
+device as "disabled, deleted too".
+Scores and their rules do not change; HAGHS counts the result from the next
+cycle.
+Files changed: `custom_components/haghs/panel/actions.py`,
+`custom_components/haghs/panel/actions_irreversible.py` (new),
+`custom_components/haghs/panel/removal.py` (new),
+`custom_components/haghs/panel/api.py`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js` (new),
+`custom_components/haghs/panel/frontend/history-model.js`,
+`custom_components/haghs/panel/frontend/pages/history.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`, `docs/cards.md`,
+`tests/fixtures/panel/snapshot-*.json`,
+`tests/fixtures/panel/schema/actions.schema.json`, `tests/test_panel_shell.py`,
+`tests/test_panel_snapshot.py`, `tests/test_panel_actions_api.py`,
+`tests/js/displays.test.mjs`, `tests/js/displays-shell.test.mjs`,
+`tests/test_panel_irreversible.py` (new),
+`tests/test_panel_irreversible_updates.py` (new),
+`tests/test_panel_irreversible_log_blocked.py` (new),
+`tests/js/irreversible.test.mjs` (new), `tests/js/actions-support.mjs`,
+`CHANGELOG.md`.
+
+### The panel in the README and its own docs page
+
+The README gets a section "The HAGHS panel" right after the introduction, with
+three screenshots from a test instance, what the panel shows, what it can do
+and how it keeps changes safe. The panel part of `docs/cards.md` moves to its
+own page `docs/panel.md`; its introduction now names every action, including
+delete, install and back up, and the notes about the page being built in parts
+during the betas are gone. `docs/cards.md` keeps a pointer under its old
+heading. The README no longer calls the panel read-only, and the configuration
+part says that the gear of the entry opens the panel's settings. Two new FAQ
+entries: what the panel is, and whether HAGHS can delete something in Home
+Assistant. No change to code, score or attributes.
+Files changed: `README.md`, `docs/panel.md` (new), `docs/cards.md`,
+`docs/faq.md`, `docs/changelog.md`, `docs/images/panel-overview-dark.png`
+(new), `docs/images/panel-zombies.png` (new), `docs/images/panel-phone.png`
+(new), `tests/data/readme_sections.json`, `CHANGELOG.md`.
+
+### Documentation follows the panel of v2.6.0b2 (doc audit before the beta)
+
+The panel page and one option text now say what the code of v2.6.0b2 does:
+"changes with load" is on every hardware row except power; the Excluded page
+has one filter per group (disabled and "Integrations and Core" each gather
+several kinds); the history's dotted restart line only shows when the score
+settled where it was; a history file that is no valid JSON is renamed by Home
+Assistant itself and the history starts again; **Install…** and **Back up
+now** sit on their rows of "What helps most" (Install only for exactly one
+counted update); the action log writes `error`, not "failed"; the commands
+take `version` and `backup` for an install and answer `confirm_required: true`
+with the preview. The help text of **Show HAGHS in the sidebar** names the
+gear of the HAGHS entry instead of a link at the top of the options form, in
+English and German (Japanese and Portuguese (Brazil) get the new English
+text); `docs/configuration.md` is regenerated from it.
+Files changed: `custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/en.json`,
+`custom_components/haghs/translations/de.json`,
+`custom_components/haghs/translations/ja.json`,
+`custom_components/haghs/translations/pt-BR.json`, `docs/panel.md`,
+`docs/configuration.md`, `CHANGELOG.md`.
+
+### One README section for a lead feature
+
+`CONTRIBUTING.md` "Where things go" allows one exception at a time: on the
+maintainer's explicit request, one lead feature may have its own README
+section with, besides the short-section notice, one intro sentence, at most
+three images, a short list, a short safety note and the link to its docs page,
+within the length budget; every other new feature keeps one to three sentences
+and a link. The current one is "The HAGHS panel"; the exception is checked in
+review. No change to code, score or `docs/` pages.
+Files changed: `CONTRIBUTING.md`, `CHANGELOG.md`.
+
+### Release v2.6.0b2
+
+Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with
+upgrade notes in `docs/changelog.md`; the heading of this section names both
+betas.
+Files changed: `docs/changelog.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b1
 
@@ -78,7 +509,7 @@ when healthy and in the text colour in the attention and critical bands, so it
 stays readable. The page goes when the last enabled HAGHS
 entry is deleted or disabled, and comes back when an entry is enabled again.
 Score, partial scores, attributes and recommendations are unchanged. Details:
-[docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md#the-haghs-panel).
+[docs/panel.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
 Files changed: `custom_components/haghs/__init__.py`,
 `custom_components/haghs/config_flow.py`, `custom_components/haghs/const.py`,
 `custom_components/haghs/manifest.json`,

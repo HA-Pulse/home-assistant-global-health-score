@@ -1,0 +1,47 @@
+{
+ "entries": [
+  {
+   "action": "recalculate",
+   "after": null,
+   "before": {
+    "labels": []
+   },
+   "error_code": null,
+   "id": "log_1",
+   "result": "ok",
+   "target": null,
+   "ts": "2026-12-09T12:00:00+00:00",
+   "undo_of": null,
+   "user_id": "admin"
+  },
+  {
+   "action": "recalculate",
+   "after": null,
+   "before": {
+    "labels": []
+   },
+   "error_code": "rate_limited",
+   "id": "log_2",
+   "result": "refused",
+   "target": null,
+   "ts": "2026-12-09T12:00:00+00:00",
+   "undo_of": null,
+   "user_id": "admin"
+  },
+  {
+   "action": "ignore",
+   "after": null,
+   "before": {
+    "labels": []
+   },
+   "error_code": "error",
+   "id": "log_3",
+   "result": "error",
+   "target": "sensor.plug",
+   "ts": "2026-12-09T12:00:00+00:00",
+   "undo_of": null,
+   "user_id": "admin"
+  }
+ ],
+ "format": "haghs-actions/1"
+}

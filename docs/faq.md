@@ -4,6 +4,10 @@
 
 Every frequently asked question in full. The README keeps the most important ones.
 
+## What is the HAGHS panel?
+
+Since v2.6.0 (beta) HAGHS has its own page at `/haghs` for administrators, with an optional sidebar item; the gear of the HAGHS entry under **Settings > Devices & services** opens its settings there. It shows what helps your score most, with the points each fix gains, what each check measures, the zombies grouped by integration, device or area, what is excluded and why, and the score history. From there you can recalculate, ignore, disable or undo, delete zombies, install updates and start a backup, change every HAGHS setting and export a report for an AI assistant or the zombie list as CSV. It runs locally and loads nothing from the internet. Details in [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
+
 ## Why do I still see zombies or Repairs after excluding an integration entry?
 
 The integration-entry exclusion only changes Integration Health. It does not suppress entity or device detection, update checks or Repairs. Review those findings separately and use their existing exclusion or ignore mechanisms where appropriate.
@@ -15,6 +19,10 @@ Use the **Conditional ignore labels** with a helper such as `input_boolean.vacat
 ## Can I delete all zombie entities?
 
 No, not without checking them. A zombie only means that the entity has been `unavailable` or `unknown` for longer than the grace period. That also happens during a temporary outage, for an idle device or for an entity that only reports in some operating modes. Check the entity's integration, device and config entry before deleting it; for entities you want to keep, use an ignore label or disable them. With more than 100 zombies, `zombie_count_per_integration` shows which integration they come from. `zombie_reasons` tells you why each one is listed: only `config_entry_missing` is a strong hint of an orphaned entity; `integration_not_loaded`, `not_provided` and `unavailable` are no reason to delete.
+
+## Can HAGHS delete something in my Home Assistant?
+
+Only when an administrator asks for it in the HAGHS panel, after a preview and a confirmation; HAGHS never deletes an entity or device on its own. The panel offers **Delete entity…** only where Home Assistant itself would allow it (the entity has no state, or its state was restored because its integration no longer provides it). **Delete device…** needs every enabled entity of the device to be a zombie that still does not work right now, the device to belong to one integration and that integration to support removing devices. The dialog lists everything that goes, disabled entities marked "disabled, deleted too", offers **Disable instead** and needs a tick on "I understand that this cannot be undone". If the list changed since the dialog opened, nothing is deleted and the dialog shows the new list. Each delete is one call to Home Assistant's own API and lands in the panel's action log. Details in [Delete, install, back up](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#delete-install-back-up).
 
 ## How do I find and remove empty devices?
 

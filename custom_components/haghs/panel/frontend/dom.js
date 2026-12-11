@@ -1,0 +1,60 @@
+// HAGHS panel: small DOM helpers shared by the shell and the pages. Text always goes in through textContent
+// (entity and entry names come from users), never as HTML.
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+// Stroke icons (24 × 24, drawn with currentColor) and filled ones (FILLED).
+export const ICONS = {
+  menu: "M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z",
+  refresh: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
+  wrench: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z",
+  alert: "M12 3 2.5 20h19zM12 10v4M12 17h.01",
+  bulb: "M9 21h6M12 17v4M12 3a6 6 0 0 1 4 10.5c-.7.7-1 1.5-1 2.5H9c0-1-.3-1.8-1-2.5A6 6 0 0 1 12 3z",
+  info: "M3 7h18v12H3zM8 7V5h8v2",
+  // Tabs and toolbar (the sketch's filled set).
+  home: "M12 3 3 10v11h6v-6h6v6h6V10z",
+  ghost: "M12 2a8 8 0 0 0-8 8v12l3-3 3 3 2-2 2 2 3-3 3 3V10a8 8 0 0 0-8-8zm-3 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z",
+  eye_off: "M2 5.3 3.3 4 20 20.7 18.7 22l-3.1-3.1A11 11 0 0 1 12 19.5C7 19.5 2.7 16.4 1 12c.8-2 2.1-3.8 3.8-5.1zM12 4.5c5 0 9.3 3.1 11 7.5a11.6 11.6 0 0 1-3.4 4.7l-2.9-2.9A5 5 0 0 0 10.2 7.3L7.9 5A11.6 11.6 0 0 1 12 4.5z",
+  history: "M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 2.1 5l-1.4 1.4A9 9 0 1 0 13 3zm-1 5v5l4.3 2.5.7-1.2-3.5-2.1V8z",
+  cog: "M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z",
+  download: "M5 20h14v-2H5zm7-3 5-5-1.4-1.4-2.6 2.6V4h-2v9.2L8.4 10.6 7 12z",
+  recalculate: "M17.6 6.4A8 8 0 1 0 19.7 14h-2.1A6 6 0 1 1 12 6a5.9 5.9 0 0 1 4.2 1.8L13 11h7V4z",
+};
+export const FILLED = new Set(["menu", "home", "ghost", "eye_off", "history", "cog", "download", "recalculate"]);
+
+export function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = text;
+  return node;
+}
+
+export function svgEl(tag, attributes) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  return node;
+}
+
+export function icon(name) {
+  const svg = svgEl("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" });
+  const filled = FILLED.has(name);
+  svg.setAttribute("fill", filled ? "currentColor" : "none");
+  if (!filled) {
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+  }
+  svg.append(svgEl("path", { d: ICONS[name] }));
+  return svg;
+}
+
+export function logo() {
+  // The HAGHS mark, inline (no image request).
+  const svg = svgEl("svg", { viewBox: "0 0 64 64", "aria-hidden": "true", class: "logo" });
+  svg.append(svgEl("rect", { width: "64", height: "64", rx: "15", fill: "#0c8c5f" }));
+  svg.append(svgEl("path", {
+    d: "M14 32h8l5-14 9 28 5-14h9", fill: "none", stroke: "#fff", "stroke-width": "5",
+    "stroke-linecap": "round", "stroke-linejoin": "round",
+  }));
+  return svg;
+}

@@ -112,15 +112,15 @@ def option_fields() -> tuple[OptionField, ...]:
     """Fields of the options form in form order (the form's own schema parts)."""
     import voluptuous as vol
 
-    from custom_components.haghs import config_flow
+    from custom_components.haghs import options_schema
     from custom_components.haghs.const import CONF_IGNORED_INTEGRATION_ENTRIES
 
+    form: vol.Schema = options_schema.build_schema("options")
     fields = [
-        _option_field(vol.Optional(key), field_selector)
-        for key, field_selector in config_flow.FALLBACK_SENSORS_SCHEMA.items()
+        _option_field(marker, value)
+        for marker, value in form.schema.items()
+        if str(marker) != CONF_IGNORED_INTEGRATION_ENTRIES
     ]
-    for part in (config_flow._BASE_SCHEMA, config_flow._EXTRA_OPTIONS_SCHEMA):
-        fields.extend(_option_field(marker, value) for marker, value in part.items())
     # Built inside async_step_init from the live config entries: a multi-select without default.
     fields.append(OptionField(CONF_IGNORED_INTEGRATION_ENTRIES, None))
     return tuple(fields)

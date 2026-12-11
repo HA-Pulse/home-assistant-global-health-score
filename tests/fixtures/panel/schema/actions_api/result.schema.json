@@ -1,0 +1,36 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "panel action result",
+ "type": "object",
+ "properties": {
+  "ok": {
+   "enum": [
+    true
+   ]
+  },
+  "log_id": {
+   "type": "string"
+  },
+  "rev": {
+   "type": [
+    "integer",
+    "null"
+   ]
+  },
+  "reload_after_s": {
+   "type": [
+    "integer",
+    "null"
+   ]
+  },
+  "reloading": {
+   "type": "boolean"
+  }
+ },
+ "required": [
+  "ok",
+  "log_id",
+  "rev"
+ ],
+ "additionalProperties": false
+}

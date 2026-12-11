@@ -1,0 +1,326 @@
+// Overview page (/haghs): the score card and the advisor, from the score sensor's state (as in v2.6.0b1). P3 adds
+// "What helps most" and "Coverage" from the snapshot (SPEC items 1 and 7). With a complete snapshot "What helps
+// most" takes over the advisor's rows (the same deductions, now with their gain); the advisor card keeps the notes
+// without points and the sensor text. The formula line sits in the score card (sketch), from the snapshot when
+// there is one.
+import { el, icon, svgEl } from "../dom.js";
+import { coverageModel, helpModel } from "../displays.js";
+import { DISPLAY_STYLES } from "../displays-styles.js";
+import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
+import {
+  TILE_ROWS, backupDates, buildModel, pointsLabel, rowKind, statusWordColor, visibleRows,
+} from "../view-model.js";
+
+export const available = true;
+
+const ARC = "M15 120 A95 95 0 0 1 205 120";
+const ARC_LENGTH = Math.PI * 95;
+const SOURCE_ICON = { updates: "refresh", core_lag: "refresh", repairs: "wrench", integrations: "wrench" };
+const HELP_ICON = { ...SOURCE_ICON, zombies: "ghost" };
+const BAND_COLOR = { healthy: "var(--hg-accent)", attention: "var(--hg-warn)", critical: "var(--hg-crit)" };
+const KIND_ICON = { tip: "bulb", info: "info" };
+
+// ctx.state (kept per page by the shell): which tiles are open, whether "Sensor text" is open, for which entry.
+export function pageState(ctx) {
+  const state = ctx.state;
+  state.expanded ??= new Set();
+  if (ctx.entry?.entry_id !== state.entryId) {
+    // Another entry: its tiles and "Sensor text" start closed.
+    state.entryId = ctx.entry?.entry_id;
+    state.expanded.clear();
+    state.sensorTextOpen = false;
+  }
+  return state;
+}
+
+// Whether "What helps most" and "Coverage" show: only from a complete snapshot (the gains need a complete result).
+export function helpFor(ctx) {
+  if (!ctx.snapshot) return { state: "none" };
+  const attributes = ctx.stateObj?.attributes ?? {};
+  return helpModel(ctx.snapshot, ctx.texts, { backup_missing: backupDates(attributes, ctx.hass?.config?.time_zone) });
+}
+
+export function render(ctx) {
+  const state = pageState(ctx);
+  const model = buildModel(ctx.stateObj, ctx.texts, ctx.hass?.config?.time_zone);
+  const page = el("div", "page");
+  if (model.status === "missing") {
+    const box = el("div", "card empty");
+    box.append(el("p", null, ctx.t("panel_no_sensor")),
+      ctx.link(null, "/config/integrations/integration/haghs", ctx.t("panel_open_integration")));
+    page.append(box);
+  } else if (model.status === "unavailable") {
+    page.append(el("div", "card empty", ctx.t("panel_unavailable")));
+  } else {
+    if (model.incomplete) page.append(el("div", "banner", ctx.t("panel_incomplete")));
+    const help = helpFor(ctx);
+    const own = help.state === "rows" || help.state === "empty";
+    page.append(el("style", null, DISPLAY_STYLES), scoreCard(ctx, model));
+    if (own) page.append(helpCard(ctx, help, model.band), coverageCard(ctx));
+    page.append(advisorCard(ctx, model, state, own));
+  }
+  return page;
+}
+
+function scoreCard(ctx, model) {
+  const card = el("section", "card");
+  card.style.setProperty("--band", BAND_COLOR[model.band] ?? "var(--hg-crit)");
+  // The status word in the colour of the gauge arc while the score needs attention (SPEC r3, Deniz 2026-12-10).
+  card.style.setProperty("--band-text", statusWordColor(model.band));
+  const head = el("div", "card-head");
+  head.append(el("span", "t", ctx.t("panel_score_title")), el("span", "cap", ctx.t("panel_cap_score")));
+  card.append(head);
+
+  const wrap = el("div", "gauge-wrap");
+  const svg = svgEl("svg", { viewBox: "0 0 220 146", "aria-hidden": "true" });
+  svg.append(svgEl("path", { class: "track", d: ARC }));
+  const share = Math.max(0, Math.min(100, model.score)) / 100;
+  svg.append(svgEl("path", {
+    class: "fill", d: ARC, "stroke-dasharray": `${ARC_LENGTH}`, "stroke-dashoffset": `${ARC_LENGTH * (1 - share)}`,
+  }));
+  // R2: the scale labels sit below the arc ends, clear of the round stroke caps.
+  for (const [x, label] of [[15, "0"], [205, "100"]]) {
+    const tick = svgEl("text", { class: "tick", x: String(x), y: "142", "text-anchor": "middle" });
+    tick.textContent = label;
+    svg.append(tick);
+  }
+  const readout = el("div", "readout");
+  const inner = el("div");
+  inner.setAttribute("role", "img");
+  inner.setAttribute("aria-label", `${model.score} / 100, ${model.statusWord}`);
+  inner.append(el("span", "num", String(model.score)), el("span", "of", "/100"), el("div", "status", model.statusWord));
+  readout.append(inner);
+  wrap.append(svg, readout);
+  const gauge = el("div", "gauge");
+  gauge.append(wrap);
+  card.append(gauge);
+
+  const split = el("div", "split");
+  for (const tile of model.tiles) split.append(pillarTile(ctx, tile));
+  card.append(split);
+  // "(96.67 × 0.4) + (84 × 0.6) → 89" (no floor brackets): Python's line from the snapshot, else the sensor's.
+  const formula = typeof ctx.snapshot?.formula === "string" ? ctx.snapshot.formula : model.formula;
+  if (formula) {
+    const foot = el("div", "foot");
+    foot.append(el("span", "formula", formula));
+    card.append(foot);
+  }
+  return card;
+}
+
+function pillarTile(ctx, tile) {
+  const state = ctx.state;
+  const box = el("div", "tile");
+  // Label above the number, "/100" never wraps away from it (SPEC r3, phone tiles).
+  box.append(el("div", "k", tile.label));
+  const value = el("div", "v", tile.score === null ? "–" : String(tile.score));
+  value.append(el("span", "of", " /100"));
+  box.append(value);
+  if (tile.rows.length === 0) {
+    box.append(el("div", "none", ctx.t("panel_no_deductions")));
+    return box;
+  }
+  const expanded = state.expanded.has(tile.pillar);
+  const shown = visibleRows(tile.rows, expanded);
+  const list = el("ul");
+  for (const row of shown.rows) {
+    const item = el("li");
+    item.append(el("span", null, row.label), el("span", row.bonus ? "p bonus" : "p", pointsLabel(row.points)));
+    list.append(item);
+  }
+  box.append(list);
+  if (tile.rows.length > TILE_ROWS) { // only a tile with more rows than fit has something to open or close
+    const toggle = el("button", "more",
+      expanded ? ctx.t("panel_less") : ctx.t("panel_more", { count: shown.more }));
+    toggle.type = "button";
+    toggle.dataset.focusKey = `more-${tile.pillar}`;
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.addEventListener("click", () => {
+      if (expanded) state.expanded.delete(tile.pillar);
+      else state.expanded.add(tile.pillar);
+      ctx.redraw();
+    });
+    box.append(toggle);
+  }
+  return box;
+}
+
+function advisorRow(ctx, row, kind, note = false) {
+  const className = note ? "row note" : "row";
+  const node = row.href ? ctx.link(className, row.href) : el("div", className);
+  if (row.href) node.dataset.focusKey = `${note ? "note" : "row"}-${row.source}`;
+  const badge = el("span", `ic ${kind}`);
+  badge.append(icon(KIND_ICON[kind] ?? SOURCE_ICON[row.source] ?? "alert"));
+  const text = el("span", "txt");
+  text.append(el("span", "tag", row.tag), document.createTextNode(row.text));
+  if (row.subtitle) text.append(el("small", null, row.subtitle));
+  node.append(badge, text);
+  // R6: notes without points carry no chip.
+  if (!note) node.append(el("span", row.bonus ? "chip bonus" : "chip", row.chip));
+  const item = el("li");
+  item.append(node);
+  return item;
+}
+
+// `helped`: "What helps most" shows the deductions, so the advisor keeps only its notes, the sensor text and the
+// sensor's name.
+function advisorCard(ctx, model, state, helped = false) {
+  const card = el("section", "card");
+  const head = el("div", "card-head");
+  head.append(el("span", "t", ctx.t("panel_advisor")), el("span", "cap", ctx.t("panel_cap_advisor")));
+  card.append(head);
+  if (helped) {
+    head.lastChild.textContent = ctx.t("panel_cap_notes");
+  } else if (model.allClear) {
+    card.append(el("div", "clear", ctx.t("panel_all_clear")));
+  } else {
+    const list = el("ul", "rows");
+    for (const row of model.advisor) list.append(advisorRow(ctx, row, rowKind(row, model.band)));
+    card.append(list);
+  }
+  if (model.notes.length) {
+    if (!helped) card.append(el("div", "section-label", ctx.t("panel_cap_notes")));
+    const list = el("ul", "rows");
+    for (const row of model.notes) list.append(advisorRow(ctx, row, "info", true));
+    card.append(list);
+  }
+  if (model.sensorText.length) {
+    const details = el("details");
+    details.open = state.sensorTextOpen === true; // stays open across redraws
+    details.addEventListener("toggle", () => {
+      state.sensorTextOpen = details.open;
+    });
+    const summary = el("summary", null, ctx.t("panel_sensor_text"));
+    summary.dataset.focusKey = "sensor-text";
+    details.append(summary);
+    for (const line of model.sensorText) details.append(el("p", null, line));
+    card.append(details);
+  }
+  const foot = el("div", "foot");
+  const sensor = el("span");
+  sensor.append(el("span", "dot"), document.createTextNode(model.entityId));
+  foot.append(sensor);
+  card.append(foot);
+  return card;
+}
+
+// --- What helps most (SPEC item 1) -------------------------------------------------------------------------------
+
+function helpCard(ctx, help, scoreBand) {
+  const card = el("section", "card");
+  const head = el("div", "card-head");
+  head.append(el("span", "t", ctx.t("panel_help_title")), el("span", "cap", ctx.t("panel_cap_help")));
+  card.append(head);
+  if (help.state === "empty") {
+    card.append(el("div", "clear", ctx.t("panel_help_empty")));
+  } else {
+    const hooks = rowHooks(ctx.redraw);
+    const kind = rowKind({ points: -1 }, scoreBand);
+    const list = el("ul", "rows");
+    for (const row of help.rows) list.append(helpRow(ctx, row, kind, hooks));
+    card.append(list);
+    if (help.together) {
+      const total = el("div", "total");
+      total.append(el("span", null, ctx.t("panel_help_together")));
+      const value = el("span", "v", `${help.together.from ?? "–"} → ${help.together.to}`);
+      value.append(el("b", null, help.together.chip));
+      total.append(value);
+      card.append(total);
+      if (help.together.blocked) card.append(el("div", "note", help.together.blocked));
+    }
+  }
+  if (help.held.length) {
+    card.append(el("div", "section-label", ctx.t("panel_cap_held")));
+    const list = el("ul", "rows");
+    for (const row of help.held) {
+      const node = el("div", "row help");
+      const badge = el("span", "ic tip");
+      badge.append(icon("bulb"));
+      const text = el("span", "txt");
+      text.append(el("span", "tag", row.tag), document.createTextNode(row.text), el("small", null, row.points));
+      node.append(badge, text, el("span", "chip", row.chip));
+      const item = el("li");
+      item.append(node);
+      list.append(item);
+    }
+    card.append(list);
+  }
+  if (help.state === "rows") card.append(el("div", "note", ctx.t("panel_help_note")));
+  return card;
+}
+
+// One row: badge, tag, text; below it the points on its pillar, "changes with load", P7's buttons, the way to fix,
+// the biggest zombie group and why it gains nothing; the gain chip on the right.
+function helpRow(ctx, row, kind, hooks) {
+  const node = el("div", "row help");
+  node.dataset.source = row.source;
+  const badge = el("span", `ic ${kind}`);
+  badge.append(icon(HELP_ICON[row.source] ?? "alert"));
+  const text = el("span", "txt");
+  text.append(el("span", "tag", row.tag), document.createTextNode(row.text));
+  const parts = [document.createTextNode(row.points)];
+  if (row.volatile) parts.push(document.createTextNode(ctx.t("panel_help_volatile")));
+  parts.push(...actionNodes(ctx, row, hooks));
+  const href = row.fix?.page ? ctx.href(row.fix.page) : row.fix?.href;
+  if (href) {
+    const link = ctx.link(null, href, row.fix.label);
+    link.dataset.focusKey = `help-${row.source}`;
+    parts.push(link);
+  }
+  if (row.group) parts.push(document.createTextNode(row.group));
+  if (row.blocked) parts.push(document.createTextNode(row.blocked));
+  const small = el("small");
+  parts.forEach((part, index) => {
+    if (index > 0) small.append(el("span", "sep"));
+    small.append(part);
+  });
+  text.append(small);
+  node.append(badge, text, el("span", row.zero ? "gain zero" : "gain", row.chip));
+  const item = el("li");
+  item.append(node);
+  return item;
+}
+
+// P7's buttons on the rows it acts on: "Install…" for the one counted update (several: the link to Settings ›
+// Updates only), "Back up now" on the backup rows. A missing module or hook gives nothing.
+function actionNodes(ctx, row, hooks) {
+  const irreversible = hooks?.irreversible;
+  if (!irreversible) return [];
+  const snapshot = ctx.snapshot;
+  let nodes = [];
+  if (row.source === "updates") {
+    const counted = (Array.isArray(snapshot?.updates) ? snapshot.updates : []).filter((item) => item.counted);
+    if (counted.length === 1) nodes = hookNodes(irreversible, "updateActions", counted[0], hookContext(ctx));
+  } else if ((row.source === "backup" || row.source === "backup_missing") && snapshot?.backup) {
+    nodes = hookNodes(irreversible, "backupActions", snapshot.backup, hookContext(ctx));
+  }
+  if (nodes.length === 0) return [];
+  const box = el("span", "acts");
+  box.append(...nodes);
+  return [box];
+}
+
+// --- Coverage (SPEC item 7) --------------------------------------------------------------------------------------
+
+function coverageCard(ctx) {
+  const model = coverageModel(ctx.snapshot, ctx.texts);
+  const card = el("section", "card");
+  const head = el("div", "card-head");
+  head.append(el("span", "t", ctx.t("panel_coverage_title")), el("span", "cap", ctx.t("panel_cap_coverage")));
+  card.append(head);
+  const grid = el("div", "cov");
+  for (const tile of model.tiles) {
+    const box = el("div", "tile-c");
+    box.dataset.check = tile.check;
+    box.title = `${tile.label}: ${tile.detail}`;
+    box.append(el("span", `d ${tile.dot}`), el("span", "lb", tile.label), el("em", null, tile.detail));
+    grid.append(box);
+  }
+  card.append(grid);
+  if (model.lines.length) {
+    const note = el("div", "note");
+    for (const line of model.lines) note.append(el("p", null, line));
+    card.append(note);
+  }
+  return card;
+}

@@ -1,0 +1,387 @@
+{
+ "format": "haghs-options/1",
+ "schema": [
+  {
+   "list": false,
+   "name": "cpu_sensor",
+   "nullable": true,
+   "required": false,
+   "section": "measurement",
+   "selector": {
+    "entity": {
+     "filter": [
+      {
+       "domain": [
+        "sensor"
+       ]
+      }
+     ],
+     "multiple": false,
+     "reorder": false
+    }
+   }
+  },
+  {
+   "list": false,
+   "name": "ram_sensor",
+   "nullable": true,
+   "required": false,
+   "section": "measurement",
+   "selector": {
+    "entity": {
+     "filter": [
+      {
+       "domain": [
+        "sensor"
+       ]
+      }
+     ],
+     "multiple": false,
+     "reorder": false
+    }
+   }
+  },
+  {
+   "default": "sd-card",
+   "list": false,
+   "name": "storage_type",
+   "nullable": false,
+   "required": true,
+   "section": "measurement",
+   "selector": {
+    "select": {
+     "custom_value": false,
+     "mode": "dropdown",
+     "multiple": false,
+     "options": [
+      "sd-card",
+      "ssd",
+      "emmc"
+     ],
+     "sort": false
+    }
+   }
+  },
+  {
+   "list": true,
+   "name": "ignore_labels",
+   "nullable": true,
+   "required": false,
+   "section": "ignore",
+   "selector": {
+    "label": {
+     "multiple": true
+    }
+   }
+  },
+  {
+   "list": true,
+   "name": "ignore_patterns",
+   "nullable": true,
+   "required": false,
+   "section": "ignore",
+   "selector": {
+    "text": {
+     "multiline": false,
+     "multiple": true
+    }
+   }
+  },
+  {
+   "list": false,
+   "name": "db_sensor",
+   "nullable": true,
+   "required": false,
+   "section": "measurement",
+   "selector": {
+    "entity": {
+     "filter": [
+      {
+       "domain": [
+        "sensor"
+       ]
+      }
+     ],
+     "multiple": false,
+     "reorder": false
+    }
+   }
+  },
+  {
+   "default": 24,
+   "list": false,
+   "name": "stale_threshold_hours",
+   "nullable": false,
+   "required": false,
+   "section": "zombies_stale",
+   "selector": {
+    "number": {
+     "max": 8760.0,
+     "min": 1.0,
+     "mode": "box",
+     "step": 1.0,
+     "unit_of_measurement": "h"
+    }
+   }
+  },
+  {
+   "list": true,
+   "name": "stale_watch_labels",
+   "nullable": false,
+   "required": false,
+   "section": "zombies_stale",
+   "selector": {
+    "label": {
+     "multiple": true
+    }
+   }
+  },
+  {
+   "list": true,
+   "name": "conditional_ignore_labels",
+   "nullable": false,
+   "required": false,
+   "section": "ignore",
+   "selector": {
+    "label": {
+     "multiple": true
+    }
+   }
+  },
+  {
+   "list": false,
+   "name": "conditional_ignore_entity",
+   "nullable": false,
+   "required": false,
+   "section": "ignore",
+   "selector": {
+    "entity": {
+     "filter": [
+      {
+       "domain": [
+        "input_boolean",
+        "switch",
+        "binary_sensor"
+       ]
+      }
+     ],
+     "multiple": false,
+     "reorder": false
+    }
+   }
+  },
+  {
+   "default": 60,
+   "list": false,
+   "name": "update_interval",
+   "nullable": false,
+   "required": false,
+   "section": "measurement",
+   "selector": {
+    "number": {
+     "max": 3600.0,
+     "min": 10.0,
+     "mode": "box",
+     "step": 1.0,
+     "unit_of_measurement": "s"
+    }
+   }
+  },
+  {
+   "default": 5,
+   "list": false,
+   "name": "zombie_grace_minutes",
+   "nullable": false,
+   "required": false,
+   "section": "zombies_stale",
+   "selector": {
+    "number": {
+     "max": 240.0,
+     "min": 1.0,
+     "mode": "box",
+     "step": 1.0,
+     "unit_of_measurement": "min"
+    }
+   }
+  },
+  {
+   "default": 60,
+   "list": false,
+   "name": "battery_grace_minutes",
+   "nullable": false,
+   "required": false,
+   "section": "zombies_stale",
+   "selector": {
+    "number": {
+     "max": 240.0,
+     "min": 1.0,
+     "mode": "box",
+     "step": 1.0,
+     "unit_of_measurement": "min"
+    }
+   }
+  },
+  {
+   "list": false,
+   "name": "backup_external_sensor",
+   "nullable": true,
+   "required": false,
+   "section": "backup",
+   "selector": {
+    "entity": {
+     "filter": [
+      {
+       "device_class": [
+        "timestamp"
+       ],
+       "domain": [
+        "sensor"
+       ]
+      },
+      {
+       "domain": [
+        "input_datetime"
+       ]
+      }
+     ],
+     "multiple": false,
+     "reorder": false
+    }
+   }
+  },
+  {
+   "default": 8,
+   "list": false,
+   "name": "backup_external_max_age_days",
+   "nullable": false,
+   "required": false,
+   "section": "backup",
+   "selector": {
+    "number": {
+     "max": 60.0,
+     "min": 1.0,
+     "mode": "box",
+     "step": 1.0,
+     "unit_of_measurement": "d"
+    }
+   }
+  },
+  {
+   "default": false,
+   "list": false,
+   "name": "backup_outside_ha",
+   "nullable": false,
+   "required": false,
+   "section": "backup",
+   "selector": {
+    "boolean": {}
+   }
+  },
+  {
+   "default": true,
+   "list": false,
+   "name": "show_panel_in_sidebar",
+   "nullable": false,
+   "required": false,
+   "section": "panel",
+   "selector": {
+    "boolean": {}
+   }
+  },
+  {
+   "list": true,
+   "name": "ignored_integration_entries",
+   "nullable": true,
+   "required": false,
+   "section": "integrations",
+   "selector": {
+    "select": {
+     "custom_value": false,
+     "mode": "dropdown",
+     "multiple": true,
+     "options": [
+      {
+       "label": "Home (haghs, haghs_entry)",
+       "value": "haghs_entry"
+      },
+      {
+       "label": "Test platform (test_platform, source_entry)",
+       "value": "source_entry"
+      }
+     ],
+     "sort": false
+    }
+   }
+  }
+ ],
+ "sections": [
+  {
+   "id": "ignore",
+   "keys": [
+    "ignore_labels",
+    "ignore_patterns",
+    "conditional_ignore_labels",
+    "conditional_ignore_entity"
+   ]
+  },
+  {
+   "id": "zombies_stale",
+   "keys": [
+    "stale_threshold_hours",
+    "stale_watch_labels",
+    "zombie_grace_minutes",
+    "battery_grace_minutes"
+   ]
+  },
+  {
+   "id": "backup",
+   "keys": [
+    "backup_external_sensor",
+    "backup_external_max_age_days",
+    "backup_outside_ha"
+   ]
+  },
+  {
+   "id": "measurement",
+   "keys": [
+    "cpu_sensor",
+    "ram_sensor",
+    "storage_type",
+    "db_sensor",
+    "update_interval"
+   ]
+  },
+  {
+   "id": "integrations",
+   "keys": [
+    "ignored_integration_entries"
+   ]
+  },
+  {
+   "id": "panel",
+   "keys": [
+    "show_panel_in_sidebar"
+   ]
+  }
+ ],
+ "values": {
+  "backup_external_max_age_days": 8,
+  "backup_external_sensor": null,
+  "backup_outside_ha": false,
+  "battery_grace_minutes": 60,
+  "conditional_ignore_entity": null,
+  "conditional_ignore_labels": [],
+  "cpu_sensor": null,
+  "db_sensor": null,
+  "ignore_labels": [],
+  "ignore_patterns": [],
+  "ignored_integration_entries": [],
+  "ram_sensor": null,
+  "show_panel_in_sidebar": true,
+  "stale_threshold_hours": 24,
+  "stale_watch_labels": [],
+  "storage_type": "sd-card",
+  "update_interval": 60,
+  "zombie_grace_minutes": 5
+ }
+}
