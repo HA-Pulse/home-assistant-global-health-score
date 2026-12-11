@@ -199,7 +199,10 @@ test("zombies: during a search a group can be closed and stays closed (review ro
 });
 
 test("zombies: one row says why, since when and whether it can be deleted (neutral chip)", () => {
-  const [item] = sample.zombies.items;
+  const [sampleItem] = sample.zombies.items;
+  // With P7 the sample's first zombie is still provided (`removable` false): no chip. A removable one gets it.
+  assert.equal(zombieRow(sampleItem, EN, "en", "UTC").removable, null);
+  const item = { ...sampleItem, removable: true, removable_reason: null };
   assert.deepEqual(zombieRow(item, EN, "en", "UTC"), {
     entityId: "light.desk_lamp", name: "light.desk_lamp", why: "integration entry not loaded",
     since: "since Dec 9, 10:00", removable: "can be deleted", item,

@@ -198,8 +198,8 @@
     "integration": "test_platform",
     "name": "sensor.lonely_sensor",
     "reason": "integration_not_loaded",
-    "removable": true,
-    "removable_reason": null,
+    "removable": false,
+    "removable_reason": "still_provided",
     "since": "2026-12-09T10:00:00+00:00"
    }
   ],

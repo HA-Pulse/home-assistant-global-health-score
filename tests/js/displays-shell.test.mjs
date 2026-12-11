@@ -207,15 +207,17 @@ test("a hook module that is not there warns, a shipped one that fails to load is
   ]);
 });
 
-test("the real imports: P4's row-actions.js ships its two hooks, P7's module is not there yet", async () => {
+test("the real imports: P4's row-actions.js and P7's row-actions-irreversible.js ship their hooks", async () => {
   resetRowHooks();
   rowHooks(() => {});
   for (let i = 0; i < 10 && rowHooks() === null; i++) await new Promise((resolve) => setTimeout(resolve, 5));
   const hooks = rowHooks();
   assert.deepEqual(Object.keys(hooks).sort(), ["irreversible", "reversible"]);
-  assert.equal(hooks.irreversible, null);
   assert.equal(typeof hooks.reversible.zombieActions, "function");
   assert.equal(typeof hooks.reversible.exclusionActions, "function");
+  for (const name of ["zombieMoreMenu", "updateActions", "backupActions"]) {
+    assert.equal(typeof hooks.irreversible[name], "function", name);
+  }
   resetRowHooks();
 });
 

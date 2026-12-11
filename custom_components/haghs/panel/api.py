@@ -15,6 +15,7 @@ import logging
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -149,9 +150,40 @@ async def ws_snapshot(
             context.entry,
             context.coordinator,
             context.log,
-            enabled=enabled_actions(hass).__contains__,
+            enabled=actions_enabled(hass, context),
         ),
     )
+
+
+def _loaded_package_modules() -> list[ModuleType]:
+    """The package modules the registration imported (this runs in the event loop, so it never imports)."""
+    found = (sys.modules.get(f"{__package__}.{name}") for name in PACKAGE_MODULES)
+    return [module for module in found if module is not None]
+
+
+def actions_enabled(hass: HomeAssistant, context: EntryContext) -> Callable[[str], bool]:
+    """The snapshot's `actions_enabled`: an action is on when its own command registered in this process
+    (`enabled_actions`, P4) and a loaded package module lists it in its `ACTIONS`.
+
+    A module may narrow that per cycle with `enabled_actions(hass, context) -> Iterable[str]` (e.g. nothing can be
+    deleted right now); one that fails there is logged and offers none of its actions, the others stay as they are.
+    """
+    registered = enabled_actions(hass)
+    enabled: set[str] = set()
+    for module in _loaded_package_modules():
+        offered = set(getattr(module, "ACTIONS", ())) & registered
+        narrow = getattr(module, "enabled_actions", None)
+        if offered and narrow is not None:
+            try:
+                offered &= set(narrow(hass, context))
+            except Exception:  # one package must not take the snapshot down
+                _LOGGER.exception(
+                    "HAGHS panel: package module %s could not tell its actions; none offered",
+                    module.__name__,
+                )
+                offered = set()
+        enabled |= offered
+    return enabled.__contains__
 
 
 class _RevWatch:

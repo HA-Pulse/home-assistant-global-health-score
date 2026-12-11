@@ -312,6 +312,73 @@ Files changed: `custom_components/haghs/panel/__init__.py`,
 `tests/js/displays.test.mjs`, `tests/js/displays-history.test.mjs`,
 `tests/js/displays-shell.test.mjs` (all new), `CHANGELOG.md`.
 
+### Panel: delete, install, back up
+
+The panel's irreversible actions, administrators only, each behind a dialog
+that shows what will happen: delete a zombie entity (only where Home
+Assistant's own rule allows it: no state, or a restored state), delete a
+device whose entities are all zombies (only when its integration allows
+removing it; entities of other integrations stay and lose only the link),
+install a pending update (with a backup first, ticked by default where the
+update offers one; live progress; a Core update needs its own confirmation)
+and start a backup with the automatic
+backup settings. New WebSocket commands `haghs/action/delete_entity`,
+`haghs/action/delete_device`, `haghs/action/install_update` and
+`haghs/action/start_backup`; without the confirmation they only return the
+preview, and a delete refuses with `changed` when the confirmed list is no
+longer current. Each call goes to Home Assistant's own API (the registries as
+HA's config pages use them, `update.install` and `backup.create_automatic`
+with the administrator's context). The action log records what was removed;
+an install or a backup stays `pending` until Home Assistant's call ends and
+is finished after a restart from the update entity or Home Assistant's backup
+entities. A backup is `ok` only when Home Assistant recorded a successful
+automatic backup after it started and `error` only when Home Assistant
+reported it as failed (its backup event); otherwise the new log result
+`unknown` shows "Result unknown" with a link to the backup page, also when
+the backup still ran after two hours.
+An install is `error` only when Home Assistant's call failed; when the new
+version does not show (within a minute, or after a restart) it is `unknown`
+with a link to the updates page, and it turns `ok` once the version shows
+later. An install or backup that was running when Home Assistant restarted
+also ends as `unknown` when the entity it waits for does not come back (the
+update entity was removed or disabled, or the backup's attempt sensor is
+disabled), instead of staying `pending`.
+The History page lists the actions of its range with the result `unknown`
+under the moves, each with its link. While the action log cannot be read,
+the four commands are refused with `log_unreadable` like every other action,
+and an install or backup is not finished into it.
+The snapshot offers each action only while it has a target in the last cycle,
+and its zombie rows (`removable`, `device_removable`) now apply the same Home
+Assistant rules the delete commands check: an entity only when no integration
+provides it (no state, or a restored one), a device only when it belongs to one
+integration that supports removing devices and is no composite device, and
+whose enabled entities all still do not work right now (one that works again
+since the last cycle keeps the device). So the menu offers exactly what the
+server accepts. The delete dialog marks a disabled entity that goes with its
+device as "disabled, deleted too".
+Scores and their rules do not change; HAGHS counts the result from the next
+cycle.
+Files changed: `custom_components/haghs/panel/actions.py`,
+`custom_components/haghs/panel/actions_irreversible.py` (new),
+`custom_components/haghs/panel/removal.py` (new),
+`custom_components/haghs/panel/api.py`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js` (new),
+`custom_components/haghs/panel/frontend/history-model.js`,
+`custom_components/haghs/panel/frontend/pages/history.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`, `docs/cards.md`,
+`tests/fixtures/panel/snapshot-*.json`,
+`tests/fixtures/panel/schema/actions.schema.json`, `tests/test_panel_shell.py`,
+`tests/test_panel_snapshot.py`, `tests/test_panel_actions_api.py`,
+`tests/js/displays.test.mjs`, `tests/js/displays-shell.test.mjs`,
+`tests/test_panel_irreversible.py` (new),
+`tests/test_panel_irreversible_updates.py` (new),
+`tests/test_panel_irreversible_log_blocked.py` (new),
+`tests/js/irreversible.test.mjs` (new), `tests/js/actions-support.mjs`,
+`CHANGELOG.md`.
+
 ### Release v2.6.0b1
 
 Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with

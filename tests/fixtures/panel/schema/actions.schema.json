@@ -65,7 +65,8 @@
        "ok",
        "refused",
        "error",
-       "pending"
+       "pending",
+       "unknown"
       ]
      },
      "error_code": {

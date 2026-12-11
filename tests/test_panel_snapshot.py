@@ -116,9 +116,13 @@ async def test_zombie_items_and_groups(hass: HomeAssistant, freezer) -> None:
     await pf.cycle(coord)
     found = snapshot.zombies(hass, coord)
     by_id = {item["entity_id"]: item for item in found["items"]}
-    assert by_id["sensor.plug_power"]["device_removable"] is True
+    # HA's own rules (P7): the source entry was never set up, so HA does not know it can remove devices.
+    assert by_id["sensor.plug_power"]["device_removable"] is False
     assert by_id["sensor.hub_status"]["device_removable"] is False  # a working entity on the device
-    assert {item["removable"] for item in found["items"]} == {True}  # its entry is not loaded
+    # The test writes a plain unavailable state (not HA's restored one): something still provides it for HA.
+    assert {(item["removable"], item["removable_reason"]) for item in found["items"]} == {
+        (False, "still_provided")
+    }
     assert [(g["name"], g["count"]) for g in found["groups"]["device"]] == [("Plug", 2), ("Hub", 1)]
 
     coord.cycle_zombies["sensor.gone"] = {"since": None, "reason": "unavailable"}

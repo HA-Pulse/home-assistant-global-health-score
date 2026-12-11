@@ -39,7 +39,12 @@ ACTION_LOG_MAX_AGE = timedelta(days=365)
 # Actions whose effect stays until it is undone: the exclusion rows they created are "set in HAGHS".
 _LASTING = {"ignore": "unignore", "disable": "enable"}
 
-Result = Literal["ok", "refused", "error", "pending"]
+# `unknown`: an action HA went on with whose outcome nobody could follow and HA did not report (a backup the panel
+# started while Home Assistant restarted, an update whose new version did not show); never written as a refusal or
+# an error.
+Result = Literal["ok", "refused", "error", "pending", "unknown"]
+# What a pending entry can end as.
+RESOLVED_RESULTS: frozenset[str] = frozenset({"ok", "error", "unknown"})
 # Fixed error codes (SPEC D.2); the panel shows a translated text per code.
 ERROR_CODES: tuple[str, ...] = (
     "not_found",
@@ -325,8 +330,45 @@ class ActionLog:
     def append(self, entry: dict[str, Any]) -> None:
         self._entries.append(entry)
         self._prune(dt_util.utcnow())
+        self._delay_save()
+
+    def _delay_save(self) -> None:
+        """Save soon, unless the log cannot be read in place: a blocked file is never written over."""
         if not self._save_blocked:
             self._store.async_delay_save(lambda: {"entries": self._entries}, 1)
+
+    def resolve(
+        self, log_id: str, result: Result, *, after: Any = None, error_code: str | None = None
+    ) -> bool:
+        """Finish a ``pending`` entry (an update install or a backup that runs on after the action returned).
+
+        Only a pending entry changes; returns whether one did. The entry keeps its id, time and ``before``. It ends
+        as ``ok``, ``error`` or ``unknown``, nothing else.
+        """
+        if result not in RESOLVED_RESULTS:
+            raise ValueError(f"A pending entry cannot end as {result!r}")
+        for entry in self._entries:
+            if entry.get("id") == log_id and entry.get("result") == "pending":
+                entry.update(result=result, after=after, error_code=error_code)
+                self._delay_save()
+                return True
+        return False
+
+    def confirm_install(self, log_id: str, *, after: Any) -> bool:
+        """Turn an update install that ended ``unknown`` into ``ok``: its entity reports the target version later
+        (a later cycle, or after a restart). The only change a finished entry can get; a backup, an ``ok``, an
+        ``error`` or any other entry stays as it is. Returns whether the entry changed.
+        """
+        for entry in self._entries:
+            if (
+                entry.get("id") == log_id
+                and entry.get("action") == "install_update"
+                and entry.get("result") == "unknown"
+            ):
+                entry.update(result="ok", after=after, error_code=None)
+                self._delay_save()
+                return True
+        return False
 
     def active_targets(self) -> set[str]:
         """Targets whose last successful lasting action (ignore, disable) was not undone afterwards."""
@@ -357,6 +399,11 @@ class ActionContext:
     after: Any = None
     undo_of: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+    # What the log records after `execute` returned: "pending" for an action HA goes on with (an update install, a
+    # backup); its command finishes the entry later with `ActionLog.resolve`.
+    result: Result = "ok"
+    # The ID of this attempt's log entry, set by the runner before `check`.
+    log_id: str | None = None
 
 
 @dataclass
@@ -451,6 +498,7 @@ async def async_run_action(
         now = dt_util.utcnow()
         record = new_record()
         log_id = record["id"]
+        context.log_id = log_id
         try:
             if context.action == "recalculate":
                 last = writes.last_recalculate
@@ -481,9 +529,12 @@ async def async_run_action(
             raise ActionError("error") from err
         if context.action == "recalculate":
             writes.last_recalculate = now
-        record.update(result="ok", before=context.before, after=context.after)
+        record.update(result=context.result, before=context.before, after=context.after)
         log.append(record)
-        _LOGGER.info("HAGHS: Panel action %s done", context.action)
+        if context.result == "pending":
+            _LOGGER.info("HAGHS: Panel action %s started", context.action)
+        else:
+            _LOGGER.info("HAGHS: Panel action %s done", context.action)
         try:
             rev: int | None = await refresh()
         except Exception:  # the write is done; the next cycle recalculates anyway
