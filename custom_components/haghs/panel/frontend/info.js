@@ -160,10 +160,22 @@ export function infoNote(short, text, label, { className = "note", key = null } 
     button.setAttribute("aria-expanded", String(open || (hovered && !wrap.classList.contains("esc"))));
     follow(note, open || hovered);
   }
+  // Whether the pointer is over the note right now: after a mouseenter, or by :hover for a note drawn under a pointer
+  // that has not moved since (mouseenter fires only on a move). Only where the device hovers; a throwing matches: no.
+  function pointerOver() {
+    if (!hovers(doc?.defaultView)) return false;
+    try {
+      return hovered || wrap.matches?.(":hover") === true;
+    } catch {
+      return false;
+    }
+  }
   function close() {
     pinned = false;
     focused = false;
-    wrap.classList.add("esc"); // also over the hover, until the pointer leaves or the button is used again
+    // Under the pointer also over the hover, until the pointer leaves or the button is used again; away from it the
+    // next hover opens the text.
+    wrap.classList.toggle("esc", pointerOver());
     sync();
   }
 
@@ -174,7 +186,7 @@ export function infoNote(short, text, label, { className = "note", key = null } 
       pinned = false;
       focused = false;
       // Under the pointer the hover would keep it open: closed, as with Escape, until the pointer leaves.
-      if (hovered) wrap.classList.add("esc");
+      if (pointerOver()) wrap.classList.add("esc");
     } else {
       pinned = true;
     }

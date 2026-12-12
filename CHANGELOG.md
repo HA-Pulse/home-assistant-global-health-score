@@ -606,6 +606,7 @@ Files changed: `custom_components/haghs/panel/frontend/info.js` (new),
 `tests/js/panel-q2-info.test.mjs` (new),
 `tests/js/panel-q2-review.test.mjs` (new),
 `tests/js/panel-q2-round2.test.mjs` (new),
+`tests/js/panel-q2-round3.test.mjs` (new),
 `tests/js/panel-q2-fixtures.mjs` (new, shared test scaffolding),
 `docs/panel.md`, `CHANGELOG.md`.
 
