@@ -1,0 +1,115 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "haghs/action/bulk events",
+ "oneOf": [
+  {
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "started"
+    },
+    "bulk_id": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{32}$"
+    },
+    "total": {
+     "type": "integer",
+     "minimum": 1
+    }
+   },
+   "required": [
+    "bulk_id",
+    "total",
+    "type"
+   ],
+   "additionalProperties": false
+  },
+  {
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "item"
+    },
+    "index": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "target": {
+     "type": "string"
+    },
+    "result": {
+     "enum": [
+      "ok",
+      "refused",
+      "error"
+     ]
+    },
+    "code": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "log_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "index",
+    "log_id",
+    "result",
+    "target",
+    "type"
+   ],
+   "additionalProperties": false
+  },
+  {
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "done"
+    },
+    "bulk_id": {
+     "type": "string"
+    },
+    "ok": {
+     "type": "integer"
+    },
+    "skipped": {
+     "type": "integer"
+    },
+    "not_run": {
+     "type": "integer"
+    },
+    "stopped": {
+     "enum": [
+      null,
+      "cancelled",
+      "incomplete",
+      "not_loaded",
+      "log_unreadable",
+      "no_ignore_label",
+      "error"
+     ]
+    },
+    "rev": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "bulk_id",
+    "not_run",
+    "ok",
+    "rev",
+    "skipped",
+    "stopped",
+    "type"
+   ],
+   "additionalProperties": false
+  }
+ ]
+}

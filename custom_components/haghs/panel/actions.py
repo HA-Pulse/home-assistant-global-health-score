@@ -12,7 +12,7 @@ import asyncio
 import logging
 import os
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
@@ -37,7 +37,8 @@ _LOGGER = logging.getLogger(__name__)
 
 ACTION_LOG_FORMAT = "haghs-actions/1"
 ACTION_LOG_VERSION = 1
-ACTION_LOG_MAX_ENTRIES = 500
+# 2000 since Q8 (Deniz 2026-12-12): a bulk run writes one entry per element (up to 100), so 500 were five runs.
+ACTION_LOG_MAX_ENTRIES = 2000
 ACTION_LOG_MAX_AGE = timedelta(days=365)
 # Actions whose effect stays until it is undone: the exclusion rows they created are "set in HAGHS".
 _LASTING = {"ignore": "unignore", "disable": "enable"}
@@ -132,7 +133,7 @@ class ActionError(Exception):
 
 
 class ActionLog:
-    """The last 500 actions of one entry, nothing older than 365 days, kept in the entry's own Store.
+    """The last 2000 actions of one entry, nothing older than 365 days, kept in the entry's own Store.
 
     A log that loads but is not one this version wrote (wrong shape or type) is never overwritten: it is renamed
     aside with the date and time, a WARNING and a repair say so, and a new log starts. A log that stays unreadable
@@ -580,3 +581,151 @@ async def async_run_action(
             )
             rev = None
         return {"ok": True, "log_id": log_id, "rev": rev}
+
+
+# --- Bulk runs (Q8) ---------------------------------------------------------------------------------------------
+
+# Refusals that skip one element of a bulk run; the run goes on (every executed element is still as shown). Every
+# other code (`incomplete`, `not_loaded`, `log_unreadable`, `no_ignore_label`, `error`) stops the run after the
+# element in hand: nothing runs on blindly.
+BULK_ELEMENT_CODES = frozenset(
+    {"not_a_zombie", "not_excluded", "not_removable", "device_disabled", "changed", "ha_refused"}
+)
+
+
+async def _run_element(
+    context: ActionContext, step: Callable[[ActionContext], Awaitable[None]]
+) -> tuple[Result, str | None]:
+    """One element of a bulk run: its result and error code, exactly as a confirmed single action logs them."""
+    try:
+        await step(context)
+    except ActionError as err:
+        return "refused", err.code
+    except (HomeAssistantError, ValueError, Unauthorized) as err:
+        _LOGGER.info("HAGHS: Home Assistant refused the panel action %s: %s", context.action, err)
+        return "refused", "ha_refused"
+    except Exception:
+        _LOGGER.exception("HAGHS: Panel action %s failed", context.action)
+        return "error", "error"
+    return "ok", None
+
+
+async def async_run_items(
+    hass: HomeAssistant,
+    *,
+    entry_id: str,
+    log: ActionLog,
+    targets: Sequence[str],
+    prepare: Callable[[str], ActionContext],
+    step: Callable[[ActionContext], Awaitable[None]],
+    loaded: Callable[[], bool],
+    refresh: Callable[[], Awaitable[int | None]],
+    accept: Callable[[], None],
+    send: Callable[[dict[str, Any]], None],
+    cancelled: Callable[[], bool],
+) -> dict[str, Any]:
+    """Run one confirmed bulk run (Q8): the gate of `async_run_action`, then every element in the given order.
+
+    Before anything: ``log_unreadable`` while the log cannot be read, ``busy`` while another write of the entry runs
+    (both raised as `ActionError`, nothing checked, written or logged). Then the entry's write lock is held for the
+    whole run, so singles, Recalculate and a second run answer ``busy`` meanwhile. `accept` confirms the run (the
+    subscription's result), `send` gets the events ``started``, ``item`` per element and ``done``. Per element:
+    `prepare` builds its context (action, target, ``undo_of``), `step` checks it against the live state, compares its
+    hash and executes it; one log entry per attempted element with the run's ``bulk_id``. A code of
+    `BULK_ELEMENT_CODES` skips the element, any other stops the run after it; a cancel (`cancelled`), an entry that is
+    no longer loaded (`loaded`) or a log that became unreadable stops before the next element. Elements not attempted
+    are ``not_run`` and not logged. One `refresh` at the end (none when the entry was unloaded). Returns the ``done``
+    event.
+    """
+    if log.blocked and not await log.async_try_unblock():
+        _LOGGER.info("HAGHS: Panel bulk run refused (log_unreadable)")
+        raise ActionError("log_unreadable")
+    writes = _writes(hass, entry_id)
+    if writes.lock.locked():
+        _LOGGER.info("HAGHS: Panel bulk run refused (busy)")
+        raise ActionError("busy")
+    async with writes.lock:
+        bulk_id = uuid.uuid4().hex
+        accept()
+        send({"type": "started", "bulk_id": bulk_id, "total": len(targets)})
+        done = skipped = attempted = 0
+        stopped: str | None = None
+        for index, target in enumerate(targets):
+            if cancelled():
+                stopped = "cancelled"
+            elif not loaded():
+                stopped = "not_loaded"
+            elif log.blocked:
+                stopped = "log_unreadable"
+            if stopped is not None:
+                break
+            context = prepare(target)
+            record = {
+                "id": uuid.uuid4().hex,
+                "ts": dt_util.utcnow().isoformat(),
+                "user_id": context.user_id,
+                "action": context.action,
+                "target": context.target,
+                "before": None,
+                "after": None,
+                "result": "pending",
+                "error_code": None,
+                "undo_of": context.undo_of,
+                "bulk_id": bulk_id,
+            }
+            context.log_id = record["id"]
+            result, code = await _run_element(context, step)
+            attempted += 1
+            record.update(
+                action=context.action,
+                result=result,
+                error_code=code,
+                before=context.before,
+                after=context.after if result == "ok" else None,
+            )
+            log.append(record)
+            if result == "ok":
+                done += 1
+            else:
+                skipped += 1
+            send(
+                {
+                    "type": "item",
+                    "index": index,
+                    "target": target,
+                    "result": result,
+                    "code": code,
+                    "log_id": record["id"],
+                }
+            )
+            if code is not None and code not in BULK_ELEMENT_CODES:
+                stopped = code
+                break
+            await asyncio.sleep(
+                0
+            )  # an unsubscribe or a closed connection gets its turn between elements
+        rev: int | None = None
+        if attempted and stopped != "not_loaded":
+            try:
+                rev = await refresh()
+            except Exception:  # the writes are done; the next cycle recalculates anyway
+                _LOGGER.exception("HAGHS: Recalculation after the panel bulk run failed")
+        _LOGGER.info(
+            "HAGHS: Panel bulk run %s: %s ok, %s skipped, %s not run%s",
+            bulk_id,
+            done,
+            skipped,
+            len(targets) - attempted,
+            f", stopped ({stopped})" if stopped else "",
+        )
+        finished = {
+            "type": "done",
+            "bulk_id": bulk_id,
+            "ok": done,
+            "skipped": skipped,
+            "not_run": len(targets) - attempted,
+            "stopped": stopped,
+            "rev": rev,
+        }
+        send(finished)
+        return finished

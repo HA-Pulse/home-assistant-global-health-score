@@ -105,7 +105,7 @@ Assistant's entity settings make. Only administrators can run them.
   calculates again, so the page shows the new score at once. An Ignore that adds a new ignore label reloads the
   entry instead; the dialog says so and the page updates after the reload.
 - **Action log:** every confirmed action, also a refused or failed one, is kept in the entry's action log (the last
-  500, at most one year; removed with the entry). Opening a dialog (the preview) is not logged. The Excluded list
+  2000, at most one year; removed with the entry). Opening a dialog (the preview) is not logged. The Excluded list
   marks rows set in HAGHS.
 - **A damaged action log:** a log that is no valid JSON (for example after an unclean shutdown) is handled by Home
   Assistant itself: it renames the file to `haghs.actions.<entry id>.corrupt.<time>`, raises its own repair and
@@ -135,6 +135,46 @@ Without `confirm: true` a write changes nothing and answers `{"ok": false, "code
 
 With these commands the snapshot's `actions_enabled` turns on `recalculate`, `ignore`, `unignore`, `disable` and
 `enable`.
+
+### Select several
+
+The Zombies and Excluded lists can act on several rows at once, as Home Assistant's own entity table does.
+**Select** in the filter row starts the selection: each row gets a checkbox, the row buttons hide and a bar shows
+the count with the actions. **×** in the bar, **Select** again or Escape in the list ends it and clears the
+selection. The selection is never kept (not per page change, not per entry).
+
+- **What you act on is what you see.** The checkbox in the bar selects every row the current search and filter
+  match, also in closed groups, in the order shown; a group's checkbox selects its matching rows ("3 of 7 selected"
+  on a closed group). A search or filter that hides a selected row unselects it, and the bar says so; so does a new
+  calculation that takes a row off the list.
+- **Zombies:** Ignore, Disable and Delete entities. **Excluded:** Undo (removes the row's ignore label or enables
+  the entity, per row), only on rows of exactly one entity that the single Undo or Enable offers; the other rows
+  keep their link and get no checkbox.
+- **At most 100 per run**, Delete 25. With more matching rows, the first 100 in the order shown are selected and the
+  bar says the rest comes after this run.
+- **One dialog per run.** It lists what changes and what is skipped and why (no longer a zombie, changed since,
+  not removable, device disabled). Ignore and Disable show the gain of the whole selection, computed with the score
+  formula itself; Undo says how many count as zombies again and how many integrations Home Assistant reloads
+  (about 30 seconds after the last change, once per integration; one that cannot reload needs a restart). The bulk
+  delete shows the single delete's message for all of them (what is removed, why HAGHS reports them, that it
+  cannot be undone, the tick before the button) and offers **Disable instead**; it shows no gain.
+- **Each one checked again.** The run checks every entity again right before it changes it, with the same checks as
+  a single action; one that changed since the dialog is skipped, the others run. The dialog shows the progress
+  ("2 of 5 done"); **Stop after this one** finishes the entity in hand and changes nothing more. A lost
+  connection (a closed browser tab, for example) stops the run the same way. A run stops by itself when the calculation becomes incomplete, the entry is no longer
+  loaded or the action log cannot be read.
+- **The result** shows how many were changed and the new score. After Ignore or Disable, **Undo these** opens the
+  Undo dialog for exactly the entities of that run that are still excluded by it; later the Excluded list does the
+  same (Select, Undo). Skipped and not-run rows stay selected, so you can check them. A delete cannot be undone.
+- **One entry per entity** in the action log, as a single action, with the run's `bulk_id`. HAGHS calculates once at
+  the end of a run, not per entity. Devices are deleted one at a time from the row's **More ▾** menu.
+
+| Command | Parameters | Result |
+|---|---|---|
+| `haghs/action/bulk_preview` | `action` (`ignore`, `disable`, `undo`, `delete_entity`), `targets` (1 to 100 entity IDs, Delete 25) or `undo_of_bulk` (a run's `bulk_id`, with `undo`), `label_id` (optional) | what the dialog shows (`haghs-bulk-preview/1`): `eligible` (each with its `expected` hash), `skipped` (code, reason), `gain`, `would_count`, `reload_integrations`, `restart_needed`, `delete`, `confirm`, `limit`; changes nothing |
+| `haghs/action/bulk` | `action`, `items` (`target` and `expected` from the preview), `label_id` (optional), `confirm` (`true`; `"delete"` for Delete) | a subscription: `started` (`bulk_id`, `total`), one `item` per entity (`result` `ok`, `refused` or `error`, `code`, `log_id`), `done` (`ok`, `skipped`, `not_run`, `stopped`, `rev`); unsubscribing stops after the entity in hand |
+
+With these commands the snapshot's `actions_enabled` turns on `bulk`; each bulk action also needs its single action.
 
 ## Settings
 

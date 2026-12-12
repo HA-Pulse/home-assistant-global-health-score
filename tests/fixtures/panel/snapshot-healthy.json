@@ -1,5 +1,6 @@
 {
  "actions_enabled": {
+  "bulk": false,
   "delete_device": false,
   "delete_entity": false,
   "disable": false,

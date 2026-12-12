@@ -673,6 +673,46 @@ Files changed: `custom_components/haghs/panel/frontend/displays.js`,
 `tests/js/panel-q4*.test.mjs` (new, among them `tests/js/panel-q4-rebase.test.mjs`),
 `docs/panel.md`, `CHANGELOG.md`.
 
+### Panel: select several zombies or exclusions
+
+The Zombies and Excluded lists get a Select mode: checkboxes, a bar with the
+count and the bulk actions, "select all" for exactly the rows the search and
+filter match (also in closed groups), at most 100 per run and 25 for Delete.
+Zombies: Ignore, Disable and Delete entities; Excluded: Undo for rows of one
+entity. One dialog per run lists what changes and what is skipped; Ignore and
+Disable show the gain of the whole selection from the score formula, Undo the
+integrations Home Assistant reloads, the bulk delete the single delete's
+message without a gain. The run checks each entity again right before it
+changes it, shows its progress, can stop after the entity in hand and ends
+with the new score and "Undo these" for Ignore and Disable. Each entity gets
+its own action-log entry with the run's `bulk_id`, HAGHS calculates once per
+run, and the action log keeps the last 2000 entries instead of 500. Devices
+are still deleted one at a time. New admin-only WebSocket commands
+`haghs/action/bulk_preview` and `haghs/action/bulk` (a subscription);
+snapshot `actions_enabled.bulk`. Scoring, counting and sensor attributes stay
+as they are.
+Files changed: `custom_components/haghs/panel/actions.py`,
+`custom_components/haghs/panel/actions_api.py`,
+`custom_components/haghs/panel/actions_bulk.py` (new),
+`custom_components/haghs/panel/api.py`,
+`custom_components/haghs/panel/history.py`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/frontend/bulk-dialog.js` (new),
+`custom_components/haghs/panel/frontend/bulk-page.js` (new),
+`custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
+`custom_components/haghs/panel/frontend/pages/zombies.js`,
+`custom_components/haghs/panel/frontend/row-actions-bulk.js` (new),
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
+`custom_components/haghs/panel/frontend/row-hooks.js`,
+`custom_components/haghs/panel/frontend/selection.js` (new),
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/fixtures/panel/` (schemas and regenerated snapshots),
+`tests/test_panel_q8_bulk.py` (new), `tests/test_panel_q8_support.py` (new),
+`tests/js/panel-q8-bulk.test.mjs` (new), `tests/js/panel-q8-fixtures.mjs` (new),
+`docs/panel.md`, `CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with

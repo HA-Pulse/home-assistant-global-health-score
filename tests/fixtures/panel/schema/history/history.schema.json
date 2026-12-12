@@ -146,6 +146,9 @@
        "pending",
        null
       ]
+     },
+     "bulk_id": {
+      "type": "string"
      }
     },
     "required": [

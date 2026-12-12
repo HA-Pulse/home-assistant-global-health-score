@@ -1,0 +1,89 @@
+// HAGHS panel, Q8: what the Zombies and Excluded pages share for selecting several rows. `bulkPage(ctx, page,
+// state)` is null unless the snapshot turns bulk actions on (`actions_enabled.bulk`) and the optional module
+// `row-actions-bulk.js` is loaded with an action for this page: the page then draws exactly as without Q8. Otherwise
+// it holds the page's selection (per entry, not kept) and draws the Select button, the checkboxes and the bar.
+import { el } from "./dom.js";
+import { bulkHooks, hookContext } from "./row-hooks.js";
+import { createSelection, limitOf, matchingKeys, prune, setMode } from "./selection.js";
+
+export function bulkPage(ctx, page, state) {
+  if (ctx.snapshot?.actions_enabled?.bulk !== true) return null;
+  const module = bulkHooks(ctx.redraw);
+  const offered = module?.offeredActions?.(ctx.snapshot, page) ?? [];
+  if (!module || offered.length === 0) return null;
+  const entryId = ctx.entry?.entry_id ?? null;
+  if (!state.selection || state.bulkEntry !== entryId) {
+    state.selection = createSelection();
+    state.bulkEntry = entryId;
+  }
+  const selection = state.selection;
+  const t = (key, values) => ctx.t(key, values);
+  const limit = limitOf(offered[0]);
+  let keys = [];
+  const redraw = () => ctx.redraw();
+
+  const run = async (action, targets) => {
+    await module.runBulk(hookContext(ctx), {
+      action, targets,
+      onFinished: (result) => {
+        // The skipped and not-run rows stay selected, so the admin can check them.
+        selection.ids = new Set(module.remainingTargets(result));
+        selection.focusCount = true;
+        redraw();
+      },
+    });
+    selection.focusCount = true;
+    redraw();
+  };
+
+  return {
+    on: selection.on,
+    selection,
+    selectButton: () => module.selectButton(ctx, selection, (on) => {
+      setMode(selection, on);
+      redraw();
+    }),
+    // The matching selectable keys (display order) of the current filter; drops selected rows that left them.
+    match(rows) {
+      keys = matchingKeys(page, rows);
+      const removed = prune(selection, keys);
+      if (removed > 0) {
+        selection.announce = t(`panel_bulk_pruned_${removed === 1 ? "one" : "other"}`, { count: removed });
+      }
+      return keys;
+    },
+    bar(query) {
+      const announce = selection.announce ?? null;
+      selection.announce = null;
+      const bar = module.selectionBar(ctx, {
+        selection, keys, query, offered, announce,
+        onChange: redraw,
+        onLeave: () => {
+          setMode(selection, false);
+          redraw();
+        },
+        onRun: (action, targets) => {
+          void run(action, targets);
+        },
+      });
+      if (selection.focusCount) {
+        selection.focusCount = false;
+        const count = bar.querySelector?.('[data-focus-key="bulk-count"]');
+        queueMicrotask(() => count?.focus?.());
+      }
+      return bar;
+    },
+    rowCheck: (key, name) => module.rowCheck(ctx, { selection, key, name, keys, limit, onChange: redraw }),
+    groupCheck: (groupKeys, name, open, id) => module.groupCheck(ctx, {
+      selection, keys: groupKeys.filter((key) => keys.includes(key)), name, id, open, limit, onChange: redraw,
+    }),
+    // A row that cannot be selected keeps its place next to the checkboxes.
+    spacer: () => el("span", "bulk-check"),
+    // Escape in the list leaves the selection mode (a dialog is in its own root and keeps its Escape).
+    keydown(event) {
+      if (event.key !== "Escape" || !selection.on) return;
+      setMode(selection, false);
+      redraw();
+    },
+  };
+}

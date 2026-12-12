@@ -5,13 +5,16 @@
 // setting links to the place where it is changed (device, area, integration, the settings; SPEC §14 decision 3).
 // A search field (#290) narrows every row of the snapshot by name, entity ID, device or integration, together with
 // the chosen filter. An integration matches by its domain, the frontend's own title and the title the Zombies page
-// heads its groups with (integration-names.js).
+// heads its groups with (integration-names.js). Q8: "Select" picks several single-entity exclusions for one bulk
+// Undo (bulk-page.js); link rows keep their link and get no checkbox.
+import { bulkPage } from "../bulk-page.js";
 import { el } from "../dom.js";
 import { PAGE_SIZE, excludedView, settingsLink } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { integrationTitles } from "../integration-names.js";
 import { integrationNames, rowDomains, searchField } from "../list-filter.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
+import { selectable } from "../selection.js";
 import { available as settingsAvailable } from "./settings.js";
 import { locale } from "./zombies.js";
 
@@ -41,6 +44,7 @@ export function render(ctx) {
   const names = (domain) => [titles[domain] ?? null, localized(domain)];
   const view = () => excludedView(ctx.snapshot, ctx.texts, state, settingsHref, names);
   const model = view();
+  const bulk = bulkPage(ctx, "excluded", state);
   const page = el("div", "page");
   page.append(el("style", null, DISPLAY_STYLES));
   const card = el("section", "card");
@@ -79,26 +83,43 @@ export function render(ctx) {
     onInput: (value) => {
       state.query = value;
       state.shown = PAGE_SIZE;
-      body.replaceChildren(...listNodes(ctx, view(), state, hooks, hookCtx));
+      const next = view();
+      if (selecting) {
+        selecting.match(next.matching);
+        const fresh = selecting.bar(state.query);
+        bar.replaceWith(fresh);
+        bar = fresh;
+      }
+      body.replaceChildren(...listNodes(ctx, next, state, hooks, hookCtx, selecting));
     },
   });
   filters.append(seg, search);
+  if (bulk) filters.append(bulk.selectButton());
   card.append(filters);
-  body.append(...listNodes(ctx, model, state, hooks, hookCtx));
+  const selecting = bulk?.on ? bulk : null;
+  let bar = null;
+  if (selecting) {
+    card.classList.add("selecting");
+    card.addEventListener("keydown", (event) => selecting.keydown(event));
+    selecting.match(model.matching);
+    bar = selecting.bar(state.query);
+    card.append(bar);
+  }
+  body.append(...listNodes(ctx, model, state, hooks, hookCtx, selecting));
   card.append(body);
   if (model.truncated) card.append(el("div", "note", model.truncated));
   page.append(card);
   return page;
 }
 
-function listNodes(ctx, model, state, hooks, hookCtx) {
+function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
   if (model.beyond) return [el("div", "clear", model.beyond)];
   if (model.noMatch) return [el("div", "clear", model.noMatchText)];
   const nodes = [];
   for (const section of model.sections) {
     nodes.push(el("div", "section-label", section.tag));
     const list = el("ul", "rows");
-    for (const row of section.rows) list.append(rowNode(ctx, row, hooks, hookCtx));
+    for (const row of section.rows) list.append(rowNode(ctx, row, hooks, hookCtx, bulk));
     nodes.push(list);
   }
   if (model.more > 0) {
@@ -114,9 +135,16 @@ function listNodes(ctx, model, state, hooks, hookCtx) {
   return nodes;
 }
 
-function rowNode(ctx, row, hooks, hookCtx) {
+function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
   const node = el("div", "xrow");
   node.dataset.kind = row.row.kind;
+  const check = bulk && selectable("excluded", row.row);
+  if (bulk) {
+    // Selection mode: a checkbox for one entity's own exclusion, its place kept for a link row.
+    node.classList.add("sel");
+    if (check && bulk.selection.ids.has(row.row.entity_id)) node.classList.add("on");
+    node.append(check ? bulk.rowCheck(row.row.entity_id, row.name) : bulk.spacer());
+  }
   const text = el("div", "txt");
   text.append(document.createTextNode(row.name));
   if (row.id && row.id !== row.name) text.append(el("span", "why", row.id));
@@ -126,7 +154,9 @@ function rowNode(ctx, row, hooks, hookCtx) {
   text.append(small);
   node.append(text);
   let actions = [];
-  if (row.undo.kind === "button") {
+  if (row.undo.kind === "button" && bulk) {
+    actions = []; // the row's own buttons hide while rows are selected
+  } else if (row.undo.kind === "button") {
     actions = hookNodes(hooks?.reversible, "exclusionActions", row.row, hookCtx);
   } else if (row.undo.kind === "link") {
     const link = ctx.link(null, row.undo.href, row.undo.label);

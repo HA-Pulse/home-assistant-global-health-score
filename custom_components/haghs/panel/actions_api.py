@@ -138,12 +138,13 @@ def _would_count(
     )
 
 
-def _gain(coord: HaghsDataUpdateCoordinator) -> dict[str, Any] | None:
-    """What one zombie less brings (the score formula itself); None without complete inputs."""
+def _gain(coord: HaghsDataUpdateCoordinator, count: int = 1) -> dict[str, Any] | None:
+    """What `count` zombies less bring (the score formula itself, as the group chip); None without complete
+    inputs. One for the single dialogs, the eligible count for a bulk preview (Q8): never a sum of single gains."""
     inputs = coord.score_inputs
     if not inputs.complete:
         return None
-    change = Change.zombie_subset(1)
+    change = Change.zombie_subset(count)
     found = gain(inputs, change)
     return {
         "points": found.points,
