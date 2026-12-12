@@ -146,7 +146,7 @@ test("the 100 line is always a tick, counted down from 100 (3-5)", () => {
   assert.deepEqual(yAxis([33]).ticks, [20, 40, 60, 80, 100]);
   assert.deepEqual(yAxis([35]).ticks, [20, 40, 60, 80, 100]);
   assert.deepEqual(yAxis([55]).ticks, [50, 60, 70, 80, 90, 100]);
-  assert.deepEqual(yAxis([97]).ticks, [90, 100]);
+  assert.deepEqual(yAxis([97]).ticks, [90, 95, 100]);
   assert.deepEqual(yAxis([0]).ticks, [0, 20, 40, 60, 80, 100]);
   for (let lowest = 0; lowest <= 100; lowest += 1) {
     const { ticks, low } = yAxis([lowest, 100]);

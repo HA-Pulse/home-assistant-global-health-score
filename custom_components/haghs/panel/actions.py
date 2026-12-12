@@ -150,6 +150,9 @@ class ActionLog:
             hass, ACTION_LOG_VERSION, action_log_key(entry_id)
         )
         self._entries: list[dict[str, Any]] = []
+        # When this run wrote each entry's result (entry id -> time), in memory only: the panel history matches an
+        # action to the first cycle that started after it finished (``ts`` is when it started).
+        self.written_at: dict[str, datetime] = {}
         self._loaded = False
         # The file stays unreadable where it is: never write into it or over it, refuse every action.
         self._save_blocked = False
@@ -331,9 +334,17 @@ class ActionLog:
         return {"format": ACTION_LOG_FORMAT, "entries": self.entries()}
 
     def append(self, entry: dict[str, Any]) -> None:
+        now = dt_util.utcnow()
         self._entries.append(entry)
-        self._prune(dt_util.utcnow())
+        self._prune(now)
+        self._note_written(entry.get("id"), now)
         self._delay_save()
+
+    def _note_written(self, log_id: Any, now: datetime) -> None:
+        if isinstance(log_id, str):
+            self.written_at[log_id] = now
+        kept = {entry.get("id") for entry in self._entries}
+        self.written_at = {key: when for key, when in self.written_at.items() if key in kept}
 
     def _delay_save(self) -> None:
         """Save soon, unless the log cannot be read in place: a blocked file is never written over."""
@@ -353,6 +364,7 @@ class ActionLog:
         for entry in self._entries:
             if entry.get("id") == log_id and entry.get("result") == "pending":
                 entry.update(result=result, after=after, error_code=error_code)
+                self._note_written(log_id, dt_util.utcnow())
                 self._delay_save()
                 return True
         return False

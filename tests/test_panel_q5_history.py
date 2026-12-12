@@ -74,20 +74,23 @@ def at(minutes: float) -> str:
 async def test_a_volatile_move_is_recorded_once_it_held_longer_than_10_minutes(
     hass: HomeAssistant, source: str
 ) -> None:
-    """The move is recorded at the first cycle more than 10 minutes after it began, with that cycle's score and
-    reasons (RED on dev: every cycle with another score was a move at once)."""
+    """The move is recorded at the first cycle more than 10 minutes after its value began, with that cycle's score
+    and reasons; another value starts the 10 minutes again (round 2, D) (RED on dev: every cycle with another score
+    was a move at once)."""
     found = await fresh(hass)
     found.observe(cycle(0, 90, {source: (-1, None)}), SETTLED, excluded=False)
     assert found.observe(cycle(1, 89, {source: (-2, None)}), SETTLED, excluded=False) is False
+    # 88 is another value: its own 10 minutes start at minute 6.
     assert found.observe(cycle(6, 88, {source: (-3, None)}), SETTLED, excluded=False) is False
+    assert found.observe(cycle(12, 88, {source: (-3, None)}), SETTLED, excluded=False) is False
     # Exactly 10 minutes: not longer yet.
-    assert found.observe(cycle(11, 88, {source: (-3, None)}), SETTLED, excluded=False) is False
+    assert found.observe(cycle(16, 88, {source: (-3, None)}), SETTLED, excluded=False) is False
     assert found.moves == []
-    assert found.observe(cycle(12, 87, {source: (-4, None)}), SETTLED, excluded=False) is True
-    assert summary(found) == [("move", at(12), 90, 87, [source])]
+    assert found.observe(cycle(17, 88, {source: (-3, None)}), SETTLED, excluded=False) is True
+    assert summary(found) == [("move", at(17), 90, 88, [source])]
     assert found.moves[0]["reasons"][0]["before"] == -1
-    assert found.moves[0]["reasons"][0]["after"] == -4
-    assert [point["global"] for point in found.points] == [90, 87]
+    assert found.moves[0]["reasons"][0]["after"] == -3
+    assert [point["global"] for point in found.points] == [90, 88]
     assert found.runtime.pending_since is None
 
 

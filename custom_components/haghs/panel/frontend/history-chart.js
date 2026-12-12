@@ -14,6 +14,8 @@ const DAY = 86_400_000;
 const HOUR = 3_600_000;
 // The shortest axis of a history that has just started (its first point a moment ago).
 const MIN_SPAN = HOUR;
+// The room the now/today label needs at the right edge (viewBox units).
+const END_GAP = 40;
 const ACTION_LABELS = {
   recalculate: "panel_recalculate",
   ignore: "panel_action_ignore",
@@ -36,6 +38,8 @@ function time(value) {
 
 // One formatter per locale, time zone and options: building one is costly, a year view needs thousands of dates.
 const FORMATTERS = new Map();
+// The time zones already reported as unknown: one warning per zone, not per date.
+const WARNED_ZONES = new Set();
 
 function formatter(locale, timeZone, options) {
   const cacheKey = `${locale || "en"}|${timeZone ?? ""}|${JSON.stringify(options)}`;
@@ -46,7 +50,11 @@ function formatter(locale, timeZone, options) {
       found = new Intl.DateTimeFormat(locale || "en", { ...options, timeZone: zone });
       break;
     } catch {
-      // an unknown time zone or locale: the browser's
+      // an unknown time zone or locale: the browser's, said once per zone
+      if (zone !== undefined && !WARNED_ZONES.has(zone)) {
+        WARNED_ZONES.add(zone);
+        console.warn(`HAGHS history: unknown time zone "${zone}", the browser's time zone is used`);
+      }
     }
   }
   found ??= new Intl.DateTimeFormat("en", options);
@@ -127,11 +135,12 @@ export function dayGroups(rows, now, locale = "en", timeZone = undefined) {
 
 // --- The chart --------------------------------------------------------------------------------------------------------
 
-// The y axis: from a multiple of `step` below the lowest value up to 100, which is always a tick (3-5).
+// The y axis: from a multiple of `step` below the lowest value up to 100, which is always a tick (3-5), and never fewer
+// than three ticks (step 5 for a range of 10).
 export function yAxis(values) {
   const lowest = Math.min(...values, 100);
   const rough = Math.max(0, Math.floor((lowest - 2) / 10) * 10);
-  const step = 100 - rough > 50 ? 20 : 10;
+  const step = 100 - rough > 50 ? 20 : 100 - rough > 10 ? 10 : 5;
   const low = Math.max(0, 100 - Math.ceil((100 - rough) / step) * step);
   const ticks = [];
   for (let v = 100; v >= low; v -= step) ticks.unshift(v);
@@ -253,13 +262,20 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
   // Labels under the axis: the start (or the hint), the middle on a wide chart, now/today.
   const labelOf = (t) => dateLabel(t, locale, timeZone, { clock: days === 1, year: crossesYear });
   const hint = since !== null ? format(texts, "panel_history_since", { date: labelOf(since) }) : null;
-  const xLabels = [{ x: left, text: hint ?? labelOf(start), anchor: "start" }];
+  // The hint stands under the first point. That is the left edge unless the axis was widened to MIN_SPAN; then it
+  // ends at the point once the point lies in the right half, and the middle label gives way to it.
+  const hintX = since !== null && !daily ? xTime(since) : left;
+  const hintEnds = hintX > (left + right) / 2;
+  const xLabels = [{ x: hintX, text: hint ?? labelOf(start), anchor: hintEnds ? "end" : "start" }];
   const middle = labelOf((start + now) / 2);
   // The middle label only on a wide chart, and only when it says something the ends do not.
-  if (width > 400 && middle !== labelOf(start) && middle !== labelOf(now)) {
+  if (hintX === left && width > 400 && middle !== labelOf(start) && middle !== labelOf(now)) {
     xLabels.push({ x: (left + right) / 2, text: middle, anchor: "middle" });
   }
-  xLabels.push({ x: right, text: format(texts, days === 1 ? "panel_history_now" : "panel_history_today"), anchor: "end" });
+  // now/today, unless the hint already ends right there (a first point in the last minutes).
+  if (right - hintX >= END_GAP) {
+    xLabels.push({ x: right, text: format(texts, days === 1 ? "panel_history_now" : "panel_history_today"), anchor: "end" });
+  }
 
   const all = daily ? values : pts.map((point) => point.v);
   const summary = format(texts, "panel_history_summary", {

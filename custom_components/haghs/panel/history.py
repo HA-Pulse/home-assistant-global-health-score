@@ -7,8 +7,8 @@ per-source difference of `score_deductions` as its reasons and a kind:
 - ``exclusion``: a rise while entities that were zombies or counted updates in the cycle before are now excluded
   (label, pattern, disabled by the user: the entity itself, or its device or config entry disabled by the user), or
   an Ignore/Disable in the panel that this cycle is the first to show: an action is used up by the first complete
-  cycle that ends after it, moved or not; only one logged after the last cycle had started (too late for it) may mark
-  the next one, and one that came with a recorded move never marks another: "rise by excluding", the devices are still offline. A device or entry that Home Assistant
+  cycle that started after its result was written, moved or not (one that finished while a cycle was computing may
+  mark the next one), and one that classified a recorded move never marks another: "rise by excluding", the devices are still offline. A device or entry that Home Assistant
   or an integration disabled is no exclusion: that rise is a plain move;
 - ``setting``: the entry's options changed since the cycle before (panel or options flow; the reload marks it);
 - ``move``: anything else.
@@ -231,6 +231,8 @@ class _Runtime:
     used_actions: frozenset[str] = frozenset()
     # Since when the score stays away from the last point for volatile reasons only (not recorded yet).
     pending_since: datetime | None = None
+    # The score the pending move waits at: another value starts the 10 minutes again.
+    pending_score: int | None = None
     # The first complete cycle this process saw: actions are matched from there on, never from a stored point (an
     # action before the restart was already reflected, or not, before it).
     first_cycle_at: datetime | None = None
@@ -398,18 +400,19 @@ class EntryHistory:
                 # shows in the reasons of the next move.
                 runtime.setting_pending = False
                 # Away for volatile reasons only: equal for the history; the difference waits like any other.
-                runtime.pending_since = (
-                    cycle.t if volatile and cycle.score != last["global"] else None
-                )
+                waits = volatile and cycle.score != last["global"]
+                runtime.pending_since = cycle.t if waits else None
+                runtime.pending_score = cycle.score if waits else None
                 return self._done(cycle)
         if cycle.score != last["global"]:
             if volatile:
-                if runtime.pending_since is None:
-                    runtime.pending_since = cycle.t
+                if runtime.pending_since is None or runtime.pending_score != cycle.score:
+                    # A new value (or direction) waits its own 10 minutes: only a value that held is recorded.
+                    runtime.pending_since, runtime.pending_score = cycle.t, cycle.score
                 if cycle.t - runtime.pending_since <= DEBOUNCE:
                     self._seen(cycle)
                     return False  # not stable yet: a flip back before DEBOUNCE records nothing
-            runtime.pending_since = None
+            runtime.pending_since = runtime.pending_score = None
             self._append_move(
                 {
                     "t": _iso(cycle.t),
@@ -422,12 +425,22 @@ class EntryHistory:
             )
             self._add_point(cycle)
             runtime.setting_pending = False
-            # The actions this move came with never mark another one.
-            runtime.used_actions |= {a["id"] for a in done if isinstance(a.get("id"), str)}
+            # The actions that classified this move never mark another one; an action this move did not classify (a
+            # fall while an Ignore waits for its rise) stays.
+            used = (
+                _EXCLUDING_ACTIONS
+                if kind == "exclusion"
+                else _SETTING_ACTIONS
+                if kind == "setting"
+                else ()
+            )
+            runtime.used_actions |= {
+                a["id"] for a in done if isinstance(a.get("id"), str) and a.get("action") in used
+            }
             return self._done(cycle)
         # Back at the last point: a pending volatile move is over without a record. A settings change that did not
         # move the score is over with this result.
-        runtime.pending_since = None
+        runtime.pending_since = runtime.pending_score = None
         runtime.setting_pending = False
         last_t = _parse(last["t"])
         if last_t is None or cycle.t - last_t >= KEEP_ALIVE:
@@ -595,12 +608,21 @@ def _device_disabled_by_user(hass: HomeAssistant, entity_entry: er.RegistryEntry
     )
 
 
+def _finished(log: ActionLog, entry: Mapping[str, Any]) -> datetime | None:
+    """When the action's result was written in this run (it ran from ``ts`` until then), else its ``ts``."""
+    written = getattr(log, "written_at", None)
+    when = written.get(entry.get("id")) if isinstance(written, dict) else None
+    return when if isinstance(when, datetime) else _parse(entry.get("ts"))
+
+
 def _actions_since(log: ActionLog | None, since: datetime | None) -> list[dict[str, Any]]:
+    """The log entries whose result was written after ``since`` (a cycle that started before the result was written
+    may not show it)."""
     if log is None or since is None:
         return []
     result = []
     for entry in log.entries():
-        when = _parse(entry.get("ts"))
+        when = _finished(log, entry)
         if when is not None and when > since:
             result.append(entry)
     return result
@@ -629,9 +651,9 @@ def _async_observe(
         previous = runtime.previous_counted or frozenset()
         gone = (previous | runtime.gone_while_settling) - cycle.counted
         excluded = any(_excluded_now(hass, coord, entity_id) for entity_id in gone)
-        # Actions logged after the last taken cycle started (the ones before it were used up by it, moved or not; one
-        # logged while it was computing may still show only now), without those that already came with a recorded
-        # move; the first cycle of a run takes none (an Ignore or options change before the restart was already
+        # Actions whose result was written after the last taken cycle started (the ones before it were used up by it,
+        # moved or not; one finished while it was computing may still show only now), without those that already
+        # classified a recorded move; the first cycle of a run takes none (an Ignore or options change before the restart was already
         # reflected, or not, by the results before it).
         since = runtime.last_started_at or runtime.first_cycle_at
         window = _actions_since(_loaded_log(hass, history.entry_id), since)
