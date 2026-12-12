@@ -634,8 +634,9 @@ async def async_run_items(
     hash and executes it; one log entry per attempted element with the run's ``bulk_id``. A code of
     `BULK_ELEMENT_CODES` skips the element, any other stops the run after it; a cancel (`cancelled`), an entry that is
     no longer loaded (`loaded`) or a log that became unreadable stops before the next element. Elements not attempted
-    are ``not_run`` and not logged. One `refresh` at the end (none when the entry was unloaded). Returns the ``done``
-    event.
+    are ``not_run`` and not logged. An unexpected error (also in `prepare`) stops the run with ``error``. One
+    `refresh` at the end (none when the entry was unloaded or nothing was attempted). `done` is always sent; returns
+    it.
     """
     if log.blocked and not await log.async_try_unblock():
         _LOGGER.info("HAGHS: Panel bulk run refused (log_unreadable)")
@@ -650,60 +651,66 @@ async def async_run_items(
         send({"type": "started", "bulk_id": bulk_id, "total": len(targets)})
         done = skipped = attempted = 0
         stopped: str | None = None
-        for index, target in enumerate(targets):
-            if cancelled():
-                stopped = "cancelled"
-            elif not loaded():
-                stopped = "not_loaded"
-            elif log.blocked:
-                stopped = "log_unreadable"
-            if stopped is not None:
-                break
-            context = prepare(target)
-            record = {
-                "id": uuid.uuid4().hex,
-                "ts": dt_util.utcnow().isoformat(),
-                "user_id": context.user_id,
-                "action": context.action,
-                "target": context.target,
-                "before": None,
-                "after": None,
-                "result": "pending",
-                "error_code": None,
-                "undo_of": context.undo_of,
-                "bulk_id": bulk_id,
-            }
-            context.log_id = record["id"]
-            result, code = await _run_element(context, step)
-            attempted += 1
-            record.update(
-                action=context.action,
-                result=result,
-                error_code=code,
-                before=context.before,
-                after=context.after if result == "ok" else None,
-            )
-            log.append(record)
-            if result == "ok":
-                done += 1
-            else:
-                skipped += 1
-            send(
-                {
-                    "type": "item",
-                    "index": index,
-                    "target": target,
-                    "result": result,
-                    "code": code,
-                    "log_id": record["id"],
+        try:
+            for index, target in enumerate(targets):
+                if cancelled():
+                    stopped = "cancelled"
+                elif not loaded():
+                    stopped = "not_loaded"
+                elif log.blocked:
+                    stopped = "log_unreadable"
+                if stopped is not None:
+                    break
+                context = prepare(target)
+                record = {
+                    "id": uuid.uuid4().hex,
+                    "ts": dt_util.utcnow().isoformat(),
+                    "user_id": context.user_id,
+                    "action": context.action,
+                    "target": context.target,
+                    "before": None,
+                    "after": None,
+                    "result": "pending",
+                    "error_code": None,
+                    "undo_of": context.undo_of,
+                    "bulk_id": bulk_id,
                 }
-            )
-            if code is not None and code not in BULK_ELEMENT_CODES:
-                stopped = code
-                break
-            await asyncio.sleep(
-                0
-            )  # an unsubscribe or a closed connection gets its turn between elements
+                context.log_id = record["id"]
+                result, code = await _run_element(context, step)
+                attempted += 1
+                record.update(
+                    action=context.action,
+                    result=result,
+                    error_code=code,
+                    before=context.before,
+                    after=context.after if result == "ok" else None,
+                )
+                log.append(record)
+                if result == "ok":
+                    done += 1
+                else:
+                    skipped += 1
+                send(
+                    {
+                        "type": "item",
+                        "index": index,
+                        "target": target,
+                        "result": result,
+                        "code": code,
+                        "log_id": record["id"],
+                    }
+                )
+                if code is not None and code not in BULK_ELEMENT_CODES:
+                    stopped = code
+                    break
+                await asyncio.sleep(
+                    0
+                )  # an unsubscribe or a closed connection gets its turn between elements
+        except Exception:  # whatever broke, the run ends with its refresh and `done`
+            # An element whose context could not be built (prepare) or a failure between the elements: nothing
+            # more runs, the element is not logged (it has no context), the client still gets `done`.
+            _LOGGER.exception("HAGHS: Panel bulk run %s stopped by an unexpected error", bulk_id)
+            stopped = "error"
         rev: int | None = None
         if attempted and stopped != "not_loaded":
             try:

@@ -24,15 +24,18 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+from collections import deque
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+import attr
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util.hass_dict import HassKey
 
 from . import actions, api
 from .actions import ActionContext, ActionError, ActionLog
@@ -71,17 +74,32 @@ _SINGLE: dict[str, type[_Action]] = {
 }
 
 
+# The runs of this Home Assistant session that changed something, per entry (their message's fingerprint): the
+# same run message once more (a client that subscribes anew after a reconnect) is refused, never run again.
+DATA_RUNS_DONE: HassKey[dict[str, deque[str]]] = HassKey("haghs_panel_bulk_runs_done")
+_RUNS_KEPT = 50
+
+
+def run_fingerprint(msg: dict[str, Any]) -> str:
+    """What makes a run message the same run: action, label, undo_of_bulk and the items with their hashes."""
+    items = sorted((item["target"], item["expected"]) for item in msg["items"])
+    parts = [msg["action"], msg.get("label_id"), msg.get("undo_of_bulk"), items]
+    return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest()
+
+
 def limit_of(action: str) -> int:
     return DELETE_LIMIT if action == "delete_entity" else LIMIT
 
 
 def element_hash(action: str, reg_entry: er.RegistryEntry, label_id: str | None = None) -> str:
-    """`expected` of one reversible element: sha256 of what its action depends on (as P7's `digest`)."""
+    """`expected` of one reversible element: sha256 of what its action depends on (as P7's `digest`). Ignore and
+    Unignore include the label they write, so a changed ignore label between preview and run is `changed`."""
     disabled_by = reg_entry.disabled_by.value if reg_entry.disabled_by is not None else None
-    parts: list[Any] = {
-        "ignore": [action, reg_entry.entity_id, sorted(reg_entry.labels)],
-        "unignore": [action, reg_entry.entity_id, label_id, sorted(reg_entry.labels)],
-    }.get(action, [action, reg_entry.entity_id, disabled_by])
+    parts: list[Any] = (
+        [action, reg_entry.entity_id, label_id, sorted(reg_entry.labels)]
+        if action in ("ignore", "unignore")
+        else [action, reg_entry.entity_id, disabled_by]
+    )
     return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -98,8 +116,29 @@ def _undo_kind(
     raise ActionError("not_excluded")
 
 
+# One element of a finished Ignore or Disable run, for its undo: the single undo action, the run's own label
+# (Ignore) and the log id it undoes.
+type _RunRecord = tuple[str, str | None, str]
+
+
+def _run_records(log: ActionLog, bulk_id: str) -> dict[str, _RunRecord]:
+    """The ok Ignore and Disable elements of the run `bulk_id`, by target: what undoes each of them."""
+    found: dict[str, _RunRecord] = {}
+    for record in log.entries():
+        if (
+            record.get("bulk_id") == bulk_id
+            and record.get("result") == "ok"
+            and record.get("action") in ("ignore", "disable")
+        ):
+            undo = "unignore" if record["action"] == "ignore" else "enable"
+            label = actions.record_label(record) if undo == "unignore" else None
+            found[str(record.get("target"))] = (undo, label, str(record.get("id")))
+    return found
+
+
 class _Bulk:
-    """One bulk preview or run of one entry: the per-element context, check and execute."""
+    """One bulk preview or run of one entry: the per-element context, check and execute. With `undo_of` (the
+    records of one run, `_run_records`) an Undo takes back exactly that run: the run's own label, its log ids."""
 
     def __init__(
         self,
@@ -110,7 +149,9 @@ class _Bulk:
         action: str,
         user_id: str | None,
         label_id: str | None,
+        undo_of: dict[str, _RunRecord] | None = None,
     ) -> None:
+        self.undo_of = undo_of
         self.hass = hass
         self.entry = entry
         self.coord = coord
@@ -122,6 +163,16 @@ class _Bulk:
     def prepare(self, target: str) -> ActionContext:
         """The element's context as a single command builds it: its action, label and `undo_of`."""
         action, label_id = self.action, self.label_id
+        if action == "undo" and self.undo_of is not None:
+            undo, label, record_id = self.undo_of.get(target, ("unignore", None, ""))
+            params = {"label_id": label} if label is not None else {}
+            return ActionContext(
+                action=undo,
+                target=target,
+                user_id=self.user_id,
+                params=params,
+                undo_of=record_id or None,
+            )
         if action == "undo":
             try:
                 action, label_id = _undo_kind(self.hass, self.coord, target)
@@ -148,6 +199,8 @@ class _Bulk:
             plan = entity_plan(self.hass, self.coord, target)
             context.extra["plan"] = plan
             return plan.expected
+        if self.undo_of is not None:
+            return await self._check_undo_of(context)
         if self.action == "undo" and _undo_kind(self.hass, self.coord, target)[0] != context.action:
             raise ActionError("not_excluded")
         if context.action == "unignore" and "label_id" not in context.params:
@@ -160,7 +213,39 @@ class _Bulk:
         reg_entry = er.async_get(self.hass).async_get(target)
         if reg_entry is None:
             raise ActionError("changed")
-        return element_hash(context.action, reg_entry, context.params.get("label_id"))
+        return element_hash(
+            context.action, reg_entry, context.extra.get("label_id", context.params.get("label_id"))
+        )
+
+    async def _check_undo_of(self, context: ActionContext) -> str:
+        """Undo of one run's element: its record must still be the element's last lasting action. Unignore removes
+        the run's own label, never another ignore label HAGHS reports first; Enable is the single's check."""
+        target = str(context.target)
+        found = self.undo_of.get(target) if self.undo_of is not None else None
+        if found is None:
+            raise ActionError("not_excluded")
+        undo, label, record_id = found
+        if _last_lasting(self.log, _UNDO_OF[undo], target, label) != record_id:
+            raise ActionError("not_excluded")
+        runner = _SINGLE[undo](self.hass, self.entry, self.coord, self.log, context)
+        if undo == "enable":
+            await runner.check(context)
+        else:
+            reg_entry = er.async_get(self.hass).async_get(target)
+            if reg_entry is None or label is None or label not in reg_entry.labels:
+                raise ActionError("not_excluded")
+            without = attr.evolve(reg_entry, labels=set(reg_entry.labels) - {label})
+            context.extra.update(
+                where=_where(self.hass, reg_entry),
+                label_id=label,
+                remaining=self.coord.exclusion_for(target, without),
+            )
+            context.before = {"labels": sorted(reg_entry.labels)}
+        context.extra["runner"] = runner
+        reg_entry = er.async_get(self.hass).async_get(target)
+        if reg_entry is None:
+            raise ActionError("changed")
+        return element_hash(undo, reg_entry, label)
 
     async def execute(self, context: ActionContext) -> None:
         if context.action == "delete_entity":
@@ -212,22 +297,9 @@ def _skipped(hass: HomeAssistant, target: str, code: str, reason: str | None) ->
 
 
 def _undo_targets(log: ActionLog, bulk_id: str) -> list[tuple[str, bool]]:
-    """The elements of a finished Ignore or Disable run, in its order, and whether that run's entry is still the
-    element's last lasting action (else it was undone or replaced since: `not_excluded`)."""
-    found: list[tuple[str, bool]] = []
-    for record in log.entries():
-        if (
-            record.get("bulk_id") != bulk_id
-            or record.get("result") != "ok"
-            or record.get("action") not in ("ignore", "disable")
-        ):
-            continue
-        target = str(record.get("target"))
-        label = actions.record_label(record) if record.get("action") == "ignore" else None
-        found.append(
-            (target, _last_lasting(log, record["action"], target, label) == record.get("id"))
-        )
-    return found
+    """The elements of a finished Ignore or Disable run, in its order (the check refuses those undone or replaced
+    since with `not_excluded`)."""
+    return [(target, True) for target in _run_records(log, bulk_id)]
 
 
 async def _preview(bulk: _Bulk, targets: list[tuple[str, bool]]) -> dict[str, Any]:
@@ -285,6 +357,7 @@ def _bulk_for(
 ) -> _Bulk:
     coord = found.coordinator
     assert coord is not None  # async_entry_context requires a loaded entry
+    undo_of_bulk = msg.get("undo_of_bulk")
     return _Bulk(
         hass,
         found.entry,
@@ -293,6 +366,7 @@ def _bulk_for(
         msg["action"],
         connection.user.id if connection.user is not None else None,
         msg.get("label_id"),
+        _run_records(found.log, undo_of_bulk) if undo_of_bulk is not None else None,
     )
 
 
@@ -382,6 +456,7 @@ async def ws_bulk_preview(
             vol.Length(min=1, max=LIMIT),
         ),
         vol.Optional("label_id"): cv.string,
+        vol.Optional("undo_of_bulk"): cv.string,
         vol.Optional("confirm", default=False): vol.Any(bool, str),
     }
 )
@@ -403,6 +478,9 @@ async def ws_bulk(
         connection.subscriptions.pop(msg["id"], None)
         connection.send_error(msg["id"], code, message)
 
+    if "undo_of_bulk" in msg and msg["action"] != "undo":
+        refuse(websocket_api.ERR_INVALID_FORMAT, "undo_of_bulk only with undo")
+        return
     found = await api.async_entry_context(hass, connection, msg)
     if found is None:
         connection.subscriptions.pop(msg["id"], None)
@@ -416,6 +494,13 @@ async def ws_bulk(
     wanted = CONFIRM_DELETE if msg["action"] == "delete_entity" else True
     if msg["confirm"] != wanted:
         refuse("confirm_required", "confirm_required")
+        return
+    runs_done = hass.data.setdefault(DATA_RUNS_DONE, {}).setdefault(
+        found.entry.entry_id, deque(maxlen=_RUNS_KEPT)
+    )
+    fingerprint = run_fingerprint(msg)
+    if fingerprint in runs_done:
+        refuse("changed", "This run already ran; ask for a new preview")
         return
     bulk = _bulk_for(hass, connection, msg, found)
     if (refusal := _no_label_refusal(bulk)) is not None:
@@ -440,7 +525,7 @@ async def ws_bulk(
         connection.send_message(websocket_api.event_message(msg["id"], event))
 
     try:
-        await actions.async_run_items(
+        finished = await actions.async_run_items(
             hass,
             entry_id=found.entry.entry_id,
             log=found.log,
@@ -453,10 +538,16 @@ async def ws_bulk(
             send=send,
             cancelled=stop.is_set,
         )
+        if finished["ok"]:
+            runs_done.append(fingerprint)
     except ActionError as err:
         if accepted:  # never after the start: the runner reports through its events
             raise
         refuse(err.code, err.message or err.code)
+    finally:
+        # The run is over: the subscription ends with it, so a message sent again (a client that subscribes anew
+        # after a reconnect) is a new command that needs its own confirmation, never this run going on.
+        connection.subscriptions.pop(msg["id"], None)
 
 
 COMMANDS: tuple[Callable[..., Any], ...] = (ws_bulk_preview, ws_bulk)

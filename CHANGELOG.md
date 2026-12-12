@@ -713,7 +713,8 @@ Files changed: `custom_components/haghs/panel/actions.py`,
 `tests/fixtures/panel/` (schemas and regenerated snapshots),
 `tests/test_panel_q8_bulk.py` (new), `tests/test_panel_q8_support.py` (new),
 `tests/js/panel-q8-bulk.test.mjs` (new), `tests/js/panel-q8-fixtures.mjs` (new),
-`tests/js/panel-q8-history.test.mjs` (new),
+`tests/js/panel-q8-history.test.mjs` (new), `tests/test_panel_q8_review.py` (new),
+`tests/js/panel-q8-review.test.mjs` (new),
 `docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2

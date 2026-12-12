@@ -17,7 +17,7 @@ import {
 } from "./selection.js";
 import { EN } from "./texts.js";
 import { format, isDarkColor } from "./view-model.js";
-import { SNAPSHOT } from "./ws.js";
+import { SNAPSHOT, refreshTimeout } from "./ws.js";
 
 export { offeredActions };
 export const COMMANDS = Object.freeze({ preview: "haghs/action/bulk_preview", run: "haghs/action/bulk" });
@@ -43,7 +43,7 @@ function plural(t, base, count, values = {}) {
 
 // Why an element was skipped, in the panel's words (Home Assistant's reason for not_removable and ha_refused).
 export function skipText(row, t) {
-  return irreversibleError({ t }, { code: row.code, message: row.reason ?? row.code });
+  return irreversibleError({ t }, { code: row.code, message: row.reason ?? undefined });
 }
 
 // What the preview dialog of Ignore, Disable and Undo shows (no DOM). The gain is the server's for the whole
@@ -118,7 +118,10 @@ export function deleteContent(ctx, preview) {
   };
 }
 
-// The progress of a run from its events: started, item (per element), done, and the panel's own "cancelled".
+// The progress of a run from its events: started, item (per element), done, and the panel's own "cancelled" after
+// Stop. `cancelled` carries what the action log says about the element that was in hand (`settled`: target ->
+// result) and whether the run is known to be over (`final`): an element in hand that the log does not name is
+// "not run" once the run is over, else "unknown" (the panel could not find out in time).
 export function progressState(eligible) {
   return {
     bulkId: null, total: eligible.length, ok: 0, skipped: 0, done: false, stopped: null, rev: null,
@@ -144,7 +147,19 @@ export function reduceProgress(state, event) {
     next.stopped = event.type === "cancelled" ? "cancelled" : event.stopped ?? null;
     next.rev = event.rev ?? null;
     if (event.bulk_id) next.bulkId = event.bulk_id;
-    for (const row of rows) if (row.status === "waiting" || row.status === "working") row.status = "not_run";
+    const settled = event.settled ?? {};
+    for (const row of rows) {
+      if (row.status === "working" && event.type === "cancelled" && settled[row.target]) {
+        const ok = settled[row.target] === "ok";
+        row.status = ok ? "ok" : "skipped";
+        next.ok += ok ? 1 : 0;
+        next.skipped += ok ? 0 : 1;
+      } else if (row.status === "working" && event.type === "cancelled" && event.final === false) {
+        row.status = "unknown";
+      } else if (row.status === "waiting" || row.status === "working") {
+        row.status = "not_run";
+      }
+    }
   }
   return next;
 }
@@ -296,7 +311,9 @@ export function selectionBar(ctx, { selection, keys, query, offered, announce, o
   const t = textOf(ctx);
   const selected = keys.filter((key) => selection.ids.has(key)).length;
   const words = barText(t, {
-    selected, total: keys.length, query, capped: keys.length > limitOf("ignore"), limit: limitOf("ignore"), offered,
+    selected, total: keys.length, query, limit: limitOf("ignore"), offered,
+    // "First 100 of N": only while the selection is full and more rows match.
+    capped: selected >= limitOf("ignore") && keys.length > limitOf("ignore"),
   });
   const bar = el("div", "bulk-bar");
   bar.setAttribute("role", "toolbar");
@@ -347,9 +364,10 @@ function darkOf(ctx) {
 
 function subscribeOf(ctx) {
   if (typeof ctx?.subscribe === "function") return ctx.subscribe;
+  // Never subscribed again after a reconnect: that would send the confirmed run once more.
   return (message, onEvent) => ctx.hass.connection.subscribeMessage(onEvent, {
     ...message, entry_id: ctx.entry?.entry_id ?? ctx.entryId,
-  });
+  }, { resubscribe: false });
 }
 
 function errorOf(error, t) {
@@ -445,7 +463,9 @@ function confirmPreview(ctx, handle, preview) {
     handle.done.then(() => resolve(null));
     handle.buttons.replaceChildren(
       dialogButton(handle, t("panel_cancel"), null, () => handle.close()),
-      dialogButton(handle, content.confirm, "primary", () => resolve(select ? { label_id: select.value } : {})),
+      // Ignore always names the label the preview showed: the run never takes another one.
+      dialogButton(handle, content.confirm, "primary", () => resolve(select ? { label_id: select.value }
+        : preview.label?.label_id ? { label_id: preview.label.label_id } : {})),
     );
   });
 }
@@ -483,13 +503,49 @@ function confirmDelete(ctx, handle, preview, targets, onFinished) {
   });
 }
 
+const LIST = "haghs/history/list";
+
+// After Stop: how the elements in hand ended, from the action log (`haghs/history/list`, the run's `bulk_id`).
+// Waits until the log names them or a newer result than `startRev` shows the run is over (its one refresh), at
+// most `refreshTimeout(ctx)`; then {settled, final: false}. Without a known rev it reads the log once.
+export async function settleInHand(ctx, bulkId, targets, startRev, ended = () => false) {
+  const settled = {};
+  if (!bulkId || targets.length === 0) return { settled, final: true };
+  const deadline = Date.now() + refreshTimeout(ctx);
+  const pause = typeof ctx?.stopPollMs === "number" ? ctx.stopPollMs : 500;
+  for (;;) {
+    let rev = null;
+    if (startRev !== null) {
+      try {
+        rev = (await ctx.call(SNAPSHOT))?.rev ?? null;
+      } catch {
+        rev = null;
+      }
+    }
+    try {
+      const actions = (await ctx.call(LIST, { days: 7 }))?.actions;
+      for (const record of Array.isArray(actions) ? actions : []) {
+        if (record?.bulk_id === bulkId && targets.includes(record.target) && record.result !== "pending") {
+          settled[record.target] = record.result;
+        }
+      }
+    } catch {
+      // the log could not be read this time
+    }
+    if (targets.every((target) => settled[target]) || startRev === null) return { settled, final: true };
+    if (typeof rev === "number" && rev > startRev) return { settled, final: true };
+    if (ended() || Date.now() >= deadline) return { settled, final: false };
+    await new Promise((resolve) => setTimeout(resolve, pause));
+  }
+}
+
 // Subscribes to the run and shows its progress until `done` (or the panel's own Stop). Resolves with the state.
 function follow(ctx, handle, preview, extra) {
   const t = textOf(ctx);
   const action = preview.action;
   let state = progressState(preview.eligible);
   handle.busy = true;
-  handle.heading.textContent = t(`panel_bulk_running_${action}`, { count: state.total });
+  handle.heading.textContent = plural(t, `panel_bulk_running_${action}`, state.total);
   const counts = handle.node("div", "counts");
   const done = handle.node("span", null, "");
   done.setAttribute("aria-live", "polite");
@@ -523,6 +579,7 @@ function follow(ctx, handle, preview, extra) {
       draw();
       resolve(state);
     };
+    const startRev = typeof ctx.snapshot?.rev === "number" ? ctx.snapshot.rev : null;
     const stop = dialogButton(handle, t("panel_bulk_stop"), null, async () => {
       stop.disabled = true;
       try {
@@ -530,7 +587,12 @@ function follow(ctx, handle, preview, extra) {
       } catch {
         // a closed connection ends the run on the server the same way
       }
-      end({ type: "cancelled" });
+      if (ended) return;
+      // The server finishes the element in hand; its events after the unsubscribe do not reach the panel, so the
+      // action log says how it ended.
+      const inHand = state.rows.filter((row) => row.status === "working").map((row) => row.target);
+      const found = await settleInHand(ctx, state.bulkId, inHand, startRev, () => ended);
+      end({ type: "cancelled", ...found });
     });
     handle.buttons.replaceChildren(stop);
     const message = {
@@ -538,12 +600,15 @@ function follow(ctx, handle, preview, extra) {
       action,
       items: preview.eligible.map((row) => ({ target: row.entity_id, expected: row.expected })),
       confirm: preview.confirm,
+      ...(preview.undo_of_bulk ? { undo_of_bulk: preview.undo_of_bulk } : {}),
       ...extra,
     };
     unsubscribe = Promise.resolve(subscribeOf(ctx)(message, (event) => {
       if (ended) return;
       if (event?.type === "done") {
         end(event);
+        // The run is over: end the subscription too (the server already ended its side).
+        Promise.resolve(unsubscribe).then((unsub) => unsub?.()).catch(() => {});
         return;
       }
       state = reduceProgress(state, event);

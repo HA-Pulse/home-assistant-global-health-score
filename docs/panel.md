@@ -160,11 +160,14 @@ selection. The selection is never kept (not per page change, not per entry).
   cannot be undone, the tick before the button) and offers **Disable instead**; it shows no gain.
 - **Each one checked again.** The run checks every entity again right before it changes it, with the same checks as
   a single action; one that changed since the dialog is skipped, the others run. The dialog shows the progress
-  ("2 of 5 done"); **Stop after this one** finishes the entity in hand and changes nothing more. A lost
-  connection (a closed browser tab, for example) stops the run the same way. A run stops by itself when the calculation becomes incomplete, the entry is no longer
-  loaded or the action log cannot be read.
+  ("2 of 5 done"); **Stop after this one** finishes the entity in hand and changes nothing more; the result
+  shows how that entity ended as the action log has it ("unknown" when the panel cannot read it within 15 seconds).
+  A lost connection (a closed browser tab, for example) stops the run the same way. A run stops by itself when the
+  calculation becomes incomplete, the entry is no longer loaded or the action log cannot be read. A run that ended
+  never starts again from the same message (also not after a reconnect): every run needs its own dialog.
 - **The result** shows how many were changed and the new score. After Ignore or Disable, **Undo these** opens the
-  Undo dialog for exactly the entities of that run that are still excluded by it; later the Excluded list does the
+  Undo dialog for exactly the entities of that run that are still excluded by it (after Ignore it removes the label
+  that run added, never another ignore label on the entity); later the Excluded list does the
   same (Select, Undo). Skipped and not-run rows stay selected, so you can check them. A delete cannot be undone.
 - **One entry per entity** in the action log, as a single action, with the run's `bulk_id`. HAGHS calculates once at
   the end of a run, not per entity. Devices are deleted one at a time from the row's **More ▾** menu.
@@ -172,7 +175,7 @@ selection. The selection is never kept (not per page change, not per entry).
 | Command | Parameters | Result |
 |---|---|---|
 | `haghs/action/bulk_preview` | `action` (`ignore`, `disable`, `undo`, `delete_entity`), `targets` (1 to 100 entity IDs, Delete 25) or `undo_of_bulk` (a run's `bulk_id`, with `undo`), `label_id` (optional) | what the dialog shows (`haghs-bulk-preview/1`): `eligible` (each with its `expected` hash), `skipped` (code, reason), `gain`, `would_count`, `reload_integrations`, `restart_needed`, `delete`, `confirm`, `limit`; changes nothing |
-| `haghs/action/bulk` | `action`, `items` (`target` and `expected` from the preview), `label_id` (optional), `confirm` (`true`; `"delete"` for Delete) | a subscription: `started` (`bulk_id`, `total`), one `item` per entity (`result` `ok`, `refused` or `error`, `code`, `log_id`), `done` (`ok`, `skipped`, `not_run`, `stopped`, `rev`); unsubscribing stops after the entity in hand |
+| `haghs/action/bulk` | `action`, `items` (`target` and `expected` from the preview), `label_id` (optional; the panel sends the previewed one), `undo_of_bulk` (with `undo`, from the preview), `confirm` (`true`; `"delete"` for Delete) | a subscription: `started` (`bulk_id`, `total`), one `item` per entity (`result` `ok`, `refused` or `error`, `code`, `log_id`), `done` (`ok`, `skipped`, `not_run`, `stopped`, `rev`); unsubscribing stops after the entity in hand |
 
 With these commands the snapshot's `actions_enabled` turns on `bulk`; each bulk action also needs its single action.
 
