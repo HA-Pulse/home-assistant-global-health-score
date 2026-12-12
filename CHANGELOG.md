@@ -888,7 +888,8 @@ history records and how the History page draws it change. A move caused only by
 CPU, RAM or I/O is recorded once the same value held for longer than 10 minutes
 (a new value starts the wait again, a flip back records nothing, a restart drops
 a waiting one; a load score that keeps changing is recorded after one hour away
-from the last point), so a busy host no longer fills
+from the last point; a move no source explains while only the hardware pillar
+moved, a load flicker below the shown rounding, waits the same), so a busy host no longer fills
 the 500 moves in hours; everything else is recorded at once. An Ignore or Disable
 counts from when its result was written (one written while a calculation is
 running can already mark that calculation's move; the coordinator now notes when
@@ -917,7 +918,7 @@ Files changed: `custom_components/haghs/panel/history.py`,
 `tests/test_panel_q5_history_r1.py` (new), `tests/js/panel-q5-history.test.mjs` (new),
 `tests/js/panel-q5-history-r1.test.mjs` (new),
 `tests/test_panel_q5_history_r2.py` (new), `tests/js/panel-q5-history-r2.test.mjs` (new),
-`tests/test_panel_q5_history_r3.py` (new).
+`tests/test_panel_q5_history_r3.py` (new), `tests/test_panel_q5_history_r4.py` (new).
 
 ## v2.5.0 - 2026-12-03
 

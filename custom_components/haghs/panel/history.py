@@ -189,6 +189,20 @@ def volatile_only(found: Iterable[Mapping[str, Any]]) -> bool:
     return bool(sources) and sources <= VOLATILE_SOURCES
 
 
+def _hardware_flicker(
+    found: Iterable[Mapping[str, Any]], cycle: Cycle, last: Mapping[str, Any]
+) -> bool:
+    """A move no source explains (each shows the points it showed before) while the application pillar stayed:
+    the hardware pillar's load moved below the shown rounding across an integer of the global score. It waits like
+    a load move, so a flicker around a boundary never fills the history."""
+    sources = {reason["source"] for reason in found} - FORMULA_SOURCES
+    return (
+        not sources
+        and cycle.application == last["application"]
+        and cycle.hardware != last["hardware"]
+    )
+
+
 def options_hash(entry: ConfigEntry) -> str:
     """A fingerprint of the entry's settings (data and options as the coordinator reads them)."""
     merged = {**entry.data, **entry.options}
@@ -387,7 +401,9 @@ class EntryHistory:
         done = [a for a in actions if a.get("result") == "ok"]
         kind = self._kind(cycle, last, done, excluded=excluded)
         found = reasons(self._baseline, cycle.deductions)
-        volatile = kind == "move" and volatile_only(found)
+        volatile = kind == "move" and (
+            volatile_only(found) or _hardware_flicker(found, cycle, last)
+        )
         if runtime.restart_pending:
             if cycle.t < settling.until:
                 return False  # still settling after the start: nothing is recorded meanwhile
