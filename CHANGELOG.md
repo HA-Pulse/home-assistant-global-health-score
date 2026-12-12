@@ -623,7 +623,8 @@ view) Copy now focuses a hidden read-only field (16px, so iOS does not zoom),
 selects its whole text with `setSelectionRange` and copies, then tries a
 Range selection if the browser refuses; focus and scroll position come back.
 If both fail, the card shows the whole file in a text field with
-**Select all** to copy it by hand. **Back** on the export page leads to the
+**Select all** to copy it by hand; redraws leave that field in place, so its
+scroll position and selection stay. **Back** on the export page leads to the
 page it was opened from, the same step as the browser's or the app's back
 button. The CSV preview hint says "rows" and counts rows (a name with a line
 break is one row, as in a spreadsheet); the report's still says "lines". The
@@ -637,7 +638,8 @@ Files changed: `custom_components/haghs/panel/frontend/pages/export.js`,
 `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/*.json`,
 `tests/js/panel-q7-copy.test.mjs` (new), `tests/js/panel-q7-page.test.mjs`
-(new), `docs/panel.md`, `CHANGELOG.md`.
+(new), `tests/js/panel-q7-keep.test.mjs` (new), `docs/panel.md`,
+`CHANGELOG.md`.
 
 ### Release v2.6.0b2
 

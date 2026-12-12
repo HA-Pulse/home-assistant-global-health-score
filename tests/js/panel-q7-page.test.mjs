@@ -24,7 +24,20 @@ function fakeNode(tag) {
     isFakeNode: true, tag, children: [], attributes: {}, dataset: {}, listeners: {}, textContent: "", className: "",
     style: { setProperty() {} },
   };
-  node.append = (...nodes) => node.children.push(...nodes);
+  // Children with a parent, as patchChildren (dom.js) uses them: a node that goes in elsewhere leaves its old parent.
+  node.parent = null;
+  Object.defineProperty(node, "childNodes", { get: () => node.children });
+  node.insertBefore = (child, before) => {
+    child.remove?.();
+    const at = before === null ? node.children.length : node.children.indexOf(before);
+    node.children.splice(at, 0, child);
+    child.parent = node;
+  };
+  node.append = (...nodes) => nodes.forEach((child) => node.insertBefore(child, null));
+  node.remove = () => {
+    if (node.parent) node.parent.children.splice(node.parent.children.indexOf(node), 1);
+    node.parent = null;
+  };
   node.setAttribute = (name, value) => Object.assign(node.attributes, { [name]: value });
   node.addEventListener = (name, fn) => Object.assign(node.listeners, { [name]: fn });
   node.texts = () => [node.textContent, ...childNodes(node).flatMap((child) => child.texts())].filter(Boolean);

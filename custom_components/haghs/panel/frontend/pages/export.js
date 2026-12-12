@@ -3,7 +3,7 @@
 // on this device: Copy puts them on the clipboard, Download saves them. Names are anonymized unless the switch of
 // the card is off. Back (top left) leads to the page the export page was opened from. The logic lives in
 // export-model.js; this module only draws.
-import { el, icon } from "../dom.js";
+import { el, icon, patchChildren } from "../dom.js";
 import {
   KINDS, copyText, csvEmpty, cycleOf, downloadFile, errorText, exportState, isLoading, load, manualText, markCopied,
   needsLoad, preview, ready, retry, selectAll, waitForSnapshot,
@@ -63,13 +63,27 @@ export function render(ctx) {
       });
     }
   }
-  const page = el("div", "page");
-  const grid = el("div", "export-grid");
-  grid.append(card(ctx, "report", state.slots.report), card(ctx, "csv", state.slots.csv));
-  page.append(el("style", null, STYLE));
-  if (ctx.back) page.append(backLink(ctx));
-  page.append(grid);
-  return page;
+  const top = [el("style", null, STYLE), ...(ctx.back ? [backLink(ctx)] : [])];
+  const cards = [card(ctx, "report", state.slots.report), card(ctx, "csv", state.slots.csv)];
+  if (!Object.values(state.slots).some(showsArea)) {
+    state.kept = null;
+    const page = el("div", "page");
+    const grid = el("div", "export-grid");
+    grid.append(...cards);
+    page.append(...top, grid);
+    return page;
+  }
+  // A text area to copy by hand is open: the page, the grid and that card stay the same nodes and only their other
+  // children change, so the area is never moved (its scroll position, selection and a touch in progress stay).
+  state.kept ??= { page: el("div", "page"), grid: el("div", "export-grid") };
+  patchChildren(state.kept.grid, cards);
+  patchChildren(state.kept.page, [...top, state.kept.grid]);
+  return state.kept.page;
+}
+
+// Whether the card shows its text area to copy by hand (a file is there, no error, the area is open).
+function showsArea(slot) {
+  return !isLoading(slot) && slot.error === null && typeof slot.text === "string" && manualText(slot) !== null;
 }
 
 // Back to the page the export page was opened from (the shell decides how: router.js, backTarget).
@@ -84,11 +98,17 @@ function backLink(ctx) {
 
 function card(ctx, kind, slot) {
   const spec = KINDS[kind];
-  const box = el("section", "card export-card");
   const head = el("div", "card-head");
   head.append(el("span", "t", ctx.t(spec.title)), el("span", "cap", ctx.t(spec.cap)));
-  box.append(head, switchRow(ctx, kind, slot), body(ctx, kind, slot), actions(ctx, kind, slot));
-  if (kind === "csv") box.append(el("div", "export-note", ctx.t("panel_export_note")));
+  const parts = [head, switchRow(ctx, kind, slot), body(ctx, kind, slot), actions(ctx, kind, slot)];
+  if (kind === "csv") parts.push(el("div", "export-note", ctx.t("panel_export_note")));
+  if (showsArea(slot)) {
+    const kept = (slot.manual.box ??= el("section", "card export-card"));
+    patchChildren(kept, parts);
+    return kept;
+  }
+  const box = el("section", "card export-card");
+  box.append(...parts);
   return box;
 }
 
@@ -136,8 +156,9 @@ function body(ctx, kind, slot) {
   return wrap;
 }
 
-// After a failed copy: the whole file in a read-only text area, "Select all", then the user copies it. The same
-// text area stays across redraws, so its selection does too.
+// After a failed copy: the whole file in a read-only text area, "Select all", then the user copies it. The text
+// area and its wrapper are the same nodes on every drawing and stay in place (render), so its scroll position and
+// selection do too.
 function manualBox(ctx, kind, slot, text) {
   if (!slot.manual.area) {
     const area = el("textarea", "manual");
@@ -148,14 +169,14 @@ function manualBox(ctx, kind, slot, text) {
     area.setAttribute("aria-label", ctx.t(KINDS[kind].title));
     slot.manual.area = area;
   }
-  const wrap = el("div");
+  const wrap = (slot.manual.wrap ??= el("div"));
   const row = el("div", "manual-row");
   const all = el("button", "btn small", ctx.t("panel_export_select_all"));
   all.type = "button";
   all.dataset.focusKey = `select-all-${kind}`;
   all.addEventListener("click", () => selectAll(slot.manual.area));
   row.append(el("span", null, ctx.t("panel_export_manual")), all);
-  wrap.append(slot.manual.area, row);
+  patchChildren(wrap, [slot.manual.area, row]);
   return wrap;
 }
 

@@ -5,7 +5,7 @@
 // (ws.js: subscription, a new read after every cycle, reconnect). Pages get one `ctx` object (see `_context`) and
 // return a DOM node from `render(ctx)`; a page whose package is not shipped yet says `available = false` and stays
 // hidden. The shell itself never writes; the pages send their write commands (Settings: haghs/options/set).
-import { el, icon, logo } from "./dom.js";
+import { el, icon, logo, patchChildren } from "./dom.js";
 import { infoNotesDrawn } from "./info.js";
 import * as excluded from "./pages/excluded.js";
 import * as exportPage from "./pages/export.js";
@@ -349,18 +349,18 @@ class HaghsPanel extends HTMLElement {
     // page draws: a page may move a kept node (the export page's text area) into its new tree, which ends its focus.
     const focusKey = this._root.activeElement?.dataset?.focusKey;
     const ctx = this._context(view);
-    const main = el("main");
-    main.append(...this._banners(view), this._page(view, ctx));
+    // `main` stays, and so does a node a page keeps from one drawing to the next (the export page's text area to copy
+    // by hand): patchChildren never takes a kept node out of the document.
+    const main = (this._main ??= el("main"));
+    patchChildren(main, [...this._banners(view), this._page(view, ctx)]);
     const nodes = [el("style", null, STYLES), this._toolbar(view)];
     const tabList = tabs(view.available, view.page, view.source.snapshot);
     const showTabs = tabList.length > 1; // the overview alone needs no tab bar
     if (showTabs && !this._narrow) nodes.push(this._tabs(tabList));
     nodes.push(main);
-    if (showTabs && this._narrow) {
-      main.classList.add("above-bar");
-      nodes.push(this._bottomBar(tabList));
-    }
-    this._root.replaceChildren(...nodes);
+    main.className = showTabs && this._narrow ? "above-bar" : "";
+    if (showTabs && this._narrow) nodes.push(this._bottomBar(tabList));
+    patchChildren(this._root, nodes);
     infoNotesDrawn(); // an (i) note that was not drawn again loses its pin
     if (focusKey) {
       for (const node of this._root.querySelectorAll("[data-focus-key]")) {

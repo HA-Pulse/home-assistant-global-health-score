@@ -32,6 +32,20 @@ export function el(tag, className, text) {
   return node;
 }
 
+// Makes `nodes` the children of `parent` without moving a node that stays: the others go, the new ones go in around
+// the kept ones. A kept node is never taken out of the document, so it keeps its scroll position, its selection and a
+// touch in progress (a removed and re-inserted text area loses all three).
+export function patchChildren(parent, nodes) {
+  const wanted = new Set(nodes);
+  for (const child of [...parent.childNodes]) {
+    if (!wanted.has(child)) child.remove();
+  }
+  nodes.forEach((node, index) => {
+    const current = parent.childNodes[index] ?? null;
+    if (current !== node) parent.insertBefore(node, current);
+  });
+}
+
 export function svgEl(tag, attributes) {
   const node = document.createElementNS(SVG_NS, tag);
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);

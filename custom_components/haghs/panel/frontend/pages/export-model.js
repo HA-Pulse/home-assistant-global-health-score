@@ -324,7 +324,10 @@ export function markCopied(slot, copied, redraw, later = setTimeout) {
   clearTimeout(slot.timer);
   slot.timer = null;
   slot.copied = copied ? "ok" : "failed";
-  slot.manual = copied ? null : { key: slot.shownKey, text: slot.text, area: null };
+  // Another failed copy of the file the open text area shows keeps that area (its scroll position and selection).
+  const same = Boolean(slot.manual) && slot.manual.key === slot.shownKey && slot.manual.text === slot.text;
+  if (copied) slot.manual = null;
+  else if (!same) slot.manual = { key: slot.shownKey, text: slot.text, area: null };
   if (!copied) return;
   slot.timer = later(() => {
     slot.copied = null;
