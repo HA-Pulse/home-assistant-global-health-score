@@ -689,8 +689,9 @@ its own action-log entry with the run's `bulk_id`, HAGHS calculates once per
 run, and the action log keeps the last 2000 entries instead of 500. Devices
 are still deleted one at a time. New admin-only WebSocket commands
 `haghs/action/bulk_preview` and `haghs/action/bulk` (a subscription);
-snapshot `actions_enabled.bulk`. Scoring, counting and sensor attributes stay
-as they are.
+snapshot `actions_enabled.bulk`. The History chart draws one tick per bulk
+run ("Disabled 4 zombies · Dec 12, 14:02") instead of one per entity.
+Scoring, counting and sensor attributes stay as they are.
 Files changed: `custom_components/haghs/panel/actions.py`,
 `custom_components/haghs/panel/actions_api.py`,
 `custom_components/haghs/panel/actions_bulk.py` (new),
@@ -700,6 +701,7 @@ Files changed: `custom_components/haghs/panel/actions.py`,
 `custom_components/haghs/panel/frontend/bulk-dialog.js` (new),
 `custom_components/haghs/panel/frontend/bulk-page.js` (new),
 `custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/history-model.js`,
 `custom_components/haghs/panel/frontend/pages/excluded.js`,
 `custom_components/haghs/panel/frontend/pages/zombies.js`,
 `custom_components/haghs/panel/frontend/row-actions-bulk.js` (new),
@@ -711,6 +713,7 @@ Files changed: `custom_components/haghs/panel/actions.py`,
 `tests/fixtures/panel/` (schemas and regenerated snapshots),
 `tests/test_panel_q8_bulk.py` (new), `tests/test_panel_q8_support.py` (new),
 `tests/js/panel-q8-bulk.test.mjs` (new), `tests/js/panel-q8-fixtures.mjs` (new),
+`tests/js/panel-q8-history.test.mjs` (new),
 `docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2

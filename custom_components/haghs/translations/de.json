@@ -529,7 +529,15 @@
     "panel_bulk_result_note": "Das Aktionsprotokoll hat einen Eintrag pro Entität. Übersprungene bleiben ausgewählt, damit du sie prüfen kannst.",
     "panel_bulk_stopped_cancelled": "Angehalten: {count} nicht ausgeführt, für sie hat sich nichts geändert.",
     "panel_bulk_stopped_error": "Angehalten: {reason} {count} nicht ausgeführt, für sie hat sich nichts geändert.",
-    "panel_bulk_undo_these": "Diese {count} rückgängig machen"
+    "panel_bulk_undo_these": "Diese {count} rückgängig machen",
+    "panel_history_bulk_ignore_one": "1 Zombie ignoriert · {time}",
+    "panel_history_bulk_ignore_other": "{count} Zombies ignoriert · {time}",
+    "panel_history_bulk_disable_one": "1 Zombie deaktiviert · {time}",
+    "panel_history_bulk_disable_other": "{count} Zombies deaktiviert · {time}",
+    "panel_history_bulk_undo_one": "1 Ausschluss rückgängig gemacht · {time}",
+    "panel_history_bulk_undo_other": "{count} Ausschlüsse rückgängig gemacht · {time}",
+    "panel_history_bulk_delete_one": "1 Entität gelöscht · {time}",
+    "panel_history_bulk_delete_other": "{count} Entitäten gelöscht · {time}"
   },
   "config": {
     "step": {
