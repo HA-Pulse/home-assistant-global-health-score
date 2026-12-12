@@ -360,7 +360,43 @@ function cancelButton(handle, ctx, key = "panel_cancel") {
 // there. Otherwise Home Assistant's own entity settings, so a zombie always keeps a way to be disabled.
 async function openDisable(item, ctx, anchor) {
   const acts = enabled(ctx?.snapshot, "disable") ? await import("./row-actions.js").catch(() => null) : null;
-  if (typeof acts?.runAction === "function") return acts.runAction(ctx, "disable", { entity_id: item.entity_id });
+  if (typeof acts?.runAction === "function") {
+    // P4 does nothing when its first answer is no preview to confirm; here the delete dialog is already closed, so
+    // the panel says why instead (never silent). A refusal P4 already showed (a rejected call) is not shown twice.
+    let first;
+    const watched = {
+      ...ctx,
+      call: async (type, params) => {
+        const answer = await ctx.call(type, params);
+        if (first === undefined) first = answer ?? null;
+        return answer;
+      },
+    };
+    const result = await acts.runAction(watched, "disable", { entity_id: item.entity_id });
+    if (first !== undefined && !(first?.code === "confirm_required" && first.preview)) {
+      await disableRefused(item, ctx, acts, first, anchor);
+    }
+    return result;
+  }
+  return openEntitySettings(item, anchor);
+}
+
+// The refusal of a Disable that had no preview: P4's error dialog with P4's text for the code (an unknown or missing
+// code: the general error); without P4's dialog module, Home Assistant's own entity settings.
+async function disableRefused(item, ctx, acts, answer, anchor) {
+  const dialogs = await import("./dialogs.js").catch(() => null);
+  if (typeof dialogs?.openErrorDialog !== "function" || typeof acts.errorText !== "function") {
+    openEntitySettings(item, anchor);
+    return;
+  }
+  const code = typeof answer?.code === "string" && answer.code !== "confirm_required"
+    && `panel_error_${answer.code}` in EN ? answer.code : "error";
+  const t = (key, values) => tr(ctx, key, values);
+  const text = acts.errorText({ code, message: answer?.message ?? code }, t);
+  await dialogs.openErrorDialog(t("panel_action_disable"), text, t("panel_close"), { doc: document }).done;
+}
+
+function openEntitySettings(item, anchor) {
   const target = anchor?.isConnected ? anchor : document.querySelector("home-assistant");
   target?.dispatchEvent(new CustomEvent("hass-more-info", {
     bubbles: true, composed: true, detail: { entityId: item.entity_id, view: "settings" },

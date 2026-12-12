@@ -29,6 +29,54 @@ export const INFO_STYLES = `
 let counter = 0;
 // The notes pinned open, by key: the page draws itself again on every new result, and an open text stays open.
 const pinnedKeys = new Set();
+// The note drawn last per key. After a redraw the one before it is gone from the page.
+const drawn = new Map();
+// The notes that follow the document right now (open or under the mouse: Escape, a tap outside). They share one pair
+// of capture listeners, on the document while at least one note follows it.
+const following = new Set();
+let listened = null;
+
+function onDocumentKey(event) {
+  for (const note of [...following]) note.onKey(event);
+}
+
+function onDocumentDown(event) {
+  for (const note of [...following]) note.onOutside(event);
+}
+
+function listenTo(doc) {
+  const target = typeof doc?.addEventListener === "function" ? doc : null;
+  if (target === listened) return;
+  if (listened) {
+    listened.removeEventListener("keydown", onDocumentKey, true);
+    listened.removeEventListener("pointerdown", onDocumentDown, true);
+  }
+  listened = target;
+  if (target) {
+    target.addEventListener("keydown", onDocumentKey, true);
+    target.addEventListener("pointerdown", onDocumentDown, true);
+  }
+}
+
+function follow(note, on) {
+  if (on) following.add(note);
+  else following.delete(note);
+  listenTo(following.size ? note.doc : null);
+}
+
+// After the panel drew a page (haghs-panel.js): a key whose last note is not on the page (another page, the card
+// without it) loses its pin, so it does not open somewhere later; notes that left the page stop following the
+// document.
+export function infoNotesDrawn() {
+  for (const [key, note] of drawn) {
+    if (note.wrap.isConnected !== false) continue;
+    drawn.delete(key);
+    pinnedKeys.delete(key);
+  }
+  for (const note of [...following]) {
+    if (note.wrap.isConnected === false) follow(note, false);
+  }
+}
 
 // Whether this device hovers (the same query as the CSS). Without matchMedia (tests): no.
 function hovers(win) {
@@ -74,41 +122,43 @@ export function infoNote(short, text, label, { className = "note", key = null } 
   let pinned = key !== null && pinnedKeys.has(key); // clicked or tapped open
   let focused = false; // keyboard focus
   let hovered = false;
-  let listening = false;
 
-  // A note the page has drawn again is gone from the page: it lets go of the document and leaves the key alone.
+  // A note the page has drawn again is gone from the page: it stops following the document.
   const gone = () => {
     if (wrap.isConnected !== false) return false;
-    listen(false);
+    follow(note, false);
     return true;
   };
-  const onKey = (event) => {
-    if (!gone() && event.key === "Escape") close();
+  const note = {
+    wrap,
+    doc,
+    onKey(event) {
+      if (!gone() && event.key === "Escape") close();
+    },
+    onOutside(event) {
+      if (gone()) return;
+      const path = typeof event.composedPath === "function" ? event.composedPath() : [];
+      if (!path.includes(wrap)) {
+        pinned = false;
+        sync();
+      }
+    },
   };
-  const onOutside = (event) => {
-    if (gone()) return;
-    const path = typeof event.composedPath === "function" ? event.composedPath() : [];
-    if (!path.includes(wrap)) {
-      pinned = false;
-      sync();
-    }
-  };
-  function listen(on) {
-    if (on === listening || typeof doc?.addEventListener !== "function") return;
-    listening = on;
-    const method = on ? "addEventListener" : "removeEventListener";
-    doc[method]("keydown", onKey, true);
-    doc[method]("pointerdown", onOutside, true);
+  if (key !== null) {
+    // This note takes over its key: the one drawn before it (the same note on the last page) lets go.
+    const before = drawn.get(key);
+    if (before) follow(before, false);
+    drawn.set(key, note);
   }
   function sync() {
     const open = pinned || focused;
-    if (key !== null) {
+    if (key !== null && drawn.get(key) === note) {
       if (pinned) pinnedKeys.add(key);
       else pinnedKeys.delete(key);
     }
     wrap.classList.toggle("open", open);
     button.setAttribute("aria-expanded", String(open || (hovered && !wrap.classList.contains("esc"))));
-    listen(open || hovered);
+    follow(note, open || hovered);
   }
   function close() {
     pinned = false;
@@ -140,7 +190,7 @@ export function infoNote(short, text, label, { className = "note", key = null } 
     focused = false;
     sync();
   });
-  wrap.addEventListener("keydown", onKey);
+  wrap.addEventListener("keydown", (event) => note.onKey(event));
   wrap.addEventListener("mouseenter", () => {
     if (!hovers(doc?.defaultView)) return;
     hovered = true;
@@ -155,7 +205,10 @@ export function infoNote(short, text, label, { className = "note", key = null } 
   return wrap;
 }
 
-// Tests only: forget the pinned notes.
+// Tests only: forget the pinned and drawn notes and let go of the document.
 export function resetInfoNotes() {
   pinnedKeys.clear();
+  drawn.clear();
+  following.clear();
+  listenTo(null);
 }

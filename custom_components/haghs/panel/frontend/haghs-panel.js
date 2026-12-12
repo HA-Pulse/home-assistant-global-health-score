@@ -6,6 +6,7 @@
 // return a DOM node from `render(ctx)`; a page whose package is not shipped yet says `available = false` and stays
 // hidden. The shell itself never writes; the pages send their write commands (Settings: haghs/options/set).
 import { el, icon, logo } from "./dom.js";
+import { infoNotesDrawn } from "./info.js";
 import * as excluded from "./pages/excluded.js";
 import * as exportPage from "./pages/export.js";
 import * as history from "./pages/history.js";
@@ -308,6 +309,7 @@ class HaghsPanel extends HTMLElement {
       nodes.push(this._bottomBar(tabList));
     }
     this._root.replaceChildren(...nodes);
+    infoNotesDrawn(); // an (i) note that was not drawn again loses its pin
     if (focusKey) {
       for (const node of this._root.querySelectorAll("[data-focus-key]")) {
         if (node.dataset.focusKey === focusKey) node.focus();

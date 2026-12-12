@@ -579,7 +579,8 @@ has no "More". **Disable instead** in the delete dialog opens the panel's own
 Disable dialog (preview with the gain, confirmation, action-log entry)
 instead of Home Assistant's entity settings. While the panel does not offer
 Disable (no button on the row), "More" keeps Disable, and both open Home
-Assistant's entity settings as before. A Core update gets its own tick,
+Assistant's entity settings as before; when the panel's Disable has no
+preview to confirm, an error dialog says why instead of nothing. A Core update gets its own tick,
 "I understand that Home Assistant restarts", as a delete has one: Install
 stays off until it is ticked (the server still asks for the Core token). The
 install progress counts from the server's answer (Home Assistant started the
@@ -589,11 +590,13 @@ that ended shows "Result unknown" only when the new version did not show
 within a minute. New building block (i): a short line with a button that
 opens the long explanation (on hover with a mouse, by tap on a phone or
 tablet, by click everywhere, by keyboard focus; Escape or a second click
-closes it), used for
+closes it; an opened note stays open while the page updates, not after
+leaving the page), used for
 how the gains of "What helps most" are computed and for the hint on the
 Zombies page.
 Files changed: `custom_components/haghs/panel/frontend/info.js` (new),
 `custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
 `custom_components/haghs/panel/frontend/pages/overview.js`,
 `custom_components/haghs/panel/frontend/pages/zombies.js`,
 `custom_components/haghs/panel/frontend/texts.js`,
@@ -601,7 +604,8 @@ Files changed: `custom_components/haghs/panel/frontend/info.js` (new),
 `custom_components/haghs/translations/*.json`,
 `tests/js/panel-q2-menus-dialogs.test.mjs` (new),
 `tests/js/panel-q2-info.test.mjs` (new),
-`tests/js/panel-q2-review.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
+`tests/js/panel-q2-review.test.mjs` (new),
+`tests/js/panel-q2-round2.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2
 
