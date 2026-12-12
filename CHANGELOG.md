@@ -642,6 +642,37 @@ Files changed: `custom_components/haghs/panel/frontend/pages/export.js`,
 `tests/js/panel-q2-fixtures.mjs`, `tests/js/panel-q2-round2.test.mjs`, `docs/panel.md`,
 `CHANGELOG.md`.
 
+### Panel: lists in the overview, integration names
+
+Display only; scores, counts, attributes and rights stay as they are. Rows
+and notes of the overview with a list behind them open it in place, as the
+Pro card does: failed integration entries with their state, Home
+Assistant's reason (read again after each sensor update) and a link to the
+entry (never to an entry you ignored), repairs, counted updates with
+their versions, overdue sensors, dead and empty devices and entities without
+a unique ID. The advisor card adds a note while conditional ignore labels are
+active and one line with database size, recorder days, entity filter and the
+Config-Audit bonus; the banner of an incomplete calculation names the pillar.
+Integration groups on the Zombies page (and the biggest group on the overview)
+show the integration's name instead of its domain, groups of equal size
+ordered by that name; an unmeasured database size reads "Database size not
+measured"; without a search the first
+group shown is always open; a disabled device row never says "0 entities";
+the search on the Excluded page also finds a row by the integration name the
+Zombies page shows.
+Files changed: `custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/integration-names.js` (new),
+`custom_components/haghs/panel/frontend/list-filter.js`,
+`custom_components/haghs/panel/frontend/overview-lists.js` (new),
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/pages/zombies.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/js/panel-q4*.test.mjs` (new, among them `tests/js/panel-q4-rebase.test.mjs`),
+`docs/panel.md`, `CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with

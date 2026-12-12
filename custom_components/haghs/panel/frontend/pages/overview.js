@@ -2,11 +2,16 @@
 // "What helps most" and "Coverage" from the snapshot (SPEC items 1 and 7). With a complete snapshot "What helps
 // most" takes over the advisor's rows (the same deductions, now with their gain); the advisor card keeps the notes
 // without points and the sensor text. The formula line sits in the score card (sketch), from the snapshot when
-// there is one.
+// there is one. Q4: the rows and notes with a list behind them (failed integration entries, repairs, updates, stale
+// and the informational notes) open it in place, as the Pro card does; the advisor card ends with the database and
+// recorder values.
 import { el, icon, svgEl } from "../dom.js";
 import { coverageModel, helpModel } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
+
+import { integrationTitles } from "../integration-names.js";
+import { conditionalNote, incompleteText, listDomains, listFor, recorderLine, strings } from "../overview-lists.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import {
   TILE_ROWS, backupDates, buildModel, pointsLabel, rowKind, skippedCoreEntity, statusWordColor, visibleRows,
@@ -22,23 +27,75 @@ const BAND_COLOR = { healthy: "var(--hg-accent)", attention: "var(--hg-warn)", c
 const KIND_ICON = { tip: "bulb", info: "info" };
 
 // ctx.state (kept per page by the shell): which tiles are open, whether "Sensor text" is open, for which entry.
+// Q4: which lists are open (by source) and the config entries read for the failed integration entries.
 export function pageState(ctx) {
   const state = ctx.state;
   state.expanded ??= new Set();
+  state.listsOpen ??= new Set();
   if (ctx.entry?.entry_id !== state.entryId) {
-    // Another entry: its tiles and "Sensor text" start closed.
+    // Another entry: its tiles, lists and "Sensor text" start closed.
     state.entryId = ctx.entry?.entry_id;
     state.expanded.clear();
+    state.listsOpen.clear();
     state.sensorTextOpen = false;
   }
   return state;
+}
+
+function language(ctx) {
+  return ctx.hass?.locale?.language ?? ctx.hass?.language ?? "en";
+}
+
+// Home Assistant's config entries, for the reason and the link of each failed entry: read again when the list of
+// failed entries changes or the score sensor updates (a new state or reason of the same entry), not per snapshot.
+// A failed request is forgotten, so the next drawing asks again (a failure does not redraw by itself: no loop).
+// Without them the entries link to their integration.
+export function loadConfigEntries(ctx, state, attributes) {
+  const labels = strings(attributes?.integration_unhealthy_entries);
+  if (labels.length === 0 || typeof ctx.hass?.callWS !== "function") return;
+  const key = `${labels.join("\n")}|${ctx.stateObj?.last_updated ?? ""}`;
+  if (state.entriesFor === key) return;
+  state.entriesFor = key;
+  Promise.resolve()
+    .then(() => ctx.hass.callWS({ type: "config_entries/get" }))
+    .then((entries) => {
+      if (state.entriesFor !== key) return;
+      state.configEntries = Array.isArray(entries) ? entries : null;
+      ctx.redraw?.();
+    }, () => {
+      if (state.entriesFor !== key) return;
+      // Asked again on the next drawing; until then no older read drives state or reason (integration page link).
+      state.entriesFor = undefined;
+      state.configEntries = null;
+    });
+}
+
+// What the lists need: the sensor's attributes, the snapshot, HA's states, config entries and integration names.
+export function listContext(ctx, state) {
+  const attributes = ctx.stateObj?.attributes ?? {};
+  loadConfigEntries(ctx, state, attributes);
+  return {
+    attributes,
+    snapshot: ctx.snapshot,
+    states: ctx.hass?.states,
+    configEntries: state.configEntries ?? null,
+    titles: integrationTitles(ctx.hass, language(ctx), listDomains(attributes), ctx.redraw),
+    texts: ctx.texts,
+  };
 }
 
 // Whether "What helps most" and "Coverage" show: only from a complete snapshot (the gains need a complete result).
 export function helpFor(ctx) {
   if (!ctx.snapshot) return { state: "none" };
   const attributes = ctx.stateObj?.attributes ?? {};
-  return helpModel(ctx.snapshot, ctx.texts, { backup_missing: backupDates(attributes, ctx.hass?.config?.time_zone) });
+  // The biggest group is the first the Zombies page shows: ties of the largest count sort by the name shown, so
+  // every tied group needs its title (the domain shows until HA answers, then the page draws again).
+  const groups = Array.isArray(ctx.snapshot?.zombies?.groups?.integration) ? ctx.snapshot.zombies.groups.integration : [];
+  const largest = Math.max(0, ...groups.map((group) => (typeof group?.count === "number" ? group.count : 0)));
+  const domains = groups.filter((group) => group?.count === largest).map((group) => group?.key);
+  const titles = integrationTitles(ctx.hass, language(ctx), domains, ctx.redraw);
+  const values = { backup_missing: backupDates(attributes, ctx.hass?.config?.time_zone) };
+  return helpModel(ctx.snapshot, ctx.texts, values, titles, language(ctx));
 }
 
 export function render(ctx) {
@@ -53,12 +110,14 @@ export function render(ctx) {
   } else if (model.status === "unavailable") {
     page.append(el("div", "card empty", ctx.t("panel_unavailable")));
   } else {
-    if (model.incomplete) page.append(el("div", "banner", ctx.t("panel_incomplete")));
+    const attributes = ctx.stateObj?.attributes ?? {};
+    if (model.incomplete) page.append(el("div", "banner", incompleteText(attributes, ctx.texts)));
     const help = helpFor(ctx);
     const own = help.state === "rows" || help.state === "empty";
+    const lists = listContext(ctx, state);
     page.append(el("style", null, DISPLAY_STYLES), scoreCard(ctx, model));
-    if (own) page.append(helpCard(ctx, help, model.band), coverageCard(ctx));
-    page.append(advisorCard(ctx, model, state, own));
+    if (own) page.append(helpCard(ctx, help, model.band, lists), coverageCard(ctx));
+    page.append(advisorCard(ctx, model, state, own, lists));
   }
   return page;
 }
@@ -146,7 +205,36 @@ function pillarTile(ctx, tile) {
   return box;
 }
 
-function advisorRow(ctx, row, kind, note = false) {
+// The list behind a row or note, closed until opened (kept open across redraws): each item with its name (a link
+// where HA has a page for it), its ID and its details; "n more" when HAGHS's list is capped.
+function listNode(ctx, source, lists) {
+  const model = lists ? listFor(source, lists) : null;
+  if (!model) return null;
+  const state = ctx.state;
+  const details = el("details", "list");
+  details.dataset.source = source;
+  details.open = state.listsOpen?.has(source) === true;
+  details.addEventListener("toggle", () => {
+    if (details.open) state.listsOpen.add(source);
+    else state.listsOpen.delete(source);
+  });
+  const summary = el("summary", null, ctx.t("panel_list_show"));
+  summary.dataset.focusKey = `list-${source}`;
+  details.append(summary);
+  const list = el("ul");
+  for (const item of model.items) {
+    const li = el("li");
+    li.append(item.href ? ctx.link(null, item.href, item.name) : el("span", null, item.name));
+    if (item.code) li.append(el("span", "why", item.code));
+    if (item.parts.length) li.append(el("small", null, item.parts.join(" · ")));
+    list.append(li);
+  }
+  details.append(list);
+  if (model.more > 0) details.append(el("p", null, ctx.t("panel_list_more", { count: model.more })));
+  return details;
+}
+
+function advisorRow(ctx, row, kind, note = false, lists = null) {
   const className = note ? "row note" : "row";
   // A skipped Core version (C-2) opens the Core update entity's dialog, where the skip shows and can be cleared.
   const entityId = row.moreInfo ? skippedCoreEntity(ctx.snapshot) : null;
@@ -163,12 +251,14 @@ function advisorRow(ctx, row, kind, note = false) {
   if (!note) node.append(el("span", row.bonus ? "chip bonus" : "chip", row.chip));
   const item = el("li");
   item.append(node);
+  const details = listNode(ctx, row.source, lists);
+  if (details) item.append(details);
   return item;
 }
 
 // `helped`: "What helps most" shows the deductions, so the advisor keeps only its notes, the sensor text and the
 // sensor's name.
-function advisorCard(ctx, model, state, helped = false) {
+function advisorCard(ctx, model, state, helped = false, lists = null) {
   const card = el("section", "card");
   const head = el("div", "card-head");
   head.append(el("span", "t", ctx.t("panel_advisor")), el("span", "cap", ctx.t("panel_cap_advisor")));
@@ -179,14 +269,21 @@ function advisorCard(ctx, model, state, helped = false) {
     card.append(el("div", "clear", ctx.t("panel_all_clear")));
   } else {
     const list = el("ul", "rows");
-    for (const row of model.advisor) list.append(advisorRow(ctx, row, rowKind(row, model.band)));
+    for (const row of model.advisor) list.append(advisorRow(ctx, row, rowKind(row, model.band), false, lists));
     card.append(list);
   }
-  if (model.notes.length) {
+  const conditional = conditionalNote(lists?.attributes, ctx.texts);
+  const notes = conditional ? [...model.notes, { ...conditional, href: ctx.href("excluded") }] : model.notes;
+  if (notes.length) {
     if (!helped) card.append(el("div", "section-label", ctx.t("panel_cap_notes")));
     const list = el("ul", "rows");
-    for (const row of model.notes) list.append(advisorRow(ctx, row, "info", true));
+    for (const row of notes) list.append(advisorRow(ctx, row, "info", true, lists));
     card.append(list);
+  }
+  const recorder = recorderLine(lists?.attributes, ctx.texts);
+  if (recorder) {
+    card.append(el("div", "section-label", ctx.t("panel_cap_recorder")));
+    card.append(el("div", "note recorder", recorder));
   }
   if (model.sensorText.length) {
     const details = el("details");
@@ -210,7 +307,7 @@ function advisorCard(ctx, model, state, helped = false) {
 
 // --- What helps most (SPEC item 1) -------------------------------------------------------------------------------
 
-function helpCard(ctx, help, scoreBand) {
+function helpCard(ctx, help, scoreBand, lists = null) {
   const card = el("section", "card");
   const head = el("div", "card-head");
   head.append(el("span", "t", ctx.t("panel_help_title")), el("span", "cap", ctx.t("panel_cap_help")));
@@ -221,7 +318,7 @@ function helpCard(ctx, help, scoreBand) {
     const hooks = rowHooks(ctx.redraw);
     const kind = rowKind({ points: -1 }, scoreBand);
     const list = el("ul", "rows");
-    for (const row of help.rows) list.append(helpRow(ctx, row, kind, hooks));
+    for (const row of help.rows) list.append(helpRow(ctx, row, kind, hooks, lists));
     card.append(list);
     if (help.together) {
       const total = el("div", "total");
@@ -258,7 +355,7 @@ function helpCard(ctx, help, scoreBand) {
 
 // One row: badge, tag, text; below it the points on its pillar, "changes with load", P7's buttons, the way to fix,
 // the biggest zombie group and why it gains nothing; the gain chip on the right.
-function helpRow(ctx, row, kind, hooks) {
+function helpRow(ctx, row, kind, hooks, lists = null) {
   const node = el("div", "row help");
   node.dataset.source = row.source;
   const badge = el("span", `ic ${kind}`);
@@ -285,6 +382,8 @@ function helpRow(ctx, row, kind, hooks) {
   node.append(badge, text, el("span", row.zero ? "gain zero" : "gain", row.chip));
   const item = el("li");
   item.append(node);
+  const details = listNode(ctx, row.source, lists);
+  if (details) item.append(details);
   return item;
 }
 

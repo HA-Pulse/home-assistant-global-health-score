@@ -1,6 +1,6 @@
 // HAGHS panel: the search over a list's rows (#290), shared by the pages. Pure matching (node --test) and one small
 // DOM helper for the field. A row matches when the query, without case and surrounding spaces, is part of its name,
-// one of its entity IDs, its device name or its integration (the domain, or Home Assistant's name for it). The
+// one of its entity IDs, its device name or its integration (the domain, or Home Assistant's names for it). The
 // snapshot's exclusion rows and zombie rows both carry `name`, `entity_id`, `device_name` and `integration`, so a
 // later list feature (a selection, say) can work on the same filtered rows. `integration` may name several domains
 // separated by spaces (a disabled device's row); each one matches on its own.
@@ -10,11 +10,17 @@ export function normalizeQuery(query) {
   return String(query ?? "").trim().toLowerCase();
 }
 
-// The texts of one row the search looks at. `integrationName(domain)`: HA's name of an integration, or null.
+// The integration domains a row names (one, or several separated by spaces).
+export function rowDomains(row) {
+  return typeof row?.integration === "string" ? row.integration.split(/\s+/).filter(Boolean) : [];
+}
+
+// The texts of one row the search looks at. `integrationName(domain)`: HA's name of an integration, a list of its
+// names (each one matches), or null.
 export function searchTexts(row, integrationName = () => null) {
   const ids = Array.isArray(row?.entity_ids) ? row.entity_ids : [];
-  const domains = typeof row?.integration === "string" ? row.integration.split(/\s+/).filter(Boolean) : [];
-  return [row?.name, row?.entity_id, ...ids, row?.device_name, ...domains.flatMap((domain) => [domain, integrationName(domain)])]
+  const domains = rowDomains(row);
+  return [row?.name, row?.entity_id, ...ids, row?.device_name, ...domains.flatMap((domain) => [domain, integrationName(domain)].flat())]
     .filter((text) => typeof text === "string" && text !== "");
 }
 

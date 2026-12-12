@@ -7,6 +7,8 @@ import { el } from "../dom.js";
 import { PAGE_SIZE, groupModes, zombieView } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
+
+import { integrationTitles } from "../integration-names.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 
 export const available = true;
@@ -35,7 +37,10 @@ export function render(ctx) {
   const page = el("div", "page");
   page.append(el("style", null, DISPLAY_STYLES));
   const card = el("section", "card");
-  const view = () => zombieView(ctx.snapshot, ctx.texts, state, locale(ctx), timeZone);
+  // Integration groups are headed by the integration's name; HA's titles come in after the first draw.
+  const domains = (ctx.snapshot?.zombies?.groups?.integration ?? []).map((group) => group?.key);
+  const titles = integrationTitles(ctx.hass, locale(ctx), domains, ctx.redraw);
+  const view = () => zombieView(ctx.snapshot, ctx.texts, { ...state, titles }, locale(ctx), timeZone);
   const model = view();
 
   const head = el("div", "card-head wrap");
