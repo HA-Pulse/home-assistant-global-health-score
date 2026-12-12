@@ -1,7 +1,8 @@
 // HAGHS panel, package P7: the irreversible actions (SPEC items 11 to 13). The pages call these hooks through a
-// dynamic import (a missing module means no buttons): `zombieMoreMenu(item, ctx)` for a zombie row ("More": Disable
-// first, then Delete entity / Delete device where Home Assistant allows it), `updateActions(update, ctx)` for a
-// pending update ("Install…"), `backupActions(backup, ctx)` for the backup row ("Back up now"). Each returns an
+// dynamic import (a missing module means no buttons): `zombieMoreMenu(item, ctx)` for a zombie row ("More": Delete
+// entity / Delete device where Home Assistant allows it; Disable only while the row has no Disable button),
+// `updateActions(update, ctx)` for a pending update ("Install…"), `backupActions(backup, ctx)` for the backup row
+// ("Back up now"). Each returns an
 // array of DOM nodes (empty when there is nothing to offer). `resultNode(ctx, record)` draws an action-log entry
 // with the result `unknown` ("Result unknown" and a link to HA's updates page for an install, to its backup page for
 // a backup; null for every other entry).
@@ -46,7 +47,7 @@ function enabled(snapshot, action) {
   return snapshot?.actions_enabled?.[action] === true;
 }
 
-// The "More" menu of one zombie row: Disable always first (the softer way), then the deletes Home Assistant allows;
+// The ways out for one zombie row: Disable always first (the softer way), then the deletes Home Assistant allows;
 // a delete HA does not allow shows as a disabled entry with the reason.
 export function menuEntries(item, snapshot) {
   const entries = [{ key: "disable", enabled: true }];
@@ -82,6 +83,13 @@ export function menuPlacement(anchor, menu, viewport, { gap = 4, margin = 8 } = 
   const top = up ? anchor.top - gap - height : anchor.bottom + gap;
   const left = Math.max(margin, Math.min(anchor.right - menu.width, viewport.width - margin - menu.width));
   return { up, top, left, maxHeight: room };
+}
+
+// What the "More" menu lists: the deletes, and Disable only while the zombie row has no Disable button of its own
+// (P4's zombieActions draws one exactly when the snapshot turns `disable` on), so Disable shows once (S4).
+export function moreEntries(item, snapshot) {
+  const rowDisables = enabled(snapshot, "disable");
+  return menuEntries(item, snapshot).filter((entry) => entry.key !== "disable" || !rowDisables);
 }
 
 export function offersInstall(update, snapshot) {
@@ -168,6 +176,12 @@ export function backupOption(preview) {
 }
 
 // What the install dialog sends: `backup` only as ticked (no box, no backup).
+// Install is on only for an update HA can install and, for a Core update, once its own box is ticked (7-1; the
+// server still asks for the Core token, as it asks for "delete" with the list).
+export function installReady(preview, coreTicked) {
+  return preview?.installable === true && (preview.core !== true || coreTicked === true);
+}
+
 export function installParams(update, preview, ticked) {
   return {
     entity_id: update.entity_id,
@@ -341,10 +355,48 @@ function cancelButton(handle, ctx, key = "panel_cancel") {
   return button(tr(ctx, key), null, () => handle.close());
 }
 
-// "Disable" and "Disable instead": P4's dialog when its module is there, else Home Assistant's own entity settings.
+// "Disable" and "Disable instead": P4's Disable dialog, the same as the row's Disable button (its preview with the
+// gain, the confirmation and the action-log entry; 7-2), while the snapshot turns `disable` on and P4's module is
+// there. Otherwise Home Assistant's own entity settings, so a zombie always keeps a way to be disabled.
 async function openDisable(item, ctx, anchor) {
-  const acts = await import("./row-actions.js").catch(() => null);
-  if (typeof acts?.openDisableDialog === "function") return acts.openDisableDialog(item, ctx);
+  const acts = enabled(ctx?.snapshot, "disable") ? await import("./row-actions.js").catch(() => null) : null;
+  if (typeof acts?.runAction === "function") {
+    // P4 does nothing when its first answer is no preview to confirm; here the delete dialog is already closed, so
+    // the panel says why instead (never silent). A refusal P4 already showed (a rejected call) is not shown twice.
+    let first;
+    const watched = {
+      ...ctx,
+      call: async (type, params) => {
+        const answer = await ctx.call(type, params);
+        if (first === undefined) first = answer ?? null;
+        return answer;
+      },
+    };
+    const result = await acts.runAction(watched, "disable", { entity_id: item.entity_id });
+    if (first !== undefined && !(first?.code === "confirm_required" && first.preview)) {
+      await disableRefused(item, ctx, acts, first, anchor);
+    }
+    return result;
+  }
+  return openEntitySettings(item, anchor);
+}
+
+// The refusal of a Disable that had no preview: P4's error dialog with P4's text for the code (an unknown or missing
+// code: the general error); without P4's dialog module, Home Assistant's own entity settings.
+export async function disableRefused(item, ctx, acts, answer, anchor) {
+  const dialogs = await import("./dialogs.js").catch(() => null);
+  if (typeof dialogs?.openErrorDialog !== "function" || typeof acts.errorText !== "function") {
+    openEntitySettings(item, anchor);
+    return;
+  }
+  const code = typeof answer?.code === "string" && answer.code !== "confirm_required"
+    && `panel_error_${answer.code}` in EN ? answer.code : "error";
+  const t = (key, values) => tr(ctx, key, values);
+  const text = acts.errorText({ code, message: answer?.message ?? code }, t);
+  await dialogs.openErrorDialog(t("panel_action_disable"), text, t("panel_close"), { doc: document }).done;
+}
+
+function openEntitySettings(item, anchor) {
   const target = anchor?.isConnected ? anchor : document.querySelector("home-assistant");
   target?.dispatchEvent(new CustomEvent("hass-more-info", {
     bubbles: true, composed: true, detail: { entityId: item.entity_id, view: "settings" },
@@ -472,6 +524,8 @@ export async function openDeleteDialog(item, ctx, kind, anchor) {
 }
 
 export function zombieMoreMenu(item, ctx) {
+  const entries = moreEntries(item, ctx.snapshot);
+  if (entries.length === 0) return []; // nothing to delete or explain: no "More"
   const wrap = el("span", "hg-irr-more");
   const style = document.createElement("style");
   style.textContent = MENU_STYLES;
@@ -520,11 +574,11 @@ export function zombieMoreMenu(item, ctx) {
     }
     menu = el("div", "hg-irr-menu");
     menu.setAttribute("role", "menu");
-    for (const entry of menuEntries(item, ctx.snapshot)) {
-      const label = entry.key === "disable" ? tr(ctx, "panel_action_disable") : tr(ctx, `panel_action_${entry.key}`);
-      const node = button(label, entry.key === "disable" ? null : "danger", () => {
+    for (const entry of entries) {
+      const disable = entry.key === "disable";
+      const node = button(tr(ctx, `panel_action_${entry.key}`), disable ? null : "danger", () => {
         close();
-        if (entry.key === "disable") void openDisable(item, ctx, more);
+        if (disable) void openDisable(item, ctx, more);
         else void openDeleteDialog(item, ctx, entry.key, more);
       });
       node.setAttribute("role", "menuitem");
@@ -605,7 +659,9 @@ function watchEntity(ctx, entityId, onState) {
   }, () => {});
   return () => {
     stopped = true;
-    if (unsubscribe) void Promise.resolve(unsubscribe()).catch(() => {});
+    const unsub = unsubscribe;
+    unsubscribe = null; // once: "done" stops the watch, closing the dialog calls this again
+    if (unsub) void Promise.resolve(unsub()).catch(() => {});
   };
 }
 
@@ -644,7 +700,18 @@ export async function openUpdateDialog(update, ctx) {
     head.append(" · ", link(tr(ctx, "panel_dialog_release_notes"), update.release_url, true));
   }
   const nodes = [head, notesBox];
-  if (preview.core) nodes.push(el("div", "box warn", tr(ctx, "panel_dialog_update_core")));
+  let coreBox = null;
+  if (preview.core) {
+    nodes.push(el("div", "box warn", tr(ctx, "panel_dialog_update_core")));
+    if (preview.installable) {
+      // Core restarts Home Assistant: its own tick, as a delete has one (7-1).
+      const label = el("label", "ack");
+      coreBox = document.createElement("input");
+      coreBox.type = "checkbox";
+      label.append(coreBox, el("span", null, tr(ctx, "panel_dialog_update_core_ack")));
+      nodes.push(label);
+    }
+  }
   let backupBox = null;
   const option = backupOption(preview);
   if (!preview.installable) {
@@ -663,52 +730,114 @@ export async function openUpdateDialog(update, ctx) {
   progress.hidden = true;
   nodes.push(progress);
   handle.body.replaceChildren(...nodes);
+  const ready = () => installReady(preview, coreBox?.checked === true);
   const install = button(tr(ctx, "panel_dialog_update_button"), "primary", async () => {
+    if (!ready()) return;
     install.disabled = true;
-    if (backupBox) backupBox.disabled = true;
+    for (const box of [backupBox, coreBox]) if (box) box.disabled = true;
     try {
       await ctx.call("haghs/action/install_update", installParams(update, preview, backupBox?.checked));
     } catch (error) {
       progress.hidden = false;
       progress.replaceChildren(el("p", "error", errorText(ctx, error)));
-      install.disabled = false;
-      if (backupBox) backupBox.disabled = false;
+      install.disabled = !ready();
+      for (const box of [backupBox, coreBox]) if (box) box.disabled = false;
       return;
     }
     install.remove();
     showProgress(handle, ctx, progress, update.entity_id, preview.latest);
   });
-  install.disabled = !preview.installable;
+  install.disabled = !ready();
+  coreBox?.addEventListener("change", () => {
+    install.disabled = !ready();
+  });
   handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"), install);
   return handle;
+}
+
+// How long an install that ended may take to show its new version before the dialog says "Result unknown" (the
+// server's VERSION_GRACE): an update entity often reports the end of the install before the new version.
+export const UNKNOWN_GRACE_MS = 60_000;
+
+// Follows one install for the dialog (7-7, 7-9). The server answers `pending` only once Home Assistant started the
+// install, so every state counts from the first one on: a fast install can be over before the first message, and
+// "starting" never shows. `show(phase, percent)` draws "running", "done" or "unknown". "done" comes once and ends the
+// follow (`finish`: stop watching, refresh once). An ended install without the new version shows "unknown" only when
+// neither the version nor a new progress came within the grace; the follow goes on (the version may still show).
+export function installFollower(target, { show, finish, setTimer = setTimeout, clearTimer = clearTimeout,
+  grace = UNKNOWN_GRACE_MS } = {}) {
+  let timer = null;
+  let ended = false;
+  let unknownShown = false;
+  const cancel = () => {
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+  };
+  return {
+    update(state) {
+      if (ended) return;
+      const { phase, percent } = installPhase(state, target, true);
+      if (phase === "unknown") {
+        if (timer !== null || unknownShown) return;
+        timer = setTimer(() => {
+          timer = null;
+          if (ended) return;
+          unknownShown = true;
+          show("unknown", null);
+        }, grace);
+        return;
+      }
+      cancel();
+      if (phase === "done") {
+        ended = true;
+        show("done", 100);
+        finish?.();
+        return;
+      }
+      unknownShown = false;
+      show(phase, percent);
+    },
+    stop() {
+      ended = true;
+      cancel();
+    },
+  };
 }
 
 function showProgress(handle, ctx, box, entityId, target) {
   box.hidden = false;
   const bar = el("div", "bar indeterminate");
-  bar.append(el("div"));
+  const fill = el("div");
+  bar.append(fill);
   const line = el("p", "sub", tr(ctx, "panel_dialog_update_started"));
   box.replaceChildren(bar, line);
-  let seen = false;
-  const stop = watchEntity(ctx, entityId, (state) => {
-    const { phase, percent } = installPhase(state, target, seen);
-    if (phase === "running") {
-      seen = true;
+  let stopWatch = () => {};
+  const follower = installFollower(target, {
+    show(phase, percent) {
+      if (phase === "unknown") {
+        bar.hidden = true;
+        const where = unknownLink(ctx, "install_update");
+        line.replaceChildren(`${tr(ctx, "panel_result_unknown")} · `, link(where.text, where.href, false));
+        return;
+      }
+      bar.hidden = false;
       bar.classList.toggle("indeterminate", percent === null);
-      bar.firstChild.style.width = percent === null ? "" : `${percent}%`;
-      line.textContent = percent === null ? tr(ctx, "panel_dialog_update_started") : tr(ctx, "panel_dialog_update_progress", { percent });
-    } else if (phase === "done") {
-      bar.classList.remove("indeterminate");
-      bar.firstChild.style.width = "100%";
-      line.textContent = tr(ctx, "panel_dialog_update_done", { version: target });
+      fill.style.width = percent === null ? "" : `${percent}%`;
+      if (phase === "done") line.textContent = tr(ctx, "panel_dialog_update_done", { version: target });
+      else if (percent === null) line.textContent = tr(ctx, "panel_dialog_update_started");
+      else line.textContent = tr(ctx, "panel_dialog_update_progress", { percent });
+    },
+    finish() {
+      stopWatch();
+      // One refresh after "done" (7-7); a refresh that fails is said under the line (4-5).
       void refreshInto(ctx, line);
-    } else if (phase === "unknown") {
-      bar.remove();
-      const where = unknownLink(ctx, "install_update");
-      line.replaceChildren(`${tr(ctx, "panel_result_unknown")} · `, link(where.text, where.href, false));
-    }
+    },
   });
-  handle.onClose.push(stop);
+  stopWatch = watchEntity(ctx, entityId, (state) => follower.update(state));
+  handle.onClose.push(() => {
+    follower.stop();
+    stopWatch();
+  });
 }
 
 export function updateActions(update, ctx) {

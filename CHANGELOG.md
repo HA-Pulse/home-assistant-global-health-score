@@ -570,6 +570,51 @@ Files changed: `custom_components/haghs/panel/options_api.py`,
 `tests/js/panel-q6-settings-settle.test.mjs` (new),
 `tests/js/panel-q6-settings-settle-table.test.mjs` (new), `CHANGELOG.md`.
 
+### Panel: menus, dialogs and the (i) notes
+
+Panel only; scores, attributes, counted entities and rights stay as they
+are, and no command is added. The zombie row's **More ▾** menu no longer
+repeats Disable, which is a button on the row; a row with nothing to delete
+has no "More". **Disable instead** in the delete dialog opens the panel's own
+Disable dialog (preview with the gain, confirmation, action-log entry)
+instead of Home Assistant's entity settings. While the panel does not offer
+Disable (no button on the row), "More" keeps Disable, and both open Home
+Assistant's entity settings as before; when the panel's Disable has no
+preview to confirm, an error dialog says why instead of nothing. A Core update gets its own tick,
+"I understand that Home Assistant restarts", as a delete has one: Install
+stays off until it is ticked (the server still asks for the Core token). The
+install progress counts from the server's answer (Home Assistant started the
+install), so a very fast update no longer stays on "Installing…"; after
+"Installed" the dialog refreshes once and stops following, and an install
+that ended shows "Result unknown" only when the new version did not show
+within a minute. New building block (i): a short line with a button that
+opens the long explanation (on hover with a mouse, by tap on a phone or
+tablet, by click everywhere, by keyboard focus; Escape, a second click
+or a tap beside it closes it, scrolling the page does not; an opened note stays open while the page updates, not after
+leaving the page), used for
+how the gains of "What helps most" are computed and for the hint on the
+Zombies page. A tab change starts the new page at the top (top tabs, the
+bottom bar on a phone, Export and the browser's back and forward), while an
+update of the same page keeps the place.
+Files changed: `custom_components/haghs/panel/frontend/info.js` (new),
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/pages/zombies.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`,
+`tests/js/panel-q2-menus-dialogs.test.mjs` (new),
+`tests/js/panel-q2-info.test.mjs` (new),
+`tests/js/panel-q2-review.test.mjs` (new),
+`tests/js/panel-q2-round2.test.mjs` (new),
+`tests/js/panel-q2-round3.test.mjs` (new),
+`tests/js/panel-q2-scroll.test.mjs` (new),
+`tests/js/panel-q2-fallback.test.mjs` (new),
+`tests/js/panel-q2-touch-scroll.test.mjs` (new),
+`tests/js/panel-q2-fixtures.mjs` (new, shared test scaffolding),
+`docs/panel.md`, `CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with
