@@ -32,7 +32,8 @@ const pinnedKeys = new Set();
 // The note drawn last per key. After a redraw the one before it is gone from the page.
 const drawn = new Map();
 // The notes that follow the document right now (open or under the mouse: Escape, a tap outside). They share one pair
-// of capture listeners, on the document while at least one note follows it.
+// of capture listeners, on the document while at least one note follows it. A tap outside is a click: a finger that
+// starts to scroll the page sends pointerdown but no click, so an opened note stays open while it is read.
 const following = new Set();
 let listened = null;
 
@@ -40,7 +41,7 @@ function onDocumentKey(event) {
   for (const note of [...following]) note.onKey(event);
 }
 
-function onDocumentDown(event) {
+function onDocumentClick(event) {
   for (const note of [...following]) note.onOutside(event);
 }
 
@@ -49,12 +50,12 @@ function listenTo(doc) {
   if (target === listened) return;
   if (listened) {
     listened.removeEventListener("keydown", onDocumentKey, true);
-    listened.removeEventListener("pointerdown", onDocumentDown, true);
+    listened.removeEventListener("click", onDocumentClick, true);
   }
   listened = target;
   if (target) {
     target.addEventListener("keydown", onDocumentKey, true);
-    target.addEventListener("pointerdown", onDocumentDown, true);
+    target.addEventListener("click", onDocumentClick, true);
   }
 }
 

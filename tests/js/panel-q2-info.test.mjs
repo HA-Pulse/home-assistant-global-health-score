@@ -142,7 +142,7 @@ test("(i): a pinned text stays open when the page draws again; a tap outside clo
     const second = infoNote("Short", "Long", "More information", { key: "zombies" });
     assert.equal(parts(second).open(), true);
     // A tap somewhere else: the old note lets go, the new one closes.
-    for (const listener of [...doc.listeners.pointerdown]) listener({ composedPath: () => [] });
+    for (const listener of [...doc.listeners.click]) listener({ composedPath: () => [] });
     assert.equal(parts(second).open(), false);
     assert.equal(parts(infoNote("Short", "Long", "More information", { key: "zombies" })).open(), false);
   });

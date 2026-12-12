@@ -14,7 +14,7 @@ import { deletePreview, text, withDocument, zombie } from "./panel-q2-fixtures.m
 const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
 const info = () => import(new URL("info.js", FRONTEND));
 
-const listenerCount = (doc) => (doc.listeners.keydown?.size ?? 0) + (doc.listeners.pointerdown?.size ?? 0);
+const listenerCount = (doc) => (doc.listeners.keydown?.size ?? 0) + (doc.listeners.click?.size ?? 0);
 const isOpen = (note) => note.classList.contains("open");
 const infoButton = (note) => byTag(note, "BUTTON")[0];
 

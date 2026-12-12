@@ -589,8 +589,8 @@ install), so a very fast update no longer stays on "Installing…"; after
 that ended shows "Result unknown" only when the new version did not show
 within a minute. New building block (i): a short line with a button that
 opens the long explanation (on hover with a mouse, by tap on a phone or
-tablet, by click everywhere, by keyboard focus; Escape or a second click
-closes it; an opened note stays open while the page updates, not after
+tablet, by click everywhere, by keyboard focus; Escape, a second click
+or a tap beside it closes it, scrolling the page does not; an opened note stays open while the page updates, not after
 leaving the page), used for
 how the gains of "What helps most" are computed and for the hint on the
 Zombies page. A tab change starts the new page at the top (top tabs, the
@@ -611,6 +611,7 @@ Files changed: `custom_components/haghs/panel/frontend/info.js` (new),
 `tests/js/panel-q2-round3.test.mjs` (new),
 `tests/js/panel-q2-scroll.test.mjs` (new),
 `tests/js/panel-q2-fallback.test.mjs` (new),
+`tests/js/panel-q2-touch-scroll.test.mjs` (new),
 `tests/js/panel-q2-fixtures.mjs` (new, shared test scaffolding),
 `docs/panel.md`, `CHANGELOG.md`.
 
