@@ -15,44 +15,28 @@ const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import
 const COMPONENT = new URL("../../custom_components/haghs/", import.meta.url);
 const ALL = ["overview", "zombies", "excluded", "history", "settings", "export"];
 
-class FakeNode {
-  constructor(tag) {
-    this.tag = tag;
-    this.children = [];
-    this.attributes = {};
-    this.dataset = {};
-    this.style = { setProperty() {} };
-    this.listeners = {};
-    this.textContent = "";
-    this.className = "";
-  }
+// A minimal stand-in for a DOM element: what the export page calls, plus texts() and find() for the asserts.
+const isNode = (value) => Boolean(value && value.isFakeNode);
+const childNodes = (node) => node.children.filter(isNode);
 
-  append(...nodes) {
-    this.children.push(...nodes);
-  }
-
-  setAttribute(name, value) {
-    this.attributes[name] = value;
-  }
-
-  addEventListener(name, fn) {
-    this.listeners[name] = fn;
-  }
-
-  texts() {
-    return [this.textContent, ...this.children.flatMap((child) => (child instanceof FakeNode ? child.texts() : []))]
-      .filter(Boolean);
-  }
-
-  find(predicate) {
-    const own = predicate(this) ? [this] : [];
-    return [...own, ...this.children.flatMap((child) => (child instanceof FakeNode ? child.find(predicate) : []))];
-  }
+function fakeNode(tag) {
+  const node = {
+    isFakeNode: true, tag, children: [], attributes: {}, dataset: {}, listeners: {}, textContent: "", className: "",
+    style: { setProperty() {} },
+  };
+  node.append = (...nodes) => node.children.push(...nodes);
+  node.setAttribute = (name, value) => Object.assign(node.attributes, { [name]: value });
+  node.addEventListener = (name, fn) => Object.assign(node.listeners, { [name]: fn });
+  node.texts = () => [node.textContent, ...childNodes(node).flatMap((child) => child.texts())].filter(Boolean);
+  node.find = (predicate) => [
+    ...(predicate(node) ? [node] : []), ...childNodes(node).flatMap((child) => child.find(predicate)),
+  ];
+  return node;
 }
 
 function withDocument(fn) {
   const previous = globalThis.document;
-  globalThis.document = { createElement: (tag) => new FakeNode(tag), createElementNS: (_ns, tag) => new FakeNode(tag) };
+  globalThis.document = { createElement: fakeNode, createElementNS: (_ns, tag) => fakeNode(tag) };
   try {
     return fn();
   } finally {
