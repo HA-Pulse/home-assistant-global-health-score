@@ -44,10 +44,31 @@ function sourceTag(source) {
   return `// ${source.replaceAll("_", " ")}`;
 }
 
-// The biggest integration group of the zombies (the groups come sorted by size from Python).
+// The biggest integration group of the zombies (the first in the order the Zombies page shows).
+// The integration groups in the order the page shows them: Python's count (largest first), then the name shown
+// (HA's title, else the domain; Python sorts ties by domain, which no longer matches the headings), the group
+// without an integration last among its equals. Only the order of equal counts can change.
+export function integrationGroupOrder(groups, titles = {}, locale = undefined) {
+  const list = Array.isArray(groups) ? groups : [];
+  const shown = (group) => String(integrationName(titles, group.key) ?? "");
+  return list
+    .map((group, index) => ({ group, index }))
+    .sort((a, b) => {
+      const countA = typeof a.group.count === "number" ? a.group.count : 0;
+      const countB = typeof b.group.count === "number" ? b.group.count : 0;
+      if (countA !== countB) return countB - countA;
+      const noneA = !a.group.key;
+      const noneB = !b.group.key;
+      if (noneA !== noneB) return noneA ? 1 : -1;
+      const byName = shown(a.group).localeCompare(shown(b.group), locale, { sensitivity: "base" });
+      return byName || a.index - b.index;
+    })
+    .map((item) => item.group);
+}
+
 // `titles`: integration names by domain (integration-names.js); a domain without one shows as it is.
 function biggestGroup(snapshot, texts, titles = {}) {
-  const group = snapshot?.zombies?.groups?.integration?.[0];
+  const group = integrationGroupOrder(snapshot?.zombies?.groups?.integration, titles)[0];
   if (!group || typeof group.count !== "number" || group.count < 2) return null;
   const name = group.key ? integrationName(titles, group.key) : group.name ?? format(texts, "panel_group_no_integration");
   const gain = typeof group.gain === "number" ? gainText(group.gain) : "";
@@ -279,7 +300,8 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
     return result;
   }
   const field = GROUP_FIELD[mode];
-  const groups = Array.isArray(zombies.groups?.[mode]) ? zombies.groups[mode] : [];
+  const sent = Array.isArray(zombies.groups?.[mode]) ? zombies.groups[mode] : [];
+  const groups = mode === "integration" ? integrationGroupOrder(sent, view.titles, locale) : sent;
   groups.forEach((group) => {
     const members = found.filter((item) => (item[field] ?? null) === (group.key ?? null));
     if (members.length === 0) return;

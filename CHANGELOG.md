@@ -647,13 +647,16 @@ Files changed: `custom_components/haghs/panel/frontend/pages/export.js`,
 Display only; scores, counts, attributes and rights stay as they are. Rows
 and notes of the overview with a list behind them open it in place, as the
 Pro card does: failed integration entries with their state, Home
-Assistant's reason and a link to the entry, repairs, counted updates with
+Assistant's reason (read again after each sensor update) and a link to the
+entry (never to an entry you ignored), repairs, counted updates with
 their versions, overdue sensors, dead and empty devices and entities without
 a unique ID. The advisor card adds a note while conditional ignore labels are
 active and one line with database size, recorder days, entity filter and the
 Config-Audit bonus; the banner of an incomplete calculation names the pillar.
 Integration groups on the Zombies page (and the biggest group on the overview)
-show the integration's name instead of its domain; without a search the first
+show the integration's name instead of its domain, groups of equal size
+ordered by that name; an unmeasured database size reads "Database size not
+measured"; without a search the first
 group shown is always open; a disabled device row never says "0 entities".
 Files changed: `custom_components/haghs/panel/frontend/displays.js`,
 `custom_components/haghs/panel/frontend/displays-styles.js`,

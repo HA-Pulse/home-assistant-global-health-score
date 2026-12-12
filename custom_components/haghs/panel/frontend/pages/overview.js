@@ -47,12 +47,13 @@ function language(ctx) {
 }
 
 // Home Assistant's config entries, for the reason and the link of each failed entry: read again when the list of
-// failed entries changes (not on every result). A failed request is forgotten, so the next drawing asks again (a
-// failure does not redraw by itself: no loop). Without them the entries link to their integration.
+// failed entries changes or the score sensor updates (a new state or reason of the same entry), not per snapshot.
+// A failed request is forgotten, so the next drawing asks again (a failure does not redraw by itself: no loop).
+// Without them the entries link to their integration.
 export function loadConfigEntries(ctx, state, attributes) {
   const labels = strings(attributes?.integration_unhealthy_entries);
   if (labels.length === 0 || typeof ctx.hass?.callWS !== "function") return;
-  const key = labels.join("\n");
+  const key = `${labels.join("\n")}|${ctx.stateObj?.last_updated ?? ""}`;
   if (state.entriesFor === key) return;
   state.entriesFor = key;
   Promise.resolve()

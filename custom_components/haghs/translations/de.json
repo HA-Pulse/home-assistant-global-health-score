@@ -441,7 +441,7 @@
     "panel_note_conditional_ignore": "Bedingte Ignorier-Labels sind aktiv: Einige Entitäten zählen gerade nicht",
     "panel_cap_recorder": "// Datenbank und Recorder",
     "panel_recorder_db": "Datenbank {size} MB",
-    "panel_recorder_db_external": "Datenbankgröße nicht gemessen (externe Datenbank)",
+    "panel_recorder_db_none": "Datenbankgröße nicht gemessen",
     "panel_recorder_keep": "Recorder bewahrt {days} Tage auf",
     "panel_recorder_not_found": "Recorder nicht gefunden",
     "panel_recorder_filter_on": "Entitätsfilter aktiv",

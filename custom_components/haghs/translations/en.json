@@ -441,7 +441,7 @@
     "panel_note_conditional_ignore": "Conditional ignore labels are active: some entities are not counted right now",
     "panel_cap_recorder": "// database and recorder",
     "panel_recorder_db": "Database {size} MB",
-    "panel_recorder_db_external": "Database size not measured (external database)",
+    "panel_recorder_db_none": "Database size not measured",
     "panel_recorder_keep": "recorder keeps {days} days",
     "panel_recorder_not_found": "recorder not found",
     "panel_recorder_filter_on": "entity filter on",

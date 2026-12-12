@@ -50,11 +50,26 @@ function friendly(states, entityId) {
   return typeof name === "string" && name ? name : entityId;
 }
 
+// The integration entries the user told HAGHS to ignore (option `ignored_integration_entries`): the snapshot lists
+// each as an exclusion row of kind `ignored_integration_entry` with its entry ID (these rows come first, so the
+// snapshot's cap never cuts them). Without a snapshot they are unknown: null.
+export function ignoredEntryIds(snapshot) {
+  if (!snapshot || typeof snapshot !== "object") return null;
+  const items = Array.isArray(snapshot.exclusions?.items) ? snapshot.exclusions.items : [];
+  return new Set(items
+    .filter((row) => row?.kind === "ignored_integration_entry" && typeof row.target_id === "string")
+    .map((row) => row.target_id));
+}
+
 // The failed integration entries: each listed entry matched to Home Assistant's config entry of the same domain
-// and title (a failed one first), for its state, reason and link. Without the config entries (not read yet, or
-// the request failed) the entry shows with its integration page.
-export function failedEntries(attributes, configEntries, titles, texts) {
-  const pool = Array.isArray(configEntries) ? configEntries.filter((entry) => entry && entry.entry_id) : [];
+// and title (a failed one first), for its state, reason and link. An ignored entry is never matched (the
+// coordinator leaves it out of the list, so a namesake in the list is another entry). Without the config entries
+// (not read yet, or the request failed) or without knowing the ignored ones (`ignored` null) the entry shows with
+// its integration page.
+export function failedEntries(attributes, configEntries, titles, texts, ignored = new Set()) {
+  const pool = Array.isArray(configEntries) && ignored !== null
+    ? configEntries.filter((entry) => entry && entry.entry_id && !ignored.has(entry.entry_id))
+    : [];
   const used = new Set();
   const items = strings(attributes?.integration_unhealthy_entries).map((label) => {
     const { domain, title } = splitEntryLabel(label);
@@ -118,7 +133,7 @@ export function listFor(source, ctx) {
   const attributes = ctx.attributes ?? {};
   switch (source) {
     case "integrations":
-      return failedEntries(attributes, ctx.configEntries, ctx.titles, ctx.texts);
+      return failedEntries(attributes, ctx.configEntries, ctx.titles, ctx.texts, ignoredEntryIds(ctx.snapshot));
     case "repairs":
       return repairList(attributes, ctx.titles);
     case "updates":
@@ -170,7 +185,7 @@ export function recorderLine(attributes, texts) {
   const parts = [];
   const size = attributes.db_size_mb;
   if (typeof size === "number") {
-    parts.push(size > 0 ? format(texts, "panel_recorder_db", { size: size.toFixed(1) }) : format(texts, "panel_recorder_db_external"));
+    parts.push(size > 0 ? format(texts, "panel_recorder_db", { size: size.toFixed(1) }) : format(texts, "panel_recorder_db_none"));
   }
   const keep = attributes.recorder_keep_days;
   const recorder = typeof keep === "number";

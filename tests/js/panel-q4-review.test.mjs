@@ -49,7 +49,7 @@ function context(calls, answer) {
   };
 }
 
-test("config entries: a comma-separated list is read too, once per list and not again for a new result", async () => {
+test("config entries: a comma-separated list is read too, once per list and sensor update, not per snapshot", async () => {
   const calls = [];
   const state = {};
   const ctx = context(calls, () => [{ entry_id: "h1", domain: "hue", title: "Living room", state: "setup_retry" }]);
@@ -59,7 +59,6 @@ test("config entries: a comma-separated list is read too, once per list and not 
   assert.deepEqual(calls, [{ type: "config_entries/get" }]);
   assert.equal(state.configEntries.length, 1);
   ctx.snapshot = { rev: 2 };
-  ctx.stateObj = { last_updated: "b" };
   loadConfigEntries(ctx, state, attributes);
   await settle();
   assert.equal(calls.length, 1);
