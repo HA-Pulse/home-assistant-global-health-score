@@ -226,7 +226,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     "rec_zombie": ("bool", "At least one zombie entity is reported"),
     "rec_core_lag": (
         "bool",
-        "HA Core is ≥ 3 months behind the latest release and the Core update entity is not ignored",
+        "HA Core is ≥ 3 months behind the latest release, the Core update entity is not ignored and that release is not skipped in Home Assistant",
     ),
     "rec_integration_health": (
         "bool",

@@ -72,7 +72,7 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `rec_backup_stale` | bool | `binary_sensor.backups_stale` is on, or a schedule is set and the last successful automatic backup is older than `backup_max_age_hours`, or the last backup of the external backup sensor is older than `backup_external_max_age_hours` (`backup_status` is `stale`) |
 | `rec_updates_pending` | bool | At least one non-ignored update entity has had the same offered version pending for 7 days as seen by HAGHS (also across restarts) |
 | `rec_zombie` | bool | At least one zombie entity is reported |
-| `rec_core_lag` | bool | HA Core is ≥ 3 months behind the latest release and the Core update entity is not ignored |
+| `rec_core_lag` | bool | HA Core is ≥ 3 months behind the latest release, the Core update entity is not ignored and that release is not skipped in Home Assistant |
 | `rec_integration_health` | bool | At least one integration config entry is in an unhealthy state (source of the Integration Health penalty) |
 | `rec_config_audit` | bool | Config-Audit bonus points are missing (means "bonus not earned", not "config is bad") |
 | `rec_repairs` | bool | At least one open repair issue from another integration is counted |
