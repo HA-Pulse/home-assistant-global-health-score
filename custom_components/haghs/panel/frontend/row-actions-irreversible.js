@@ -13,6 +13,7 @@
 import { el } from "./dom.js";
 import { EN } from "./texts.js";
 import { format } from "./view-model.js";
+import { awaitRefresh } from "./ws.js";
 
 export const BACKUP_SETTINGS = "/config/backup/settings";
 export const BACKUP_PAGE = "/config/backup";
@@ -320,6 +321,17 @@ function showError(handle, ctx, error, values) {
   handle.body.replaceChildren(el("p", "error", errorText(ctx, error, values)));
 }
 
+// The action is done; the snapshot read after it failed.
+export function refreshFailedText(ctx, error) {
+  return `${tr(ctx, "panel_action_refresh_failed")} ${errorText(ctx, error)}`;
+}
+
+// After an action: wait for the snapshot read; when it fails, say so after `node`'s text.
+async function refreshInto(ctx, node) {
+  const failed = await awaitRefresh(ctx);
+  if (failed) node.append(` ${refreshFailedText(ctx, failed)}`);
+}
+
 function cancelButton(handle, ctx, key = "panel_cancel") {
   return button(tr(ctx, key), null, () => handle.close());
 }
@@ -428,8 +440,14 @@ export async function openDeleteDialog(item, ctx, kind, anchor) {
         handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"));
         return;
       }
+      // The dialog closes once the snapshot after the delete is read (the row is gone by then).
+      const failed = await awaitRefresh(ctx);
+      if (failed) {
+        handle.body.replaceChildren(el("p", "error", refreshFailedText(ctx, failed)));
+        handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"));
+        return;
+      }
       handle.close();
-      ctx.refresh?.();
     });
     go.disabled = true;
     box.addEventListener("change", () => {
@@ -673,7 +691,7 @@ function showProgress(handle, ctx, box, entityId, target) {
       bar.classList.remove("indeterminate");
       bar.firstChild.style.width = "100%";
       line.textContent = tr(ctx, "panel_dialog_update_done", { version: target });
-      ctx.refresh?.();
+      void refreshInto(ctx, line);
     } else if (phase === "unknown") {
       bar.remove();
       const where = unknownLink(ctx, "install_update");
@@ -722,7 +740,7 @@ export function openBackupDialog(ctx) {
       if (outcome === null) return;
       result.className = outcome === "completed" ? "sub" : "error";
       result.textContent = tr(ctx, outcome === "completed" ? "panel_backup_ok" : "panel_backup_failed");
-      ctx.refresh?.();
+      void refreshInto(ctx, result);
     });
     handle.onClose.push(stop);
   });

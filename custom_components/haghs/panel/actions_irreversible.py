@@ -25,6 +25,7 @@ from datetime import datetime, timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
+import attr
 import voluptuous as vol
 from homeassistant import loader
 from homeassistant.components import websocket_api
@@ -150,16 +151,39 @@ def _require_result(coord: HaghsDataUpdateCoordinator) -> None:
         raise ActionError("incomplete")
 
 
+def _require_complete_cycle(coord: HaghsDataUpdateCoordinator) -> None:
+    """A delete needs the zombie list of a complete cycle (the rule of Ignore and Disable): `incomplete` when the
+    cycle failed, its zombie check waited for the start or the application pillar fell back."""
+    _require_result(coord)
+    if (
+        coord.data.get("update_cycle_failed")
+        or coord.cycle_zombies_deferred
+        or "application" in coord.cycle_fallbacks
+    ):
+        raise ActionError("incomplete")
+
+
+def _ignored_since_cycle(
+    coord: HaghsDataUpdateCoordinator, entity_id: str, entry: er.RegistryEntry
+) -> bool:
+    """A zombie of the cycle that an ignore label or pattern excludes now (live registries): it was ignored since
+    the cycle the user saw. Being disabled is no ignore here (a disabled entity of a device goes with it)."""
+    found = coord.exclusion_for(entity_id, attr.evolve(entry, disabled_by=None))
+    return found is not None
+
+
 def entity_plan(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entity_id: str
 ) -> DeletePlan:
     """One zombie entity HA would let its UI delete; raises the refusal otherwise."""
-    _require_result(coord)
+    _require_complete_cycle(coord)
     if entity_id not in coord.cycle_zombies:
         raise ActionError("not_a_zombie")
     entry = er.async_get(hass).async_get(entity_id)
     if entry is None:
         raise ActionError("changed")
+    if _ignored_since_cycle(coord, entity_id, entry):
+        raise ActionError("not_a_zombie")  # as Ignore and Disable: excluded since the cycle
     if not entity_removable(hass, entity_id):
         raise ActionError("not_removable", "still_provided")
     row = _entity_row(hass, coord, entry)
@@ -172,8 +196,15 @@ def device_plan(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, device_id: str
 ) -> DeletePlan:
     """A device whose every enabled entity is a zombie and whose integration lets HA remove it."""
-    _require_result(coord)
+    _require_complete_cycle(coord)
     removal = device_removal(hass, device_id, coord.cycle_zombies)
+    if any(
+        _ignored_since_cycle(coord, entry.entity_id, entry)
+        for entry in removal.entities
+        if entry.entity_id in coord.cycle_zombies
+    ):
+        # One of its zombies (or the device, its parent or area) was ignored since the cycle.
+        raise ActionError("not_a_zombie")
     device, config_entry = removal.device, removal.config_entry
     config_entry_id = config_entry.entry_id
     rows = sorted(removal.entities, key=lambda entry: entry.entity_id)

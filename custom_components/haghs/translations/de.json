@@ -153,6 +153,7 @@
     "panel_error_unauthorized": "Nur Administratoren können das.",
     "panel_error_error": "Etwas ist schiefgelaufen. Die Details stehen im Home-Assistant-Protokoll.",
     "panel_error_page": "Auf dieser Seite ist etwas schiefgelaufen. Prüfe den Wert; die Details stehen in der Browser-Konsole.",
+    "panel_action_refresh_failed": "Erledigt, aber das Panel konnte das neue Ergebnis nicht laden.",
     "panel_help_title": "Was am meisten hilft",
     "panel_cap_help": "// Punkte für den Gesamtscore",
     "panel_help_points_hardware": "{points} Hardware-Punkte",
