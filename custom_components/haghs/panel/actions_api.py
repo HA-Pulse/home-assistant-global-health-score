@@ -15,6 +15,7 @@ what the dialog shows. Refusals answer with the fixed error codes (SPEC D.2).
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -32,20 +33,42 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
 from ..config_flow import _ensure_default_label
-from ..const import CONF_IGNORE_LABELS, DEFAULT_IGNORE_LABEL_NAME
+from ..const import (
+    CONF_CONDITIONAL_IGNORE_LABELS,
+    CONF_IGNORE_LABEL,
+    CONF_IGNORE_LABELS,
+    CONF_STALE_WATCH_LABELS,
+    DEFAULT_IGNORE_LABEL_NAME,
+    DOMAIN,
+)
 from ..coordinator import ZOMBIE_DOMAINS
 from ..scoring import Change, apply_change, gain
 from . import actions
-from .actions import ActionContext, ActionError, ActionLog
+from .actions import (
+    ActionContext,
+    ActionError,
+    ActionLog,
+    record_label,
+    require_complete_cycle,
+)
 from .api import async_entry_context
 from .snapshot import _area_id
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
 
+_LOGGER = logging.getLogger(__name__)
+
 PREVIEW_FORMAT = "haghs-action-preview/1"
 # The actions this module offers; the snapshot's `actions_enabled` turns them on while the module is registered.
 ACTIONS: tuple[str, ...] = ("recalculate", "ignore", "unignore", "disable", "enable")
+# The options that name labels: a rollback never deletes a label one of them names.
+_LABEL_OPTIONS: tuple[str, ...] = (
+    CONF_IGNORE_LABELS,
+    CONF_CONDITIONAL_IGNORE_LABELS,
+    CONF_STALE_WATCH_LABELS,
+    CONF_IGNORE_LABEL,
+)
 # Exclusion kinds whose entity row Unignore undoes (the label is on the entity itself).
 _LABEL_KINDS = frozenset({"label", "conditional_label"})
 
@@ -156,23 +179,11 @@ def _preview(context: ActionContext, **fields: Any) -> dict[str, Any]:
     return base
 
 
-def _require_cycle(coord: HaghsDataUpdateCoordinator) -> None:
-    """Ignore and Disable need a result whose zombie list is complete."""
-    data = coord.data or {}
-    if (
-        not data
-        or data.get("update_cycle_failed")
-        or coord.cycle_zombies_deferred
-        or "application" in coord.cycle_fallbacks
-    ):
-        raise _refused("incomplete")
-
-
 def _current_zombie(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entity_id: str
 ) -> er.RegistryEntry:
     """The registry entry of a zombie of the current cycle that is still counted, else a refusal."""
-    _require_cycle(coord)
+    require_complete_cycle(coord)  # Ignore and Disable need a complete zombie list
     if entity_id not in coord.cycle_zombies:
         raise _refused("not_a_zombie")
     reg_entry = er.async_get(hass).async_get(entity_id)
@@ -202,15 +213,54 @@ def _excluded_entity(
     return reg_entry, found
 
 
-def _last_lasting(log: ActionLog, action: str, target: str) -> str | None:
-    """The log id of the last successful `action` on `target` (what Unignore / Enable undo), if HAGHS made it."""
+def _last_lasting(
+    log: ActionLog, action: str, target: str, label_id: str | None = None
+) -> str | None:
+    """The log id of the last successful `action` on `target` (what Unignore / Enable undo), if HAGHS made it.
+
+    With `label_id` (Unignore) only an ignore of that label matches; ignores and unignores of another label on the
+    same entity are about that other label and neither match nor end the search.
+    """
     for record in reversed(log.entries()):
         if record.get("target") == target and record.get("result") == "ok":
+            if (
+                label_id is not None
+                and record.get("action") in ("ignore", "unignore")
+                and record_label(record) != label_id
+            ):
+                continue
             if record.get("action") == action:
                 return record.get("id")
             if record.get("action") in ("ignore", "unignore", "disable", "enable"):
                 return None
     return None
+
+
+def _label_in_use(hass: HomeAssistant, label_id: str) -> bool:
+    """Whether an entity, device or area carries the label, or an option of a HAGHS entry names it."""
+    if er.async_entries_for_label(er.async_get(hass), label_id):
+        return True
+    if dr.async_entries_for_label(dr.async_get(hass), label_id):
+        return True
+    if ar.async_entries_for_label(ar.async_get(hass), label_id):
+        return True
+    return any(
+        label_id in _option_labels({**entry.data, **entry.options})
+        for entry in hass.config_entries.async_entries(DOMAIN)
+    )
+
+
+def _option_labels(options: dict[str, Any]) -> set[str]:
+    """Every label a HAGHS option names: the ignore labels, the conditional ignore labels (the labels of the
+    label-and-helper pair), the stale watch labels and the legacy single ignore label."""
+    found: set[str] = set()
+    for key in _LABEL_OPTIONS:
+        value = options.get(key)
+        if isinstance(value, str):
+            found.add(value)
+        elif isinstance(value, (list, tuple, set)):
+            found.update(item for item in value if isinstance(item, str))
+    return found
 
 
 def _registered(registry: er.EntityRegistry, entity_id: str) -> er.RegistryEntry:
@@ -337,29 +387,61 @@ class _Ignore(_Action):
             if label_id is None:
                 raise _refused("no_ignore_label")
             created = existed is None
-        previous = set(_registered(registry, entity_id).labels)
-        labels = previous | {label_id}
-        registry.async_update_entity(entity_id, labels=labels)
-        after: dict[str, Any] = {"labels": sorted(labels), "label_id": label_id}
-        if context.extra["create"]:
-            # Second step of the same action: the label becomes an ignore label of this entry (the entry reloads).
-            raw = list({**self.entry.data, **self.entry.options}.get(CONF_IGNORE_LABELS) or [])
-            ignore_labels = raw if label_id in raw else [*raw, label_id]
-            context.before = {**context.before, "ignore_labels": raw}
-            try:
+        # Set once the entity's labels are written: what the rollback gives back.
+        previous: set[str] | None = None
+        try:
+            current = set(_registered(registry, entity_id).labels)
+            labels = current | {label_id}
+            registry.async_update_entity(entity_id, labels=labels)
+            previous = current
+            after: dict[str, Any] = {"labels": sorted(labels), "label_id": label_id}
+            if context.extra["create"]:
+                # Second step of the same action: the label becomes an ignore label of this entry (the entry
+                # reloads).
+                raw = list({**self.entry.data, **self.entry.options}.get(CONF_IGNORE_LABELS) or [])
+                ignore_labels = raw if label_id in raw else [*raw, label_id]
+                context.before = {**context.before, "ignore_labels": raw}
                 # True only when the options changed (and so the entry reloads); a stale id of a deleted
                 # haghs_ignore that came back under the same id changes nothing, so the panel recalculates now.
                 changed = self.hass.config_entries.async_update_entry(
                     self.entry, options={**self.entry.options, CONF_IGNORE_LABELS: ignore_labels}
                 )
-            except Exception:
-                # Nothing would exclude the entity by that label: it gets its labels from before back, and the
-                # action is logged as refused or failed with the error, as any other.
-                registry.async_update_entity(entity_id, labels=previous)
-                raise
-            self.options_changed = changed is True
-            after.update(ignore_labels=ignore_labels, label_created=created)
+                self.options_changed = changed is True
+                after.update(ignore_labels=ignore_labels, label_created=created)
+        except Exception:
+            # Nothing would exclude the entity by that label: what this action wrote goes back, and the action is
+            # logged as refused or failed with its own error, as any other (a failed rollback only adds a WARNING).
+            self._roll_back(entity_id, label_id, previous, created)
+            raise
         context.after = after
+
+    def _roll_back(
+        self, entity_id: str, label_id: str, previous: set[str] | None, created: bool
+    ) -> None:
+        """Undo a failed Ignore: the entity gets its labels from before back, and a label this action created goes
+        again while nothing else uses it. Never raises: the original error is what the action log records."""
+        if previous is not None:
+            try:
+                er.async_get(self.hass).async_update_entity(entity_id, labels=previous)
+            except Exception:
+                _LOGGER.warning(
+                    "HAGHS: The failed panel action ignore could not give %s its labels back; remove the"
+                    " label %s from it by hand",
+                    entity_id,
+                    label_id,
+                    exc_info=True,
+                )
+        if not created:
+            return
+        try:
+            if not _label_in_use(self.hass, label_id):
+                lr.async_get(self.hass).async_delete(label_id)
+        except Exception:
+            _LOGGER.warning(
+                "HAGHS: The failed panel action ignore could not delete the label %s it created",
+                label_id,
+                exc_info=True,
+            )
 
 
 class _Unignore(_Action):
@@ -489,7 +571,10 @@ async def _async_handle(
         target=target,
         user_id=connection.user.id if connection.user is not None else None,
         params=params,
-        undo_of=_last_lasting(found.log, undone, target) if undone and target else None,
+        # An Unignore undoes only the ignore of its own label on the same entity (Enable has no label).
+        undo_of=_last_lasting(found.log, undone, target, params.get("label_id"))
+        if undone and target
+        else None,
     )
     coordinator = found.coordinator
     if (

@@ -125,6 +125,8 @@ export const EN = Object.freeze({
   panel_error_unauthorized: "Only administrators can do this.",
   panel_error_error: "Something went wrong. The details are in the Home Assistant log.",
   panel_error_page: "Something went wrong on this page. Check the value; the details are in the browser console.",
+  panel_action_refresh_failed: "Done, but the panel could not load the new result.",
+  panel_refresh_failed: "The panel could not load the new result.",
   panel_help_title: "What helps most",
   panel_cap_help: "// points for the global score",
   panel_help_points_hardware: "{points} hardware points",

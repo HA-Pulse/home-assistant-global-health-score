@@ -13,6 +13,7 @@
 import { el } from "./dom.js";
 import { EN } from "./texts.js";
 import { format } from "./view-model.js";
+import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
 
 export const BACKUP_SETTINGS = "/config/backup/settings";
 export const BACKUP_PAGE = "/config/backup";
@@ -320,6 +321,22 @@ function showError(handle, ctx, error, values) {
   handle.body.replaceChildren(el("p", "error", errorText(ctx, error, values)));
 }
 
+// The snapshot read after an action failed. `done`: the action succeeded ("Done, but …"); otherwise the neutral
+// text (a backup HA reported as failed is not done).
+export function refreshFailedText(ctx, error, done = true) {
+  const text = tr(ctx, done ? "panel_action_refresh_failed" : "panel_refresh_failed");
+  // A read that did not end within the limit has no error text of its own.
+  return error === REFRESH_TIMED_OUT ? text : `${text} ${errorText(ctx, error)}`;
+}
+
+// After an action: wait for the snapshot read; when it fails, say so after `node`'s text, but only while the node
+// still shows the text it had when the read started (a later state change rewrote it, or another read said it).
+async function refreshInto(ctx, node, done = true) {
+  const shown = node.textContent;
+  const failed = await awaitRefresh(ctx);
+  if (failed && node.textContent === shown) node.append(` ${refreshFailedText(ctx, failed, done)}`);
+}
+
 function cancelButton(handle, ctx, key = "panel_cancel") {
   return button(tr(ctx, key), null, () => handle.close());
 }
@@ -428,8 +445,19 @@ export async function openDeleteDialog(item, ctx, kind, anchor) {
         handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"));
         return;
       }
+      // Deleted: no way back (no Cancel), the dialog says it works and closes once the snapshot after the delete is
+      // read (the row is gone by then). Closed meanwhile (Escape): nothing more to say.
+      const working = button(tr(ctx, "panel_dialog_working"), "danger", () => {});
+      working.disabled = true;
+      handle.buttons.replaceChildren(working);
+      const failed = await awaitRefresh(ctx, refreshTimeout(ctx)); // at most REFRESH_TIMEOUT_MS
+      if (handle.closed) return;
+      if (failed) {
+        handle.body.replaceChildren(el("p", "error", refreshFailedText(ctx, failed)));
+        handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"));
+        return;
+      }
       handle.close();
-      ctx.refresh?.();
     });
     go.disabled = true;
     box.addEventListener("change", () => {
@@ -673,7 +701,7 @@ function showProgress(handle, ctx, box, entityId, target) {
       bar.classList.remove("indeterminate");
       bar.firstChild.style.width = "100%";
       line.textContent = tr(ctx, "panel_dialog_update_done", { version: target });
-      ctx.refresh?.();
+      void refreshInto(ctx, line);
     } else if (phase === "unknown") {
       bar.remove();
       const where = unknownLink(ctx, "install_update");
@@ -722,7 +750,7 @@ export function openBackupDialog(ctx) {
       if (outcome === null) return;
       result.className = outcome === "completed" ? "sub" : "error";
       result.textContent = tr(ctx, outcome === "completed" ? "panel_backup_ok" : "panel_backup_failed");
-      ctx.refresh?.();
+      void refreshInto(ctx, result, outcome === "completed");
     });
     handle.onClose.push(stop);
   });
