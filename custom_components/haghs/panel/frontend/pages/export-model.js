@@ -116,6 +116,7 @@ export async function load(slot, kind, call, rev) {
   if (slot.key !== key) return false;
   if (slot.copied === "failed") slot.copied = null;
   Object.assign(slot, { shownKey: key, text, filename, error });
+  if (text !== null) followFile(slot);
   return true;
 }
 
@@ -163,7 +164,8 @@ export function errorText(t, error) {
 // Copy: the clipboard API where the browser offers it (a secure context: HTTPS or localhost), else the browser's copy
 // command on a selection (Home Assistant over plain HTTP, the companion app's web view). Returns whether it worked.
 // Without the clipboard API the fallback runs before anything is awaited, so it stays inside the tap or click that
-// asked for it (Safari copies only there).
+// asked for it (Safari copies only there). After a rejected writeText the fallback runs after that await, outside
+// the tap: Safari may refuse it, and then the card shows the text area to copy by hand (manualText).
 export async function copyText(text, { clipboard, doc, secure = true } = {}) {
   if (secure !== false && typeof clipboard?.writeText === "function") {
     try {
@@ -207,8 +209,7 @@ function copyFromField(text, doc) {
   const area = doc.createElement("textarea");
   area.value = text;
   area.setAttribute("readonly", ""); // no on-screen keyboard
-  area.setAttribute("aria-hidden", "true");
-  area.tabIndex = -1;
+  area.tabIndex = -1; // off-screen and focused for a moment only: no aria-hidden on a focused element
   Object.assign(area.style, HELPER_STYLE);
   doc.body.append(area);
   try {
@@ -242,21 +243,30 @@ function copyFromRange(text, doc) {
   }
 }
 
-// The focused element (inside the panel's shadow roots) and the scroll position, to put back after the fallback.
+// The focused element (inside the panel's shadow roots), the user's text selection and the scroll position, to put
+// back after the fallback (its helpers select their own text).
 function keepPlace(doc) {
   let focused = doc.activeElement ?? null;
   while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
   const view = doc.defaultView ?? null;
   const scroll = view ? [view.scrollX, view.scrollY] : null;
+  const selection = typeof doc.getSelection === "function" ? doc.getSelection() : null;
+  const ranges = typeof selection?.getRangeAt === "function"
+    ? Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index))
+    : null;
   return () => {
+    if (ranges) {
+      selection.removeAllRanges();
+      for (const range of ranges) selection.addRange(range);
+    }
     if (focused && focused !== doc.body && typeof focused.focus === "function") focused.focus({ preventScroll: true });
     if (scroll && (view.scrollX !== scroll[0] || view.scrollY !== scroll[1])) view.scrollTo?.(scroll[0], scroll[1]);
   };
 }
 
-// After a failed copy the card shows the whole file in a visible text area to copy by hand (`manual`). It keeps the
-// file it opened with, so a new calculation (one a minute) does not take the selection away, and closes when a copy
-// works or the switch shows the other variant (never the names of the other variant). Returns the text or null.
+// After a failed copy the card shows the whole file in a visible text area to copy by hand (`manual`). It always holds
+// the file Copy and Download take (followFile), and closes when a copy works or the switch shows the other variant
+// (never the names of the other variant). Returns the text or null.
 export function manualText(slot) {
   if (!slot.manual) return null;
   if (variant(slot.manual.key) !== variant(slot.key)) {
@@ -264,6 +274,21 @@ export function manualText(slot) {
     return null;
   }
   return slot.manual.text;
+}
+
+// A new file of the same variant arrived while the text area is open: the area takes it, so Copy, Download and the
+// area hold the same file. The same node stays (no flash); a whole-text selection stays whole, a partial one ends
+// where the browser puts it after a new value.
+function followFile(slot) {
+  const manual = slot.manual;
+  if (!manual || variant(manual.key) !== variant(slot.shownKey) || manual.text === slot.text) return;
+  manual.key = slot.shownKey;
+  manual.text = slot.text;
+  const area = manual.area;
+  if (!area) return;
+  const whole = area.selectionStart === 0 && area.selectionEnd === area.value.length && area.value.length > 0;
+  area.value = slot.text;
+  if (whole) area.setSelectionRange?.(0, slot.text.length);
 }
 
 // "Select all" in the text area: focus and the whole text selected, so the user only has to copy. Returns whether

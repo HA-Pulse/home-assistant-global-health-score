@@ -203,5 +203,5 @@ test("after a failed copy the card shows the whole file to copy by hand, the sam
   await settle();
   const later = withDocument(() => render(ctx));
   assert.equal(later.find((node) => node.tag === "textarea")[0], area, "the same node: its selection stays");
-  assert.equal(area.value, report);
+  assert.equal(area.value, "newer\n", "the file Copy and Download take");
 });

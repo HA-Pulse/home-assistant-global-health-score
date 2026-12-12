@@ -28,6 +28,9 @@ function browser(results, { shadowFocus = true } = {}) {
     get rangeCount() {
       return this.ranges.length;
     },
+    getRangeAt(index) {
+      return this.ranges[index];
+    },
     removeAllRanges() {
       this.ranges = [];
       log.push(["removeAllRanges"]);
@@ -157,7 +160,7 @@ test("outside a secure context the clipboard API is not used", async () => {
   assert.deepEqual(written, ["y"]);
 });
 
-test("a failed copy opens the text area with the file it had; new calculations keep it, a copy closes it", async () => {
+test("a failed copy opens the text area with the file it had; new calculations update it, a copy closes it", async () => {
   const state = exportState({}, "home");
   const slot = state.slots.report;
   await load(slot, "report", async () => ({ markdown: "first\n", filename: "a.md" }), "1@t1");
@@ -166,7 +169,7 @@ test("a failed copy opens the text area with the file it had; new calculations k
   assert.equal(manualText(slot), "first\n");
   await load(slot, "report", async () => ({ markdown: "second\n", filename: "a.md" }), "2@t2");
   assert.equal(slot.copied, null, "the hint goes with the next file (as before)");
-  assert.equal(manualText(slot), "first\n", "the text area keeps its file and its selection");
+  assert.equal(manualText(slot), "second\n", "the text area takes the file Copy and Download take");
   markCopied(slot, true, () => {}, () => 2);
   assert.equal(manualText(slot), null);
 });
@@ -199,4 +202,65 @@ test("Select all focuses the text area and selects its whole text", () => {
   };
   assert.equal(selectAll(area), true);
   assert.deepEqual(calls, [["focus", true], ["select"], ["setSelectionRange", 0, 5]]);
+});
+
+test("the focused helper field carries no aria-hidden (off-screen, read-only); the unfocused span keeps it", () => {
+  const { doc } = browser([false, true]);
+  copyBySelection("x", doc);
+  const [field, span] = doc.created;
+  assert.equal("aria-hidden" in field.attributes, false);
+  assert.equal(field.attributes.readonly, "");
+  assert.equal(field.style.left, "-9999px");
+  assert.equal(span.attributes["aria-hidden"], "true");
+});
+
+test("the fallback puts the user's own text selection back, also after the Range attempt", () => {
+  const { doc, selection } = browser([false, true]);
+  const own = { node: { tag: "p" } };
+  selection.ranges = [own];
+  assert.equal(copyBySelection("x", doc), true);
+  assert.deepEqual(selection.ranges, [own]);
+  const failed = browser([false, false]);
+  failed.selection.ranges = [own];
+  assert.equal(copyBySelection("x", failed.doc), false);
+  assert.deepEqual(failed.selection.ranges, [own]);
+});
+
+// The text area of the page, as far as followFile uses it.
+function textArea(value) {
+  const calls = [];
+  return {
+    calls,
+    value,
+    selectionStart: 0,
+    selectionEnd: 0,
+    setSelectionRange(start, end) {
+      calls.push([start, end]);
+      this.selectionStart = start;
+      this.selectionEnd = end;
+    },
+  };
+}
+
+test("a new file while the text area is open: area, Copy and Download hold the same file", async () => {
+  const slot = exportState({}, "home").slots.report;
+  await load(slot, "report", async () => ({ markdown: "first\n", filename: "a.md" }), "1@t1");
+  markCopied(slot, false, () => {}, () => 1);
+  const area = textArea("first\n");
+  slot.manual.area = area;
+  area.setSelectionRange(0, area.value.length); // Select all
+  await load(slot, "report", async () => ({ markdown: "second file\n", filename: "a.md" }), "2@t2");
+  assert.equal(manualText(slot), slot.text);
+  assert.equal(area.value, "second file\n", "the same node shows the new file");
+  assert.deepEqual([area.selectionStart, area.selectionEnd], [0, "second file\n".length], "a whole selection stays whole");
+  area.selectionEnd = 3; // the user narrowed it by hand
+  const before = area.calls.length;
+  await load(slot, "report", async () => ({ markdown: "third\n", filename: "a.md" }), "3@t3");
+  assert.equal(area.value, "third\n");
+  assert.equal(area.calls.length, before, "a partial selection is not widened");
+  await load(slot, "report", async () => {
+    throw { code: "incomplete" };
+  }, "4@t4");
+  assert.equal(manualText(slot), "third\n", "an error shows instead of the area; no file, nothing to copy");
+  assert.equal(area.value, "third\n");
 });
