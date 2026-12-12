@@ -4,13 +4,16 @@
 // single entities come from P4's optional hook (`row-actions.js`, exclusionActions); what is not one entity's own
 // setting links to the place where it is changed (device, area, integration, the settings; SPEC §14 decision 3).
 // A search field (#290) narrows every row of the snapshot by name, entity ID, device or integration, together with
-// the chosen filter.
+// the chosen filter. An integration matches by its domain, the frontend's own title and the title the Zombies page
+// heads its groups with (integration-names.js).
 import { el } from "../dom.js";
 import { PAGE_SIZE, excludedView, settingsLink } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
-import { integrationNames, searchField } from "../list-filter.js";
+import { integrationTitles } from "../integration-names.js";
+import { integrationNames, rowDomains, searchField } from "../list-filter.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import { available as settingsAvailable } from "./settings.js";
+import { locale } from "./zombies.js";
 
 export const available = true;
 
@@ -30,7 +33,12 @@ export function render(ctx) {
   const state = pageState(ctx);
   const hooks = rowHooks(ctx.redraw);
   const settingsHref = (key) => settingsLink(ctx.href("settings"), key, settingsAvailable);
-  const names = integrationNames(ctx.hass);
+  // The search's names of an integration: the Zombies page's title (asked for once, the page draws again when it is
+  // there) and the frontend's own title; either may be missing, the domain always matches.
+  const localized = integrationNames(ctx.hass);
+  const items = Array.isArray(ctx.snapshot?.exclusions?.items) ? ctx.snapshot.exclusions.items : [];
+  const titles = integrationTitles(ctx.hass, locale(ctx), items.flatMap(rowDomains), ctx.redraw);
+  const names = (domain) => [titles[domain] ?? null, localized(domain)];
   const view = () => excludedView(ctx.snapshot, ctx.texts, state, settingsHref, names);
   const model = view();
   const page = el("div", "page");

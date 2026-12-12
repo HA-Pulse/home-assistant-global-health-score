@@ -657,16 +657,21 @@ Integration groups on the Zombies page (and the biggest group on the overview)
 show the integration's name instead of its domain, groups of equal size
 ordered by that name; an unmeasured database size reads "Database size not
 measured"; without a search the first
-group shown is always open; a disabled device row never says "0 entities".
+group shown is always open; a disabled device row never says "0 entities";
+the search on the Excluded page also finds a row by the integration name the
+Zombies page shows.
 Files changed: `custom_components/haghs/panel/frontend/displays.js`,
 `custom_components/haghs/panel/frontend/displays-styles.js`,
 `custom_components/haghs/panel/frontend/integration-names.js` (new),
+`custom_components/haghs/panel/frontend/list-filter.js`,
 `custom_components/haghs/panel/frontend/overview-lists.js` (new),
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
 `custom_components/haghs/panel/frontend/pages/overview.js`,
 `custom_components/haghs/panel/frontend/pages/zombies.js`,
 `custom_components/haghs/panel/frontend/texts.js`,
 `custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
-`tests/js/panel-q4*.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
+`tests/js/panel-q4*.test.mjs` (new, among them `tests/js/panel-q4-rebase.test.mjs`),
+`docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2
 

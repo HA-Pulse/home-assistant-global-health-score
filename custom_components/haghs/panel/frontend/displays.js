@@ -419,7 +419,8 @@ function rowId(row, texts) {
 // The Excluded page: filter chips with the complete counts, the rows of the chosen filter by section, paged by 100.
 // view: {filter: "all" | section id, shown: n, query: text}. `settingsHref(key)`: where an option is changed. The
 // search (#290, list-filter.js) runs over every row of the snapshot, not only the page shown; the chips keep their
-// counts, the paging counts the hits. `integrationName(domain)`: HA's name of an integration, or null.
+// counts, the paging counts the hits. `integrationName(domain)`: HA's name of an integration, a list of its names, or
+// null (list-filter.js searchTexts).
 export function excludedView(snapshot, texts, view = {}, settingsHref = () => null, integrationName = () => null) {
   const exclusions = snapshot?.exclusions ?? {};
   const counts = exclusions.counts && typeof exclusions.counts === "object" ? exclusions.counts : {};
