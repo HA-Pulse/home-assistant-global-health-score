@@ -349,8 +349,8 @@ test("excluded: undo kinds and where an option is changed", () => {
   assert.equal(settingsLink("/haghs/settings", "unknown", true), "/haghs/settings");
   assert.equal(settingsLink("/haghs/settings?entry=abc", "ignore_patterns", false), INTEGRATION_PATH);
   assert.deepEqual(SECTIONS.flatMap((section) => section.kinds).sort(), [
-    "conditional_label", "core_lag_ignored", "disabled_config_entry", "disabled_device", "disabled_entity",
-    "ignored_integration_entry", "label", "pattern",
+    "conditional_label", "core_lag_ignored", "core_lag_skipped", "disabled_config_entry", "disabled_device",
+    "disabled_entity", "ignored_integration_entry", "label", "pattern",
   ]);
 });
 

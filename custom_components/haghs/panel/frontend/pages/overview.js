@@ -8,7 +8,7 @@ import { coverageModel, helpModel } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import {
-  TILE_ROWS, backupDates, buildModel, pointsLabel, rowKind, statusWordColor, visibleRows,
+  TILE_ROWS, backupDates, buildModel, pointsLabel, rowKind, skippedCoreEntity, statusWordColor, visibleRows,
 } from "../view-model.js";
 
 export const available = true;
@@ -147,7 +147,10 @@ function pillarTile(ctx, tile) {
 
 function advisorRow(ctx, row, kind, note = false) {
   const className = note ? "row note" : "row";
-  const node = row.href ? ctx.link(className, row.href) : el("div", className);
+  // A skipped Core version (C-2) opens the Core update entity's dialog, where the skip shows and can be cleared.
+  const entityId = row.moreInfo ? skippedCoreEntity(ctx.snapshot) : null;
+  const node = entityId ? ctx.moreInfo(className, entityId, undefined, row.href)
+    : row.href ? ctx.link(className, row.href) : el("div", className);
   if (row.href) node.dataset.focusKey = `${note ? "note" : "row"}-${row.source}`;
   const badge = el("span", `ic ${kind}`);
   badge.append(icon(KIND_ICON[kind] ?? SOURCE_ICON[row.source] ?? "alert"));

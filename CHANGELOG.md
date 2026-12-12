@@ -520,23 +520,38 @@ pending-update count left a skipped update out. So the points do not vanish
 silently, a Core 3 or more months behind such a version is shown without points
 like an ignored one (#256): the new flag `rec_core_lag_skipped`, the
 recommendation "Core version is ≥3 months old; the update to {version} is
-skipped (no points until a newer version is offered)" in both cards' Advisor,
-and a note in the HAGHS panel that links to the updates page;
-`score_deductions` has no `core_lag` entry then and `rec_core_lag` stays false.
-Once a newer version than the skipped one is offered, Core lag counts again. An
-ignore label or pattern wins: then only `rec_core_lag_ignored` is set. Upgrade
-note: the application score rises by up to 20 points (the total by up to 12)
-while the offered Core version is skipped and Core is 3 or more months behind.
+skipped (no points until a newer version is offered)" in both cards' Advisor, a
+note in the HAGHS panel that opens the Core update's dialog (where the skip
+shows and can be cleared; the updates page hides skipped updates by default),
+and a row "Skipped in Home Assistant" under "Integrations and Core" on the
+Excluded page and in the AI report, listed first like the other special rows,
+without an undo in HAGHS. `score_deductions` has no `core_lag` entry then and
+`rec_core_lag` stays false. Once a newer version than the skipped one is
+offered, Core lag counts again. Each skipped version stays without points until
+a newer one is offered, so skipping every release keeps Core lag off for good;
+the note stays visible. An ignore label or pattern wins: then only
+`rec_core_lag_ignored` and its row are set. Upgrade note: the application score
+rises by up to 20 points (the total by up to 12) while the offered Core version
+is skipped and Core is 3 or more months behind.
 Files changed: `custom_components/haghs/coordinator.py`,
 `custom_components/haghs/const.py`, `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/*.json`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/export.py`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/displays.js`,
 `custom_components/haghs/panel/frontend/texts.js`,
 `custom_components/haghs/panel/frontend/view-model.js`,
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
 `script/docs_attributes.py`, `docs/attributes.md`, `docs/scoring.md`,
 `docs/configuration.md`, `docs/panel.md`, `tests/factories.py`,
 `tests/fixtures/panel/{clean,critical,mixed,sketch}.json`,
-`tests/test_core_lag_skipped.py` (new), `tests/js/core-lag-skipped.test.mjs`
-(new), `CHANGELOG.md`.
+`tests/fixtures/panel/schema/snapshot.schema.json`,
+`tests/fixtures/panel/schema/export/report.schema.json`,
+`tests/js/displays.test.mjs`, `tests/test_core_lag_skipped.py` (new),
+`tests/test_core_lag_skipped_panel.py` (new),
+`tests/js/core-lag-skipped.test.mjs` (new), `CHANGELOG.md`.
 
 ### Release v2.6.0b2
 

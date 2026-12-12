@@ -309,7 +309,11 @@ export const SECTIONS = Object.freeze([
   { id: "pattern", kinds: ["pattern"], label: "panel_kind_pattern" },
   { id: "conditional_label", kinds: ["conditional_label"], label: "panel_kind_conditional_label" },
   { id: "disabled", kinds: ["disabled_entity", "disabled_device", "disabled_config_entry"], label: "panel_section_disabled" },
-  { id: "integrations", kinds: ["ignored_integration_entry", "core_lag_ignored"], label: "panel_section_integrations" },
+  {
+    id: "integrations",
+    kinds: ["ignored_integration_entry", "core_lag_ignored", "core_lag_skipped"],
+    label: "panel_section_integrations",
+  },
 ]);
 // Rows whose origin is one entity's own setting: they say where it was set (HAGHS's action log or HA).
 const SET_BY_KINDS = new Set(["disabled_entity"]);
@@ -334,6 +338,8 @@ function originText(row, texts) {
 // Settings page at that section when it ships, else the HAGHS integration in Home Assistant (its options flow).
 const OPTION_SECTIONS = { ignore_patterns: "ignore", ignored_integration_entries: "integrations" };
 export const INTEGRATION_PATH = "/config/integrations/integration/haghs";
+// Where a link that opens an update entity's dialog goes on a modified click (new tab): the updates page.
+export const UPDATES_PATH = "/config/updates";
 
 export function settingsLink(settingsPageHref, key, settingsAvailable) {
   if (!settingsAvailable || typeof settingsPageHref !== "string") return INTEGRATION_PATH;
@@ -356,6 +362,12 @@ export function undoOf(row, texts, settingsHref) {
   }
   if (undo.kind === "options") {
     return { kind: "link", href: settingsHref(undo.key), label: format(texts, "panel_undo_edit_setting") };
+  }
+  // C-2: a Core version skipped in Home Assistant has no undo in HAGHS; its entity's dialog shows the skip and
+  // clears it (the updates page hides skipped updates by default).
+  if (undo.kind === "more_info" && typeof undo.entity_id === "string") {
+    const label = format(texts, "panel_undo_open_entity");
+    return { kind: "more_info", entityId: undo.entity_id, href: UPDATES_PATH, label };
   }
   return { kind: "none" };
 }

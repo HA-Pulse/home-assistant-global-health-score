@@ -246,6 +246,19 @@ class HaghsPanel extends HTMLElement {
     return link;
   }
 
+  // A link that opens Home Assistant's dialog of one entity (the event the Disable fallback sends too); a modified
+  // click (new tab, new window) follows `fallback`.
+  _moreInfoLink(className, entityId, text, fallback) {
+    const link = el("a", className, text);
+    link.href = fallback;
+    link.addEventListener("click", (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      link.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } }));
+    });
+    return link;
+  }
+
   // One state object per page (bounded by the routes); the page itself resets what belongs to an entry when
   // another entry shows (the overview: tiles and "Sensor text" start closed).
   _pageState(page) {
@@ -271,6 +284,7 @@ class HaghsPanel extends HTMLElement {
       section: new URLSearchParams(search).get("section"),
       state: this._pageState(view.page), // kept across redraws, per page
       link: (className, href, text) => this._link(className, href, text),
+      moreInfo: (className, entityId, text, fallback) => this._moreInfoLink(className, entityId, text, fallback),
       href: (page) => pageHref(this._route?.prefix, page, window.location.search),
       call: (type, params) => this._source.call(type, params),
       refresh: () => this._source.refresh(),

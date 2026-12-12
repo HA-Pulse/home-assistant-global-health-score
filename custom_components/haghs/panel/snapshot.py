@@ -328,6 +328,9 @@ def exclusions(
     # Pending updates (the update check skips ignored ones); the Core lag has its own row below.
     core_lag_ignored = bool(coord.data and coord.data.get("rec_core_lag_ignored"))
     core = coord._detect_core_update_entity() if core_lag_ignored else None
+    # C-2: the Core lag of a version skipped in Home Assistant (the entity is "off", so never a pending update).
+    core_lag_skipped = bool(coord.data and coord.data.get("rec_core_lag_skipped"))
+    skipped_core = coord._detect_core_update_entity() if core_lag_skipped else None
     candidates += [
         (state.entity_id, ent_reg.async_get(state.entity_id))
         for state in hass.states.async_all("update")
@@ -429,6 +432,21 @@ def exclusions(
                 core,
                 device_of(core_entry),
                 core_entry.platform if core_entry is not None else None,
+            )
+        )
+    if core_lag_skipped and skipped_core is not None:
+        # Set in Home Assistant, not by a HAGHS rule: no undo here; the link opens the entity, where the skip shows
+        # and can be cleared (the updates page hides skipped updates by default).
+        special.append(
+            row(
+                None,
+                "core_lag_skipped",
+                _name(hass.states.get(skipped_core), ent_reg.async_get(skipped_core), skipped_core),
+                [skipped_core],
+                None,
+                {"kind": "more_info", "entity_id": skipped_core},
+                True,
+                None,
             )
         )
     items = special + items

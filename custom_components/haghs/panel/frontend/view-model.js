@@ -164,6 +164,14 @@ const NOTE_LINKS = {
   core_lag_skipped: LINKS.core_lag,
 };
 
+// The Core update entity of a skipped Core version (C-2): from the snapshot's exclusion row, else null.
+export function skippedCoreEntity(snapshot) {
+  const items = Array.isArray(snapshot?.exclusions?.items) ? snapshot.exclusions.items : [];
+  const row = items.find((item) => item?.kind === "core_lag_skipped");
+  const entityId = row?.undo?.entity_id ?? row?.entity_id;
+  return typeof entityId === "string" ? entityId : null;
+}
+
 export function noteRows(attributes, texts, timeZone) {
   // Findings that never cost points (informational): no chip.
   const notes = [];
@@ -199,6 +207,9 @@ export function noteRows(attributes, texts, timeZone) {
         text: format(texts, `panel_note_${source}`, missing ? backupDates(attributes, timeZone) : {}),
         subtitle: format(texts, missing ? "panel_sub_backup_missing" : "panel_sub_note"),
         href: missing ? LINKS.backup_missing : NOTE_LINKS[source] ?? null,
+        // C-2: the page opens the Core update entity's dialog instead (skippedCoreEntity); the updates page hides
+        // skipped updates by default, so it is only the link for a new tab or without a snapshot.
+        ...(source === "core_lag_skipped" ? { moreInfo: true } : {}),
       });
     }
   }

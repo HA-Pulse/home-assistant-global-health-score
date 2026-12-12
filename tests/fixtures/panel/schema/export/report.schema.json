@@ -554,7 +554,8 @@
          "disabled_device",
          "disabled_config_entry",
          "ignored_integration_entry",
-         "core_lag_ignored"
+         "core_lag_ignored",
+         "core_lag_skipped"
         ]
        },
        "via": {
