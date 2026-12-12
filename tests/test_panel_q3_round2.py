@@ -2,6 +2,7 @@
 
 - A label the failed Ignore created but cannot delete again stays, with a WARNING; the action log keeps the original
   failure.
+- The rollback never deletes a label an area carries.
 - The rollback never deletes a label that an option of a HAGHS entry names (ignore labels, conditional ignore
   labels, stale watch labels, the legacy single ignore label), even when that option named it before the label
   existed (a label id that comes back under the same name).
@@ -16,6 +17,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import label_registry as lr
 
 from custom_components.haghs.const import (
@@ -107,3 +109,31 @@ async def test_the_rollback_keeps_a_created_label_that_an_option_names(
     assert _labels(hass) == set()
     assert lr.async_get(hass).async_get_label(LABEL) is not None  # named by an option: kept
     assert _log(hass, entry)[-1]["result"] == "error"
+
+
+async def test_the_rollback_keeps_a_created_label_that_an_area_carries(
+    hass: HomeAssistant, client: Any
+) -> None:
+    """Ignore creates haghs_ignore; by the time it fails an area (id "garage", not the label id) carries the label."""
+    entry = await _setup(hass, labels=())
+    garage = ar.async_get(hass).async_create("Garage")
+    assert garage.id != LABEL
+
+    def area_takes_the_label_then_fails(*_args: Any, **_kwargs: Any) -> None:
+        ar.async_get(hass).async_update(garage.id, labels={LABEL})
+        raise RuntimeError("options")
+
+    with patch.object(
+        hass.config_entries, "async_update_entry", Mock(side_effect=area_takes_the_label_then_fails)
+    ):
+        response = await _call(client, "ignore", entry, entity_id=ZOMBIE, confirm=True)
+    assert response["error"]["code"] == "error"  # the original failure
+    assert _labels(hass) == set()  # the entity got its labels back
+    assert lr.async_get(hass).async_get_label(LABEL) is not None  # the area carries it: kept
+    assert ar.async_get(hass).async_get_area(garage.id).labels == {LABEL}
+    record = _log(hass, entry)[-1]
+    assert (record["action"], record["result"], record["error_code"]) == (
+        "ignore",
+        "error",
+        "error",
+    )
