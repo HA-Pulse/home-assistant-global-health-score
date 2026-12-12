@@ -6,78 +6,14 @@ import { test } from "node:test";
 
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { all, button, byTag, fakeDocument, settle } from "./actions-support.mjs";
+import { all, button, byTag, settle } from "./actions-support.mjs";
+import {
+  answerContext, deletePreview, entityFeed, updatePreview, withDocument, zombie,
+} from "./panel-q2-fixtures.mjs";
 
 const DELETES = { delete_entity: true, delete_device: true, install_update: true, start_backup: true };
 
-function zombie(overrides) {
-  return {
-    entity_id: "switch.old_plug", name: "Old plug", integration: "zha", device_id: "d1", device_name: "Old plug",
-    removable: true, removable_reason: null, device_removable: true, reason: "not_provided", since: null,
-    ...overrides,
-  };
-}
-
-// The shared fake DOM plus what these dialogs touch, and Home Assistant's root element that records the events it
-// gets (hass-more-info opens HA's entity settings).
-function richDocument({ hover = false } = {}) {
-  const doc = fakeDocument();
-  const create = doc.createElement;
-  doc.createElement = (tag) => {
-    const node = create(tag);
-    node.style = {};
-    Object.defineProperty(node, "firstChild", { get() { return this.children[0] ?? null; } });
-    node.replaceChildren = (...nodes) => {
-      for (const child of [...node.children]) node._detach(child);
-      node._text = "";
-      node.append(...nodes);
-    };
-    return node;
-  };
-  doc.createTextNode = (text) => Object.assign(create("#text"), { _text: String(text) });
-  doc.events = [];
-  doc.listeners = {};
-  doc.addEventListener = (type, listener) => (doc.listeners[type] ??= new Set()).add(listener);
-  doc.removeEventListener = (type, listener) => doc.listeners[type]?.delete(listener);
-  doc.querySelector = () => ({ dispatchEvent: (event) => doc.events.push(event) });
-  doc.defaultView = { matchMedia: (query) => ({ matches: hover && query === "(hover: hover) and (pointer: fine)" }) };
-  return doc;
-}
-
-async function withDocument(options, run) {
-  const original = globalThis.document;
-  const originalEvent = globalThis.CustomEvent;
-  const doc = richDocument(options);
-  globalThis.document = doc;
-  globalThis.CustomEvent = class CustomEvent {
-    constructor(type, init) {
-      this.type = type;
-      this.detail = init?.detail;
-    }
-  };
-  try {
-    return await run(doc);
-  } finally {
-    globalThis.document = original;
-    globalThis.CustomEvent = originalEvent;
-  }
-}
-
-function context(actions, answers = {}, extra = {}) {
-  const calls = [];
-  return {
-    calls,
-    t: (key, values) => P7.tr({ texts: EN }, key, values),
-    snapshot: { actions_enabled: actions },
-    hass: { themes: { darkMode: false } },
-    refresh: () => {},
-    async call(type, params) {
-      calls.push({ type, params });
-      return answers[`${type} ${params.confirm ?? "none"}`];
-    },
-    ...extra,
-  };
-}
+const context = (actions, answers = {}, extra = {}) => answerContext(answers, actions, extra);
 
 const settingsEvents = (doc) => doc.events.map((event) => [event.type, event.detail]);
 const SETTINGS = ["hass-more-info", { entityId: "switch.old_plug", view: "settings" }];
@@ -123,10 +59,7 @@ test("moreEntries keeps Disable exactly when the snapshot does not turn disable 
 test("Disable instead while disable is off opens HA's entity settings, not the refused panel command", async () => {
   await withDocument({}, async (doc) => {
     const ctx = context({ ...DELETES, disable: false }, {
-      "haghs/action/delete_entity none": { ok: false, confirm_required: true, preview: {
-        action: "delete_entity", expected: "abc", unlinked: [],
-        items: [{ kind: "entity", entity_id: "switch.old_plug", zombie: true, reason: "not_provided", since: null }],
-      } },
+      "haghs/action/delete_entity none": { ok: false, confirm_required: true, preview: deletePreview() },
     });
     await P7.openDeleteDialog(zombie(), ctx, "delete_entity", null);
     await button(doc.body, EN.panel_action_disable_instead).click();
@@ -140,38 +73,25 @@ test("Disable instead while disable is off opens HA's entity settings, not the r
 
 test("after 'done' and Close the install dialog unsubscribes from the entity once", async () => {
   await withDocument({}, async () => {
-    let push = null;
-    let unsubscribed = 0;
+    const feed = entityFeed();
     const id = "update.zigbee_firmware";
     const ctx = context({ ...DELETES }, {
-      "haghs/action/install_update none": { ok: false, confirm_required: true, preview: {
-        action: "install_update", target: id, title: "Zigbee", installed: "1.2.0", latest: "1.3.0", core: false,
-        installable: true, supports_backup: false, supports_progress: false, has_release_notes: false,
-        confirm: true, backup: false,
-      } },
+      "haghs/action/install_update none": { ok: false, confirm_required: true, preview: updatePreview({
+        target: id, title: "Zigbee", installed: "1.2.0", latest: "1.3.0", core: false, confirm: true,
+      }) },
       "haghs/action/install_update true": { ok: true, log_id: "l1", rev: 3, result: "pending" },
     }, {
-      hass: {
-        themes: { darkMode: false },
-        connection: {
-          subscribeMessage(callback) {
-            push = callback;
-            return Promise.resolve(() => {
-              unsubscribed += 1;
-            });
-          },
-        },
-      },
+      hass: { themes: { darkMode: false }, connection: feed.connection },
     });
     const handle = await P7.openUpdateDialog({ entity_id: id, title: "Zigbee", latest: "1.3.0" }, ctx);
     await button(handle.host, EN.panel_dialog_update_button).click();
     await settle();
-    push({ a: { [id]: { s: "off", a: { in_progress: false, installed_version: "1.3.0" } } } });
+    feed.send({ a: { [id]: { s: "off", a: { in_progress: false, installed_version: "1.3.0" } } } });
     await settle();
-    assert.equal(unsubscribed, 1);
+    assert.equal(feed.unsubscribed, 1);
     handle.close();
     await settle();
-    assert.equal(unsubscribed, 1);
+    assert.equal(feed.unsubscribed, 1);
   });
 });
 

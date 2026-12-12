@@ -7,85 +7,16 @@ import { test } from "node:test";
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { COMMANDS } from "../../custom_components/haghs/panel/frontend/row-actions.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { all, button, byTag, fakeDocument, preview, settle } from "./actions-support.mjs";
+import { all, button, byTag, preview, settle } from "./actions-support.mjs";
+import {
+  CORE_UPDATE as UPDATE, answerContext, deletePreview as deleteAnswer, entityFeed, manualTimers, updatePreview,
+  withDocument, zombie,
+} from "./panel-q2-fixtures.mjs";
 
 const ON = { delete_entity: true, delete_device: true, install_update: true, start_backup: true, disable: true };
 
-function zombie(overrides) {
-  return {
-    entity_id: "switch.old_plug", name: "Old plug", integration: "zha", device_id: "d1", device_name: "Old plug",
-    removable: true, removable_reason: null, device_removable: true, reason: "not_provided", since: null,
-    ...overrides,
-  };
-}
-
-// The shared fake DOM plus what these dialogs touch: style, firstChild, text nodes, document listeners and the
-// lookup of Home Assistant's root element (recorded, so the old way to HA's settings shows in a failure).
-function richDocument() {
-  const doc = fakeDocument();
-  const create = doc.createElement;
-  doc.createElement = (tag) => {
-    const node = create(tag);
-    node.style = {};
-    Object.defineProperty(node, "firstChild", { get() { return this.children[0] ?? null; } });
-    node.replaceChildren = (...nodes) => {
-      for (const child of [...node.children]) node._detach(child);
-      node._text = "";
-      node.append(...nodes);
-    };
-    return node;
-  };
-  doc.createTextNode = (text) => Object.assign(create("#text"), { _text: String(text) });
-  doc.events = [];
-  doc.addEventListener = () => {};
-  doc.removeEventListener = () => {};
-  doc.querySelector = () => ({ dispatchEvent: (event) => doc.events.push(event) });
-  return doc;
-}
-
-async function withDocument(run) {
-  const original = globalThis.document;
-  const originalEvent = globalThis.CustomEvent;
-  const doc = richDocument();
-  globalThis.document = doc;
-  globalThis.CustomEvent ??= class CustomEvent {
-    constructor(type, init) {
-      this.type = type;
-      this.detail = init?.detail;
-    }
-  };
-  try {
-    return await run(doc);
-  } finally {
-    globalThis.document = original;
-    globalThis.CustomEvent = originalEvent;
-  }
-}
-
-// A hook ctx whose `call` answers from a table: "<type> <confirm>" -> result, or {error} to reject.
-function context(answers, extra = {}) {
-  const calls = [];
-  let refreshed = 0;
-  return {
-    calls,
-    get refreshed() {
-      return refreshed;
-    },
-    t: (key, values) => P7.tr({ texts: EN }, key, values),
-    snapshot: { actions_enabled: ON },
-    hass: { themes: { darkMode: false } },
-    refresh: () => {
-      refreshed += 1;
-    },
-    async call(type, params) {
-      calls.push({ type, params });
-      const answer = answers[`${type} ${params.confirm ?? "none"}`];
-      if (answer?.error) throw answer.error;
-      return answer;
-    },
-    ...extra,
-  };
-}
+// A hook ctx with every action on (the table of panel-q2-fixtures.mjs).
+const context = (answers, extra = {}) => answerContext(answers, ON, extra);
 
 const menuTexts = (doc) => byTag(doc.body, "BUTTON").map((node) => node.textContent);
 
@@ -130,10 +61,7 @@ test("S4: moreEntries is menuEntries without Disable", () => {
 
 test("7-2: Disable instead opens P4's Disable dialog and runs haghs/action/disable (an action-log entry), not HA's settings", async () => {
   await withDocument(async (doc) => {
-    const deletePreview = {
-      action: "delete_entity", expected: "abc", unlinked: [],
-      items: [{ kind: "entity", entity_id: "switch.old_plug", zombie: true, reason: "not_provided", since: null }],
-    };
+    const deletePreview = deleteAnswer();
     const ctx = context({
       "haghs/action/delete_entity none": { ok: false, confirm_required: true, preview: deletePreview },
       [`${COMMANDS.disable} false`]: { ok: false, code: "confirm_required", preview: preview("disable", {
@@ -156,16 +84,6 @@ test("7-2: Disable instead opens P4's Disable dialog and runs haghs/action/disab
 });
 
 // --- 7-1 ----------------------------------------------------------------------------------------------------------
-
-const UPDATE = { entity_id: "update.home_assistant_core_update", title: "Home Assistant Core", latest: "2026.12.1" };
-
-function updatePreview(fields = {}) {
-  return {
-    action: "install_update", target: UPDATE.entity_id, title: UPDATE.title, installed: "2026.12.0",
-    latest: "2026.12.1", core: true, installable: true, supports_backup: false, supports_progress: false,
-    has_release_notes: false, confirm: "core", backup: false, ...fields,
-  };
-}
 
 test("7-1: a Core update has its own tick; Install stays off until it is ticked, then sends the Core token", async () => {
   await withDocument(async () => {
@@ -226,25 +144,14 @@ test("7-1: installReady: installable, and for Core only with the tick", () => {
 
 // An install dialog after Install was clicked, with the entity messages the test sends by hand.
 async function installing(doc, ctxExtra = {}) {
-  let push = null;
-  let unsubscribed = 0;
+  const feed = entityFeed();
   const target = "update.zigbee_firmware";
   const ctx = context({
     "haghs/action/install_update none": { ok: false, confirm_required: true,
       preview: updatePreview({ core: false, confirm: true, target, latest: "1.3.0", installed: "1.2.0" }) },
     "haghs/action/install_update true": { ok: true, log_id: "l1", rev: 3, result: "pending" },
   }, {
-    hass: {
-      themes: { darkMode: false },
-      connection: {
-        subscribeMessage(callback) {
-          push = callback;
-          return Promise.resolve(() => {
-            unsubscribed += 1;
-          });
-        },
-      },
-    },
+    hass: { themes: { darkMode: false }, connection: feed.connection },
     ...ctxExtra,
   });
   const handle = await P7.openUpdateDialog({ entity_id: target, title: "Zigbee", latest: "1.3.0" }, ctx);
@@ -254,11 +161,11 @@ async function installing(doc, ctxExtra = {}) {
   return {
     ctx, handle, line, target,
     send: async (message) => {
-      push(message);
+      feed.send(message);
       await settle();
     },
     get unsubscribed() {
-      return unsubscribed;
+      return feed.unsubscribed;
     },
   };
 }
@@ -281,27 +188,6 @@ test("7-7: after 'done' the dialog refreshes once and stops watching; an ended i
     run.handle.close();
   });
 });
-
-function manualTimers() {
-  const pending = new Map();
-  let next = 1;
-  return {
-    pending,
-    setTimer(fn, ms) {
-      const id = next++;
-      pending.set(id, { fn, ms });
-      return id;
-    },
-    clearTimer(id) {
-      pending.delete(id);
-    },
-    fire() {
-      const due = [...pending.values()];
-      pending.clear();
-      for (const { fn } of due) fn();
-    },
-  };
-}
 
 const at = (attributes, state = "on") => ({ state, attributes });
 

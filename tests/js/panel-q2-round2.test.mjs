@@ -8,54 +8,11 @@ import { test } from "node:test";
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { COMMANDS } from "../../custom_components/haghs/panel/frontend/row-actions.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { all, button, byTag, fakeDocument, settle } from "./actions-support.mjs";
+import { all, button, byTag, settle } from "./actions-support.mjs";
+import { deletePreview, text, withDocument, zombie } from "./panel-q2-fixtures.mjs";
 
 const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
 const info = () => import(new URL("info.js", FRONTEND));
-
-// The shared fake DOM plus document listeners (recorded), text nodes, replaceChildren and Home Assistant's root
-// element that records the events it gets (hass-more-info opens HA's entity settings).
-function richDocument({ matchMedia } = {}) {
-  const doc = fakeDocument();
-  const create = doc.createElement;
-  doc.createElement = (tag) => {
-    const node = create(tag);
-    node.style = {};
-    node.replaceChildren = (...nodes) => {
-      for (const child of [...node.children]) node._detach(child);
-      node._text = "";
-      node.append(...nodes);
-    };
-    return node;
-  };
-  doc.createTextNode = (text) => Object.assign(create("#text"), { _text: String(text) });
-  doc.events = [];
-  doc.listeners = {};
-  doc.addEventListener = (type, listener) => (doc.listeners[type] ??= new Set()).add(listener);
-  doc.removeEventListener = (type, listener) => doc.listeners[type]?.delete(listener);
-  doc.querySelector = () => ({ dispatchEvent: (event) => doc.events.push(event) });
-  doc.defaultView = { matchMedia: matchMedia ?? (() => ({ matches: false })) };
-  return doc;
-}
-
-async function withDocument(options, run) {
-  const original = globalThis.document;
-  const originalEvent = globalThis.CustomEvent;
-  const doc = richDocument(options);
-  globalThis.document = doc;
-  globalThis.CustomEvent = class CustomEvent {
-    constructor(type, init) {
-      this.type = type;
-      this.detail = init?.detail;
-    }
-  };
-  try {
-    return await run(doc);
-  } finally {
-    globalThis.document = original;
-    globalThis.CustomEvent = originalEvent;
-  }
-}
 
 const listenerCount = (doc) => (doc.listeners.keydown?.size ?? 0) + (doc.listeners.pointerdown?.size ?? 0);
 const isOpen = (note) => note.classList.contains("open");
@@ -164,28 +121,18 @@ test("C: the panel tells the notes after every draw of a page", () => {
 
 const ON = { delete_entity: true, delete_device: true, disable: true };
 
-function zombie() {
-  return {
-    entity_id: "switch.old_plug", name: "Old plug", integration: "zha", device_id: "d1", device_name: "Old plug",
-    removable: true, removable_reason: null, device_removable: true, reason: "not_provided", since: null,
-  };
-}
-
 function deleteContext(disableAnswer) {
   const calls = [];
   return {
     calls,
-    t: (key, values) => P7.tr({ texts: EN }, key, values),
+    t: text,
     snapshot: { actions_enabled: ON },
     hass: { themes: { darkMode: false } },
     refresh: () => {},
     async call(type, params) {
       calls.push({ type, params });
       if (type === "haghs/action/delete_entity") {
-        return { ok: false, confirm_required: true, preview: {
-          action: "delete_entity", expected: "abc", unlinked: [],
-          items: [{ kind: "entity", entity_id: "switch.old_plug", zombie: true, reason: "not_provided", since: null }],
-        } };
+        return { ok: false, confirm_required: true, preview: deletePreview() };
       }
       if (disableAnswer?.error) throw disableAnswer.error;
       return disableAnswer;

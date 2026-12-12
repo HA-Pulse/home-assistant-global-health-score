@@ -6,37 +6,17 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { all, byTag, fakeDocument } from "./actions-support.mjs";
+import { all, byTag } from "./actions-support.mjs";
+import { richDocument } from "./panel-q2-fixtures.mjs";
 
 const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
 const sample = JSON.parse(readFileSync(new URL("../fixtures/panel/snapshot-sample.json", import.meta.url), "utf-8"));
 const info = () => import(new URL("info.js", FRONTEND));
 
-// The shared fake DOM with what the note touches: document listeners (recorded), matchMedia and text nodes.
-function richDocument({ hover = true } = {}) {
-  const doc = fakeDocument();
-  const create = doc.createElement;
-  doc.createElement = (tag) => {
-    const node = create(tag);
-    node.style = {};
-    node.replaceChildren = (...nodes) => {
-      for (const child of [...node.children]) node._detach(child);
-      node._text = "";
-      node.append(...nodes);
-    };
-    return node;
-  };
-  doc.createTextNode = (text) => Object.assign(create("#text"), { _text: String(text) });
-  doc.listeners = {};
-  doc.addEventListener = (type, listener) => (doc.listeners[type] ??= new Set()).add(listener);
-  doc.removeEventListener = (type, listener) => doc.listeners[type]?.delete(listener);
-  doc.defaultView = { matchMedia: (query) => ({ matches: hover && query === "(hover: hover) and (pointer: fine)" }) };
-  return doc;
-}
-
+// A rich fake document in place; the hover is on unless the options say otherwise.
 async function withDocument(options, run) {
   const original = globalThis.document;
-  const doc = richDocument(options);
+  const doc = richDocument({ hover: true, ...options });
   globalThis.document = doc;
   try {
     return await run(doc);
