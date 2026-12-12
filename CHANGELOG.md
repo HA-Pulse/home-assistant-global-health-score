@@ -887,13 +887,14 @@ Scores, attributes and the history format stay as they are; only what the
 history records and how the History page draws it change. A move caused only by
 CPU, RAM or I/O is recorded once the same value held for longer than 10 minutes
 (a new value starts the wait again, a flip back records nothing, a restart drops
-a waiting one), so a busy host no longer fills
+a waiting one; a load score that keeps changing is recorded after one hour away
+from the last point), so a busy host no longer fills
 the 500 moves in hours; everything else is recorded at once. An Ignore or Disable
-marks the first calculation that started after its result was written (one
-that finishes while a calculation is running marks the next one; the
-coordinator now notes when its cycle started, the action log when it wrote a
-result, in memory only), only the move it explains (a fall recorded in between
-leaves it waiting for its rise), and a rise because Home
+counts from when its result was written (one written while a calculation is
+running can already mark that calculation's move; the coordinator now notes when
+its cycle started, the action log when it wrote a result, in memory only), marks
+only the move it explains and marks nothing more once a complete calculation
+that started after it has ended, and a rise because Home
 Assistant or an integration disabled a device is a normal move instead of "rise
 by excluding". The page has 24 h, 7 d, 30 d and 1 y (daily band and end-of-day
 line for 30 d and 1 y), starts a short history at its first point ("History

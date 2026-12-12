@@ -6,18 +6,20 @@ per-source difference of `score_deductions` as its reasons and a kind:
 
 - ``exclusion``: a rise while entities that were zombies or counted updates in the cycle before are now excluded
   (label, pattern, disabled by the user: the entity itself, or its device or config entry disabled by the user), or
-  an Ignore/Disable in the panel that this cycle is the first to show: an action is used up by the first complete
-  cycle that started after its result was written, moved or not (one that finished while a cycle was computing may
-  mark the next one), and one that classified a recorded move never marks another: "rise by excluding", the devices are still offline. A device or entry that Home Assistant
-  or an integration disabled is no exclusion: that rise is a plain move;
+  an Ignore/Disable in the panel: an action counts from when its result was written (one written while a cycle
+  computes can already mark that cycle's move); it marks only the move it explains, a move it did not explain does
+  not use it up, and it leaves the window once a cycle that started after it was taken: "rise by excluding", the
+  devices are still offline. A device or entry that Home Assistant or an integration disabled is no exclusion: that
+  rise is a plain move;
 - ``setting``: the entry's options changed since the cycle before (panel or options flow; the reload marks it);
 - ``move``: anything else.
 
 A plain move caused only by CPU, RAM and I/O (the volatile hardware sources, a cap or floor of the formula may come
 along) is debounced: it is recorded only once the score has stayed away from the last point for longer than
 10 minutes, with the score and reasons of the cycle that passed the 10 minutes; a flip back before that records
-nothing. Any other reason (also mixed with volatile ones), an exclusion or a setting is recorded at once. The pending
-move lives in memory only: a restart drops it. Only the recording is debounced, never the score.
+nothing. A load score that keeps changing without any value holding is recorded once it stayed away from the last
+point for longer than one hour (`DEBOUNCE_MAX`), with that cycle's score and reasons. Any other reason (also mixed
+with volatile ones), an exclusion or a setting is recorded at once. The pending move lives in memory only: a restart drops it. Only the recording is debounced, never the score.
 
 A restart is no move: after Home Assistant starts, nothing is recorded while a settling window counted from the start
 is open (zombie and battery grace, the stale threshold while watch labels are set but at most 60 minutes, the backup
@@ -82,6 +84,8 @@ VOLATILE_SOURCES = frozenset({"cpu", "ram", "io"})
 # The formula's own sources follow the others: they neither make a move volatile nor immediate.
 FORMULA_SOURCES = frozenset({"cap_100", "cap_99", "floor_0"})
 DEBOUNCE = timedelta(minutes=10)
+# A load-only score that keeps changing without any value holding is recorded once it stayed away this long.
+DEBOUNCE_MAX = timedelta(hours=1)
 # Panel actions that exclude something (P4) and the panel's options change (P5), as the action log names them.
 _EXCLUDING_ACTIONS = frozenset({"ignore", "disable"})
 _SETTING_ACTIONS = frozenset({"options"})
@@ -233,6 +237,9 @@ class _Runtime:
     pending_since: datetime | None = None
     # The score the pending move waits at: another value starts the 10 minutes again.
     pending_score: int | None = None
+    # Since when the score is away from the last point in a load-only wait, whatever value it shows: after
+    # DEBOUNCE_MAX the current value is recorded even if none held.
+    away_since: datetime | None = None
     # The first complete cycle this process saw: actions are matched from there on, never from a stored point (an
     # action before the restart was already reflected, or not, before it).
     first_cycle_at: datetime | None = None
@@ -403,16 +410,24 @@ class EntryHistory:
                 waits = volatile and cycle.score != last["global"]
                 runtime.pending_since = cycle.t if waits else None
                 runtime.pending_score = cycle.score if waits else None
+                runtime.away_since = cycle.t if waits else None
                 return self._done(cycle)
         if cycle.score != last["global"]:
             if volatile:
+                if runtime.away_since is None:
+                    runtime.away_since = cycle.t
                 if runtime.pending_since is None or runtime.pending_score != cycle.score:
                     # A new value (or direction) waits its own 10 minutes: only a value that held is recorded.
                     runtime.pending_since, runtime.pending_score = cycle.t, cycle.score
-                if cycle.t - runtime.pending_since <= DEBOUNCE:
+                if (
+                    cycle.t - runtime.pending_since <= DEBOUNCE
+                    and cycle.t - runtime.away_since <= DEBOUNCE_MAX
+                ):
                     self._seen(cycle)
                     return False  # not stable yet: a flip back before DEBOUNCE records nothing
-            runtime.pending_since = runtime.pending_score = None
+                # A value held for longer than DEBOUNCE, or the score stayed away for longer than DEBOUNCE_MAX
+                # without one holding: recorded as a normal move with this cycle's score and reasons.
+            runtime.pending_since = runtime.pending_score = runtime.away_since = None
             self._append_move(
                 {
                     "t": _iso(cycle.t),
@@ -425,8 +440,8 @@ class EntryHistory:
             )
             self._add_point(cycle)
             runtime.setting_pending = False
-            # The actions that classified this move never mark another one; an action this move did not classify (a
-            # fall while an Ignore waits for its rise) stays.
+            # The actions that classified this move never mark another one; an action this move did not classify is
+            # not used up, but leaves the window once a cycle that started after it was taken.
             used = (
                 _EXCLUDING_ACTIONS
                 if kind == "exclusion"
@@ -440,7 +455,7 @@ class EntryHistory:
             return self._done(cycle)
         # Back at the last point: a pending volatile move is over without a record. A settings change that did not
         # move the score is over with this result.
-        runtime.pending_since = runtime.pending_score = None
+        runtime.pending_since = runtime.pending_score = runtime.away_since = None
         runtime.setting_pending = False
         last_t = _parse(last["t"])
         if last_t is None or cycle.t - last_t >= KEEP_ALIVE:
