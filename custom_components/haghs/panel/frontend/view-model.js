@@ -158,7 +158,11 @@ function backupNoteSource(source, attributes) {
 }
 
 // Where a note without points links to.
-const NOTE_LINKS = { backup_unverified: "/config/backup", core_lag_ignored: LINKS.core_lag };
+const NOTE_LINKS = {
+  backup_unverified: "/config/backup",
+  core_lag_ignored: LINKS.core_lag,
+  core_lag_skipped: LINKS.core_lag,
+};
 
 export function noteRows(attributes, texts, timeZone) {
   // Findings that never cost points (informational): no chip.
@@ -181,8 +185,10 @@ export function noteRows(attributes, texts, timeZone) {
     }
   }
   // rec_core_lag_ignored (#256): the Core lag an ignore label or pattern switched off, so the 20 points do not
-  // vanish silently; it links to the updates page.
-  for (const flag of ["rec_cpu_ram_unmeasured", "rec_backup_unverified", "rec_core_lag_ignored"]) {
+  // vanish silently; it links to the updates page. rec_core_lag_skipped (C-2): the same for a Core version the
+  // user skipped in Home Assistant.
+  const flags = ["rec_cpu_ram_unmeasured", "rec_backup_unverified", "rec_core_lag_ignored", "rec_core_lag_skipped"];
+  for (const flag of flags) {
     if (attributes[flag] === true) {
       const source = backupNoteSource(flag.slice(4), attributes);
       if (source === null) continue;

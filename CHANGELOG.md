@@ -511,6 +511,33 @@ Files changed: `custom_components/haghs/panel/actions.py`,
 `tests/js/panel-q3-review.test.mjs` (new), `tests/js/panel-q3-round2.test.mjs` (new),
 `docs/panel.md`, `CHANGELOG.md`.
 
+### Core lag ignores a skipped Core version
+
+**Behaviour change:** a Core version you skip in Home Assistant (**Skip** on
+the Core update, which sets the update entity's `skipped_version` to its
+`latest_version`) no longer costs the 20 Core lag points; until now only the
+pending-update count left a skipped update out. So the points do not vanish
+silently, a Core 3 or more months behind such a version is shown without points
+like an ignored one (#256): the new flag `rec_core_lag_skipped`, the
+recommendation "Core version is ≥3 months old; the update to {version} is
+skipped (no points until a newer version is offered)" in both cards' Advisor,
+and a note in the HAGHS panel that links to the updates page;
+`score_deductions` has no `core_lag` entry then and `rec_core_lag` stays false.
+Once a newer version than the skipped one is offered, Core lag counts again. An
+ignore label or pattern wins: then only `rec_core_lag_ignored` is set. Upgrade
+note: the application score rises by up to 20 points (the total by up to 12)
+while the offered Core version is skipped and Core is 3 or more months behind.
+Files changed: `custom_components/haghs/coordinator.py`,
+`custom_components/haghs/const.py`, `custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/panel/frontend/view-model.js`,
+`script/docs_attributes.py`, `docs/attributes.md`, `docs/scoring.md`,
+`docs/configuration.md`, `docs/panel.md`, `tests/factories.py`,
+`tests/fixtures/panel/{clean,critical,mixed,sketch}.json`,
+`tests/test_core_lag_skipped.py` (new), `tests/js/core-lag-skipped.test.mjs`
+(new), `CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with

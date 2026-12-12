@@ -89,6 +89,7 @@ export const EN = Object.freeze({
   panel_note_cpu_ram_unmeasured: "CPU and/or RAM are not measured",
   panel_note_backup_unverified: "Backups cannot be checked",
   panel_note_core_lag_ignored: "Core 3 or more months behind · ignored by label or pattern",
+  panel_note_core_lag_skipped: "Core 3 or more months behind · update skipped in Home Assistant",
   panel_note_backup_missing: "Backup source silent since {date} · points from {due}",
   panel_tabs: "Pages",
   panel_tab_overview: "Overview",
