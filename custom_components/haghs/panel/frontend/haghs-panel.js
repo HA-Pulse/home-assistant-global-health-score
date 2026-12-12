@@ -14,7 +14,8 @@ import * as overview from "./pages/overview.js";
 import * as settings from "./pages/settings.js";
 import * as zombies from "./pages/zombies.js";
 import {
-  PAGES, availablePages, entryOptions, entryParam, pageHref, resolveRoute, sameEntryUrl, tabs, unlistedEntry,
+  PAGES, availablePages, backState, backTarget, entryOptions, entryParam, pageHref, resolveRoute, sameEntryUrl, tabs,
+  unlistedEntry, withoutBackState,
 } from "./router.js";
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
@@ -252,21 +253,27 @@ class HaghsPanel extends HTMLElement {
     return format(this._texts, key, values);
   }
 
-  _navigate(event, href) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  // A click the panel handles itself; a middle click or one with a modifier key opens the link the browser's way.
+  _plainClick(event) {
+    return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+  }
+
+  _navigate(event, href, state = null) {
+    if (!this._plainClick(event)) return;
     event.preventDefault();
-    window.history.pushState(null, "", href);
+    window.history.pushState(state, "", href);
     window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
 
-  _link(className, href, text) {
+  // `state`: the history state of the new entry (the Export link keeps the page it was opened from, router.js).
+  _link(className, href, text, state = null) {
     const link = el("a", className, text);
     link.href = href;
     if (isExternal(href)) {
       link.target = "_blank";
       link.rel = "noopener";
     } else {
-      link.addEventListener("click", (event) => this._navigate(event, href));
+      link.addEventListener("click", (event) => this._navigate(event, href, state));
     }
     return link;
   }
@@ -282,6 +289,21 @@ class HaghsPanel extends HTMLElement {
       link.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } }));
     });
     return link;
+  }
+
+  // Back on the export page (router.js, backTarget): the browser's back step when the entry before it is the panel
+  // page it was opened from, so the browser's and the app's back button and this one agree; else that page (or the
+  // overview) takes the export page's place in the history.
+  _back(event) {
+    if (!this._plainClick(event)) return;
+    event.preventDefault();
+    const target = backTarget(window.history.state, this._route?.prefix, window.location.search, this._available());
+    if (target.pop) {
+      window.history.back();
+      return;
+    }
+    window.history.replaceState(withoutBackState(window.history.state), "", target.href);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } }));
   }
 
   // One state object per page (bounded by the routes); the page itself resets what belongs to an entry when
@@ -311,6 +333,11 @@ class HaghsPanel extends HTMLElement {
       link: (className, href, text) => this._link(className, href, text),
       moreInfo: (className, entityId, text, fallback) => this._moreInfoLink(className, entityId, text, fallback),
       href: (page) => pageHref(this._route?.prefix, page, window.location.search),
+      // Back on the export page: its link target, and what a click on it does (_back).
+      back: {
+        href: backTarget(window.history.state, this._route?.prefix, search, view.available).href,
+        follow: (event) => this._back(event),
+      },
       call: (type, params) => this._source.call(type, params),
       refresh: () => this._source.refresh(),
       redraw: () => this._update(true),
@@ -318,11 +345,12 @@ class HaghsPanel extends HTMLElement {
   }
 
   _render(view) {
+    // The page is drawn anew on every change: keep the focused control focused (keyboard users). Read before the
+    // page draws: a page may move a kept node (the export page's text area) into its new tree, which ends its focus.
+    const focusKey = this._root.activeElement?.dataset?.focusKey;
     const ctx = this._context(view);
     const main = el("main");
     main.append(...this._banners(view), this._page(view, ctx));
-    // The page is drawn anew on every change: keep the focused control focused (keyboard users).
-    const focusKey = this._root.activeElement?.dataset?.focusKey;
     const nodes = [el("style", null, STYLES), this._toolbar(view)];
     const tabList = tabs(view.available, view.page, view.source.snapshot);
     const showTabs = tabList.length > 1; // the overview alone needs no tab bar
@@ -441,7 +469,18 @@ class HaghsPanel extends HTMLElement {
     if (entry && !view.unlisted) {
       right.append(this._recalculateButton(view));
       if (view.available.includes("export")) {
-        const exportLink = this._link("icon-btn", pageHref(this._route?.prefix, "export", window.location.search));
+        const href = pageHref(this._route?.prefix, "export", window.location.search);
+        let exportLink;
+        if (view.page === "export") {
+          // The page already shown: no second history entry, so Back still leads to the page before it.
+          exportLink = el("a", "icon-btn");
+          exportLink.href = href;
+          exportLink.addEventListener("click", (event) => {
+            if (this._plainClick(event)) event.preventDefault();
+          });
+        } else {
+          exportLink = this._link("icon-btn", href, undefined, backState(view.page, window.location.search));
+        }
         exportLink.dataset.focusKey = "export";
         exportLink.setAttribute("aria-label", this._t("panel_tab_export"));
         exportLink.title = this._t("panel_tab_export");
