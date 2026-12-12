@@ -62,7 +62,10 @@ export function loadConfigEntries(ctx, state, attributes) {
       state.configEntries = Array.isArray(entries) ? entries : null;
       ctx.redraw?.();
     }, () => {
-      if (state.entriesFor === key) state.entriesFor = undefined;
+      if (state.entriesFor !== key) return;
+      // Asked again on the next drawing; until then no older read drives state or reason (integration page link).
+      state.entriesFor = undefined;
+      state.configEntries = null;
     });
 }
 

@@ -86,6 +86,25 @@ test("config entries: a failed request is asked again on the next drawing", asyn
   assert.deepEqual(state.configEntries.map((entry) => entry.entry_id), ["m1"]);
 });
 
+test("config entries: after a failed read no older read of another list stays behind", async () => {
+  const calls = [];
+  const state = {};
+  let fail = false;
+  const ctx = context(calls, () => {
+    if (fail) throw new Error("lost");
+    return [{ entry_id: "h1", domain: "hue", title: "Living room", state: "setup_retry" }];
+  });
+  loadConfigEntries(ctx, state, { integration_unhealthy_entries: ["hue: Living room"] });
+  await settle();
+  assert.equal(state.configEntries.length, 1);
+  fail = true;
+  loadConfigEntries(ctx, state, { integration_unhealthy_entries: ["met"] });
+  await settle();
+  assert.equal(calls.length, 2);
+  assert.equal(state.configEntries, null);
+  assert.equal(state.entriesFor, undefined);
+});
+
 test("the recorder line says nothing about an entity filter when no recorder was found", () => {
   assert.equal(recorderLine({ db_size_mb: 3, recorder_keep_days: null, recorder_filter_active: false, config_audit_bonus: 0 }, EN),
     "Database 3.0 MB · recorder not found · Config-Audit bonus 0/10");
