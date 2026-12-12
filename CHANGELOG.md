@@ -881,6 +881,45 @@ attributes and recommendations stay the same. Files changed:
 The release notes workflow no longer runs when a release is edited (#262).
 Files changed: `.github/workflows/release-notes.yml`.
 
+### Panel history: load debounced, a chart per range, moves by day
+
+Scores, attributes and the history format stay as they are; only what the
+history records and how the History page draws it change. A move caused only by
+CPU, RAM or I/O is recorded once the same value held for longer than 10 minutes
+(a new value starts the wait again, a flip back records nothing, a restart drops
+a waiting one; a load score that keeps changing is recorded after one hour away
+from the last point; a move no source explains while only the hardware pillar
+moved, a load flicker below the shown rounding, waits the same), so a busy host no longer fills
+the 500 moves in hours; everything else is recorded at once. An Ignore or Disable
+counts from when its result was written (one written while a calculation is
+running can already mark that calculation's move; the coordinator now notes when
+its cycle started, the action log when it wrote a result, in memory only), marks
+only the move it explains and marks nothing more once a complete calculation
+that started after it has ended, and a rise because Home
+Assistant or an integration disabled a device is a normal move instead of "rise
+by excluding". The page has 24 h, 7 d, 30 d and 1 y (daily band and end-of-day
+line for 30 d and 1 y), starts a short history at its first point ("History
+since", under the point when the history is younger than an hour), keeps at
+least three lines on the score axis, marks only panel actions and restarts,
+always draws the 100 line, shows
+the year across a year boundary, has no glow, jumps from a point to its list
+entry (also by keyboard), groups the moves by day (#290) and titles a move
+without reasons "Score changed".
+Files changed: `custom_components/haghs/panel/history.py`,
+`custom_components/haghs/coordinator.py`,
+`custom_components/haghs/panel/actions.py`,
+`custom_components/haghs/panel/frontend/history-chart.js` (new),
+`custom_components/haghs/panel/frontend/history-model.js`,
+`custom_components/haghs/panel/frontend/pages/history.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`docs/panel.md`, `CHANGELOG.md`, `tests/test_panel_q5_history.py` (new),
+`tests/test_panel_q5_history_r1.py` (new), `tests/js/panel-q5-history.test.mjs` (new),
+`tests/js/panel-q5-history-r1.test.mjs` (new),
+`tests/test_panel_q5_history_r2.py` (new), `tests/js/panel-q5-history-r2.test.mjs` (new),
+`tests/test_panel_q5_history_r3.py` (new), `tests/test_panel_q5_history_r4.py` (new).
+
 ## v2.5.0 - 2026-12-03
 
 All changes on the `dev` branch after the v2.4.2 release.

@@ -1,11 +1,13 @@
-// History page (/haghs/history, SPEC item 5): the global score over 7 days, 30 days or a year as a step line (own
-// SVG, no library) with markers at the moves (dashed for a rise by excluding), a dotted line per restart and ticks
-// for the panel's actions, then the moves newest first with their reasons. Read with `haghs/history/list`; read
-// again when a newer result arrives (a move may have been recorded).
+// History page (/haghs/history, SPEC item 5, Q5): the global score over 24 hours, 7 days, 30 days or a year (own
+// SVG, no library; geometry in history-chart.js) with markers for the panel's actions and for restarts, then the moves
+// newest first, grouped by day, with their reasons. A point of the chart jumps to its entry in the list (click, tap,
+// or the arrow keys and Enter). Read with `haghs/history/list`; read again when a newer result arrives (a move may
+// have been recorded).
 import { el, svgEl } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
+import { chartView, dayGroups, viewPayload } from "../history-chart.js";
 import {
-  LIST, RANGES, chartModel, errorKey, historyState, moveRows, needsRead, readKey, unknownRows,
+  LIST, VIEWS, errorKey, historyState, moveRows, needsRead, readDays, readKey, unknownRows,
 } from "../history-model.js";
 import { hookContext, rowHooks } from "../row-hooks.js";
 import { locale } from "./zombies.js";
@@ -26,7 +28,7 @@ export function render(ctx) {
   head.append(el("span", "t", ctx.t("panel_history_title")));
   const seg = el("div", "seg");
   seg.setAttribute("role", "group");
-  for (const range of RANGES) {
+  for (const range of VIEWS) {
     const button = el("button", null, ctx.t(range.label));
     button.type = "button";
     button.dataset.focusKey = `range-${range.days}`;
@@ -47,17 +49,16 @@ export function render(ctx) {
     return page;
   }
   const timeZone = ctx.hass?.config?.time_zone;
-  const chart = chartModel(slot.payload, state.days, Date.now(), ctx.texts, {
+  const now = Date.now();
+  const chart = chartView(slot.payload, state.days, now, ctx.texts, {
     width: ctx.narrow ? 360 : 700, height: ctx.narrow ? 180 : 190, locale: locale(ctx), timeZone,
   });
-  if (!chart.empty) card.append(chartNode(chart, ctx.t("panel_history_title")), legend(ctx));
-  const rows = moveRows(slot.payload, ctx.texts, locale(ctx), timeZone);
+  if (!chart.empty) card.append(chartNode(chart, ctx.t("panel_history_title"), state), legend(ctx, chart));
+  const rows = moveRows(viewPayload(slot.payload, state.days, now), ctx.texts, locale(ctx), timeZone);
   if (rows.length === 0) {
     card.append(el("div", "clear", ctx.t("panel_history_empty")));
   } else {
-    const list = el("ul", "moves");
-    for (const row of rows) list.append(moveNode(row));
-    card.append(list);
+    card.append(dayList(dayGroups(rows, now, locale(ctx), timeZone)));
   }
   const unknown = unknownList(
     unknownRows(slot.payload, state.days, Date.now(), ctx.texts, locale(ctx), timeZone),
@@ -77,7 +78,7 @@ function read(ctx, state, slot, rev) {
   slot.loading = true;
   slot.rev = rev;
   slot.restarted = false;
-  ctx.call(LIST, { days: state.days })
+  ctx.call(LIST, { days: readDays(state.days) })
     .then((payload) => {
       slot.payload = payload;
       slot.error = null;
@@ -108,37 +109,112 @@ function errorBox(ctx, slot) {
   return box;
 }
 
+let chartCount = 0;
+
+function chartNode(chart, label, state) {
+  const box = el("div", chart.daily ? "chart daily" : "chart");
+  const id = `hg-chart-${chartCount += 1}`;
+  const summary = el("p", "sr-only", chart.summary);
+  summary.id = `${id}-sum`;
+  const svg = svgEl("svg", {
+    viewBox: `0 0 ${chart.width} ${chart.height}`, role: "group", "aria-label": label, "aria-describedby": summary.id,
+  });
+  const deco = svgEl("g", { "aria-hidden": "true" });
+  for (const tick of chart.yTicks) {
+    deco.append(svgEl("line", { class: tick.v === 100 ? "grid top" : "grid", x1: chart.left, x2: chart.right, y1: tick.y, y2: tick.y }));
+    deco.append(text({ class: "lbl", x: chart.left - 6, y: tick.y + 3, "text-anchor": "end" }, String(tick.v)));
+  }
+  if (chart.band) deco.append(svgEl("path", { class: "band", d: chart.band }));
+  if (chart.area) deco.append(svgEl("path", { class: "area", d: chart.area }));
+  deco.append(svgEl("path", { class: "line", d: chart.path }));
+  for (const restart of chart.restarts) {
+    deco.append(svgEl("line", { class: "rs", x1: restart.x, x2: restart.x, y1: chart.top, y2: chart.bottom }));
+    deco.append(text({ class: "lbl", x: restart.x - 4, y: chart.top + 8, "text-anchor": "end" }, restart.label));
+  }
+  for (const label of chart.xLabels) {
+    deco.append(text({ class: "lbl", x: label.x, y: chart.bottom + 14, "text-anchor": label.anchor }, label.text));
+  }
+  svg.append(deco);
+  for (const action of chart.actions) {
+    const mark = svgEl("path", {
+      class: "act", d: `M${action.x.toFixed(1)} ${chart.bottom - 7} l4 7 h-8 z`,
+    });
+    mark.append(titleOf(action.label));
+    svg.append(mark);
+  }
+  svg.append(pointsNode(chart.points, state));
+  box.append(svg, summary);
+  return box;
+}
+
+// The points: one tab stop (the newest point, or the one last clicked or reached with the keys while it is still
+// drawn: `state.point` keeps it across redraws), the arrow keys move between them, Enter, Space or a click jumps to
+// the entry in the list. A point shows only under the pointer or with the focus (the line is a step line, not dots).
+function pointsNode(points, state) {
+  const group = svgEl("g", { class: "pts" });
+  const kept = points.findIndex((point) => point.key === state?.point);
+  const stop = kept >= 0 ? kept : points.length - 1;
+  const move = (to) => {
+    for (const [at, other] of nodes.entries()) other.setAttribute("tabindex", at === to ? "0" : "-1");
+    if (state) state.point = points[to].key;
+  };
+  const nodes = points.map((point, index) => {
+    const node = svgEl("g", {
+      class: point.restart ? "pt restart" : "pt", role: "button", tabindex: index === stop ? "0" : "-1",
+      "aria-label": point.label,
+    });
+    node.dataset.focusKey = `pt-${point.key}`;
+    node.append(
+      svgEl("circle", { class: "hit", cx: point.x, cy: point.y, r: 11 }),
+      svgEl("circle", { class: "ring", cx: point.x, cy: point.y, r: 4.5 }),
+      titleOf(point.label),
+    );
+    node.addEventListener("click", () => {
+      move(index);
+      jump(node, point);
+    });
+    node.addEventListener("keydown", (event) => {
+      const moves = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
+      let next = null;
+      if (event.key in moves) next = index + moves[event.key];
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = points.length - 1;
+      else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        jump(node, point);
+        return;
+      } else return;
+      event.preventDefault();
+      if (next < 0 || next >= nodes.length) return;
+      move(next);
+      nodes[next].focus();
+    });
+    return node;
+  });
+  group.append(...nodes);
+  return group;
+}
+
+// To the list entry of a point (a move, or the day header in the 30-day and year views): scrolled into view, focused
+// and briefly marked.
+function jump(node, point) {
+  const root = node.getRootNode();
+  const wanted = point.target === "day" ? point.day : point.key;
+  const attribute = point.target === "day" ? "dayKey" : "moveKey";
+  const found = [...root.querySelectorAll(point.target === "day" ? "[data-day-key]" : "[data-move-key]")]
+    .find((candidate) => candidate.dataset[attribute] === wanted);
+  if (!found) return;
+  const reduce = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  found.scrollIntoView?.({ block: "center", behavior: reduce ? "auto" : "smooth" });
+  found.focus({ preventScroll: true });
+  found.classList.add("hl");
+  setTimeout(() => found.classList.remove("hl"), 1600);
+}
+
 function text(attributes, content) {
   const node = svgEl("text", attributes);
   node.textContent = content;
   return node;
-}
-
-function chartNode(chart, label) {
-  const box = el("div", "chart");
-  const svg = svgEl("svg", { viewBox: `0 0 ${chart.width} ${chart.height}`, role: "img", "aria-label": label });
-  for (const tick of chart.yTicks) {
-    svg.append(svgEl("line", { class: "grid", x1: chart.left, x2: chart.right, y1: tick.y, y2: tick.y }));
-    svg.append(text({ class: "lbl", x: chart.left - 6, y: tick.y + 3, "text-anchor": "end" }, String(tick.v)));
-  }
-  svg.append(svgEl("path", { class: "area", d: chart.area }), svgEl("path", { class: "line", d: chart.path }));
-  for (const restart of chart.restarts) {
-    svg.append(svgEl("line", { class: "rs", x1: restart.x, x2: restart.x, y1: chart.top, y2: chart.bottom }));
-    svg.append(text({ class: "lbl", x: restart.x - 4, y: chart.top + 8, "text-anchor": "end" }, restart.label));
-  }
-  for (const action of chart.actions) {
-    const tick = svgEl("line", { class: "act", x1: action.x, x2: action.x, y1: chart.bottom - 6, y2: chart.bottom });
-    tick.append(titleOf(action.label));
-    svg.append(tick);
-  }
-  for (const marker of chart.markers) {
-    svg.append(svgEl("circle", { class: marker.exclusion ? "mk ex" : "mk", cx: marker.x, cy: marker.y, r: 4 }));
-  }
-  for (const label of chart.xLabels) {
-    svg.append(text({ class: "lbl", x: label.x, y: chart.bottom + 14, "text-anchor": label.anchor }, label.text));
-  }
-  box.append(svg);
-  return box;
 }
 
 function titleOf(content) {
@@ -147,12 +223,32 @@ function titleOf(content) {
   return title;
 }
 
-function legend(ctx) {
+function legend(ctx, chart) {
   const box = el("div", "legend");
-  for (const [symbol, key] of [["●", "panel_legend_move"], ["○", "panel_legend_exclusion"], ["┊", "panel_legend_restart"]]) {
+  // Only what the view draws: the band (30 d, 1 y), action markers, restart lines.
+  const items = [];
+  if (chart.daily) items.push(["▮", "panel_legend_band"]);
+  if (chart.actions.length) items.push(["▲", "panel_legend_action"]);
+  if (chart.restarts.length) items.push(["┊", "panel_legend_restart"]);
+  if (items.length === 0) return el("div", "legend");
+  for (const [symbol, key] of items) {
     const item = el("span");
     item.append(el("span", "sym", symbol), document.createTextNode(ctx.t(key)));
     box.append(item);
+  }
+  return box;
+}
+
+// The moves grouped by day (#290): a header per day, then its moves newest first with their time of day.
+function dayList(groups) {
+  const box = el("div", "days");
+  for (const group of groups) {
+    const head = el("h3", "day-head", group.label);
+    head.dataset.dayKey = group.key;
+    head.tabIndex = -1;
+    const list = el("ul", "moves");
+    for (const row of group.rows) list.append(moveNode(row, row.clock));
+    box.append(head, list);
   }
   return box;
 }
@@ -184,12 +280,14 @@ export function unknownList(rows, hooks, hookCtx) {
   return list.children.length ? list : null;
 }
 
-function moveNode(row) {
+function moveNode(row, when = row.when) {
   const item = el("li", row.faded ? "mv restart" : "mv");
   item.dataset.kind = row.kind;
+  item.dataset.moveKey = row.key;
+  item.tabIndex = -1;
   const body = el("div", "txt");
   body.append(document.createTextNode(row.title));
   if (row.detail) body.append(el("small", null, row.detail));
-  item.append(el("span", "when", row.when), body, el("span", `delta ${row.dir}`, row.delta));
+  item.append(el("span", "when", when), body, el("span", `delta ${row.dir}`, row.delta));
   return item;
 }

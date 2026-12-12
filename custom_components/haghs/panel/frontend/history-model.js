@@ -11,6 +11,16 @@ export const RANGES = Object.freeze([
   { days: 30, label: "panel_range_30d" },
   { days: 365, label: "panel_range_1y" },
 ]);
+// The page's views (Q5): 24 hours, 7 days, 30 days and a year. `read` is the range the command answers for (it
+// knows 7, 30 and 365 days): the 24-hour view reads the week and shows its last day.
+export const VIEWS = Object.freeze([
+  { days: 1, read: 7, label: "panel_range_24h" },
+  ...RANGES.map((range) => ({ ...range, read: range.days })),
+]);
+
+export function readDays(days) {
+  return VIEWS.find((view) => view.days === days)?.read ?? 30;
+}
 const DAY = 86_400_000;
 const FORMULA = new Set(["cap_100", "cap_99", "floor_0"]);
 // The panel's own words for the actions of the log (markers on the chart).
@@ -63,28 +73,40 @@ export function unknownRows(payload, days, now, texts, locale = "en", timeZone =
     }));
 }
 
+// Which list entry a point of the chart jumps to: the same move gives the same key in the list and the chart.
+export function moveKey(move) {
+  return `${move?.t}|${move?.kind}|${move?.from}|${move?.to}`;
+}
+
+// The title of a move by its kind and the note under it; a plain move names its sources, and one whose sources all
+// stayed within their shown points (no reasons, 3-4) says that the score changed.
+export function moveTitle(move, texts) {
+  const reasons = Array.isArray(move?.reasons) ? move.reasons : [];
+  const named = reasons.filter((reason) => !FORMULA.has(reason.source));
+  if (move?.kind === "exclusion") {
+    return { title: format(texts, "panel_move_exclusion"), note: format(texts, "panel_move_exclusion_note") };
+  }
+  if (move?.kind === "setting") return { title: format(texts, "panel_move_setting"), note: null };
+  if (move?.kind === "restart") {
+    return { title: format(texts, "panel_move_restart"), note: format(texts, "panel_move_restart_note") };
+  }
+  if (reasons.length === 0) {
+    return { title: format(texts, "panel_move_untitled"), note: format(texts, "panel_move_untitled_note") };
+  }
+  const title = (named.length ? named : reasons).map((reason) => format(texts, `panel_source_${reason.source}`));
+  return { title: title.join(", "), note: null };
+}
+
 export function moveRows(payload, texts, locale = "en", timeZone = undefined) {
   const moves = Array.isArray(payload?.moves) ? [...payload.moves] : [];
   moves.sort((a, b) => (time(b.t) ?? 0) - (time(a.t) ?? 0));
   return moves.map((move) => {
     const reasons = Array.isArray(move.reasons) ? move.reasons : [];
-    const named = reasons.filter((reason) => !FORMULA.has(reason.source));
     const details = reasons.map((reason) => reasonText(reason, texts));
-    let title;
-    let note = null;
-    if (move.kind === "exclusion") {
-      title = format(texts, "panel_move_exclusion");
-      note = format(texts, "panel_move_exclusion_note");
-    } else if (move.kind === "setting") {
-      title = format(texts, "panel_move_setting");
-    } else if (move.kind === "restart") {
-      title = format(texts, "panel_move_restart");
-      note = format(texts, "panel_move_restart_note");
-    } else {
-      title = (named.length ? named : reasons).map((reason) => format(texts, `panel_source_${reason.source}`)).join(", ");
-    }
+    const { title, note } = moveTitle(move, texts);
     const restart = move.kind === "restart";
     return {
+      key: moveKey(move),
       t: move.t,
       when: shortDate(move.t, locale, timeZone) ?? "",
       kind: move.kind,
@@ -97,6 +119,8 @@ export function moveRows(payload, texts, locale = "en", timeZone = undefined) {
   });
 }
 
+// Since Q5 the page draws its chart with history-chart.js (`chartView`); this older geometry is no longer drawn and
+// stays only while tests/js/displays-history.test.mjs pins it (to be removed together with those tests).
 // The chart of one range: a step line through the points (holding each value until the next), filled below,
 // markers at the moves (dashed for a rise by excluding), a dotted line per restart, ticks for the panel's actions.
 // Coordinates in a viewBox of `width` × `height` (labels included).
@@ -154,7 +178,7 @@ export function chartModel(payload, days, now, texts, { width = 700, height = 17
   };
 }
 
-// What the page keeps per entry and range: the answer, the result it was read at (readKey), a running read, an
+// What the page keeps per entry and range read: the answer, the result it was read at (readKey), a running read, an
 // error. Another entry starts over (30 days); the chosen range stays across redraws (`state.days`).
 // While the entry reloads (or is not loaded) every range is marked: the new coordinator counts its results from 1
 // again, so an equal rev afterwards is no proof that nothing moved (a reload with other options records a move).
@@ -164,12 +188,13 @@ export function historyState(state, entryId, status = "ok", error = null) {
     state.data = {};
     state.days = 30;
   }
-  if (!RANGES.some((range) => range.days === state.days)) state.days = 30;
+  if (!VIEWS.some((view) => view.days === state.days)) state.days = 30;
   state.data ??= {};
   if (restarting(status, error)) {
     for (const slot of Object.values(state.data)) slot.restarted = true;
   }
-  return state.data[state.days] ??= { payload: null, rev: undefined, loading: false, error: null };
+  // One slot per range read: the 24-hour view shares the week's answer.
+  return state.data[readDays(state.days)] ??= { payload: null, rev: undefined, loading: false, error: null };
 }
 
 // Which result a read belongs to: the rev and the time it was computed. A new coordinator (an entry reload) counts
