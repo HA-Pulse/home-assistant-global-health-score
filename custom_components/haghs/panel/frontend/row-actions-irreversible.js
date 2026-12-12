@@ -67,6 +67,22 @@ export function menuEntries(item, snapshot) {
   return entries;
 }
 
+// Where the "More" menu opens (#290): below the button, or above it when the room below is smaller than the menu
+// and the room above is larger; its right edge on the button's, kept inside the viewport. The menu is fixed to the
+// viewport, so the card's `overflow: hidden` no longer cuts it on the last rows. anchor: the button's rect
+// {top, bottom, right}; menu: {width, height}; viewport: {top, bottom, width} (bottom = above the phone's tab bar).
+// `maxHeight`: the room on the chosen side (the menu scrolls if it is taller).
+export function menuPlacement(anchor, menu, viewport, { gap = 4, margin = 8 } = {}) {
+  const below = viewport.bottom - margin - anchor.bottom - gap;
+  const above = anchor.top - viewport.top - margin - gap;
+  const up = menu.height > below && above > below;
+  const room = Math.max(0, up ? above : below);
+  const height = Math.min(menu.height, room);
+  const top = up ? anchor.top - gap - height : anchor.bottom + gap;
+  const left = Math.max(margin, Math.min(anchor.right - menu.width, viewport.width - margin - menu.width));
+  return { up, top, left, maxHeight: room };
+}
+
 export function offersInstall(update, snapshot) {
   return Boolean(update?.entity_id) && enabled(snapshot, "install_update");
 }
@@ -227,7 +243,8 @@ const MENU_STYLES = `
 .hg-irr-act > button:hover, .hg-irr-act > button:focus-visible { background: var(--secondary-background-color, #f3f4f5); }
 .hg-irr-more > button { font: inherit; border: 0; background: none; color: var(--primary-color, #047857); cursor: pointer;
   padding: 6px 8px; border-radius: 999px; }
-.hg-irr-menu { position: absolute; right: 0; top: 100%; z-index: 5; min-width: 240px; max-width: 320px; padding: 6px 0;
+.hg-irr-menu { position: absolute; right: 0; top: 100%; z-index: 5; min-width: 240px; max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 0; overflow-y: auto;
   background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); border-radius: 12px;
   box-shadow: 0 4px 18px rgba(0,0,0,.25); }
 .hg-irr-menu button { display: block; width: 100%; text-align: left; font: inherit; border: 0; background: none;
@@ -438,11 +455,35 @@ export function zombieMoreMenu(item, ctx) {
   const outside = (event) => {
     if (!event.composedPath().includes(wrap)) close();
   };
+  // The menu is fixed to the viewport: scrolling the page or resizing the window closes it (not a scroll inside it).
+  // A scroll event does not leave its shadow root, so every root up from the button listens too; and a button that
+  // moves or leaves the page (a scrollbar drag, keys, a redraw) closes the menu as well.
+  const moved = (event) => {
+    if (!menu || !event?.composedPath?.().includes(menu)) close();
+  };
+  const MOVES = ["scroll", "wheel", "touchmove", "resize"];
+  let roots = [];
+  let frame = null;
+  function watch(start) {
+    const raf = globalThis.requestAnimationFrame;
+    if (typeof raf !== "function" || !start) return;
+    frame = raf(() => {
+      frame = null;
+      if (!menu) return;
+      if (more.isConnected === false || anchorMoved(start, more.getBoundingClientRect())) close();
+      else watch(start);
+    });
+  }
   function close() {
     menu?.remove();
     menu = null;
     more.setAttribute("aria-expanded", "false");
     document.removeEventListener("click", outside, true);
+    for (const type of MOVES) globalThis.removeEventListener?.(type, moved, true);
+    for (const root of roots) root.removeEventListener?.("scroll", moved, true);
+    roots = [];
+    if (frame !== null) globalThis.cancelAnimationFrame?.(frame);
+    frame = null;
   }
   function toggle() {
     if (menu) {
@@ -464,10 +505,59 @@ export function zombieMoreMenu(item, ctx) {
       menu.append(node);
     }
     wrap.append(menu);
+    placeMenu(menu, more);
     more.setAttribute("aria-expanded", "true");
     document.addEventListener("click", outside, true);
+    for (const type of MOVES) globalThis.addEventListener?.(type, moved, { capture: true, passive: true });
+    roots = scrollRoots(more);
+    for (const root of roots) root.addEventListener?.("scroll", moved, { capture: true, passive: true });
+    watch(typeof more.getBoundingClientRect === "function" ? more.getBoundingClientRect() : null);
   }
   return [wrap];
+}
+
+// The roots from the button up (its shadow root, the hosts' shadow roots, the document): a scroll inside any of them
+// reaches that root's capture listener, never the window's.
+export function scrollRoots(node) {
+  const roots = [];
+  for (let current = node; current;) {
+    const root = current.getRootNode?.();
+    if (!root || root === current || roots.includes(root)) break;
+    roots.push(root);
+    current = root.host ?? null;
+  }
+  return roots;
+}
+
+// The button moved since the menu opened (more than a pixel either way): the page scrolled under the fixed menu.
+export function anchorMoved(start, now, tolerance = 1) {
+  return Math.abs(now.top - start.top) > tolerance || Math.abs(now.left - start.left) > tolerance;
+}
+
+// The viewport the menu may use: the layout viewport without the scrollbars (the root element's client size, the
+// window's inner size where there is none), above the phone's bottom tab bar (the shell's `nav.bottom`, fixed).
+export function menuViewport(anchor, win, doc) {
+  const page = doc?.documentElement;
+  let bottom = page?.clientHeight || win?.innerHeight || 0;
+  const bar = anchor.getRootNode?.()?.querySelector?.("nav.bottom");
+  const barTop = bar?.getBoundingClientRect?.().top;
+  if (typeof barTop === "number" && barTop > 0 && barTop < bottom) bottom = barTop;
+  return { top: 0, bottom, width: page?.clientWidth || win?.innerWidth || 0 };
+}
+
+// Puts the open menu next to its button (menuPlacement). It is measured at the fixed origin first: that gives its size
+// and corrects for a container that moves the origin of fixed elements (a transform). Without layout (no
+// getBoundingClientRect) it stays where the style puts it, under the button.
+export function placeMenu(menu, anchor, win = globalThis, doc = win?.document ?? globalThis.document) {
+  if (typeof anchor?.getBoundingClientRect !== "function" || typeof menu?.getBoundingClientRect !== "function") return null;
+  Object.assign(menu.style, { position: "fixed", top: "0px", left: "0px", right: "auto", maxHeight: "" });
+  const origin = menu.getBoundingClientRect();
+  const place = menuPlacement(anchor.getBoundingClientRect(), origin, menuViewport(anchor, win, doc));
+  Object.assign(menu.style, {
+    top: `${place.top - origin.top}px`, left: `${place.left - origin.left}px`, maxHeight: `${place.maxHeight}px`,
+  });
+  menu.dataset.side = place.up ? "up" : "down";
+  return place;
 }
 
 // --- Install --------------------------------------------------------------------------------------------------------

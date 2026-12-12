@@ -453,6 +453,40 @@ Files changed: `custom_components/haghs/panel/__init__.py`,
 `docs/images/panel-overview-dark.png`, `docs/images/panel-zombies.png`,
 `docs/images/panel-phone.png`, `CHANGELOG.md`.
 
+### Panel: the "More" menu on the last rows, search in Excluded (#290)
+
+Panel only; scores, counts, attributes and options stay as they are. The
+"More" menu of a zombie row was cut off at the bottom edge of the card on the
+last rows. It now sits in front of the card next to its button and opens
+upward when there is not enough room below (on a phone: above the bottom tab
+bar); scrolling (also inside Home Assistant's own scroll area, by keys or the
+scrollbar) or resizing closes it. The Excluded page gets a search field
+like the Zombies page: it finds rows by name, entity ID, device or
+integration among all rows of the snapshot, not only the 100 shown, together
+with the chosen filter; the filter counts stay complete, "Show more" pages
+through the hits, and an empty result says so (above the snapshot's limit:
+that the search covers only the rows listed). A click into the field keeps
+the caret where it lands. For the search every
+exclusion row of the snapshot (`haghs/panel/snapshot`) now carries
+`device_name` and `integration` (the domain), the fields the zombie rows
+already have; the row of a disabled device names every integration of its
+entities, separated by spaces.
+Files changed: `custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/frontend/list-filter.js` (new),
+`custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/fixtures/panel/schema/snapshot.schema.json`,
+`tests/fixtures/panel/exclusions-all-kinds.json`,
+`tests/js/panel-290-search.test.mjs` (new), `tests/js/panel-290-menu.test.mjs` (new),
+`tests/js/panel-290-review-search.test.mjs` (new),
+`tests/js/panel-290-review-menu.test.mjs` (new),
+`tests/test_panel_290_search_fields.py` (new),
+`tests/test_panel_290_device_integrations.py` (new), `docs/panel.md`, `CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with

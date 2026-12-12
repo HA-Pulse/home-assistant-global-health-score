@@ -122,12 +122,14 @@
   },
   "items": [
    {
+    "device_name": "Old Hub",
     "entity_id": null,
     "entity_ids": [
      "sensor.old_hub_one",
      "sensor.old_hub_two"
     ],
     "helper": null,
+    "integration": "test_platform",
     "kind": "disabled_device",
     "label_id": null,
     "label_name": null,
@@ -143,11 +145,13 @@
     "would_count": true
    },
    {
+    "device_name": null,
     "entity_id": "sensor.on_disabled_entry",
     "entity_ids": [
      "sensor.on_disabled_entry"
     ],
     "helper": null,
+    "integration": "test_platform",
     "kind": "disabled_config_entry",
     "label_id": null,
     "label_name": null,
@@ -163,9 +167,11 @@
     "would_count": true
    },
    {
+    "device_name": null,
     "entity_id": null,
     "entity_ids": [],
     "helper": null,
+    "integration": "other_platform",
     "kind": "ignored_integration_entry",
     "label_id": null,
     "label_name": null,
@@ -181,11 +187,13 @@
     "would_count": false
    },
    {
+    "device_name": null,
     "entity_id": "update.home_assistant_core_update",
     "entity_ids": [
      "update.home_assistant_core_update"
     ],
     "helper": null,
+    "integration": "hassio",
     "kind": "core_lag_ignored",
     "label_id": "ignore",
     "label_name": "Ignore",
@@ -201,11 +209,13 @@
     "would_count": true
    },
    {
+    "device_name": null,
     "entity_id": "sensor.away_sensor",
     "entity_ids": [
      "sensor.away_sensor"
     ],
     "helper": "input_boolean.vacation",
+    "integration": "test_platform",
     "kind": "conditional_label",
     "label_id": "away",
     "label_name": "Away",
@@ -221,11 +231,13 @@
     "would_count": true
    },
    {
+    "device_name": null,
     "entity_id": "sensor.in_garage",
     "entity_ids": [
      "sensor.in_garage"
     ],
     "helper": null,
+    "integration": "test_platform",
     "kind": "label",
     "label_id": "ignore",
     "label_name": "Ignore",
@@ -241,11 +253,13 @@
     "would_count": true
    },
    {
+    "device_name": null,
     "entity_id": "sensor.labelled_entity",
     "entity_ids": [
      "sensor.labelled_entity"
     ],
     "helper": null,
+    "integration": "test_platform",
     "kind": "label",
     "label_id": "ignore",
     "label_name": "Ignore",
@@ -261,11 +275,13 @@
     "would_count": true
    },
    {
+    "device_name": "Labelled Device",
     "entity_id": "sensor.on_labelled_device",
     "entity_ids": [
      "sensor.on_labelled_device"
     ],
     "helper": null,
+    "integration": "test_platform",
     "kind": "label",
     "label_id": "ignore",
     "label_name": "Ignore",
@@ -281,11 +297,13 @@
     "would_count": true
    },
    {
+    "device_name": null,
     "entity_id": "sensor.temp_kitchen",
     "entity_ids": [
      "sensor.temp_kitchen"
     ],
     "helper": null,
+    "integration": "test_platform",
     "kind": "pattern",
     "label_id": null,
     "label_name": null,
@@ -301,11 +319,13 @@
     "would_count": true
    },
    {
+    "device_name": null,
     "entity_id": "sensor.user_disabled",
     "entity_ids": [
      "sensor.user_disabled"
     ],
     "helper": null,
+    "integration": "test_platform",
     "kind": "disabled_entity",
     "label_id": null,
     "label_name": null,
@@ -320,11 +340,13 @@
     "would_count": true
    },
    {
+    "device_name": null,
     "entity_id": "update.ignored_firmware",
     "entity_ids": [
      "update.ignored_firmware"
     ],
     "helper": null,
+    "integration": "test_platform",
     "kind": "label",
     "label_id": "ignore",
     "label_name": "Ignore",

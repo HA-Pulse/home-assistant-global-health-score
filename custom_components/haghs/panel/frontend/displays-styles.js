@@ -39,6 +39,8 @@ export const DISPLAY_STYLES = `
 .search { flex: 1; min-width: 160px; font: inherit; font-size: 13px; color: var(--primary-text-color); background: transparent;
           border: 1px solid var(--hg-line); border-radius: 8px; padding: 7px 10px; }
 .search:focus-visible { outline: 2px solid var(--hg-accent-line); outline-offset: 0; }
+/* Room under the last zombie row before the note (#290). */
+.zlist { padding-bottom: 8px; }
 .group { border-top: 1px solid var(--hg-line); }
 .group:first-child { border-top: 0; }
 .ghead { display: flex; gap: 10px; align-items: center; padding: 11px 20px; font: inherit; font-size: 13.5px; width: 100%;
