@@ -916,7 +916,8 @@ Files changed: `custom_components/haghs/panel/history.py`,
 `docs/panel.md`, `CHANGELOG.md`, `tests/test_panel_q5_history.py` (new),
 `tests/test_panel_q5_history_r1.py` (new), `tests/js/panel-q5-history.test.mjs` (new),
 `tests/js/panel-q5-history-r1.test.mjs` (new),
-`tests/test_panel_q5_history_r2.py` (new), `tests/js/panel-q5-history-r2.test.mjs` (new).
+`tests/test_panel_q5_history_r2.py` (new), `tests/js/panel-q5-history-r2.test.mjs` (new),
+`tests/test_panel_q5_history_r3.py` (new).
 
 ## v2.5.0 - 2026-12-03
 
