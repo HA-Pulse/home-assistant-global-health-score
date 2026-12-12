@@ -31,9 +31,10 @@ from tests.factories import BACKUP_CONFIRMED_OPTIONS, make_coordinator, patch_di
 from tests.test_cards_v14_rendering import _render, cards  # noqa: F401 - fixture
 
 CORE_UPDATE = "update.home_assistant_core_update"
-# The English recommendation line for a skipped 2026.12.0, written out (const.REC_CORE_LAG_SKIPPED must match it).
+# The English recommendation line for a skipped 2026.12.0, written out (const.REC_CORE_LAG_SKIPPED must match it;
+# without an emoji, Deniz 2026-12-12).
 REC_SKIPPED_2026_12 = (
-    "\N{OLDER MAN} Legacy: Core version is \N{GREATER-THAN OR EQUAL TO}3 months old; the update to 2026.12.0 is "
+    "Legacy: Core version is \N{GREATER-THAN OR EQUAL TO}3 months old; the update to 2026.12.0 is "
     "skipped (no points until a newer version is offered)."
 )
 # 6 months behind, the offered version skipped: what Home Assistant reports after "Skip" (state "off").
@@ -215,7 +216,7 @@ async def test_the_recommendation_is_translated(hass: HomeAssistant) -> None:
 
     assert (
         _lines(data).count(
-            "\N{OLDER MAN} Veraltet: Die Core-Version ist \N{GREATER-THAN OR EQUAL TO}3 Monate alt; das Update auf "
+            "Veraltet: Die Core-Version ist \N{GREATER-THAN OR EQUAL TO}3 Monate alt; das Update auf "
             "2026.12.0 wurde \N{LATIN SMALL LETTER U WITH DIAERESIS}bersprungen (keine Punkte, bis eine neuere "
             "Version angeboten wird)."
         )

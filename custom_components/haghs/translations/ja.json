@@ -13,7 +13,7 @@
     "rec_config_audit": "🔧 設定監査：ボーナス {missing} ポイントを獲得できていません（レコーダーの保持期間が 10 日を超えている／エンティティフィルターがない）。",
     "rec_core_lag": "👴 旧バージョン：Core のバージョンが 3 か月以上前のものです。",
     "rec_core_lag_ignored": "👴 旧バージョン：Core のバージョンが 3 か月以上前のものです。Core の遅れはラベルまたはパターンで除外されています（減点なし）。",
-    "rec_core_lag_skipped": "👴 旧バージョン：Core のバージョンが 3 か月以上前のものです。{version} への更新はスキップされています（新しいバージョンが提供されるまで減点なし）。",
+    "rec_core_lag_skipped": "旧バージョン：Core のバージョンが 3 か月以上前のものです。{version} への更新はスキップされています（新しいバージョンが提供されるまで減点なし）。",
     "rec_cpu_load_classic": "⚡ 最適化：CPU 使用率がスコアに影響しています（{cpu_pct:.1f}%）。",
     "rec_cpu_load_psi": "⚡ 最適化：PSI の CPU ストール時間がスコアに影響しています（{cpu_pct:.1f}%）。",
     "rec_db_over_limit": "🗄️ データベース：DB（{db_gb:.1f} GB）が動的な上限（{limit_gb:.1f} GB）を超えています。",

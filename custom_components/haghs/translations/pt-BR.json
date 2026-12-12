@@ -13,7 +13,7 @@
     "rec_config_audit": "🔧 Config-Audit: {missing} ponto(s) de bônus não ganhos (Recorder guarda mais de 10 dias / sem filtro de entidades).",
     "rec_core_lag": "👴 Legado: a versão do Home Assistant Core tem ≥ 3 meses.",
     "rec_core_lag_ignored": "👴 Legado: a versão do Home Assistant Core tem ≥ 3 meses; o atraso do Core é ignorado por rótulo ou padrão (sem pontos).",
-    "rec_core_lag_skipped": "👴 Legado: a versão do Home Assistant Core tem ≥ 3 meses; a atualização para {version} foi pulada (sem pontos até que uma versão mais nova seja oferecida).",
+    "rec_core_lag_skipped": "Legado: a versão do Home Assistant Core tem ≥ 3 meses; a atualização para {version} foi pulada (sem pontos até que uma versão mais nova seja oferecida).",
     "rec_cpu_load_classic": "⚡ Otimização: a utilização da CPU está afetando a pontuação ({cpu_pct:.1f}%).",
     "rec_cpu_load_psi": "⚡ Otimização: o tempo de espera da CPU medido pelo PSI está afetando a pontuação ({cpu_pct:.1f}%).",
     "rec_db_over_limit": "🗄️ Banco de dados: banco de dados ({db_gb:.1f} GB) excede o limite dinâmico ({limit_gb:.1f} GB).",

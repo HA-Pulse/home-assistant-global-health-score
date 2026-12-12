@@ -176,7 +176,7 @@ REC_CORE_LAG = "\U0001f474 Legacy: Core version is ≥3 months old."
 REC_CORE_LAG_IGNORED = "\U0001f474 Legacy: Core version is ≥3 months old; Core lag is ignored by label or pattern (no points)."
 # C-2: the user skipped the offered Core version in Home Assistant (skipped_version == latest_version); shown,
 # no points until a newer version is offered.
-REC_CORE_LAG_SKIPPED = "\U0001f474 Legacy: Core version is ≥3 months old; the update to {version} is skipped (no points until a newer version is offered)."
+REC_CORE_LAG_SKIPPED = "Legacy: Core version is ≥3 months old; the update to {version} is skipped (no points until a newer version is offered)."
 REC_POWER_UNSTABLE = "\u26a0\ufe0f Power: Under-voltage detected: unstable power supply!"
 REC_ALL_CLEAR = "\u2705 System optimized"
 REC_INTEGRATION_HEALTH = "\U0001f9e9 Integrations: {count} integration entry(ies) failed to set up."

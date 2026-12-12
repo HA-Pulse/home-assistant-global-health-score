@@ -13,7 +13,7 @@
     "rec_config_audit": "🔧 Config-Audit: {missing} bonus point(s) not earned (recorder keeps more than 10 days / no entity filter).",
     "rec_core_lag": "👴 Legacy: Core version is ≥3 months old.",
     "rec_core_lag_ignored": "👴 Legacy: Core version is ≥3 months old; Core lag is ignored by label or pattern (no points).",
-    "rec_core_lag_skipped": "👴 Legacy: Core version is ≥3 months old; the update to {version} is skipped (no points until a newer version is offered).",
+    "rec_core_lag_skipped": "Legacy: Core version is ≥3 months old; the update to {version} is skipped (no points until a newer version is offered).",
     "rec_cpu_load_classic": "⚡ Optimization: CPU utilization is impacting score ({cpu_pct:.1f}%).",
     "rec_cpu_load_psi": "⚡ Optimization: PSI CPU stall time is impacting score ({cpu_pct:.1f}%).",
     "rec_db_over_limit": "🗄️ Database: DB ({db_gb:.1f} GB) exceeds dynamic limit ({limit_gb:.1f} GB).",

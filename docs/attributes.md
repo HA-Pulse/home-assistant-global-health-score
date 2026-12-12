@@ -117,6 +117,6 @@ Each `rec_*` flag adds one line to `recommendations` while it is set; with no fl
 | `rec_cpu_ram_unmeasured` | `📊 Hardware: CPU and/or RAM are not measured (no PSI, no sensor selected); the hardware score uses the other components.` |
 | `rec_backup_unverified` | `💾 Backups: No automatic backup schedule is set up in Home Assistant.`<br>`💾 Backups: Home Assistant reports no successful automatic backup (none yet, or the backup sensors are unavailable).`<br>`💾 Backups: Backup source silent since {date}; {points} points from {due}. Set up automatic backups in Home Assistant, or confirm backups made elsewhere in the HAGHS options (external backup sensor, or the switch for backups outside Home Assistant).` |
 | `rec_core_lag_ignored` | `👴 Legacy: Core version is ≥3 months old; Core lag is ignored by label or pattern (no points).` |
-| `rec_core_lag_skipped` | `👴 Legacy: Core version is ≥3 months old; the update to {version} is skipped (no points until a newer version is offered).` |
+| `rec_core_lag_skipped` | `Legacy: Core version is ≥3 months old; the update to {version} is skipped (no points until a newer version is offered).` |
 | (none set) | `✅ System optimized` |
 <!-- END GENERATED: recommendations -->
