@@ -389,12 +389,19 @@ export function settle(state, item, result, error) {
       if (status.kind === "error" && !Object.hasOwn(state.drafts, key)) delete state.status[key];
     }
     for (const key of item.keys) {
-      // Only the text this item sent leaves its field; what the user typed meanwhile stays as the field's draft.
-      if (state.drafts[key] === item.sent?.[key]) {
+      if (!Object.hasOwn(item.sent ?? {}, key)) {
+        // Not sent from the field's text (a switch, a chip's ×): a text in the field stays as it is.
+        state.status[key] = { kind: "saved" };
+      } else if (state.drafts[key] === item.sent[key]) {
+        // The text this item sent leaves its field.
         delete state.drafts[key];
         delete state.tried[key];
+        state.status[key] = { kind: "saved" };
+      } else if (!state.items.some((other) => other.keys.includes(key))) {
+        // The user typed something else meanwhile: it stays as the field's draft and is not saved yet, so the field
+        // says nothing (a later change of the field on its way keeps its "saving").
+        delete state.status[key];
       }
-      state.status[key] = { kind: "saved" };
     }
     return;
   }
@@ -423,11 +430,12 @@ function redrawSoon(state) {
   setTimeout(() => state.redraw?.(), 0);
 }
 
-// Queue an item (`ops`, `pair`): "saving" shows next to its fields; "saved" stays only at the latest change. `sent`
-// keeps the text of its typed fields as it was sent, so the answer clears only that text from the field.
+// Queue an item (`ops`, `pair`, `sent`): "saving" shows next to its fields; "saved" stays only at the latest change.
+// `sent` names the field whose typed text the item carries, with that text, so the answer clears only that text from
+// the field (`change` always says it; without it, the text each field holds now counts as sent).
 export function save(state, item) {
   const keys = item.pair ? [...PAIR] : [...new Set(item.ops.map((op) => op.key))];
-  const sent = Object.fromEntries(keys.filter((key) => Object.hasOwn(state.drafts, key))
+  const sent = item.sent ?? Object.fromEntries(keys.filter((key) => Object.hasOwn(state.drafts, key))
     .map((key) => [key, state.drafts[key]]));
   const queued = { ...item, keys, sent };
   for (const [key, status] of Object.entries(state.status)) if (status.kind === "saved") delete state.status[key];
@@ -457,8 +465,8 @@ function same(a, b) {
 
 // A change from a control (`kind`: set, add, remove). The pair is held until both or neither are set and is not
 // sent when it ends up as the fields already show it (saved plus what is on its way); every other field is saved
-// unless the change leaves the shown value as it is.
-export function change(state, key, value, kind = "set") {
+// unless the change leaves the shown value as it is. `text`: the typed text the value comes from (commitDraft).
+export function change(state, key, value, kind = "set", text = undefined) {
   const op = { key, kind, value };
   if (PAIR.includes(key)) {
     const base = applyOps(state.payload?.values ?? {}, pendingOps(state));
@@ -472,12 +480,12 @@ export function change(state, key, value, kind = "set") {
     }
     state.held = [];
     if (PAIR.every((name) => same(pairValue(name, after[name]), pairValue(name, base[name])))) redrawSoon(state);
-    else save(state, { ops: held, pair: true });
+    else save(state, { ops: held, pair: true, sent: {} });
     return;
   }
   const before = shownValues(state);
   if (same(applyOp(before, op), before[key])) return;
-  save(state, { ops: [op], pair: false });
+  save(state, { ops: [op], pair: false, sent: text === undefined ? {} : { [key]: text } });
 }
 
 // --- Loading -----------------------------------------------------------------------------------------------------
@@ -851,7 +859,7 @@ export function commitDraft(state, key, input, parse, kind = "set") {
     redrawSoon(state);
     return;
   }
-  change(state, key, value, kind);
+  change(state, key, value, kind, draft);
 }
 
 function typed(state, key, input, parse, kind = "set") {
