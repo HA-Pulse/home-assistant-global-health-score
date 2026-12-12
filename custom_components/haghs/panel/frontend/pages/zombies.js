@@ -6,6 +6,7 @@
 import { el } from "../dom.js";
 import { PAGE_SIZE, groupModes, zombieView } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
+import { infoNote } from "../info.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 
 export const available = true;
@@ -80,7 +81,8 @@ export function render(ctx) {
     body.replaceChildren(...listNodes(ctx, view(), state, hooks));
   });
   body.append(...listNodes(ctx, model, state, hooks));
-  card.append(body, el("div", "note", ctx.t("panel_zombies_note")));
+  card.append(body, infoNote(ctx.t("panel_zombies_note_short"), ctx.t("panel_zombies_note"), ctx.t("panel_info_more"),
+    { key: "zombies" }));
   page.append(card);
   return page;
 }

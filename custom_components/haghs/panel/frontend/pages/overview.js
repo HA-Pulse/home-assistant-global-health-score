@@ -6,6 +6,7 @@
 import { el, icon, svgEl } from "../dom.js";
 import { coverageModel, helpModel } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
+import { infoNote } from "../info.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import {
   TILE_ROWS, backupDates, buildModel, pointsLabel, rowKind, skippedCoreEntity, statusWordColor, visibleRows,
@@ -248,7 +249,10 @@ function helpCard(ctx, help, scoreBand) {
     }
     card.append(list);
   }
-  if (help.state === "rows") card.append(el("div", "note", ctx.t("panel_help_note")));
+  if (help.state === "rows") {
+    card.append(infoNote(ctx.t("panel_help_note_short"), ctx.t("panel_help_note"), ctx.t("panel_info_more"),
+      { key: "help" }));
+  }
   return card;
 }
 
