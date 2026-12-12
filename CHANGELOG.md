@@ -638,7 +638,8 @@ Files changed: `custom_components/haghs/panel/frontend/pages/export.js`,
 `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/*.json`,
 `tests/js/panel-q7-copy.test.mjs` (new), `tests/js/panel-q7-page.test.mjs`
-(new), `tests/js/panel-q7-keep.test.mjs` (new), `docs/panel.md`,
+(new), `tests/js/panel-q7-keep.test.mjs` (new),
+`tests/js/panel-q2-fixtures.mjs`, `tests/js/panel-q2-round2.test.mjs`, `docs/panel.md`,
 `CHANGELOG.md`.
 
 ### Release v2.6.0b2

@@ -18,7 +18,7 @@ const ZOMBIE = Object.freeze({
 
 export const zombie = (overrides = {}) => ({ ...ZOMBIE, ...overrides });
 
-// actions-support's fake document plus: style, firstChild and replaceChildren on every element, text nodes,
+// actions-support's fake document plus: style, firstChild, childNodes and replaceChildren on every element, text nodes,
 // document listeners (recorded in `listeners`), matchMedia (`hover`, or a function of its own) and Home Assistant's
 // root element, which records the events it gets in `events` (hass-more-info opens HA's entity settings).
 export function richDocument({ hover = false, matchMedia = null } = {}) {
@@ -27,6 +27,8 @@ export function richDocument({ hover = false, matchMedia = null } = {}) {
   doc.createElement = (tag) => {
     const node = Object.assign(create(tag), { style: {} });
     Object.defineProperty(node, "firstChild", { get: () => node.children[0] ?? null });
+    // The shell draws with dom.js patchChildren (Q7), which reads childNodes.
+    Object.defineProperty(node, "childNodes", { get: () => node.children });
     node.replaceChildren = (...nodes) => {
       for (const child of [...node.children]) node._detach(child);
       node._text = "";

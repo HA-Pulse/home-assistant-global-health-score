@@ -114,7 +114,7 @@ test("C: a pin ends when its note is not drawn any more; it holds across a plain
 test("C: the panel tells the notes after every draw of a page", () => {
   const source = readFileSync(new URL("haghs-panel.js", FRONTEND), "utf-8");
   assert.match(source, /import \{ infoNotesDrawn \} from "\.\/info\.js";/);
-  assert.match(source, /this\._root\.replaceChildren\(\.\.\.nodes\);\n\s*infoNotesDrawn\(\);/);
+  assert.match(source, /patchChildren\(this\._root, nodes\);\n\s*infoNotesDrawn\(\);/);
 });
 
 // --- D ------------------------------------------------------------------------------------------------------------
