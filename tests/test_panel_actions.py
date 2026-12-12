@@ -219,13 +219,13 @@ def test_error_codes_are_fixed() -> None:
     )
 
 
-async def test_the_log_keeps_500_entries_and_one_year(hass: HomeAssistant, freezer) -> None:
+async def test_the_log_keeps_2000_entries_and_one_year(hass: HomeAssistant, freezer) -> None:
     freezer.move_to(NOW)
     log = await _log(hass)
     old = (dt_util.utcnow() - timedelta(days=366)).isoformat()
     log.append({"id": "old", "ts": old, "action": "ignore", "result": "ok", "target": "a"})
     assert log.entries() == []
-    for index in range(501):
+    for index in range(2001):
         log.append({"id": str(index), "ts": NOW, "action": "recalculate", "result": "ok"})
     assert [e["id"] for e in log.entries()][:1] == ["1"]
     assert len(log.entries()) == actions.ACTION_LOG_MAX_ENTRIES
