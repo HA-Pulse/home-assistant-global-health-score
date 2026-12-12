@@ -5,15 +5,24 @@ Store `haghs.history.<entry_id>`: when the global score differs from the last st
 per-source difference of `score_deductions` as its reasons and a kind:
 
 - ``exclusion``: a rise while entities that were zombies or counted updates in the cycle before are now excluded
-  (label, pattern, disabled by the user), or an Ignore/Disable in the panel since the cycle before: "rise by
-  excluding", the devices are still offline;
+  (label, pattern, disabled by the user: the entity itself, or its device or config entry disabled by the user), or
+  an Ignore/Disable in the panel since the cycle before the last one (an action that ran while a cycle was computing
+  shows in the next one): "rise by excluding", the devices are still offline. A device or entry that Home Assistant
+  or an integration disabled is no exclusion: that rise is a plain move;
 - ``setting``: the entry's options changed since the cycle before (panel or options flow; the reload marks it);
 - ``move``: anything else.
+
+A plain move caused only by CPU, RAM and I/O (the volatile hardware sources, a cap or floor of the formula may come
+along) is debounced: it is recorded only once the score has stayed away from the last point for longer than
+10 minutes, with the score and reasons of the cycle that passed the 10 minutes; a flip back before that records
+nothing. Any other reason (also mixed with volatile ones), an exclusion or a setting is recorded at once. The pending
+move lives in memory only: a restart drops it. Only the recording is debounced, never the score.
 
 A restart is no move: after Home Assistant starts, nothing is recorded while a settling window counted from the start
 is open (zombie and battery grace, the stale threshold while watch labels are set but at most 60 minutes, the backup
 start grace). The first complete result after that is compared with the last point before the restart: equal gives
-one ``restart`` marker, different a normal move. An entry reload is no restart (Home Assistant's start time is unchanged). A recalculation is
+one ``restart`` marker, different a normal move (a difference of the volatile sources only gives the marker too and
+starts a pending move). An entry reload is no restart (Home Assistant's start time is unchanged). A recalculation is
 no move by itself (SPEC §14 decision 10): it only shows a change that already happened. Plus one keep-alive point a
 day, so the chart reaches today. Newest 500 moves, nothing older than 365 days; the Store version carries migrations.
 
@@ -34,8 +43,9 @@ from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryDisabler
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -66,6 +76,11 @@ BACKUP_SETTLE = timedelta(minutes=BACKUP_STARTUP_GRACE_MINUTES)
 # stale threshold can be up to a year, and the history must resume in bounded time after every restart.
 STALE_SETTLE_MAX = timedelta(minutes=DEFAULT_BATTERY_GRACE_MINUTES)
 MOVE_KINDS = ("move", "exclusion", "setting", "restart")
+# The volatile hardware sources (load): a move caused only by them is recorded once it held for longer than DEBOUNCE.
+VOLATILE_SOURCES = frozenset({"cpu", "ram", "io"})
+# The formula's own sources follow the others: they neither make a move volatile nor immediate.
+FORMULA_SOURCES = frozenset({"cap_100", "cap_99", "floor_0"})
+DEBOUNCE = timedelta(minutes=10)
 # Panel actions that exclude something (P4) and the panel's options change (P5), as the action log names them.
 _EXCLUDING_ACTIONS = frozenset({"ignore", "disable"})
 _SETTING_ACTIONS = frozenset({"options"})
@@ -161,6 +176,12 @@ def reasons(
     return found
 
 
+def volatile_only(found: Iterable[Mapping[str, Any]]) -> bool:
+    """Whether the reasons of a move are CPU, RAM or I/O only (a cap or floor of the formula may come along)."""
+    sources = {reason["source"] for reason in found} - FORMULA_SOURCES
+    return bool(sources) and sources <= VOLATILE_SOURCES
+
+
 def options_hash(entry: ConfigEntry) -> str:
     """A fingerprint of the entry's settings (data and options as the coordinator reads them)."""
     merged = {**entry.data, **entry.options}
@@ -201,6 +222,12 @@ class _Runtime:
     # still sees them for "rise by excluding".
     gone_while_settling: frozenset[str] = frozenset()
     last_cycle_at: datetime | None = None
+    # The cycle before ``last_cycle_at``: an action that ran while the last cycle was computing is matched from here.
+    prior_cycle_at: datetime | None = None
+    # Panel actions that already came with a recorded move: they never mark another one.
+    used_actions: frozenset[str] = frozenset()
+    # Since when the score stays away from the last point for volatile reasons only (not recorded yet).
+    pending_since: datetime | None = None
     # The first complete cycle this process saw: actions are matched from there on, never from a stored point (an
     # action before the restart was already reflected, or not, before it).
     first_cycle_at: datetime | None = None
@@ -332,7 +359,7 @@ class EntryHistory:
         """Take one complete result; returns whether the history changed.
 
         ``excluded``: entities counted in the cycle before are excluded now. ``actions``: action log entries since
-        the cycle before (Ignore, Disable or an options change in the panel mark the kind).
+        the cycle before the last one (Ignore, Disable or an options change in the panel mark the kind).
         """
         runtime = self.runtime
         if self.read_only:
@@ -345,16 +372,20 @@ class EntryHistory:
             self._add_point(cycle)  # the first point is where the history starts, not a move
             return self._done(cycle)
         last = self.points[-1]
+        done = [a for a in actions if a.get("result") == "ok"]
+        kind = self._kind(cycle, last, done, excluded=excluded)
+        found = reasons(self._baseline, cycle.deductions)
+        volatile = kind == "move" and volatile_only(found)
         if runtime.restart_pending:
             if cycle.t < settling.until:
                 return False  # still settling after the start: nothing is recorded meanwhile
             runtime.restart_pending = False
-            if cycle.score == last["global"]:
+            if cycle.score == last["global"] or volatile:
                 self._append_move(
                     {
                         "t": _iso(settling.boot),
                         "from": last["global"],
-                        "to": cycle.score,
+                        "to": last["global"],
                         "reasons": [],
                         "kind": "restart",
                     },
@@ -363,40 +394,67 @@ class EntryHistory:
                 # No point here, so the baseline stays the last point's: a shift between sources over the restart
                 # shows in the reasons of the next move.
                 runtime.setting_pending = False
+                # Away for volatile reasons only: equal for the history; the difference waits like any other.
+                runtime.pending_since = cycle.t if volatile else None
                 return self._done(cycle)
         if cycle.score != last["global"]:
-            done = [a for a in actions if a.get("result") == "ok"]
-            rise = cycle.score > last["global"]
-            if rise and (excluded or any(a.get("action") in _EXCLUDING_ACTIONS for a in done)):
-                kind = "exclusion"
-            elif runtime.setting_pending or any(a.get("action") in _SETTING_ACTIONS for a in done):
-                kind = "setting"
-            else:
-                kind = "move"
+            if volatile:
+                if runtime.pending_since is None:
+                    runtime.pending_since = cycle.t
+                if cycle.t - runtime.pending_since <= DEBOUNCE:
+                    self._seen(cycle)
+                    return False  # not stable yet: a flip back before DEBOUNCE records nothing
+            runtime.pending_since = None
             self._append_move(
                 {
                     "t": _iso(cycle.t),
                     "from": last["global"],
                     "to": cycle.score,
-                    "reasons": reasons(self._baseline, cycle.deductions),
+                    "reasons": found,
                     "kind": kind,
                 },
                 cycle.t,
             )
             self._add_point(cycle)
             runtime.setting_pending = False
+            # The actions this move came with never mark another one.
+            runtime.used_actions |= {a["id"] for a in done if isinstance(a.get("id"), str)}
             return self._done(cycle)
-        # A settings change that did not move the score is over with this result.
+        # Back at the last point: a pending volatile move is over without a record. A settings change that did not
+        # move the score is over with this result.
+        runtime.pending_since = None
         runtime.setting_pending = False
         last_t = _parse(last["t"])
         if last_t is None or cycle.t - last_t >= KEEP_ALIVE:
             self._add_point(cycle)  # the daily keep-alive
             return self._done(cycle)
-        runtime.last_cycle_at = cycle.t
+        self._seen(cycle)
         return False
 
+    def _kind(
+        self,
+        cycle: Cycle,
+        last: Mapping[str, Any],
+        done: list[Mapping[str, Any]],
+        *,
+        excluded: bool,
+    ) -> str:
+        """The kind of a move from ``last`` to ``cycle`` (``move`` while the score is equal)."""
+        rise = cycle.score > last["global"]
+        if rise and (excluded or any(a.get("action") in _EXCLUDING_ACTIONS for a in done)):
+            return "exclusion"
+        if self.runtime.setting_pending or any(a.get("action") in _SETTING_ACTIONS for a in done):
+            return "setting"
+        return "move"
+
+    def _seen(self, cycle: Cycle) -> None:
+        self.runtime.prior_cycle_at, self.runtime.last_cycle_at = (
+            self.runtime.last_cycle_at,
+            cycle.t,
+        )
+
     def _done(self, cycle: Cycle) -> bool:
-        self.runtime.last_cycle_at = cycle.t
+        self._seen(cycle)
         self._prune(cycle.t)
         self._save()
         return True
@@ -497,11 +555,41 @@ def cycle_of(coord: HaghsDataUpdateCoordinator) -> Cycle | None:
 
 
 def _excluded_now(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entity_id: str) -> bool:
-    """Whether an entity is excluded now by a label, a pattern or the user (not by an integration's default)."""
-    found = coord.exclusion_for(entity_id, er.async_get(hass).async_get(entity_id))
+    """Whether an entity is excluded now by a label, a pattern or the user (not by Home Assistant or an integration:
+    the entity, its device or its config entry must be disabled by the user)."""
+    entity_entry = er.async_get(hass).async_get(entity_id)
+    found = coord.exclusion_for(entity_id, entity_entry)
     if found is None:
         return False
-    return not (found.kind == "disabled_entity" and found.disabled_by != "user")
+    if found.kind == "disabled_entity":
+        return found.disabled_by == er.RegistryEntryDisabler.USER.value
+    if found.kind == "disabled_device":
+        return _device_disabled_by_user(hass, entity_entry)
+    if found.kind == "disabled_config_entry":
+        return _config_entry_disabled_by_user(hass, entity_entry)
+    return True
+
+
+def _config_entry_disabled_by_user(
+    hass: HomeAssistant, entity_entry: er.RegistryEntry | None
+) -> bool:
+    entry_id = entity_entry.config_entry_id if entity_entry is not None else None
+    config_entry = hass.config_entries.async_get_entry(entry_id) if entry_id else None
+    return config_entry is not None and config_entry.disabled_by is ConfigEntryDisabler.USER
+
+
+def _device_disabled_by_user(hass: HomeAssistant, entity_entry: er.RegistryEntry | None) -> bool:
+    """The device was disabled by the user, or through its config entry that the user disabled."""
+    device_id = entity_entry.device_id if entity_entry is not None else None
+    device = dr.async_get(hass).async_get(device_id) if device_id else None
+    if device is None:
+        return False
+    if device.disabled_by is dr.DeviceEntryDisabler.USER:
+        return True
+    return (
+        device.disabled_by is dr.DeviceEntryDisabler.CONFIG_ENTRY
+        and _config_entry_disabled_by_user(hass, entity_entry)
+    )
 
 
 def _actions_since(log: ActionLog | None, since: datetime | None) -> list[dict[str, Any]]:
@@ -538,15 +626,16 @@ def _async_observe(
         previous = runtime.previous_counted or frozenset()
         gone = (previous | runtime.gone_while_settling) - cycle.counted
         excluded = any(_excluded_now(hass, coord, entity_id) for entity_id in gone)
-        # Actions since the last cycle of this run; the first cycle of a run takes none (an Ignore or options change
-        # before the restart was already reflected, or not, by the results before it).
-        since = runtime.last_cycle_at or runtime.first_cycle_at
-        history.observe(
-            cycle,
-            settling_of(coord),
-            excluded=excluded,
-            actions=_actions_since(_loaded_log(hass, history.entry_id), since),
-        )
+        # Actions since the cycle before the last one of this run (an action that ran while the last cycle was
+        # computing shows in this one), without those that already came with a recorded move; the first cycle of a
+        # run takes none (an Ignore or options change before the restart was already reflected, or not, by the
+        # results before it).
+        since = runtime.prior_cycle_at or runtime.first_cycle_at
+        window = _actions_since(_loaded_log(hass, history.entry_id), since)
+        # Only actions of the window can come again: the rest of the used ones is forgotten.
+        runtime.used_actions &= {entry.get("id") for entry in window}
+        actions = [entry for entry in window if entry.get("id") not in runtime.used_actions]
+        history.observe(cycle, settling_of(coord), excluded=excluded, actions=actions)
         if runtime.first_cycle_at is None:
             runtime.first_cycle_at = cycle.t
         runtime.previous_counted = cycle.counted

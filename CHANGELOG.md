@@ -881,6 +881,31 @@ attributes and recommendations stay the same. Files changed:
 The release notes workflow no longer runs when a release is edited (#262).
 Files changed: `.github/workflows/release-notes.yml`.
 
+### Panel history: load debounced, a chart per range, moves by day
+
+Scores, attributes and the history format stay as they are; only what the
+history records and how the History page draws it change. A move caused only by
+CPU, RAM or I/O is recorded once it held for longer than 10 minutes (a flip back
+records nothing, a restart drops a waiting one), so a busy host no longer fills
+the 500 moves in hours; everything else is recorded at once. An Ignore or Disable
+that ran during a calculation now marks its rise, and a rise because Home
+Assistant or an integration disabled a device is a normal move instead of "rise
+by excluding". The page has 24 h, 7 d, 30 d and 1 y (daily band and end-of-day
+line for 30 d and 1 y), starts a short history at its first point ("History
+since"), marks only panel actions and restarts, always draws the 100 line, shows
+the year across a year boundary, has no glow, jumps from a point to its list
+entry (also by keyboard), groups the moves by day (#290) and titles a move
+without reasons "Score changed".
+Files changed: `custom_components/haghs/panel/history.py`,
+`custom_components/haghs/panel/frontend/history-chart.js` (new),
+`custom_components/haghs/panel/frontend/history-model.js`,
+`custom_components/haghs/panel/frontend/pages/history.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`docs/panel.md`, `CHANGELOG.md`, `tests/test_panel_q5_history.py` (new),
+`tests/js/panel-q5-history.test.mjs` (new).
+
 ## v2.5.0 - 2026-12-03
 
 All changes on the `dev` branch after the v2.4.2 release.
