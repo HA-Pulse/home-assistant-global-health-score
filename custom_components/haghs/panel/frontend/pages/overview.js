@@ -88,9 +88,14 @@ export function listContext(ctx, state) {
 export function helpFor(ctx) {
   if (!ctx.snapshot) return { state: "none" };
   const attributes = ctx.stateObj?.attributes ?? {};
-  const domains = (ctx.snapshot?.zombies?.groups?.integration ?? []).slice(0, 1).map((group) => group?.key);
+  // The biggest group is the first the Zombies page shows: ties of the largest count sort by the name shown, so
+  // every tied group needs its title (the domain shows until HA answers, then the page draws again).
+  const groups = Array.isArray(ctx.snapshot?.zombies?.groups?.integration) ? ctx.snapshot.zombies.groups.integration : [];
+  const largest = Math.max(0, ...groups.map((group) => (typeof group?.count === "number" ? group.count : 0)));
+  const domains = groups.filter((group) => group?.count === largest).map((group) => group?.key);
   const titles = integrationTitles(ctx.hass, language(ctx), domains, ctx.redraw);
-  return helpModel(ctx.snapshot, ctx.texts, { backup_missing: backupDates(attributes, ctx.hass?.config?.time_zone) }, titles);
+  const values = { backup_missing: backupDates(attributes, ctx.hass?.config?.time_zone) };
+  return helpModel(ctx.snapshot, ctx.texts, values, titles, language(ctx));
 }
 
 export function render(ctx) {

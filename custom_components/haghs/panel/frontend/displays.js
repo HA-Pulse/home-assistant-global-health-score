@@ -67,8 +67,9 @@ export function integrationGroupOrder(groups, titles = {}, locale = undefined) {
 }
 
 // `titles`: integration names by domain (integration-names.js); a domain without one shows as it is.
-function biggestGroup(snapshot, texts, titles = {}) {
-  const group = integrationGroupOrder(snapshot?.zombies?.groups?.integration, titles)[0];
+// `locale`: the panel's language, so ties sort as on the Zombies page.
+function biggestGroup(snapshot, texts, titles = {}, locale = undefined) {
+  const group = integrationGroupOrder(snapshot?.zombies?.groups?.integration, titles, locale)[0];
   if (!group || typeof group.count !== "number" || group.count < 2) return null;
   const name = group.key ? integrationName(titles, group.key) : group.name ?? format(texts, "panel_group_no_integration");
   const gain = typeof group.gain === "number" ? gainText(group.gain) : "";
@@ -78,8 +79,8 @@ function biggestGroup(snapshot, texts, titles = {}) {
 // "What helps most" (SPEC item 1): the rows as Python sorted them (gain, then points), each with its text, its
 // points on its pillar, the way to fix, the gain chip or why it gains nothing; the "together" line; what the score
 // holds already (the bonus). `values`: placeholders per source (the dates of "backup_missing"); `titles`: the
-// integration names for the biggest zombie group.
-export function helpModel(snapshot, texts, values = {}, titles = {}) {
+// integration names for the biggest zombie group; `locale`: the panel's language, for ties as on the Zombies page.
+export function helpModel(snapshot, texts, values = {}, titles = {}, locale = undefined) {
   if (!snapshot || typeof snapshot !== "object") return { state: "none" };
   if (snapshot.complete !== true) return { state: "incomplete" };
   const gains = snapshot.gains ?? {};
@@ -100,7 +101,7 @@ export function helpModel(snapshot, texts, values = {}, titles = {}) {
       fix: row.source === "zombies"
         ? { page: "zombies", label: format(texts, "panel_help_open_zombies") }
         : row.fix ? { href: row.fix, label: fixLabel(texts, row.fix) } : null,
-      group: row.source === "zombies" ? biggestGroup(snapshot, texts, titles) : null,
+      group: row.source === "zombies" ? biggestGroup(snapshot, texts, titles, locale) : null,
       gain: row.gain,
       chip: gainText(row.gain),
       zero,
