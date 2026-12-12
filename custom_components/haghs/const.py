@@ -174,6 +174,9 @@ REC_ZOMBIES = (
 REC_CORE_LAG = "\U0001f474 Legacy: Core version is ≥3 months old."
 # #256: the Core update entity carries an ignore label or matches an ignore pattern; shown, no points.
 REC_CORE_LAG_IGNORED = "\U0001f474 Legacy: Core version is ≥3 months old; Core lag is ignored by label or pattern (no points)."
+# C-2: the user skipped the offered Core version in Home Assistant (skipped_version == latest_version); shown,
+# no points until a newer version is offered.
+REC_CORE_LAG_SKIPPED = "Legacy: Core version is ≥3 months old; the update to {version} is skipped (no points until a newer version is offered)."
 REC_POWER_UNSTABLE = "\u26a0\ufe0f Power: Under-voltage detected: unstable power supply!"
 REC_ALL_CLEAR = "\u2705 System optimized"
 REC_INTEGRATION_HEALTH = "\U0001f9e9 Integrations: {count} integration entry(ies) failed to set up."
@@ -220,6 +223,7 @@ REC_TEMPLATES: dict[str, str] = {
     "rec_config_audit": REC_CONFIG_AUDIT,
     "rec_core_lag": REC_CORE_LAG,
     "rec_core_lag_ignored": REC_CORE_LAG_IGNORED,
+    "rec_core_lag_skipped": REC_CORE_LAG_SKIPPED,
     "rec_cpu_load_classic": REC_CPU_LOAD_CLASSIC,
     "rec_cpu_load_psi": REC_CPU_LOAD_PSI,
     "rec_cpu_ram_unmeasured": REC_CPU_RAM_UNMEASURED,
@@ -308,6 +312,7 @@ REC_FLAG_KEYS: tuple[str, ...] = (
     "rec_cpu_ram_unmeasured",
     "rec_backup_unverified",
     "rec_core_lag_ignored",
+    "rec_core_lag_skipped",
 )
 
 # ---------------------------------------------------------------------------

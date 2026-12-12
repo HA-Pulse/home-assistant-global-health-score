@@ -226,7 +226,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     "rec_zombie": ("bool", "At least one zombie entity is reported"),
     "rec_core_lag": (
         "bool",
-        "HA Core is ≥ 3 months behind the latest release and the Core update entity is not ignored",
+        "HA Core is ≥ 3 months behind the latest release, the Core update entity is not ignored and that release is not skipped in Home Assistant",
     ),
     "rec_integration_health": (
         "bool",
@@ -269,6 +269,10 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
         "bool",
         "HA Core is ≥ 3 months behind the latest release, but the Core update entity is ignored by an ignore label (on the entity, its device or parent device, or its area; a conditional label while it is active) or an ignore pattern: shown without points, `rec_core_lag` stays false",
     ),
+    "rec_core_lag_skipped": (
+        "bool",
+        "HA Core is ≥ 3 months behind the latest release, but that release is skipped in Home Assistant (the Core update entity's `skipped_version` equals its `latest_version`): shown without points, `rec_core_lag` stays false; a newer release counts again. An ignore label or pattern wins (`rec_core_lag_ignored`)",
+    ),
 }
 
 # Recommendation flag: the `common` keys of strings.json whose template the coordinator renders for it.
@@ -295,5 +299,6 @@ RECOMMENDATION_TEXTS: dict[str, tuple[str, ...]] = {
     "rec_cpu_ram_unmeasured": ("rec_cpu_ram_unmeasured",),
     "rec_backup_unverified": ("rec_backup_no_schedule", "rec_backup_unknown", "rec_backup_missing"),
     "rec_core_lag_ignored": ("rec_core_lag_ignored",),
+    "rec_core_lag_skipped": ("rec_core_lag_skipped",),
 }
 ALL_CLEAR_TEXT = "rec_all_clear"

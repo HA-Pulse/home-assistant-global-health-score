@@ -8,7 +8,7 @@ import logging
 import os
 import re
 import shutil
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -264,6 +264,16 @@ def _points(value: float) -> int | float:
     return int(rounded) if rounded.is_integer() else rounded
 
 
+def _skipped_version(attributes: Mapping[str, Any]) -> str | None:
+    """The version the user skipped on an update entity (its ``skipped_version`` attribute), or None.
+
+    Home Assistant keeps the attribute only while it equals ``latest_version`` (it clears it once a newer
+    version is offered or the skipped one is installed) and then reports the entity as "off".
+    """
+    skipped = attributes.get("skipped_version")
+    return skipped if skipped is None or isinstance(skipped, str) else str(skipped)
+
+
 def _backup_missing_dates(since: str) -> tuple[str, str]:
     """The local dates of "no backup detected" (#254): since when, and from when it costs points."""
     seen = dt_util.parse_datetime(since)
@@ -320,6 +330,9 @@ class _ApplicationResult:
     p_core_lag: int = 0
     # #256: Core is 3 or more months behind, but the Core update entity is ignored (label or pattern): no points.
     core_lag_ignored: bool = False
+    # C-2: Core is 3 or more months behind, but the user skipped the offered version in Home Assistant
+    # (skipped_version == latest_version): that version, no points.
+    core_lag_skipped: str | None = None
     p_zombie: int = 0
     integration_unhealthy_count: int = 0
     integration_unhealthy_list: list[str] = field(default_factory=list)
@@ -655,6 +668,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ).setdefault(entry.entry_id, {})
         # Set by every _calc_updates (#256): the Core lag of this cycle is ignored by label or pattern.
         self._core_lag_ignored = False
+        # Set by every _calc_updates (C-2): the Core version the user skipped while Core lags 3 or more months.
+        self._core_lag_skipped: str | None = None
         # Set by every _calc_zombies: the entities in the zombie domains (the zombie penalty's denominator).
         self._zombie_denominator = 0
         # The inputs of the last result, for the panel's gain engine; complete=False until a full cycle.
@@ -1531,6 +1546,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             backup=backup,
             p_core_lag=p_core_lag,
             core_lag_ignored=self._core_lag_ignored,
+            core_lag_skipped=self._core_lag_skipped,
             p_zombie=p_zombie,
             integration_unhealthy_count=integration_unhealthy_count,
             integration_unhealthy_list=integration_unhealthy_list,
@@ -2527,7 +2543,11 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         pending_updates immediately but only contribute to update_count after
         UPDATE_GRACE_DAYS (#26). Core lag threshold: >= 3 months behind. An ignored
         Core update entity (label or pattern, the same check as the pending updates)
-        costs no Core lag points; it sets ``_core_lag_ignored`` instead (#256).
+        costs no Core lag points; it sets ``_core_lag_ignored`` instead (#256). A Core
+        version the user skipped in Home Assistant (``skipped_version`` equals
+        ``latest_version``) costs no Core lag points either; it sets
+        ``_core_lag_skipped`` to that version instead (C-2). The ignore rule wins when
+        both apply; a newer offered version counts again.
         """
         p_backup = (backup if backup is not None else self._calc_backup()).p_backup
 
@@ -2595,6 +2615,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         p_core_lag = 0
         self._core_lag_ignored = False
+        self._core_lag_skipped = None
         core_entity_id = self._detect_core_update_entity()
         core_state = self.hass.states.get(core_entity_id) if core_entity_id else None
         if core_entity_id and core_state:
@@ -2609,6 +2630,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     ) >= 3:
                         if self._is_ignored(core_entity_id, ent_reg.async_get(core_entity_id)):
                             self._core_lag_ignored = True
+                        elif _skipped_version(core_state.attributes) == latest:
+                            self._core_lag_skipped = latest
                         else:
                             p_core_lag = 20
                 except (ValueError, IndexError):
@@ -2830,6 +2853,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             advice.append(self._rec("rec_core_lag"))
         if app.core_lag_ignored:
             advice.append(self._rec("rec_core_lag_ignored"))
+        if app.core_lag_skipped is not None:
+            advice.append(self._rec("rec_core_lag_skipped").format(version=app.core_lag_skipped))
         if app.integration_unhealthy_count > 0:
             advice.append(
                 self._rec("rec_integration_health").format(count=app.integration_unhealthy_count)
@@ -2893,6 +2918,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "rec_cpu_ram_unmeasured": self._cpu_ram_unmeasured(hw),
             "rec_backup_unverified": app.backup.unverified,
             "rec_core_lag_ignored": app.core_lag_ignored,
+            "rec_core_lag_skipped": app.core_lag_skipped is not None,
         }
 
     def _sync_cpu_ram_issue(self, hw: _HardwareResult) -> None:

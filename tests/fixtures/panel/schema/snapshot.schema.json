@@ -530,6 +530,9 @@
       },
       "core_lag_ignored": {
        "type": "integer"
+      },
+      "core_lag_skipped": {
+       "type": "integer"
       }
      },
      "required": [],
@@ -549,7 +552,8 @@
          "disabled_device",
          "disabled_config_entry",
          "ignored_integration_entry",
-         "core_lag_ignored"
+         "core_lag_ignored",
+         "core_lag_skipped"
         ]
        },
        "via": {
@@ -624,7 +628,8 @@
            "link",
            "options",
            "enable_entity",
-           "none"
+           "none",
+           "more_info"
           ]
          },
          "label_id": {
@@ -637,6 +642,9 @@
           "type": "string"
          },
          "reason": {
+          "type": "string"
+         },
+         "entity_id": {
           "type": "string"
          }
         },

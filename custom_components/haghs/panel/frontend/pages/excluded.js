@@ -124,6 +124,10 @@ function rowNode(ctx, row, hooks, hookCtx) {
     const link = ctx.link(null, row.undo.href, row.undo.label);
     link.dataset.focusKey = `undo-${row.row.kind}-${row.row.entity_id ?? row.row.target_id ?? row.name}`;
     actions = [link];
+  } else if (row.undo.kind === "more_info") {
+    const link = ctx.moreInfo(null, row.undo.entityId, row.undo.label, row.undo.href);
+    link.dataset.focusKey = `undo-${row.row.kind}-${row.undo.entityId}`;
+    actions = [link];
   }
   if (actions.length) {
     const box = el("div", "acts");

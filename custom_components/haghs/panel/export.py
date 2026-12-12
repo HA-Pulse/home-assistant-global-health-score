@@ -340,9 +340,15 @@ def _exclusion_key(row: dict[str, Any]) -> tuple[Any, ...]:
 
 
 # The rows the snapshot lists first (one row per disabled device or integration entry, the ignored integration
-# entries, the Core lag), so its cap only ever cuts single-entity rows (panel/snapshot.py).
+# entries, the Core lag ignored or skipped), so its cap only ever cuts single-entity rows (panel/snapshot.py).
 _SPECIAL_EXCLUSION_KINDS = frozenset(
-    {"disabled_device", "disabled_config_entry", "ignored_integration_entry", "core_lag_ignored"}
+    {
+        "disabled_device",
+        "disabled_config_entry",
+        "ignored_integration_entry",
+        "core_lag_ignored",
+        "core_lag_skipped",
+    }
 )
 
 

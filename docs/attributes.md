@@ -72,7 +72,7 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `rec_backup_stale` | bool | `binary_sensor.backups_stale` is on, or a schedule is set and the last successful automatic backup is older than `backup_max_age_hours`, or the last backup of the external backup sensor is older than `backup_external_max_age_hours` (`backup_status` is `stale`) |
 | `rec_updates_pending` | bool | At least one non-ignored update entity has had the same offered version pending for 7 days as seen by HAGHS (also across restarts) |
 | `rec_zombie` | bool | At least one zombie entity is reported |
-| `rec_core_lag` | bool | HA Core is ≥ 3 months behind the latest release and the Core update entity is not ignored |
+| `rec_core_lag` | bool | HA Core is ≥ 3 months behind the latest release, the Core update entity is not ignored and that release is not skipped in Home Assistant |
 | `rec_integration_health` | bool | At least one integration config entry is in an unhealthy state (source of the Integration Health penalty) |
 | `rec_config_audit` | bool | Config-Audit bonus points are missing (means "bonus not earned", not "config is bad") |
 | `rec_repairs` | bool | At least one open repair issue from another integration is counted |
@@ -84,6 +84,7 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `rec_cpu_ram_unmeasured` | bool | No PSI and no sensor selected for CPU and/or RAM: the value is not measured and left out of the hardware score (`cpu_ram_source` is `partial` or `none`) |
 | `rec_backup_unverified` | bool | Backups cannot be checked: no automatic backup schedule, no usable source, or no successful backup known (`backup_status` is `not_configured`, `no_source` or `unknown`), and no working add-on or external backup; set together with its recommendation (the cause the built-in backups name, or `backup_missing_since` once no backup has been seen for 5 minutes); in the first 5 minutes after a start only with a stored `backup_missing_since` |
 | `rec_core_lag_ignored` | bool | HA Core is ≥ 3 months behind the latest release, but the Core update entity is ignored by an ignore label (on the entity, its device or parent device, or its area; a conditional label while it is active) or an ignore pattern: shown without points, `rec_core_lag` stays false |
+| `rec_core_lag_skipped` | bool | HA Core is ≥ 3 months behind the latest release, but that release is skipped in Home Assistant (the Core update entity's `skipped_version` equals its `latest_version`): shown without points, `rec_core_lag` stays false; a newer release counts again. An ignore label or pattern wins (`rec_core_lag_ignored`) |
 <!-- END GENERATED: attributes -->
 
 **Calculation failures:** Neutral fallback values are not successful measurements. If a pillar fails or times out, `pillar_fallbacks` names the affected pillar and `recommendations` includes a warning instead of an all-clear message. Both dashboard cards show the failure as a status line; the Pro card also shows the recommendation in its Advisor section. If the outer update cycle fails, `update_cycle_failed` is set and the existing numeric result is retained, or neutral values are returned on the first update. A successful refresh clears the failure indicators. Failure indicators do not change the score.
@@ -116,5 +117,6 @@ Each `rec_*` flag adds one line to `recommendations` while it is set; with no fl
 | `rec_cpu_ram_unmeasured` | `📊 Hardware: CPU and/or RAM are not measured (no PSI, no sensor selected); the hardware score uses the other components.` |
 | `rec_backup_unverified` | `💾 Backups: No automatic backup schedule is set up in Home Assistant.`<br>`💾 Backups: Home Assistant reports no successful automatic backup (none yet, or the backup sensors are unavailable).`<br>`💾 Backups: Backup source silent since {date}; {points} points from {due}. Set up automatic backups in Home Assistant, or confirm backups made elsewhere in the HAGHS options (external backup sensor, or the switch for backups outside Home Assistant).` |
 | `rec_core_lag_ignored` | `👴 Legacy: Core version is ≥3 months old; Core lag is ignored by label or pattern (no points).` |
+| `rec_core_lag_skipped` | `Legacy: Core version is ≥3 months old; the update to {version} is skipped (no points until a newer version is offered).` |
 | (none set) | `✅ System optimized` |
 <!-- END GENERATED: recommendations -->
