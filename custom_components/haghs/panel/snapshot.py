@@ -288,7 +288,8 @@ def exclusions(
         integration: str | None = None,
     ) -> dict[str, Any]:
         """One row; every kind has the same fields (None where a field does not apply). `device_name` and
-        `integration` (the domain) only feed the page's search (#290), like the zombie rows' fields of that name."""
+        `integration` (the domain) only feed the page's search (#290), like the zombie rows' fields of that name; a
+        disabled device's row names every integration of its entities, sorted and separated by spaces."""
         label_id = found.label_id if found is not None else None
         return {
             "kind": kind,
@@ -368,6 +369,9 @@ def exclusions(
                 )
             group["entity_ids"].append(entity_id)
             group["entity_id"] = group["entity_ids"][0] if len(group["entity_ids"]) == 1 else None
+            if found.kind == "disabled_device":
+                domains = set((group["integration"] or "").split()) | {reg_entry.platform}
+                group["integration"] = " ".join(sorted(domains))
             group["would_count"] = group["would_count"] or would_count(entity_id)
             continue
         items.append(

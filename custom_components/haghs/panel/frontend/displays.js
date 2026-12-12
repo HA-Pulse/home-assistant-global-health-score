@@ -426,9 +426,9 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
       }),
     });
   }
-  // A filter with a count whose rows all lie beyond the snapshot's limit: say so instead of an empty card.
+  // A filter (or "All") with a count whose rows all lie beyond the snapshot's limit: say so instead of an empty card.
   const chosen = filters.find((item) => item.on);
-  const beyond = filter !== "all" && listed === 0 && chosen.count > 0
+  const beyond = listed === 0 && chosen.count > 0
     ? format(texts, "panel_excluded_filter_beyond", { count: chosen.count, shown: items.length })
     : null;
   return {
@@ -439,6 +439,10 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
     beyond,
     // The search found nothing among the rows of this filter (a filter without listed rows says `beyond` instead).
     noMatch: searching && listed > 0 && found === 0,
+    // With a capped list the search covers only the rows the snapshot sent: an empty result says so.
+    noMatchText: exclusions.truncated === true
+      ? format(texts, "panel_no_match_truncated", { shown: items.length })
+      : format(texts, "panel_no_match"),
     found,
     more: Math.min(PAGE_SIZE, rest),
     // "Nothing is excluded" only when the counts say so too (items can be capped while counts are not).

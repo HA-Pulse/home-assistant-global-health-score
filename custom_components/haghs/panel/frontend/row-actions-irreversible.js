@@ -456,16 +456,34 @@ export function zombieMoreMenu(item, ctx) {
     if (!event.composedPath().includes(wrap)) close();
   };
   // The menu is fixed to the viewport: scrolling the page or resizing the window closes it (not a scroll inside it).
+  // A scroll event does not leave its shadow root, so every root up from the button listens too; and a button that
+  // moves or leaves the page (a scrollbar drag, keys, a redraw) closes the menu as well.
   const moved = (event) => {
     if (!menu || !event?.composedPath?.().includes(menu)) close();
   };
   const MOVES = ["scroll", "wheel", "touchmove", "resize"];
+  let roots = [];
+  let frame = null;
+  function watch(start) {
+    const raf = globalThis.requestAnimationFrame;
+    if (typeof raf !== "function" || !start) return;
+    frame = raf(() => {
+      frame = null;
+      if (!menu) return;
+      if (more.isConnected === false || anchorMoved(start, more.getBoundingClientRect())) close();
+      else watch(start);
+    });
+  }
   function close() {
     menu?.remove();
     menu = null;
     more.setAttribute("aria-expanded", "false");
     document.removeEventListener("click", outside, true);
     for (const type of MOVES) globalThis.removeEventListener?.(type, moved, true);
+    for (const root of roots) root.removeEventListener?.("scroll", moved, true);
+    roots = [];
+    if (frame !== null) globalThis.cancelAnimationFrame?.(frame);
+    frame = null;
   }
   function toggle() {
     if (menu) {
@@ -491,27 +509,50 @@ export function zombieMoreMenu(item, ctx) {
     more.setAttribute("aria-expanded", "true");
     document.addEventListener("click", outside, true);
     for (const type of MOVES) globalThis.addEventListener?.(type, moved, { capture: true, passive: true });
+    roots = scrollRoots(more);
+    for (const root of roots) root.addEventListener?.("scroll", moved, { capture: true, passive: true });
+    watch(typeof more.getBoundingClientRect === "function" ? more.getBoundingClientRect() : null);
   }
   return [wrap];
 }
 
-// The viewport the menu may use: the window, above the phone's bottom tab bar (the shell's `nav.bottom`, fixed).
-function menuViewport(anchor, win) {
-  let bottom = win?.innerHeight ?? 0;
+// The roots from the button up (its shadow root, the hosts' shadow roots, the document): a scroll inside any of them
+// reaches that root's capture listener, never the window's.
+export function scrollRoots(node) {
+  const roots = [];
+  for (let current = node; current;) {
+    const root = current.getRootNode?.();
+    if (!root || root === current || roots.includes(root)) break;
+    roots.push(root);
+    current = root.host ?? null;
+  }
+  return roots;
+}
+
+// The button moved since the menu opened (more than a pixel either way): the page scrolled under the fixed menu.
+export function anchorMoved(start, now, tolerance = 1) {
+  return Math.abs(now.top - start.top) > tolerance || Math.abs(now.left - start.left) > tolerance;
+}
+
+// The viewport the menu may use: the layout viewport without the scrollbars (the root element's client size, the
+// window's inner size where there is none), above the phone's bottom tab bar (the shell's `nav.bottom`, fixed).
+export function menuViewport(anchor, win, doc) {
+  const page = doc?.documentElement;
+  let bottom = page?.clientHeight || win?.innerHeight || 0;
   const bar = anchor.getRootNode?.()?.querySelector?.("nav.bottom");
   const barTop = bar?.getBoundingClientRect?.().top;
   if (typeof barTop === "number" && barTop > 0 && barTop < bottom) bottom = barTop;
-  return { top: 0, bottom, width: win?.innerWidth ?? 0 };
+  return { top: 0, bottom, width: page?.clientWidth || win?.innerWidth || 0 };
 }
 
 // Puts the open menu next to its button (menuPlacement). It is measured at the fixed origin first: that gives its size
 // and corrects for a container that moves the origin of fixed elements (a transform). Without layout (no
 // getBoundingClientRect) it stays where the style puts it, under the button.
-export function placeMenu(menu, anchor, win = globalThis) {
+export function placeMenu(menu, anchor, win = globalThis, doc = win?.document ?? globalThis.document) {
   if (typeof anchor?.getBoundingClientRect !== "function" || typeof menu?.getBoundingClientRect !== "function") return null;
   Object.assign(menu.style, { position: "fixed", top: "0px", left: "0px", right: "auto", maxHeight: "" });
   const origin = menu.getBoundingClientRect();
-  const place = menuPlacement(anchor.getBoundingClientRect(), origin, menuViewport(anchor, win));
+  const place = menuPlacement(anchor.getBoundingClientRect(), origin, menuViewport(anchor, win, doc));
   Object.assign(menu.style, {
     top: `${place.top - origin.top}px`, left: `${place.left - origin.left}px`, maxHeight: `${place.maxHeight}px`,
   });

@@ -2,7 +2,8 @@
 // DOM helper for the field. A row matches when the query, without case and surrounding spaces, is part of its name,
 // one of its entity IDs, its device name or its integration (the domain, or Home Assistant's name for it). The
 // snapshot's exclusion rows and zombie rows both carry `name`, `entity_id`, `device_name` and `integration`, so a
-// later list feature (a selection, say) can work on the same filtered rows.
+// later list feature (a selection, say) can work on the same filtered rows. `integration` may name several domains
+// separated by spaces (a disabled device's row); each one matches on its own.
 import { el } from "./dom.js";
 
 export function normalizeQuery(query) {
@@ -12,8 +13,8 @@ export function normalizeQuery(query) {
 // The texts of one row the search looks at. `integrationName(domain)`: HA's name of an integration, or null.
 export function searchTexts(row, integrationName = () => null) {
   const ids = Array.isArray(row?.entity_ids) ? row.entity_ids : [];
-  const domain = typeof row?.integration === "string" ? row.integration : null;
-  return [row?.name, row?.entity_id, ...ids, row?.device_name, domain, domain ? integrationName(domain) : null]
+  const domains = typeof row?.integration === "string" ? row.integration.split(/\s+/).filter(Boolean) : [];
+  return [row?.name, row?.entity_id, ...ids, row?.device_name, ...domains.flatMap((domain) => [domain, integrationName(domain)])]
     .filter((text) => typeof text === "string" && text !== "");
 }
 
@@ -52,7 +53,9 @@ export function integrationNames(hass) {
 }
 
 // The search field, in the zombie page's look (class `search`). Typing calls `onInput(value)` and nothing else, so
-// the page can redraw only its list: the field keeps its caret and the phone keyboard stays open.
+// the page can redraw only its list: the field keeps its caret and the phone keyboard stays open. A page redraw
+// creates a new field and the shell focuses it again (its focusKey): only that first focus, without a pointer on
+// the field, puts the caret after the text; a click or a later focus leaves the caret where the browser puts it.
 export function searchField({ value = "", label, focusKey, onInput }) {
   const input = el("input", "search");
   input.type = "search";
@@ -60,8 +63,14 @@ export function searchField({ value = "", label, focusKey, onInput }) {
   input.placeholder = label;
   input.setAttribute("aria-label", label);
   if (focusKey) input.dataset.focusKey = focusKey;
-  // Focus comes back after every redraw: put the caret after the text, not before it.
-  input.addEventListener("focus", () => input.setSelectionRange?.(input.value.length, input.value.length));
+  let restored = true; // until the first focus or a pointer on the field
+  input.addEventListener("pointerdown", () => {
+    restored = false;
+  });
+  input.addEventListener("focus", () => {
+    if (restored) input.setSelectionRange?.(input.value.length, input.value.length);
+    restored = false;
+  });
   input.addEventListener("input", () => onInput(input.value));
   return input;
 }

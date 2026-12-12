@@ -182,6 +182,7 @@ export const EN = Object.freeze({
   panel_zombies_note: "Gains count the group alone. Ignore and Disable can be undone in Excluded. \"More\" offers Delete only where Home Assistant allows it.",
   panel_zombies_empty: "No zombies: every counted entity reports.",
   panel_no_match: "Nothing matches the search.",
+  panel_no_match_truncated: "Nothing matches the search. It covers only the first {shown} rows listed here.",
   panel_action_ignore: "Ignore",
   panel_action_disable: "Disable",
   panel_action_enable: "Enable",

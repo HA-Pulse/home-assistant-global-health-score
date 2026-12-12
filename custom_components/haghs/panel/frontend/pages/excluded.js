@@ -85,7 +85,7 @@ export function render(ctx) {
 
 function listNodes(ctx, model, state, hooks, hookCtx) {
   if (model.beyond) return [el("div", "clear", model.beyond)];
-  if (model.noMatch) return [el("div", "clear", ctx.t("panel_no_match"))];
+  if (model.noMatch) return [el("div", "clear", model.noMatchText)];
   const nodes = [];
   for (const section of model.sections) {
     nodes.push(el("div", "section-label", section.tag));

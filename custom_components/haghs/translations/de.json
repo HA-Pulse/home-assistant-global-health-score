@@ -210,6 +210,7 @@
     "panel_zombies_note": "Gewinne zählen die Gruppe allein. Ignorieren und Deaktivieren lassen sich unter Ausgenommen rückgängig machen. „Mehr“ bietet Löschen nur an, wo Home Assistant es erlaubt.",
     "panel_zombies_empty": "Keine Zombies: Jede gezählte Entität meldet sich.",
     "panel_no_match": "Nichts passt zur Suche.",
+    "panel_no_match_truncated": "Nichts passt zur Suche. Sie umfasst nur die ersten {shown} hier gelisteten Zeilen.",
     "panel_action_ignore": "Ignorieren",
     "panel_action_disable": "Deaktivieren",
     "panel_action_enable": "Aktivieren",
