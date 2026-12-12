@@ -383,7 +383,7 @@ async function openDisable(item, ctx, anchor) {
 
 // The refusal of a Disable that had no preview: P4's error dialog with P4's text for the code (an unknown or missing
 // code: the general error); without P4's dialog module, Home Assistant's own entity settings.
-async function disableRefused(item, ctx, acts, answer, anchor) {
+export async function disableRefused(item, ctx, acts, answer, anchor) {
   const dialogs = await import("./dialogs.js").catch(() => null);
   if (typeof dialogs?.openErrorDialog !== "function" || typeof acts.errorText !== "function") {
     openEntitySettings(item, anchor);
