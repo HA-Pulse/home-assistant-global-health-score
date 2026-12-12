@@ -62,6 +62,15 @@ export const DISPLAY_STYLES = `
 .btn.more { margin: 8px 20px 12px; }
 .xrow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 9px 14px; border-radius: 8px; }
 .clear.small { font-size: 12.5px; }
+details.list { padding: 0 14px 6px 54px; font-size: 12.5px; }
+details.list summary { padding: 2px 0 4px; color: var(--hg-accent-fg); }
+details.list ul { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 6px; }
+details.list li { color: var(--primary-text-color); overflow-wrap: anywhere; line-height: 1.4; }
+details.list li a { color: var(--hg-accent-fg); text-decoration: none; }
+details.list li a:hover, details.list li a:focus-visible { text-decoration: underline; outline: none; }
+details.list small { display: block; color: var(--hg-fg-3); font-size: 11.5px; }
+details.list p { color: var(--hg-fg-2); }
+.note.recorder { padding-top: 4px; }
 .chart { padding: 14px 20px 6px; }
 .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
 .chart .grid { stroke: var(--hg-line); stroke-width: 1; }
@@ -84,6 +93,7 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 :host(.narrow) .row.help { grid-template-columns: 28px 1fr; }
 :host(.narrow) .row.help > .gain { grid-column: 2; justify-self: start; }
 :host(.narrow) .zrow { grid-template-columns: 1fr; padding-left: 20px; }
+:host(.narrow) details.list { padding-left: 46px; padding-right: 8px; }
 :host(.narrow) .zrow .acts, :host(.narrow) .xrow .acts { justify-content: flex-start; }
 :host(.narrow) .xrow { grid-template-columns: 1fr; }
 :host(.narrow) .mv { grid-template-columns: 1fr auto; }
@@ -92,6 +102,7 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 :host(.narrow) .filters .seg { display: grid; grid-template-columns: 1fr 1fr; border-radius: 12px; width: 100%; }
 :host(.narrow) .filters .seg button { text-align: center; }
 @media (max-width: 480px) {
+  details.list { padding-left: 46px; padding-right: 8px; }
   .row.help { grid-template-columns: 28px 1fr; }
   .row.help > .gain { grid-column: 2; justify-self: start; }
   .zrow { grid-template-columns: 1fr; padding-left: 20px; }

@@ -2,6 +2,7 @@
 // Excluded page show, from the snapshot (`haghs-snapshot/1`). Pure functions, no DOM, so `node --test` covers them.
 // Python decides, the panel draws: every gain, group, exclusion and coverage status comes from the snapshot; this
 // module only picks words, orders as sent and pages long lists.
+import { integrationName } from "./integration-names.js";
 import { filterRows, normalizeQuery } from "./list-filter.js";
 import { advisorRows, format, pointsLabel } from "./view-model.js";
 
@@ -44,18 +45,20 @@ function sourceTag(source) {
 }
 
 // The biggest integration group of the zombies (the groups come sorted by size from Python).
-function biggestGroup(snapshot, texts) {
+// `titles`: integration names by domain (integration-names.js); a domain without one shows as it is.
+function biggestGroup(snapshot, texts, titles = {}) {
   const group = snapshot?.zombies?.groups?.integration?.[0];
   if (!group || typeof group.count !== "number" || group.count < 2) return null;
-  const name = group.name ?? format(texts, "panel_group_no_integration");
+  const name = group.key ? integrationName(titles, group.key) : group.name ?? format(texts, "panel_group_no_integration");
   const gain = typeof group.gain === "number" ? gainText(group.gain) : "";
   return format(texts, "panel_help_biggest_group", { name, count: group.count, gain }).trim();
 }
 
 // "What helps most" (SPEC item 1): the rows as Python sorted them (gain, then points), each with its text, its
 // points on its pillar, the way to fix, the gain chip or why it gains nothing; the "together" line; what the score
-// holds already (the bonus). `values`: placeholders per source (the dates of "backup_missing").
-export function helpModel(snapshot, texts, values = {}) {
+// holds already (the bonus). `values`: placeholders per source (the dates of "backup_missing"); `titles`: the
+// integration names for the biggest zombie group.
+export function helpModel(snapshot, texts, values = {}, titles = {}) {
   if (!snapshot || typeof snapshot !== "object") return { state: "none" };
   if (snapshot.complete !== true) return { state: "incomplete" };
   const gains = snapshot.gains ?? {};
@@ -76,7 +79,7 @@ export function helpModel(snapshot, texts, values = {}) {
       fix: row.source === "zombies"
         ? { page: "zombies", label: format(texts, "panel_help_open_zombies") }
         : row.fix ? { href: row.fix, label: fixLabel(texts, row.fix) } : null,
-      group: row.source === "zombies" ? biggestGroup(snapshot, texts) : null,
+      group: row.source === "zombies" ? biggestGroup(snapshot, texts, titles) : null,
       gain: row.gain,
       chip: gainText(row.gain),
       zero,
@@ -250,7 +253,8 @@ export function groupChip(texts, group) {
 }
 
 // The Zombies page: header, the groups of the chosen mode (Python's keys, names and gains; open/closed and paging
-// from `view`), or the flat list (mode none). view: {mode, query, open: {key: bool}, shown: {key: n}}.
+// from `view`), or the flat list (mode none). view: {mode, query, open: {key: bool}, shown: {key: n}, titles}: in the
+// integration mode a group is headed by the integration's name (`titles` by domain), else its domain.
 export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone = undefined) {
   const zombies = snapshot?.zombies ?? {};
   const items = Array.isArray(zombies.items) ? zombies.items : [];
@@ -276,7 +280,7 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
   }
   const field = GROUP_FIELD[mode];
   const groups = Array.isArray(zombies.groups?.[mode]) ? zombies.groups[mode] : [];
-  groups.forEach((group, index) => {
+  groups.forEach((group) => {
     const members = found.filter((item) => (item[field] ?? null) === (group.key ?? null));
     if (members.length === 0) return;
     const all = items.filter((item) => (item[field] ?? null) === (group.key ?? null));
@@ -284,11 +288,13 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
     const parts = [plural(texts, "panel_entities", group.count)];
     if (mode !== "device" && devices > 0) parts.push(plural(texts, "panel_devices", devices));
     const id = `${mode}:${group.key ?? ""}`;
-    // A search opens every matching group, but a group closed during the search stays closed.
-    const isOpen = open[id] ?? (query ? true : index === 0);
+    // A search opens every matching group, but a group closed during the search stays closed. Without a search the
+    // first group shown is open (3-7): groups without a zombie in the list are skipped, so it is not always index 0.
+    const isOpen = open[id] ?? (query ? true : result.groups.length === 0);
+    const title = mode === "integration" && group.key ? integrationName(view.titles, group.key) : null;
     result.groups.push({
       id,
-      name: group.name ?? format(texts, `panel_group_no_${mode}`),
+      name: title ?? group.name ?? format(texts, `panel_group_no_${mode}`),
       sub: parts.join(" · "),
       count: group.count,
       chip: groupChip(texts, group),
@@ -373,10 +379,14 @@ export function undoOf(row, texts, settingsHref) {
 }
 
 // The row's second word next to the name: the entity ID, "n entities" for a row covering several, or the kind of
-// row for an integration entry.
+// row for an integration entry. A disabled device or entry without listed entities shows no count (3-13: never
+// "0 entities").
 function rowId(row, texts) {
   const ids = Array.isArray(row.entity_ids) ? row.entity_ids : [];
   if (row.kind === "ignored_integration_entry") return format(texts, "panel_excluded_integration_entry");
+  if ((row.kind === "disabled_device" || row.kind === "disabled_config_entry") && ids.length === 0) {
+    return row.entity_id ?? null;
+  }
   if (row.kind === "disabled_device" || row.kind === "disabled_config_entry" || ids.length > 1) {
     return plural(texts, "panel_entities", ids.length);
   }
