@@ -566,7 +566,9 @@ Files changed: `custom_components/haghs/panel/options_api.py`,
 `custom_components/haghs/panel/frontend/pages/settings.js`, `docs/panel.md`,
 `tests/test_panel_q6_options.py` (new),
 `tests/js/panel-q6-settings.test.mjs` (new),
-`tests/js/panel-q6-settings-review.test.mjs` (new), `CHANGELOG.md`.
+`tests/js/panel-q6-settings-review.test.mjs` (new),
+`tests/js/panel-q6-settings-settle.test.mjs` (new),
+`tests/js/panel-q6-settings-settle-table.test.mjs` (new), `CHANGELOG.md`.
 
 ### Release v2.6.0b2
 

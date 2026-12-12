@@ -388,21 +388,7 @@ export function settle(state, item, result, error) {
     for (const [key, status] of Object.entries(state.status)) {
       if (status.kind === "error" && !Object.hasOwn(state.drafts, key)) delete state.status[key];
     }
-    for (const key of item.keys) {
-      if (!Object.hasOwn(item.sent ?? {}, key)) {
-        // Not sent from the field's text (a switch, a chip's ×): a text in the field stays as it is.
-        state.status[key] = { kind: "saved" };
-      } else if (state.drafts[key] === item.sent[key]) {
-        // The text this item sent leaves its field.
-        delete state.drafts[key];
-        delete state.tried[key];
-        state.status[key] = { kind: "saved" };
-      } else if (!state.items.some((other) => other.keys.includes(key))) {
-        // The user typed something else meanwhile: it stays as the field's draft and is not saved yet, so the field
-        // says nothing (a later change of the field on its way keeps its "saving").
-        delete state.status[key];
-      }
-    }
+    for (const key of item.keys) applySaved(state, item, key);
     return;
   }
   const names = new Set((state.payload?.schema ?? []).map((field) => field.name));
@@ -422,6 +408,45 @@ export function settle(state, item, result, error) {
       ? { kind: "error", code: "blocked", field: refused[0], server: true }
       : { kind: "error", code: state.baseError ?? "invalid_format", server: true };
   }
+}
+
+// What a saved answer does at one field of its item, from five facts: `later` (an item queued after it carries the
+// field too), `laterText` (one of those sends a typed text of the field), `fromText` (this item sent the field's typed
+// text), `typed` (the field holds a typed text now) and `same` (that text is the one this item sent). Returns whether
+// the text and the "already tried" mark go (`clearDraft`, `clearTried`), the status (`keep`: the later item's
+// "saving" stays; `saved`; `none`) and `keepTextError` (an error of the text still in the field stays instead).
+//   later, the text is the one sent and no later item sends a text: the text goes, "saving" stays
+//   later, otherwise: text, mark and "saving" stay (the last typed text is never lost)
+//   nothing typed (also a text removed meanwhile): "saved"
+//   the text is the one sent: the text goes, "saved"
+//   this item sent a text, the field holds another one: the text stays unsaved, no status, the mark goes (the text
+//     can be sent, also when edited back to the sent one); an error of that text stays
+//   not sent from a text (a switch, a chip's ×), a text in the field: the text stays, "saved"; an error of it stays
+export function savedField({ later, laterText, fromText, typed, same }) {
+  const sent = fromText && typed && same && !laterText;
+  if (later) return { clearDraft: sent, clearTried: sent, status: "keep", keepTextError: false };
+  if (!typed) return { clearDraft: false, clearTried: true, status: "saved", keepTextError: false };
+  if (sent) return { clearDraft: true, clearTried: true, status: "saved", keepTextError: false };
+  if (fromText) return { clearDraft: false, clearTried: true, status: "none", keepTextError: true };
+  return { clearDraft: false, clearTried: false, status: "saved", keepTextError: true };
+}
+
+function applySaved(state, item, key) {
+  const later = state.items.filter((other) => other.keys.includes(key));
+  const fromText = Object.hasOwn(item.sent ?? {}, key);
+  const typed = Object.hasOwn(state.drafts, key);
+  const outcome = savedField({
+    later: later.length > 0,
+    laterText: later.some((other) => Object.hasOwn(other.sent ?? {}, key)),
+    fromText,
+    typed,
+    same: fromText && typed && state.drafts[key] === item.sent[key],
+  });
+  if (outcome.clearDraft) delete state.drafts[key];
+  if (outcome.clearTried) delete state.tried[key];
+  if (outcome.status === "keep" || (outcome.keepTextError && state.status[key]?.kind === "error")) return;
+  if (outcome.status === "saved") state.status[key] = { kind: "saved" };
+  else delete state.status[key];
 }
 
 // After a change by the user: redraw in a task of its own, so the focus move that caused it (Tab out of a field)
