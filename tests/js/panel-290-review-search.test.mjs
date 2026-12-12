@@ -8,63 +8,9 @@ import { excludedView } from "../../custom_components/haghs/panel/frontend/displ
 import { rowMatches, searchField } from "../../custom_components/haghs/panel/frontend/list-filter.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
+import { pageContext, withDocument } from "./panel-290-fixtures.mjs";
 
 const settings = () => "/haghs/settings";
-
-class Node {
-  constructor(tag) {
-    this.tagName = tag.toUpperCase();
-    this.children = [];
-    this.className = "";
-    this.dataset = {};
-    this.attributes = {};
-    this.listeners = {};
-    this.style = {};
-    this._text = "";
-    this.value = "";
-  }
-
-  get textContent() {
-    return this._text + this.children.map((child) => child.textContent).join("");
-  }
-
-  set textContent(value) {
-    this.children = [];
-    this._text = String(value);
-  }
-
-  append(...nodes) {
-    for (const node of nodes) this.children.push(typeof node === "string" ? Object.assign(new Node("#text"), { _text: node }) : node);
-  }
-
-  replaceChildren(...nodes) {
-    this.children = [];
-    this.append(...nodes);
-  }
-
-  setAttribute(name, value) {
-    this.attributes[name] = String(value);
-  }
-
-  addEventListener(type, listener) {
-    (this.listeners[type] ??= []).push(listener);
-  }
-
-  dispatch(type) {
-    for (const listener of this.listeners[type] ?? []) listener({ type });
-  }
-}
-
-function withDocument(run) {
-  const original = globalThis.document;
-  globalThis.document = {
-    createElement: (tag) => new Node(tag),
-    createTextNode: (text) => Object.assign(new Node("#text"), { _text: String(text) }),
-  };
-  return Promise.resolve(run()).finally(() => {
-    globalThis.document = original;
-  });
-}
 
 function label(n) {
   const id = `sensor.e${n}`;
@@ -124,14 +70,7 @@ test("review 6: \"All\" over a capped list without rows says so instead of a bla
 test("review 4 and 6 on the page: the capped no-match text and the sentence for an empty capped list", () =>
   withDocument(async () => {
     const { render } = await import("../../custom_components/haghs/panel/frontend/pages/excluded.js");
-    const page = (snapshot, query = "") => {
-      const ctx = {
-        snapshot, state: { entryId: "e1", filter: "all", shown: 100, query }, texts: EN, redraw: mock.fn(),
-        entry: { entry_id: "e1" }, hass: {}, t: (key, values) => format(EN, key, values), href: (p) => `/haghs/${p}`,
-        link: mock.fn(), call: mock.fn(), refresh: mock.fn(),
-      };
-      return render(ctx);
-    };
+    const page = (snapshot, query = "") => render(pageContext(snapshot, { entryId: "e1", filter: "all", shown: 100, query }));
     const texts = (root) => {
       const found = [];
       const walk = (node) => {

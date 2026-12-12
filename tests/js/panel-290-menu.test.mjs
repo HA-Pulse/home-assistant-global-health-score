@@ -9,6 +9,7 @@ import {
 } from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
+import { FakeTarget, LayoutNode, fakeDom, setGlobals } from "./panel-290-fixtures.mjs";
 
 const MENU = { width: 240, height: 150 };
 const DESKTOP = { top: 0, bottom: 900, width: 1280 };
@@ -51,72 +52,13 @@ test("the menu stays inside the viewport sideways on a phone", () => {
   assert.equal(menuPlacement(button(100, 375), MENU, PHONE).left, 375 - 8 - 240);
 });
 
-// A minimal element with layout for placeMenu and the menu itself.
-class Box {
-  constructor(tag, rect = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }) {
-    this.tagName = tag.toUpperCase();
-    this.children = [];
-    this.parent = null;
-    this.className = "";
-    this.dataset = {};
-    this.attributes = {};
-    this.listeners = {};
-    this.style = {};
-    this.rect = rect;
-    this._text = "";
-    this.disabled = false;
-  }
-
-  get textContent() {
-    return this._text + this.children.map((child) => child.textContent).join("");
-  }
-
-  set textContent(value) {
-    this.children = [];
-    this._text = String(value);
-  }
-
-  append(...nodes) {
-    for (const node of nodes) {
-      const child = typeof node === "string" ? Object.assign(new Box("#text"), { _text: node }) : node;
-      child.parent = this;
-      this.children.push(child);
-    }
-  }
-
-  remove() {
-    if (this.parent) this.parent.children = this.parent.children.filter((child) => child !== this);
-    this.parent = null;
-  }
-
-  setAttribute(name, value) {
-    this.attributes[name] = String(value);
-  }
-
-  addEventListener(type, listener) {
-    (this.listeners[type] ??= []).push(listener);
-  }
-
-  removeEventListener() {}
-
-  getBoundingClientRect() {
-    // A menu measures its size at the fixed origin (0, 0), here shifted by 10 px as under a transformed container.
-    if (this.className === "hg-irr-menu") return { top: 10, left: 10, width: 240, height: 150, bottom: 160, right: 250 };
-    return this.rect;
-  }
-
-  getRootNode() {
-    return { querySelector: () => null };
-  }
-
-  dispatch(type) {
-    for (const listener of this.listeners[type] ?? []) listener({ type, composedPath: () => [] });
-  }
-}
+// A menu measures its size at the fixed origin (0, 0), here shifted by 10 px as under a transformed container.
+const SHIFTED = { top: 10, left: 10, width: 240, height: 150, bottom: 160, right: 250 };
+const LAST_BUTTON = { top: 800, bottom: 832, left: 920, right: 1000, width: 80, height: 32 };
 
 test("placeMenu fixes the menu at the computed spot, corrected for a shifted origin", () => {
-  const anchor = new Box("button", { top: 800, bottom: 832, left: 920, right: 1000, width: 80, height: 32 });
-  const menu = new Box("div");
+  const anchor = new LayoutNode("button", { rect: LAST_BUTTON });
+  const menu = new LayoutNode("div", { menuOrigin: SHIFTED });
   menu.className = "hg-irr-menu";
   const place = placeMenu(menu, anchor, { innerHeight: 900, innerWidth: 1280 });
   assert.equal(place.up, true);
@@ -129,23 +71,15 @@ test("placeMenu fixes the menu at the computed spot, corrected for a shifted ori
 });
 
 test("the open menu of the last row opens upward and closes on scroll or resize", () => {
-  const originalDocument = globalThis.document;
-  const originalAdd = globalThis.addEventListener;
-  const originalRemove = globalThis.removeEventListener;
-  const originalHeight = globalThis.innerHeight;
-  const originalWidth = globalThis.innerWidth;
-  const windowListeners = {};
-  globalThis.document = {
-    createElement: (tag) => new Box(tag, { top: 800, bottom: 832, left: 920, right: 1000, width: 80, height: 32 }),
-    addEventListener() {},
-    removeEventListener() {},
-  };
-  globalThis.addEventListener = (type, listener) => {
-    (windowListeners[type] ??= new Set()).add(listener);
-  };
-  globalThis.removeEventListener = (type, listener) => windowListeners[type]?.delete(listener);
-  globalThis.innerHeight = 900;
-  globalThis.innerWidth = 1280;
+  const win = new FakeTarget();
+  const windowListeners = win.listeners;
+  const restore = setGlobals({
+    document: fakeDom({ rect: LAST_BUTTON, menuOrigin: SHIFTED }),
+    addEventListener: win.addEventListener.bind(win),
+    removeEventListener: win.removeEventListener.bind(win),
+    innerHeight: 900,
+    innerWidth: 1280,
+  });
   try {
     const ctx = { t: (key, values) => format(EN, key, values), snapshot: { actions_enabled: {} } };
     const [wrap] = zombieMoreMenu({ entity_id: "sensor.x", removable: false, device_id: null }, ctx);
@@ -169,10 +103,6 @@ test("the open menu of the last row opens upward and closes on scroll or resize"
     [...windowListeners.resize][0]({ type: "resize", composedPath: () => [] });
     assert.equal(wrap.children.includes(again), false);
   } finally {
-    globalThis.document = originalDocument;
-    globalThis.addEventListener = originalAdd;
-    globalThis.removeEventListener = originalRemove;
-    globalThis.innerHeight = originalHeight;
-    globalThis.innerWidth = originalWidth;
+    restore();
   }
 });

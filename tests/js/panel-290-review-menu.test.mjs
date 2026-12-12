@@ -9,110 +9,37 @@ import {
 } from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
-
-class Target {
-  constructor() {
-    this.listeners = {};
-  }
-
-  addEventListener(type, listener) {
-    (this.listeners[type] ??= new Set()).add(listener);
-  }
-
-  removeEventListener(type, listener) {
-    this.listeners[type]?.delete(listener);
-  }
-
-  count(type) {
-    return this.listeners[type]?.size ?? 0;
-  }
-
-  fire(type, path = []) {
-    for (const listener of [...(this.listeners[type] ?? [])]) listener({ type, composedPath: () => path });
-  }
-}
+import { FakeTarget, LayoutNode, setGlobals } from "./panel-290-fixtures.mjs";
 
 // document > home-assistant (shadow) > haghs-panel (shadow) > button
 function chain() {
-  const doc = new Target();
-  const haRoot = Object.assign(new Target(), { host: { getRootNode: () => doc } });
-  const panelRoot = Object.assign(new Target(), { host: { getRootNode: () => haRoot }, querySelector: () => null });
+  const doc = new FakeTarget();
+  const haRoot = Object.assign(new FakeTarget(), { host: { getRootNode: () => doc } });
+  const panelRoot = Object.assign(new FakeTarget(), { host: { getRootNode: () => haRoot }, querySelector: () => null });
   return { doc, haRoot, panelRoot };
 }
 
-class Box extends Target {
-  constructor(tag, root) {
-    super();
-    this.tagName = tag.toUpperCase();
-    this.children = [];
-    this.parent = null;
-    this.className = "";
-    this.dataset = {};
-    this.attributes = {};
-    this.style = {};
-    this._text = "";
-    this.root = root;
-    this.rect = { top: 800, bottom: 832, left: 920, right: 1000, width: 80, height: 32 };
-    this.isConnected = true;
-  }
-
-  get textContent() {
-    return this._text + this.children.map((child) => child.textContent).join("");
-  }
-
-  set textContent(value) {
-    this.children = [];
-    this._text = String(value);
-  }
-
-  append(...nodes) {
-    for (const node of nodes) {
-      const child = typeof node === "string" ? Object.assign(new Box("#text"), { _text: node }) : node;
-      child.parent = this;
-      this.children.push(child);
-    }
-  }
-
-  remove() {
-    if (this.parent) this.parent.children = this.parent.children.filter((child) => child !== this);
-    this.parent = null;
-  }
-
-  setAttribute(name, value) {
-    this.attributes[name] = String(value);
-  }
-
-  getBoundingClientRect() {
-    if (this.className === "hg-irr-menu") return { top: 0, left: 0, width: 240, height: 150, bottom: 150, right: 240 };
-    return { ...this.rect };
-  }
-
-  getRootNode() {
-    return this.root;
-  }
-
-  click() {
-    this.fire("click");
-  }
-}
+const BUTTON_RECT = { top: 800, bottom: 832, left: 920, right: 1000, width: 80, height: 32 };
 
 function setup() {
-  const saved = {};
-  for (const key of ["document", "addEventListener", "removeEventListener", "requestAnimationFrame", "cancelAnimationFrame",
-    "innerHeight", "innerWidth"]) saved[key] = globalThis[key];
   const { doc, haRoot, panelRoot } = chain();
-  const win = new Target();
+  const win = new FakeTarget();
   const frames = [];
-  Object.assign(doc, { createElement: (tag) => new Box(tag, panelRoot), documentElement: { clientWidth: 1265, clientHeight: 900 } });
-  globalThis.document = doc;
-  globalThis.addEventListener = win.addEventListener.bind(win);
-  globalThis.removeEventListener = win.removeEventListener.bind(win);
-  globalThis.requestAnimationFrame = (callback) => frames.push(callback);
-  globalThis.cancelAnimationFrame = (id) => {
-    frames[id - 1] = null;
-  };
-  globalThis.innerHeight = 900;
-  globalThis.innerWidth = 1280;
+  Object.assign(doc, {
+    createElement: (tag) => new LayoutNode(tag, { rect: BUTTON_RECT, root: panelRoot }),
+    documentElement: { clientWidth: 1265, clientHeight: 900 },
+  });
+  const restore = setGlobals({
+    document: doc,
+    addEventListener: win.addEventListener.bind(win),
+    removeEventListener: win.removeEventListener.bind(win),
+    requestAnimationFrame: (callback) => frames.push(callback),
+    cancelAnimationFrame: (id) => {
+      frames[id - 1] = null;
+    },
+    innerHeight: 900,
+    innerWidth: 1280,
+  });
   const ctx = { t: (key, values) => format(EN, key, values), snapshot: { actions_enabled: {} } };
   const [wrap] = zombieMoreMenu({ entity_id: "sensor.x", removable: false, device_id: null }, ctx);
   const more = wrap.children.find((child) => child.tagName === "BUTTON");
@@ -121,7 +48,6 @@ function setup() {
     const due = frames.splice(0).filter(Boolean);
     for (const callback of due) callback();
   };
-  const restore = () => Object.assign(globalThis, saved);
   return { doc, haRoot, panelRoot, win, wrap, more, menu, tick, frames, restore };
 }
 
