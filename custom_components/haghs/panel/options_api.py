@@ -119,8 +119,10 @@ def check_changes(
     except vol.Invalid as err:
         raised = err.errors if isinstance(err, vol.MultipleInvalid) else [err]
         for error in raised:
-            # As HA maps a form error to its field (`data_entry_flow._map_error_to_schema_errors`).
-            key = error.path[0] if len(error.path) == 1 else None
+            # A form error belongs to the field its path starts with. HA's flow maps only a one-part path to its
+            # field (`data_entry_flow._map_error_to_schema_errors`); the panel also maps a longer one (an item of a
+            # list field: ``[key, index]``) to that field, so the page can name it. Without a field: ``base``.
+            key = error.path[0] if error.path else None
             errors[str(key) if key is not None and key in schema.schema else "base"] = INVALID
         return None, errors
     return validate_options(checked, entry_ids)

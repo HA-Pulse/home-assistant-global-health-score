@@ -383,16 +383,12 @@ export function settle(state, item, result, error) {
     state.seq += 1;
   }
   if (result?.ok) {
-    // The whole form passed the checks: no saved field is refused any more (a refused text still in its field keeps
-    // its error).
+    // The whole form passed the checks and was saved: no field error from before stands any more (a refusal, a
+    // failed command, a failure on the page); a refused text still in its field keeps its error.
     for (const [key, status] of Object.entries(state.status)) {
-      if ((status.server || status.code === "blocked") && !Object.hasOwn(state.drafts, key)) delete state.status[key];
+      if (status.kind === "error" && !Object.hasOwn(state.drafts, key)) delete state.status[key];
     }
-    for (const key of item.keys) {
-      delete state.drafts[key];
-      delete state.tried[key];
-      state.status[key] = { kind: "saved" };
-    }
+    for (const key of item.keys) applySaved(state, item, key);
     return;
   }
   const names = new Set((state.payload?.schema ?? []).map((field) => field.name));
@@ -414,16 +410,59 @@ export function settle(state, item, result, error) {
   }
 }
 
+// What a saved answer does at one field of its item, from five facts: `later` (an item queued after it carries the
+// field too), `laterText` (one of those sends a typed text of the field), `fromText` (this item sent the field's typed
+// text), `typed` (the field holds a typed text now) and `same` (that text is the one this item sent). Returns whether
+// the text and the "already tried" mark go (`clearDraft`, `clearTried`), the status (`keep`: the later item's
+// "saving" stays; `saved`; `none`) and `keepTextError` (an error of the text still in the field stays instead).
+//   later, the text is the one sent and no later item sends a text: the text goes, "saving" stays
+//   later, otherwise: text, mark and "saving" stay (the last typed text is never lost)
+//   nothing typed (also a text removed meanwhile): "saved"
+//   the text is the one sent: the text goes, "saved"
+//   this item sent a text, the field holds another one: the text stays unsaved, no status, the mark goes (the text
+//     can be sent, also when edited back to the sent one); an error of that text stays
+//   not sent from a text (a switch, a chip's ×), a text in the field: the text stays, "saved"; an error of it stays
+export function savedField({ later, laterText, fromText, typed, same }) {
+  const sent = fromText && typed && same && !laterText;
+  if (later) return { clearDraft: sent, clearTried: sent, status: "keep", keepTextError: false };
+  if (!typed) return { clearDraft: false, clearTried: true, status: "saved", keepTextError: false };
+  if (sent) return { clearDraft: true, clearTried: true, status: "saved", keepTextError: false };
+  if (fromText) return { clearDraft: false, clearTried: true, status: "none", keepTextError: true };
+  return { clearDraft: false, clearTried: false, status: "saved", keepTextError: true };
+}
+
+function applySaved(state, item, key) {
+  const later = state.items.filter((other) => other.keys.includes(key));
+  const fromText = Object.hasOwn(item.sent ?? {}, key);
+  const typed = Object.hasOwn(state.drafts, key);
+  const outcome = savedField({
+    later: later.length > 0,
+    laterText: later.some((other) => Object.hasOwn(other.sent ?? {}, key)),
+    fromText,
+    typed,
+    same: fromText && typed && state.drafts[key] === item.sent[key],
+  });
+  if (outcome.clearDraft) delete state.drafts[key];
+  if (outcome.clearTried) delete state.tried[key];
+  if (outcome.status === "keep" || (outcome.keepTextError && state.status[key]?.kind === "error")) return;
+  if (outcome.status === "saved") state.status[key] = { kind: "saved" };
+  else delete state.status[key];
+}
+
 // After a change by the user: redraw in a task of its own, so the focus move that caused it (Tab out of a field)
 // ends first and the shell keeps the newly focused control focused.
 function redrawSoon(state) {
   setTimeout(() => state.redraw?.(), 0);
 }
 
-// Queue an item (`ops`, `pair`): "saving" shows next to its fields; "saved" stays only at the latest change.
+// Queue an item (`ops`, `pair`, `sent`): "saving" shows next to its fields; "saved" stays only at the latest change.
+// `sent` names the field whose typed text the item carries, with that text, so the answer clears only that text from
+// the field (`change` always says it; without it, the text each field holds now counts as sent).
 export function save(state, item) {
   const keys = item.pair ? [...PAIR] : [...new Set(item.ops.map((op) => op.key))];
-  const queued = { ...item, keys };
+  const sent = item.sent ?? Object.fromEntries(keys.filter((key) => Object.hasOwn(state.drafts, key))
+    .map((key) => [key, state.drafts[key]]));
+  const queued = { ...item, keys, sent };
   for (const [key, status] of Object.entries(state.status)) if (status.kind === "saved") delete state.status[key];
   state.baseError = null;
   for (const key of keys) state.status[key] = { kind: "saving" };
@@ -451,8 +490,8 @@ function same(a, b) {
 
 // A change from a control (`kind`: set, add, remove). The pair is held until both or neither are set and is not
 // sent when it ends up as the fields already show it (saved plus what is on its way); every other field is saved
-// unless the change leaves the shown value as it is.
-export function change(state, key, value, kind = "set") {
+// unless the change leaves the shown value as it is. `text`: the typed text the value comes from (commitDraft).
+export function change(state, key, value, kind = "set", text = undefined) {
   const op = { key, kind, value };
   if (PAIR.includes(key)) {
     const base = applyOps(state.payload?.values ?? {}, pendingOps(state));
@@ -466,12 +505,12 @@ export function change(state, key, value, kind = "set") {
     }
     state.held = [];
     if (PAIR.every((name) => same(pairValue(name, after[name]), pairValue(name, base[name])))) redrawSoon(state);
-    else save(state, { ops: held, pair: true });
+    else save(state, { ops: held, pair: true, sent: {} });
     return;
   }
   const before = shownValues(state);
   if (same(applyOp(before, op), before[key])) return;
-  save(state, { ops: [op], pair: false });
+  save(state, { ops: [op], pair: false, sent: text === undefined ? {} : { [key]: text } });
 }
 
 // --- Loading -----------------------------------------------------------------------------------------------------
@@ -550,7 +589,11 @@ export function render(ctx) {
   });
   const page = el("div", "page settings-page");
   const banner = el("div", "banner info settings-banner");
-  banner.append(icon("cog"), el("span", null, `${ctx.t("panel_settings_banner")} ${ctx.t("panel_settings_gear")}`));
+  // The gear of the integration opens this page only for a loaded entry; for one that is not loaded Home Assistant
+  // keeps the options dialog behind it.
+  const intro = ctx.listed
+    ? `${ctx.t("panel_settings_banner")} ${ctx.t("panel_settings_gear")}` : ctx.t("panel_settings_banner");
+  banner.append(icon("cog"), el("span", null, intro));
   page.append(banner);
   if (!ctx.listed) {
     const title = state.others.find((item) => item.entry_id === state.entryId)?.title;
@@ -772,7 +815,8 @@ function switchControl(state, field) {
 }
 
 // A stored value that is not one of the choices shows as such and stays selected (the browser would show the first
-// choice instead, and picking that one would send nothing).
+// choice instead, and picking that one would send nothing). That extra option cannot be picked (disabled), and only
+// a value of the list is ever sent: the stored value as text would be refused as a value of the wrong kind.
 function selectControl(ctx, state, field, bad) {
   const key = field.name;
   const select = described(el("select", "input"), key, bad);
@@ -783,6 +827,7 @@ function selectControl(ctx, state, field, bad) {
       ? ctx.t("panel_settings_none") : ctx.t("panel_settings_not_listed", { value: current }));
     option.value = current;
     option.selected = true;
+    option.disabled = true;
     select.append(option);
   }
   for (const choice of choices) {
@@ -791,7 +836,9 @@ function selectControl(ctx, state, field, bad) {
     option.selected = choice.value === current;
     select.append(option);
   }
-  select.addEventListener("change", () => change(state, key, select.value));
+  select.addEventListener("change", () => {
+    if (choices.some((choice) => choice.value === select.value)) change(state, key, select.value);
+  });
   return select;
 }
 
@@ -837,7 +884,7 @@ export function commitDraft(state, key, input, parse, kind = "set") {
     redrawSoon(state);
     return;
   }
-  change(state, key, value, kind);
+  change(state, key, value, kind, draft);
 }
 
 function typed(state, key, input, parse, kind = "set") {
