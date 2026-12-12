@@ -11,7 +11,7 @@ import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
 
 import { integrationTitles } from "../integration-names.js";
-import { conditionalNote, incompleteText, listDomains, listFor, recorderLine } from "../overview-lists.js";
+import { conditionalNote, incompleteText, listDomains, listFor, recorderLine, strings } from "../overview-lists.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import {
   TILE_ROWS, backupDates, buildModel, pointsLabel, rowKind, skippedCoreEntity, statusWordColor, visibleRows,
@@ -46,12 +46,13 @@ function language(ctx) {
   return ctx.hass?.locale?.language ?? ctx.hass?.language ?? "en";
 }
 
-// Home Assistant's config entries, for the reason and the link of each failed entry: read again when the list or
-// the result changes. Without them (not read yet, or the request failed) the entries link to their integration.
+// Home Assistant's config entries, for the reason and the link of each failed entry: read again when the list of
+// failed entries changes (not on every result). A failed request is forgotten, so the next drawing asks again (a
+// failure does not redraw by itself: no loop). Without them the entries link to their integration.
 export function loadConfigEntries(ctx, state, attributes) {
-  const labels = Array.isArray(attributes?.integration_unhealthy_entries) ? attributes.integration_unhealthy_entries : [];
+  const labels = strings(attributes?.integration_unhealthy_entries);
   if (labels.length === 0 || typeof ctx.hass?.callWS !== "function") return;
-  const key = `${labels.join("\n")}|${ctx.snapshot?.rev ?? ctx.stateObj?.last_updated ?? ""}`;
+  const key = labels.join("\n");
   if (state.entriesFor === key) return;
   state.entriesFor = key;
   Promise.resolve()
@@ -60,7 +61,9 @@ export function loadConfigEntries(ctx, state, attributes) {
       if (state.entriesFor !== key) return;
       state.configEntries = Array.isArray(entries) ? entries : null;
       ctx.redraw?.();
-    }, () => {});
+    }, () => {
+      if (state.entriesFor === key) state.entriesFor = undefined;
+    });
 }
 
 // What the lists need: the sensor's attributes, the snapshot, HA's states, config entries and integration names.

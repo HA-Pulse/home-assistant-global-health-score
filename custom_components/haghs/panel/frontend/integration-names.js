@@ -11,7 +11,8 @@ export function resetIntegrationTitles() {
 }
 
 // The titles known so far for `domains` ({domain: title}); asks HA once for the ones not asked yet and calls
-// `redraw` when the answer is there. A failed request leaves those domains as they are (the domain shows).
+// `redraw` when the answer is there. A failed request forgets those domains (the domain shows), so the next drawing
+// asks again; a failure does not redraw by itself, so nothing asks in a loop.
 export function integrationTitles(hass, language, domains, redraw) {
   const lang = language || "en";
   let known = cache.get(lang);
@@ -32,7 +33,9 @@ export function integrationTitles(hass, language, domains, redraw) {
         }
         redraw?.();
       }, () => {
-        for (const domain of missing) known.set(domain, null);
+        for (const domain of missing) {
+          if (known.get(domain) === undefined) known.delete(domain);
+        }
       });
   }
   const titles = {};

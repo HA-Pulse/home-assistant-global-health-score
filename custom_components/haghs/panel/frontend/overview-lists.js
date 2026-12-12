@@ -30,7 +30,8 @@ export function splitEntryLabel(label) {
   return at < 0 ? { domain: text, title: "" } : { domain: text.slice(0, at), title: text.slice(at + 2) };
 }
 
-function strings(value) {
+// A list attribute as strings (older sensors wrote some lists as one comma-separated string).
+export function strings(value) {
   if (typeof value === "string") return value.split(",").map((item) => item.trim()).filter(Boolean);
   return Array.isArray(value) ? value.filter((item) => typeof item === "string" && item) : [];
 }
@@ -172,8 +173,10 @@ export function recorderLine(attributes, texts) {
     parts.push(size > 0 ? format(texts, "panel_recorder_db", { size: size.toFixed(1) }) : format(texts, "panel_recorder_db_external"));
   }
   const keep = attributes.recorder_keep_days;
-  parts.push(typeof keep === "number" ? format(texts, "panel_recorder_keep", { days: keep }) : format(texts, "panel_recorder_not_found"));
-  if (typeof attributes.recorder_filter_active === "boolean") {
+  const recorder = typeof keep === "number";
+  parts.push(recorder ? format(texts, "panel_recorder_keep", { days: keep }) : format(texts, "panel_recorder_not_found"));
+  // Without a recorder there is no entity filter to speak of.
+  if (recorder && typeof attributes.recorder_filter_active === "boolean") {
     parts.push(format(texts, attributes.recorder_filter_active ? "panel_recorder_filter_on" : "panel_recorder_filter_off"));
   }
   if (typeof attributes.config_audit_bonus === "number") {

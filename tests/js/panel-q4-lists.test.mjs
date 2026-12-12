@@ -157,7 +157,7 @@ test("value lines: the pillars of an incomplete calculation, the recorder line, 
   assert.equal(recorderLine({ db_size_mb: 412.34, recorder_keep_days: 10, recorder_filter_active: true, config_audit_bonus: 5 }, EN),
     "Database 412.3 MB · recorder keeps 10 days · entity filter on · Config-Audit bonus 5/10");
   assert.equal(recorderLine({ db_size_mb: 0, recorder_keep_days: null, recorder_filter_active: false, config_audit_bonus: 0 }, EN),
-    "Database size not measured (external database) · recorder not found · no entity filter · Config-Audit bonus 0/10");
+    "Database size not measured (external database) · recorder not found · Config-Audit bonus 0/10");
   assert.equal(recorderLine({}, EN), null);
   assert.equal(conditionalNote({ conditional_ignore_active: false }, EN), null);
   assert.equal(conditionalNote({ conditional_ignore_active: true }, EN).text, EN.panel_note_conditional_ignore);
