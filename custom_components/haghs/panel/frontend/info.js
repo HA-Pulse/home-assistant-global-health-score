@@ -123,6 +123,8 @@ export function infoNote(short, text, label, { className = "note", key = null } 
     if (pinned || focused) {
       pinned = false;
       focused = false;
+      // Under the pointer the hover would keep it open: closed, as with Escape, until the pointer leaves.
+      if (hovered) wrap.classList.add("esc");
     } else {
       pinned = true;
     }

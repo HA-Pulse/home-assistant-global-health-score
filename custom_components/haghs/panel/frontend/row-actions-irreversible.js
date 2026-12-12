@@ -1,6 +1,6 @@
 // HAGHS panel, package P7: the irreversible actions (SPEC items 11 to 13). The pages call these hooks through a
 // dynamic import (a missing module means no buttons): `zombieMoreMenu(item, ctx)` for a zombie row ("More": Delete
-// entity / Delete device where Home Assistant allows it; Disable is the row's own button),
+// entity / Delete device where Home Assistant allows it; Disable only while the row has no Disable button),
 // `updateActions(update, ctx)` for a pending update ("Install…"), `backupActions(backup, ctx)` for the backup row
 // ("Back up now"). Each returns an
 // array of DOM nodes (empty when there is nothing to offer). `resultNode(ctx, record)` draws an action-log entry
@@ -85,10 +85,11 @@ export function menuPlacement(anchor, menu, viewport, { gap = 4, margin = 8 } = 
   return { up, top, left, maxHeight: room };
 }
 
-// What the "More" menu lists: the deletes only. Disable is already a button on the zombie row (P4's
-// zombieActions), so the menu does not repeat it (S4).
+// What the "More" menu lists: the deletes, and Disable only while the zombie row has no Disable button of its own
+// (P4's zombieActions draws one exactly when the snapshot turns `disable` on), so Disable shows once (S4).
 export function moreEntries(item, snapshot) {
-  return menuEntries(item, snapshot).filter((entry) => entry.key !== "disable");
+  const rowDisables = enabled(snapshot, "disable");
+  return menuEntries(item, snapshot).filter((entry) => entry.key !== "disable" || !rowDisables);
 }
 
 export function offersInstall(update, snapshot) {
@@ -354,11 +355,11 @@ function cancelButton(handle, ctx, key = "panel_cancel") {
   return button(tr(ctx, key), null, () => handle.close());
 }
 
-// "Disable instead": P4's Disable dialog, the same as the row's Disable button (its preview with the gain, the
-// confirmation and the action-log entry; 7-2). Only without P4's module (not shipped): Home Assistant's own entity
-// settings.
+// "Disable" and "Disable instead": P4's Disable dialog, the same as the row's Disable button (its preview with the
+// gain, the confirmation and the action-log entry; 7-2), while the snapshot turns `disable` on and P4's module is
+// there. Otherwise Home Assistant's own entity settings, so a zombie always keeps a way to be disabled.
 async function openDisable(item, ctx, anchor) {
-  const acts = await import("./row-actions.js").catch(() => null);
+  const acts = enabled(ctx?.snapshot, "disable") ? await import("./row-actions.js").catch(() => null) : null;
   if (typeof acts?.runAction === "function") return acts.runAction(ctx, "disable", { entity_id: item.entity_id });
   const target = anchor?.isConnected ? anchor : document.querySelector("home-assistant");
   target?.dispatchEvent(new CustomEvent("hass-more-info", {
@@ -538,9 +539,11 @@ export function zombieMoreMenu(item, ctx) {
     menu = el("div", "hg-irr-menu");
     menu.setAttribute("role", "menu");
     for (const entry of entries) {
-      const node = button(tr(ctx, `panel_action_${entry.key}`), "danger", () => {
+      const disable = entry.key === "disable";
+      const node = button(tr(ctx, `panel_action_${entry.key}`), disable ? null : "danger", () => {
         close();
-        void openDeleteDialog(item, ctx, entry.key, more);
+        if (disable) void openDisable(item, ctx, more);
+        else void openDeleteDialog(item, ctx, entry.key, more);
       });
       node.setAttribute("role", "menuitem");
       node.disabled = !entry.enabled;
@@ -620,7 +623,9 @@ function watchEntity(ctx, entityId, onState) {
   }, () => {});
   return () => {
     stopped = true;
-    if (unsubscribe) void Promise.resolve(unsubscribe()).catch(() => {});
+    const unsub = unsubscribe;
+    unsubscribe = null; // once: "done" stops the watch, closing the dialog calls this again
+    if (unsub) void Promise.resolve(unsub()).catch(() => {});
   };
 }
 

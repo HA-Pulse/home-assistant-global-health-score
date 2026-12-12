@@ -577,7 +577,9 @@ are, and no command is added. The zombie row's **More ▾** menu no longer
 repeats Disable, which is a button on the row; a row with nothing to delete
 has no "More". **Disable instead** in the delete dialog opens the panel's own
 Disable dialog (preview with the gain, confirmation, action-log entry)
-instead of Home Assistant's entity settings. A Core update gets its own tick,
+instead of Home Assistant's entity settings. While the panel does not offer
+Disable (no button on the row), "More" keeps Disable, and both open Home
+Assistant's entity settings as before. A Core update gets its own tick,
 "I understand that Home Assistant restarts", as a delete has one: Install
 stays off until it is ticked (the server still asks for the Core token). The
 install progress counts from the server's answer (Home Assistant started the
@@ -586,7 +588,8 @@ install), so a very fast update no longer stays on "Installing…"; after
 that ended shows "Result unknown" only when the new version did not show
 within a minute. New building block (i): a short line with a button that
 opens the long explanation (on hover with a mouse, by tap on a phone or
-tablet, by click everywhere, by keyboard focus; Escape closes it), used for
+tablet, by click everywhere, by keyboard focus; Escape or a second click
+closes it), used for
 how the gains of "What helps most" are computed and for the hint on the
 Zombies page.
 Files changed: `custom_components/haghs/panel/frontend/info.js` (new),
@@ -597,7 +600,8 @@ Files changed: `custom_components/haghs/panel/frontend/info.js` (new),
 `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/*.json`,
 `tests/js/panel-q2-menus-dialogs.test.mjs` (new),
-`tests/js/panel-q2-info.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
+`tests/js/panel-q2-info.test.mjs` (new),
+`tests/js/panel-q2-review.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2
 
