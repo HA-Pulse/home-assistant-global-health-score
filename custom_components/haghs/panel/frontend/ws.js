@@ -23,16 +23,38 @@ export function toError(error) {
   return { code, message };
 }
 
+// How long a dialog waits for the snapshot read after its action before it says so and can be closed.
+export const REFRESH_TIMEOUT_MS = 15_000;
+// What `awaitRefresh` resolves with when that time ran out (the read goes on and updates the page when it ends).
+export const REFRESH_TIMED_OUT = Object.freeze({ code: "timeout", message: null });
+
 // After an action: read the snapshot and wait for it, so a dialog or a row button never races the new result.
 // Resolves with null, or with the error (`{code, message}`) when the read failed: `ctx.refresh()` resolves with it
-// (SnapshotSource.refresh) or throws it. Never rejects.
-export async function awaitRefresh(ctx) {
+// (SnapshotSource.refresh) or throws it. With `timeoutMs`, at most that long: then REFRESH_TIMED_OUT. Never rejects.
+export async function awaitRefresh(ctx, timeoutMs = null) {
+  const read = (async () => {
+    try {
+      const failed = await ctx?.refresh?.();
+      return typeof failed?.code === "string" ? failed : null;
+    } catch (error) {
+      return toError(error);
+    }
+  })();
+  if (timeoutMs === null) return read;
+  let timer = null;
+  const expired = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(REFRESH_TIMED_OUT), timeoutMs);
+  });
   try {
-    const failed = await ctx?.refresh?.();
-    return typeof failed?.code === "string" ? failed : null;
-  } catch (error) {
-    return toError(error);
+    return await Promise.race([read, expired]);
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+// The limit a dialog uses: REFRESH_TIMEOUT_MS, or `ctx.refreshTimeoutMs` where the caller sets one (the tests).
+export function refreshTimeout(ctx) {
+  return typeof ctx?.refreshTimeoutMs === "number" ? ctx.refreshTimeoutMs : REFRESH_TIMEOUT_MS;
 }
 
 // An action's error banner (`{error, rev}`, rev = the snapshot's rev when it failed) holds only while the page
@@ -168,7 +190,8 @@ export class SnapshotSource {
   }
 
   // Read the snapshot now (after an action). Resolves once a read that started after this call has ended: with null,
-  // or with the error (`{code, message}`) when that read failed (the page shows it as before). Never rejects.
+  // or with the error (`{code, message}`) when that read failed (the page shows it as before; `not_loaded` while the
+  // entry reloads shows no error, but brought no snapshot either). Never rejects.
   refresh() {
     if (!this._entryId) return Promise.resolve(null);
     return this._read(this._generation);
@@ -249,7 +272,8 @@ export class SnapshotSource {
       if (found.code === "not_loaded" && this._eventRev === null) {
         this._set({ status: "reloading", error: null });
         this._startNotLoaded(generation); // after Retry too: a lasting not-loaded state says so again
-        return null;
+        // No error on the page, but no new snapshot either: a refresh that waits for this read did not get one.
+        return found;
       }
       this._set({ status: "error", error: found });
       failed = found;

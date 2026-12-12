@@ -8,7 +8,7 @@
 import { DialogError, openDialog, openErrorDialog } from "./dialogs.js";
 import { EN } from "./texts.js";
 import { format, isDarkColor } from "./view-model.js";
-import { awaitRefresh } from "./ws.js";
+import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
 
 export const COMMANDS = Object.freeze({
   ignore: "haghs/action/ignore",
@@ -147,8 +147,10 @@ export function doneNote(action, result, t) {
 }
 
 // The action is done, but the snapshot read after it failed: what the dialog says (the done note, if any, first).
+// A read that did not end within the limit has no error text of its own.
 export function refreshFailedNote(action, result, error, t) {
-  return [doneNote(action, result, t), t("panel_action_refresh_failed"), errorText(error, t)].filter(Boolean).join(" ");
+  const detail = error === REFRESH_TIMED_OUT ? null : errorText(error, t);
+  return [doneNote(action, result, t), t("panel_action_refresh_failed"), detail].filter(Boolean).join(" ");
 }
 
 function darkOf(ctx) {
@@ -189,7 +191,8 @@ export async function runAction(ctx, action, params, { doc = globalThis.document
     }
     // While the entry reloads, the reload-aware snapshot source updates the page; a refresh now would meet it unloaded.
     if (!reloadsEntry(action, result)) {
-      const failed = await awaitRefresh(ctx);
+      // At most REFRESH_TIMEOUT_MS: the dialog blocks Cancel and Escape while it works.
+      const failed = await awaitRefresh(ctx, refreshTimeout(ctx));
       if (failed) return refreshFailedNote(action, result, failed, t);
     }
     return doneNote(action, result, t) ?? undefined;

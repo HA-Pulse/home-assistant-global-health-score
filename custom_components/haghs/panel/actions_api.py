@@ -33,7 +33,14 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
 from ..config_flow import _ensure_default_label
-from ..const import CONF_IGNORE_LABELS, DEFAULT_IGNORE_LABEL_NAME, DOMAIN
+from ..const import (
+    CONF_CONDITIONAL_IGNORE_LABELS,
+    CONF_IGNORE_LABEL,
+    CONF_IGNORE_LABELS,
+    CONF_STALE_WATCH_LABELS,
+    DEFAULT_IGNORE_LABEL_NAME,
+    DOMAIN,
+)
 from ..coordinator import ZOMBIE_DOMAINS
 from ..scoring import Change, apply_change, gain
 from . import actions
@@ -55,6 +62,13 @@ _LOGGER = logging.getLogger(__name__)
 PREVIEW_FORMAT = "haghs-action-preview/1"
 # The actions this module offers; the snapshot's `actions_enabled` turns them on while the module is registered.
 ACTIONS: tuple[str, ...] = ("recalculate", "ignore", "unignore", "disable", "enable")
+# The options that name labels: a rollback never deletes a label one of them names.
+_LABEL_OPTIONS: tuple[str, ...] = (
+    CONF_IGNORE_LABELS,
+    CONF_CONDITIONAL_IGNORE_LABELS,
+    CONF_STALE_WATCH_LABELS,
+    CONF_IGNORE_LABEL,
+)
 # Exclusion kinds whose entity row Unignore undoes (the label is on the entity itself).
 _LABEL_KINDS = frozenset({"label", "conditional_label"})
 
@@ -223,7 +237,7 @@ def _last_lasting(
 
 
 def _label_in_use(hass: HomeAssistant, label_id: str) -> bool:
-    """Whether an entity, device or area carries the label, or a HAGHS entry lists it as an ignore label."""
+    """Whether an entity, device or area carries the label, or an option of a HAGHS entry names it."""
     if er.async_entries_for_label(er.async_get(hass), label_id):
         return True
     if dr.async_entries_for_label(dr.async_get(hass), label_id):
@@ -231,9 +245,22 @@ def _label_in_use(hass: HomeAssistant, label_id: str) -> bool:
     if ar.async_entries_for_label(ar.async_get(hass), label_id):
         return True
     return any(
-        label_id in ({**entry.data, **entry.options}.get(CONF_IGNORE_LABELS) or [])
+        label_id in _option_labels({**entry.data, **entry.options})
         for entry in hass.config_entries.async_entries(DOMAIN)
     )
+
+
+def _option_labels(options: dict[str, Any]) -> set[str]:
+    """Every label a HAGHS option names: the ignore labels, the conditional ignore labels (the labels of the
+    label-and-helper pair), the stale watch labels and the legacy single ignore label."""
+    found: set[str] = set()
+    for key in _LABEL_OPTIONS:
+        value = options.get(key)
+        if isinstance(value, str):
+            found.add(value)
+        elif isinstance(value, (list, tuple, set)):
+            found.update(item for item in value if isinstance(item, str))
+    return found
 
 
 def _registered(registry: er.EntityRegistry, entity_id: str) -> er.RegistryEntry:

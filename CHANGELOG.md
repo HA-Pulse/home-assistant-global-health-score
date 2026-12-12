@@ -491,11 +491,12 @@ Files changed: `custom_components/haghs/panel/snapshot.py`,
 
 Scores and what counts stay as they are. A failed Ignore takes back what it
 wrote (the label on the entity, and `haghs_ignore` if it created it and
-nothing else uses it; a failed rollback logs a WARNING, the action log keeps
-the original failure); an Undo is linked only to the Ignore of the same
+nothing else, no entity, device, area or HAGHS option, uses it; a failed
+rollback logs a WARNING, the action log keeps the original failure); an Undo is linked only to the Ignore of the same
 label; Delete refuses a zombie ignored since the calculation (`not_a_zombie`)
 and an incomplete calculation (`incomplete`); after an action the dialog
-waits for the new snapshot and says when it could not be read. The Excluded
+waits for the new snapshot (at most 15 seconds) and says when it could not
+be read, also when the entry was reloading. The Excluded
 list's "set in HAGHS" mark ends only with the Undo of the same label.
 Files changed: `custom_components/haghs/panel/actions.py`,
 `custom_components/haghs/panel/actions_api.py`,
@@ -506,7 +507,8 @@ Files changed: `custom_components/haghs/panel/actions.py`,
 `custom_components/haghs/panel/frontend/texts.js`,
 `custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
 `tests/test_panel_q3.py` (new), `tests/test_panel_q3_review.py` (new),
-`tests/js/panel-q3.test.mjs` (new), `tests/js/panel-q3-review.test.mjs` (new),
+`tests/test_panel_q3_round2.py` (new), `tests/js/panel-q3.test.mjs` (new),
+`tests/js/panel-q3-review.test.mjs` (new), `tests/js/panel-q3-round2.test.mjs` (new),
 `docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2

@@ -13,7 +13,7 @@
 import { el } from "./dom.js";
 import { EN } from "./texts.js";
 import { format } from "./view-model.js";
-import { awaitRefresh } from "./ws.js";
+import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
 
 export const BACKUP_SETTINGS = "/config/backup/settings";
 export const BACKUP_PAGE = "/config/backup";
@@ -324,7 +324,9 @@ function showError(handle, ctx, error, values) {
 // The snapshot read after an action failed. `done`: the action succeeded ("Done, but …"); otherwise the neutral
 // text (a backup HA reported as failed is not done).
 export function refreshFailedText(ctx, error, done = true) {
-  return `${tr(ctx, done ? "panel_action_refresh_failed" : "panel_refresh_failed")} ${errorText(ctx, error)}`;
+  const text = tr(ctx, done ? "panel_action_refresh_failed" : "panel_refresh_failed");
+  // A read that did not end within the limit has no error text of its own.
+  return error === REFRESH_TIMED_OUT ? text : `${text} ${errorText(ctx, error)}`;
 }
 
 // After an action: wait for the snapshot read; when it fails, say so after `node`'s text, but only while the node
@@ -448,7 +450,7 @@ export async function openDeleteDialog(item, ctx, kind, anchor) {
       const working = button(tr(ctx, "panel_dialog_working"), "danger", () => {});
       working.disabled = true;
       handle.buttons.replaceChildren(working);
-      const failed = await awaitRefresh(ctx);
+      const failed = await awaitRefresh(ctx, refreshTimeout(ctx)); // at most REFRESH_TIMEOUT_MS
       if (handle.closed) return;
       if (failed) {
         handle.body.replaceChildren(el("p", "error", refreshFailedText(ctx, failed)));
