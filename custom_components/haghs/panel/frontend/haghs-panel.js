@@ -33,6 +33,21 @@ function unavailable(stateObj) {
   return !stateObj || stateObj.state === "unavailable" || stateObj.state === "unknown";
 }
 
+// Another page shows (a tab, the bottom bar, Back from Export, the browser's back/forward): it starts at the top.
+// Which element scrolls depends on Home Assistant's layout (the document, or a container around the panel across
+// shadow roots), so every scrolled ancestor of the panel goes back to 0, and the window too; no smooth scrolling.
+export function scrollToTop(host, win) {
+  for (let node = host; node; node = node.parentNode ?? (node.nodeType === 11 ? node.host : null)) {
+    if (node.scrollTop > 0) node.scrollTop = 0;
+  }
+  if (typeof win?.scrollTo !== "function") return;
+  try {
+    win.scrollTo({ top: 0, behavior: "instant" });
+  } catch {
+    win.scrollTo(0, 0); // a browser that does not know "instant" yet
+  }
+}
+
 class HaghsPanel extends HTMLElement {
   constructor() {
     super();
@@ -45,6 +60,7 @@ class HaghsPanel extends HTMLElement {
     this._selectBusyUntil = 0;
     this._holdTimer = null;
     this._drawn = null;
+    this._drawnPage = null; // the page last drawn: another one starts at the top (scrollToTop)
     this._pageStates = new Map();
     this._shownEntry = null;
     this._shownSearch = undefined;
@@ -217,6 +233,14 @@ class HaghsPanel extends HTMLElement {
     this.classList.toggle("dark", dark);
     this.classList.toggle("narrow", Boolean(this._narrow));
     this._render({ entries, entry, stateObj, page, available, source, reloading, unlisted, notLoaded });
+    // Only another page scrolls up; a redraw of the same page (new results, Show more, a filter) keeps the place.
+    // Once more in the next frame: after a history step (Back from Export, the browser's back) a phone's browser puts
+    // back the old place of that URL only after this draw.
+    if (this._drawnPage !== null && this._drawnPage !== page) {
+      scrollToTop(this, window);
+      window.requestAnimationFrame?.(() => scrollToTop(this, window));
+    }
+    this._drawnPage = page;
   }
 
   _replaceUrl(href) {

@@ -593,7 +593,9 @@ tablet, by click everywhere, by keyboard focus; Escape or a second click
 closes it; an opened note stays open while the page updates, not after
 leaving the page), used for
 how the gains of "What helps most" are computed and for the hint on the
-Zombies page.
+Zombies page. A tab change starts the new page at the top (top tabs, the
+bottom bar on a phone, Export and the browser's back and forward), while an
+update of the same page keeps the place.
 Files changed: `custom_components/haghs/panel/frontend/info.js` (new),
 `custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
 `custom_components/haghs/panel/frontend/haghs-panel.js`,
@@ -607,6 +609,7 @@ Files changed: `custom_components/haghs/panel/frontend/info.js` (new),
 `tests/js/panel-q2-review.test.mjs` (new),
 `tests/js/panel-q2-round2.test.mjs` (new),
 `tests/js/panel-q2-round3.test.mjs` (new),
+`tests/js/panel-q2-scroll.test.mjs` (new),
 `tests/js/panel-q2-fixtures.mjs` (new, shared test scaffolding),
 `docs/panel.md`, `CHANGELOG.md`.
 
