@@ -65,6 +65,8 @@ function zombiesFirst(ctx) {
   const previous = globalThis.document;
   const node = (tag) => ({
     tag, children: [], dataset: {}, className: "", _text: "", listeners: {},
+    // The (i) note of #295 on the Zombies page toggles classes; nothing here reads them.
+    classList: { add() {}, remove() {}, contains: () => false, toggle() {} },
     append(...items) { this.children.push(...items); },
     setAttribute() {}, addEventListener() {},
     set textContent(value) { this._text = String(value); },

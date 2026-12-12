@@ -176,6 +176,14 @@ class FakeNode {
     this.className = "";
     this.open = false;
     this._text = "";
+    // The (i) note of #295 on the overview and the Zombies page toggles classes.
+    const classes = new Set();
+    this.classList = {
+      add: (name) => classes.add(name),
+      remove: (name) => classes.delete(name),
+      contains: (name) => classes.has(name),
+      toggle: (name, on = !classes.has(name)) => (on ? classes.add(name) : classes.delete(name), on),
+    };
   }
 
   get textContent() {
