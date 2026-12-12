@@ -644,12 +644,26 @@
          "kind"
         ],
         "additionalProperties": false
+       },
+       "device_name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "integration": {
+        "type": [
+         "string",
+         "null"
+        ]
        }
       },
       "required": [
+       "device_name",
        "entity_id",
        "entity_ids",
        "helper",
+       "integration",
        "kind",
        "label_id",
        "label_name",

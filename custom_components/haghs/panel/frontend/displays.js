@@ -2,6 +2,7 @@
 // Excluded page show, from the snapshot (`haghs-snapshot/1`). Pure functions, no DOM, so `node --test` covers them.
 // Python decides, the panel draws: every gain, group, exclusion and coverage status comes from the snapshot; this
 // module only picks words, orders as sent and pages long lists.
+import { filterRows, normalizeQuery } from "./list-filter.js";
 import { advisorRows, format, pointsLabel } from "./view-model.js";
 
 export const PAGE_SIZE = 100;
@@ -371,8 +372,10 @@ function rowId(row, texts) {
 }
 
 // The Excluded page: filter chips with the complete counts, the rows of the chosen filter by section, paged by 100.
-// view: {filter: "all" | section id, shown: n}. `settingsHref(key)`: where an option is changed.
-export function excludedView(snapshot, texts, view = {}, settingsHref = () => null) {
+// view: {filter: "all" | section id, shown: n, query: text}. `settingsHref(key)`: where an option is changed. The
+// search (#290, list-filter.js) runs over every row of the snapshot, not only the page shown; the chips keep their
+// counts, the paging counts the hits. `integrationName(domain)`: HA's name of an integration, or null.
+export function excludedView(snapshot, texts, view = {}, settingsHref = () => null, integrationName = () => null) {
   const exclusions = snapshot?.exclusions ?? {};
   const counts = exclusions.counts && typeof exclusions.counts === "object" ? exclusions.counts : {};
   const items = Array.isArray(exclusions.items) ? exclusions.items : [];
@@ -384,13 +387,19 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
   }
   const filter = filters.some((item) => item.id === view.filter) ? view.filter : "all";
   for (const item of filters) item.on = item.id === filter;
+  const searching = normalizeQuery(view.query) !== "";
+  const hits = filterRows(items, view.query, integrationName);
   const limit = view.shown ?? PAGE_SIZE;
   let left = limit;
   let rest = 0;
+  let listed = 0;
+  let found = 0;
   const sections = [];
   for (const section of SECTIONS) {
     if (filter !== "all" && filter !== section.id) continue;
-    const rows = items.filter((row) => section.kinds.includes(row.kind));
+    listed += items.filter((row) => section.kinds.includes(row.kind)).length;
+    const rows = hits.filter((row) => section.kinds.includes(row.kind));
+    found += rows.length;
     if (rows.length === 0) continue;
     const visible = rows.slice(0, Math.max(0, left));
     left -= visible.length;
@@ -419,7 +428,7 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
   }
   // A filter with a count whose rows all lie beyond the snapshot's limit: say so instead of an empty card.
   const chosen = filters.find((item) => item.on);
-  const beyond = filter !== "all" && sections.length === 0 && chosen.count > 0
+  const beyond = filter !== "all" && listed === 0 && chosen.count > 0
     ? format(texts, "panel_excluded_filter_beyond", { count: chosen.count, shown: items.length })
     : null;
   return {
@@ -428,6 +437,9 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
     filter,
     sections,
     beyond,
+    // The search found nothing among the rows of this filter (a filter without listed rows says `beyond` instead).
+    noMatch: searching && listed > 0 && found === 0,
+    found,
     more: Math.min(PAGE_SIZE, rest),
     // "Nothing is excluded" only when the counts say so too (items can be capped while counts are not).
     empty: total === 0 && items.length === 0,

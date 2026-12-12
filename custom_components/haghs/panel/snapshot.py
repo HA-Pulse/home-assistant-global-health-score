@@ -284,8 +284,11 @@ def exclusions(
         undo: dict[str, Any],
         counts_if_included: bool,
         set_by_key: str | None,
+        device_name: str | None = None,
+        integration: str | None = None,
     ) -> dict[str, Any]:
-        """One row; every kind has the same fields (None where a field does not apply)."""
+        """One row; every kind has the same fields (None where a field does not apply). `device_name` and
+        `integration` (the domain) only feed the page's search (#290), like the zombie rows' fields of that name."""
         label_id = found.label_id if found is not None else None
         return {
             "kind": kind,
@@ -301,7 +304,13 @@ def exclusions(
             "would_count": counts_if_included,
             "set_by": "haghs" if set_by_key in set_by_haghs else "home_assistant",
             "undo": undo,
+            "device_name": device_name,
+            "integration": integration,
         }
+
+    def device_of(reg_entry: er.RegistryEntry | None) -> str | None:
+        device_id = reg_entry.device_id if reg_entry is not None else None
+        return _device_name(dev_reg.async_get(device_id)) if device_id else None
 
     dev_reg = dr.async_get(hass)
     # Registered entities of the zombie domains, plus states without a registry entry (patterns can match them).
@@ -335,14 +344,27 @@ def exclusions(
                 target = reg_entry.device_id
                 device = dev_reg.async_get(target) if target else None
                 name = _device_name(device) or str(target)
+                device_name = _device_name(device)
+                domain = reg_entry.platform
             else:
                 target = reg_entry.config_entry_id
                 config_entry = hass.config_entries.async_get_entry(target) if target else None
                 name = (config_entry.title or config_entry.domain) if config_entry else str(target)
+                device_name = None
+                domain = config_entry.domain if config_entry else reg_entry.platform
             group = grouped.get((found.kind, str(target)))
             if group is None:
                 group = grouped[(found.kind, str(target))] = row(
-                    None, found.kind, name, [], target, _undo(found, reg_entry), False, None
+                    None,
+                    found.kind,
+                    name,
+                    [],
+                    target,
+                    _undo(found, reg_entry),
+                    False,
+                    None,
+                    device_name,
+                    domain,
                 )
             group["entity_ids"].append(entity_id)
             group["entity_id"] = group["entity_ids"][0] if len(group["entity_ids"]) == 1 else None
@@ -361,6 +383,8 @@ def exclusions(
                 entity_id.startswith("update.")
                 or (reg_entry is not None and would_count(entity_id)),
                 entity_id,
+                device_of(reg_entry),
+                reg_entry.platform if reg_entry is not None else None,
             )
         )
     # Grouped and special rows first, so the cap at EXCLUSION_ITEMS_CAP only ever cuts single-entity rows.
@@ -380,6 +404,8 @@ def exclusions(
                 {"kind": "options", "key": CONF_IGNORED_INTEGRATION_ENTRIES},
                 False,
                 entry_id,
+                None,
+                config_entry.domain,
             )
         )
     if core_lag_ignored and core is not None:
@@ -397,6 +423,8 @@ def exclusions(
                 else {"kind": "none", "reason": "core"},
                 True,
                 core,
+                device_of(core_entry),
+                core_entry.platform if core_entry is not None else None,
             )
         )
     items = special + items

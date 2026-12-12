@@ -3,9 +3,12 @@
 // set (label, pattern, helper, HAGHS or Home Assistant) and "would count as zombie". The Undo and Enable buttons of
 // single entities come from P4's optional hook (`row-actions.js`, exclusionActions); what is not one entity's own
 // setting links to the place where it is changed (device, area, integration, the settings; SPEC §14 decision 3).
+// A search field (#290) narrows every row of the snapshot by name, entity ID, device or integration, together with
+// the chosen filter.
 import { el } from "../dom.js";
 import { PAGE_SIZE, excludedView, settingsLink } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
+import { integrationNames, searchField } from "../list-filter.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import { available as settingsAvailable } from "./settings.js";
 
@@ -17,7 +20,9 @@ export function pageState(ctx) {
     state.entryId = ctx.entry?.entry_id;
     state.filter = "all";
     state.shown = PAGE_SIZE;
+    state.query = "";
   }
+  state.query ??= "";
   return state;
 }
 
@@ -25,7 +30,9 @@ export function render(ctx) {
   const state = pageState(ctx);
   const hooks = rowHooks(ctx.redraw);
   const settingsHref = (key) => settingsLink(ctx.href("settings"), key, settingsAvailable);
-  const model = excludedView(ctx.snapshot, ctx.texts, state, settingsHref);
+  const names = integrationNames(ctx.hass);
+  const view = () => excludedView(ctx.snapshot, ctx.texts, state, settingsHref, names);
+  const model = view();
   const page = el("div", "page");
   page.append(el("style", null, DISPLAY_STYLES));
   const card = el("section", "card");
@@ -54,16 +61,37 @@ export function render(ctx) {
     });
     seg.append(button);
   }
-  filters.append(seg);
-  card.append(filters);
-  if (model.beyond) card.append(el("div", "clear", model.beyond));
-
+  const body = el("div", "xlist");
   const hookCtx = hookContext(ctx);
+  // Typing redraws only the list (chips keep their counts), so the field keeps its caret and the keyboard stays open.
+  const search = searchField({
+    value: state.query,
+    label: ctx.t("panel_excluded_search"),
+    focusKey: "excluded-search",
+    onInput: (value) => {
+      state.query = value;
+      state.shown = PAGE_SIZE;
+      body.replaceChildren(...listNodes(ctx, view(), state, hooks, hookCtx));
+    },
+  });
+  filters.append(seg, search);
+  card.append(filters);
+  body.append(...listNodes(ctx, model, state, hooks, hookCtx));
+  card.append(body);
+  if (model.truncated) card.append(el("div", "note", model.truncated));
+  page.append(card);
+  return page;
+}
+
+function listNodes(ctx, model, state, hooks, hookCtx) {
+  if (model.beyond) return [el("div", "clear", model.beyond)];
+  if (model.noMatch) return [el("div", "clear", ctx.t("panel_no_match"))];
+  const nodes = [];
   for (const section of model.sections) {
-    card.append(el("div", "section-label", section.tag));
+    nodes.push(el("div", "section-label", section.tag));
     const list = el("ul", "rows");
     for (const row of section.rows) list.append(rowNode(ctx, row, hooks, hookCtx));
-    card.append(list);
+    nodes.push(list);
   }
   if (model.more > 0) {
     const more = el("button", "btn small more", ctx.t("panel_show_more", { count: model.more }));
@@ -73,11 +101,9 @@ export function render(ctx) {
       state.shown += PAGE_SIZE;
       ctx.redraw();
     });
-    card.append(more);
+    nodes.push(more);
   }
-  if (model.truncated) card.append(el("div", "note", model.truncated));
-  page.append(card);
-  return page;
+  return nodes;
 }
 
 function rowNode(ctx, row, hooks, hookCtx) {
