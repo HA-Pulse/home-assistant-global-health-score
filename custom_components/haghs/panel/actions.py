@@ -15,7 +15,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import (
@@ -29,6 +29,9 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from ..const import DOMAIN
+
+if TYPE_CHECKING:
+    from ..coordinator import HaghsDataUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -371,20 +374,42 @@ class ActionLog:
         return False
 
     def active_targets(self) -> set[str]:
-        """Targets whose last successful lasting action (ignore, disable) was not undone afterwards."""
-        state: dict[str, bool] = {}
+        """Targets whose last successful lasting action (ignore, disable) was not undone afterwards. An unignore
+        undoes only the ignore of its own label (`after.label_id`), as `undo_of` matches it."""
+        state: dict[tuple[str, str, str | None], bool] = {}
+        undone_by = {undo: lasting for lasting, undo in _LASTING.items()}
         for entry in self._entries:
             if entry.get("result") != "ok":
                 continue
             action = entry.get("action")
             target = entry.get("target")
-            if not isinstance(target, str):
+            if not isinstance(target, str) or not isinstance(action, str):
                 continue
-            if action in _LASTING:
-                state[target] = True
-            elif action in _LASTING.values():
-                state[target] = False
-        return {target for target, active in state.items() if active}
+            lasting = action if action in _LASTING else undone_by.get(action)
+            if lasting is None:
+                continue
+            label = record_label(entry) if lasting == "ignore" else None
+            state[(target, lasting, label)] = action in _LASTING
+        return {target for (target, _lasting, _label), active in state.items() if active}
+
+
+def record_label(record: Mapping[str, Any]) -> str | None:
+    """The label an ignore or unignore log entry wrote (its `after.label_id`), None without one."""
+    after = record.get("after")
+    return after.get("label_id") if isinstance(after, dict) else None
+
+
+def require_complete_cycle(coord: HaghsDataUpdateCoordinator) -> None:
+    """Ignore, Disable and Delete need a result whose zombie list is complete: `incomplete` without a result, when
+    the cycle failed, its zombie check waited for the start or the application pillar fell back."""
+    data = coord.data or {}
+    if (
+        not data
+        or data.get("update_cycle_failed")
+        or coord.cycle_zombies_deferred
+        or "application" in coord.cycle_fallbacks
+    ):
+        raise ActionError("incomplete")
 
 
 @dataclass

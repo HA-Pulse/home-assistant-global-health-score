@@ -495,15 +495,18 @@ nothing else uses it; a failed rollback logs a WARNING, the action log keeps
 the original failure); an Undo is linked only to the Ignore of the same
 label; Delete refuses a zombie ignored since the calculation (`not_a_zombie`)
 and an incomplete calculation (`incomplete`); after an action the dialog
-waits for the new snapshot and says when it could not be read.
-Files changed: `custom_components/haghs/panel/actions_api.py`,
+waits for the new snapshot and says when it could not be read. The Excluded
+list's "set in HAGHS" mark ends only with the Undo of the same label.
+Files changed: `custom_components/haghs/panel/actions.py`,
+`custom_components/haghs/panel/actions_api.py`,
 `custom_components/haghs/panel/actions_irreversible.py`,
 `custom_components/haghs/panel/frontend/ws.js`,
 `custom_components/haghs/panel/frontend/row-actions.js`,
 `custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
 `custom_components/haghs/panel/frontend/texts.js`,
 `custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
-`tests/test_panel_q3.py` (new), `tests/js/panel-q3.test.mjs` (new),
+`tests/test_panel_q3.py` (new), `tests/test_panel_q3_review.py` (new),
+`tests/js/panel-q3.test.mjs` (new), `tests/js/panel-q3-review.test.mjs` (new),
 `docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2

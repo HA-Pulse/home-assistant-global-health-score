@@ -321,15 +321,18 @@ function showError(handle, ctx, error, values) {
   handle.body.replaceChildren(el("p", "error", errorText(ctx, error, values)));
 }
 
-// The action is done; the snapshot read after it failed.
-export function refreshFailedText(ctx, error) {
-  return `${tr(ctx, "panel_action_refresh_failed")} ${errorText(ctx, error)}`;
+// The snapshot read after an action failed. `done`: the action succeeded ("Done, but …"); otherwise the neutral
+// text (a backup HA reported as failed is not done).
+export function refreshFailedText(ctx, error, done = true) {
+  return `${tr(ctx, done ? "panel_action_refresh_failed" : "panel_refresh_failed")} ${errorText(ctx, error)}`;
 }
 
-// After an action: wait for the snapshot read; when it fails, say so after `node`'s text.
-async function refreshInto(ctx, node) {
+// After an action: wait for the snapshot read; when it fails, say so after `node`'s text, but only while the node
+// still shows the text it had when the read started (a later state change rewrote it, or another read said it).
+async function refreshInto(ctx, node, done = true) {
+  const shown = node.textContent;
   const failed = await awaitRefresh(ctx);
-  if (failed) node.append(` ${refreshFailedText(ctx, failed)}`);
+  if (failed && node.textContent === shown) node.append(` ${refreshFailedText(ctx, failed, done)}`);
 }
 
 function cancelButton(handle, ctx, key = "panel_cancel") {
@@ -440,8 +443,13 @@ export async function openDeleteDialog(item, ctx, kind, anchor) {
         handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"));
         return;
       }
-      // The dialog closes once the snapshot after the delete is read (the row is gone by then).
+      // Deleted: no way back (no Cancel), the dialog says it works and closes once the snapshot after the delete is
+      // read (the row is gone by then). Closed meanwhile (Escape): nothing more to say.
+      const working = button(tr(ctx, "panel_dialog_working"), "danger", () => {});
+      working.disabled = true;
+      handle.buttons.replaceChildren(working);
       const failed = await awaitRefresh(ctx);
+      if (handle.closed) return;
       if (failed) {
         handle.body.replaceChildren(el("p", "error", refreshFailedText(ctx, failed)));
         handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"));
@@ -740,7 +748,7 @@ export function openBackupDialog(ctx) {
       if (outcome === null) return;
       result.className = outcome === "completed" ? "sub" : "error";
       result.textContent = tr(ctx, outcome === "completed" ? "panel_backup_ok" : "panel_backup_failed");
-      void refreshInto(ctx, result);
+      void refreshInto(ctx, result, outcome === "completed");
     });
     handle.onClose.push(stop);
   });

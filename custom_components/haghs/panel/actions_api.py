@@ -37,7 +37,13 @@ from ..const import CONF_IGNORE_LABELS, DEFAULT_IGNORE_LABEL_NAME, DOMAIN
 from ..coordinator import ZOMBIE_DOMAINS
 from ..scoring import Change, apply_change, gain
 from . import actions
-from .actions import ActionContext, ActionError, ActionLog
+from .actions import (
+    ActionContext,
+    ActionError,
+    ActionLog,
+    record_label,
+    require_complete_cycle,
+)
 from .api import async_entry_context
 from .snapshot import _area_id
 
@@ -159,23 +165,11 @@ def _preview(context: ActionContext, **fields: Any) -> dict[str, Any]:
     return base
 
 
-def _require_cycle(coord: HaghsDataUpdateCoordinator) -> None:
-    """Ignore and Disable need a result whose zombie list is complete."""
-    data = coord.data or {}
-    if (
-        not data
-        or data.get("update_cycle_failed")
-        or coord.cycle_zombies_deferred
-        or "application" in coord.cycle_fallbacks
-    ):
-        raise _refused("incomplete")
-
-
 def _current_zombie(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entity_id: str
 ) -> er.RegistryEntry:
     """The registry entry of a zombie of the current cycle that is still counted, else a refusal."""
-    _require_cycle(coord)
+    require_complete_cycle(coord)  # Ignore and Disable need a complete zombie list
     if entity_id not in coord.cycle_zombies:
         raise _refused("not_a_zombie")
     reg_entry = er.async_get(hass).async_get(entity_id)
@@ -205,12 +199,6 @@ def _excluded_entity(
     return reg_entry, found
 
 
-def _record_label(record: dict[str, Any]) -> str | None:
-    """The label an ignore or unignore entry wrote (its `after.label_id`)."""
-    after = record.get("after")
-    return after.get("label_id") if isinstance(after, dict) else None
-
-
 def _last_lasting(
     log: ActionLog, action: str, target: str, label_id: str | None = None
 ) -> str | None:
@@ -224,7 +212,7 @@ def _last_lasting(
             if (
                 label_id is not None
                 and record.get("action") in ("ignore", "unignore")
-                and _record_label(record) != label_id
+                and record_label(record) != label_id
             ):
                 continue
             if record.get("action") == action:

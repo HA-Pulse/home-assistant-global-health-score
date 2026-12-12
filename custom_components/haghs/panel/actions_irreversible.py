@@ -42,7 +42,14 @@ from homeassistant.util.hass_dict import HassKey
 
 from ..const import DOMAIN
 from . import api
-from .actions import ActionContext, ActionError, ActionLog, Result, async_run_action
+from .actions import (
+    ActionContext,
+    ActionError,
+    ActionLog,
+    Result,
+    async_run_action,
+    require_complete_cycle,
+)
 from .removal import device_removal, entity_removable
 from .snapshot import _name
 
@@ -151,18 +158,6 @@ def _require_result(coord: HaghsDataUpdateCoordinator) -> None:
         raise ActionError("incomplete")
 
 
-def _require_complete_cycle(coord: HaghsDataUpdateCoordinator) -> None:
-    """A delete needs the zombie list of a complete cycle (the rule of Ignore and Disable): `incomplete` when the
-    cycle failed, its zombie check waited for the start or the application pillar fell back."""
-    _require_result(coord)
-    if (
-        coord.data.get("update_cycle_failed")
-        or coord.cycle_zombies_deferred
-        or "application" in coord.cycle_fallbacks
-    ):
-        raise ActionError("incomplete")
-
-
 def _ignored_since_cycle(
     coord: HaghsDataUpdateCoordinator, entity_id: str, entry: er.RegistryEntry
 ) -> bool:
@@ -176,7 +171,7 @@ def entity_plan(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entity_id: str
 ) -> DeletePlan:
     """One zombie entity HA would let its UI delete; raises the refusal otherwise."""
-    _require_complete_cycle(coord)
+    require_complete_cycle(coord)  # the rule of Ignore and Disable
     if entity_id not in coord.cycle_zombies:
         raise ActionError("not_a_zombie")
     entry = er.async_get(hass).async_get(entity_id)
@@ -196,7 +191,7 @@ def device_plan(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, device_id: str
 ) -> DeletePlan:
     """A device whose every enabled entity is a zombie and whose integration lets HA remove it."""
-    _require_complete_cycle(coord)
+    require_complete_cycle(coord)  # the rule of Ignore and Disable
     removal = device_removal(hass, device_id, coord.cycle_zombies)
     if any(
         _ignored_since_cycle(coord, entry.entity_id, entry)
