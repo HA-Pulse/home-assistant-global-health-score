@@ -74,17 +74,12 @@ _SINGLE: dict[str, type[_Action]] = {
 }
 
 
-# The runs of this Home Assistant session that changed something, per entry (their message's fingerprint): the
-# same run message once more (a client that subscribes anew after a reconnect) is refused, never run again.
-DATA_RUNS_DONE: HassKey[dict[str, deque[str]]] = HassKey("haghs_panel_bulk_runs_done")
+# The runs of this Home Assistant session that started, per entry (the panel's `run_id`, fresh per confirmation):
+# the same run once more (a client that subscribes anew after a reconnect sends the same message) is refused,
+# never run again.
+DATA_RUNS_STARTED: HassKey[dict[str, deque[str]]] = HassKey("haghs_panel_bulk_runs_started")
 _RUNS_KEPT = 50
-
-
-def run_fingerprint(msg: dict[str, Any]) -> str:
-    """What makes a run message the same run: action, label, undo_of_bulk and the items with their hashes."""
-    items = sorted((item["target"], item["expected"]) for item in msg["items"])
-    parts = [msg["action"], msg.get("label_id"), msg.get("undo_of_bulk"), items]
-    return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest()
+_RUN_ID = vol.All(str, vol.Match(r"^[0-9a-f]{32}$"))
 
 
 def limit_of(action: str) -> int:
@@ -457,6 +452,7 @@ async def ws_bulk_preview(
         ),
         vol.Optional("label_id"): cv.string,
         vol.Optional("undo_of_bulk"): cv.string,
+        vol.Required("run_id"): _RUN_ID,
         vol.Optional("confirm", default=False): vol.Any(bool, str),
     }
 )
@@ -495,11 +491,10 @@ async def ws_bulk(
     if msg["confirm"] != wanted:
         refuse("confirm_required", "confirm_required")
         return
-    runs_done = hass.data.setdefault(DATA_RUNS_DONE, {}).setdefault(
+    runs_started = hass.data.setdefault(DATA_RUNS_STARTED, {}).setdefault(
         found.entry.entry_id, deque(maxlen=_RUNS_KEPT)
     )
-    fingerprint = run_fingerprint(msg)
-    if fingerprint in runs_done:
+    if msg["run_id"] in runs_started:
         refuse("changed", "This run already ran; ask for a new preview")
         return
     bulk = _bulk_for(hass, connection, msg, found)
@@ -519,13 +514,14 @@ async def ws_bulk(
     def accept() -> None:
         nonlocal accepted
         accepted = True
+        runs_started.append(msg["run_id"])  # past the gate: this run never starts again
         connection.send_result(msg["id"])
 
     def send(event: dict[str, Any]) -> None:
         connection.send_message(websocket_api.event_message(msg["id"], event))
 
     try:
-        finished = await actions.async_run_items(
+        await actions.async_run_items(
             hass,
             entry_id=found.entry.entry_id,
             log=found.log,
@@ -538,8 +534,6 @@ async def ws_bulk(
             send=send,
             cancelled=stop.is_set,
         )
-        if finished["ok"]:
-            runs_done.append(fingerprint)
     except ActionError as err:
         if accepted:  # never after the start: the runner reports through its events
             raise

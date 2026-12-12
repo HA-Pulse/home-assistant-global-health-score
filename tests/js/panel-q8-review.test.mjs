@@ -194,3 +194,24 @@ test("the running title has a singular", async () => {
     await running;
   });
 });
+
+test("each confirmation sends its own run_id: 32 lowercase hex, two confirmations two ids", async () => {
+  await withDom(async (doc) => {
+    const feed = fakeSubscription();
+    const ctx = { ...routedCtx(disablePreview(["sensor.one"])), subscribe: feed.subscribe };
+    for (let round = 0; round < 2; round += 1) {
+      const { running, root } = await startRun(doc, ctx, "disable", 1);
+      feed.emit({ type: "done", bulk_id: RUN, ok: 1, skipped: 0, not_run: 0, stopped: null, rev: 6 });
+      await settle();
+      await buttonOf(root, EN.panel_close).click();
+      await running;
+    }
+    assert.equal(feed.messages.length, 2);
+    const [first, second] = feed.messages.map((message) => message.run_id);
+    assert.match(first ?? "", /^[0-9a-f]{32}$/);
+    assert.match(second ?? "", /^[0-9a-f]{32}$/);
+    assert.notEqual(first, second);
+  });
+  assert.match(Bulk.newRunId({ getRandomValues: (bytes) => bytes.fill(171) }), /^(ab){16}$/);
+  assert.match(Bulk.newRunId(undefined), /^[0-9a-f]{32}$/);
+});

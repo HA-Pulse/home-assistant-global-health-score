@@ -353,6 +353,7 @@ test("a whole run: preview, confirm, progress over the subscription, result with
       type: "haghs/action/bulk", action: "disable", confirm: true,
       items: [{ target: "sensor.one", expected: expectedOf("sensor.one") },
         { target: "sensor.two", expected: expectedOf("sensor.two") }],
+      run_id: feed.messages[0]?.run_id,
     }]);
     const bar = find(root, (node) => node.getAttribute?.("role") === "progressbar")[0];
     assert.equal(bar.getAttribute("aria-valuemax"), "2");

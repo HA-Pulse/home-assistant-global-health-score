@@ -32,6 +32,7 @@ from tests.test_panel_q8_support import (
     bulk,
     events_schema,
     log_of,
+    new_run_id,
     preview,
     preview_schema,
     run,
@@ -330,6 +331,7 @@ async def test_bulk_cancel_by_unsubscribe(hass: HomeAssistant, client: Any) -> N
                 {"target": r["entity_id"], "expected": r["expected"]} for r in found["eligible"]
             ],
             "confirm": True,
+            "run_id": new_run_id(),
         }
         await client.send_json_auto_id(message)
         sub_id = message["id"]
@@ -368,6 +370,7 @@ async def test_bulk_disconnect_cancels(hass: HomeAssistant, client: Any) -> None
                     {"target": r["entity_id"], "expected": r["expected"]} for r in found["eligible"]
                 ],
                 "confirm": True,
+                "run_id": new_run_id(),
             }
         )
         await gate.entered.wait()
@@ -428,6 +431,7 @@ async def test_bulk_busy_both_ways(hass: HomeAssistant, client: Any) -> None:
                 "action": "disable",
                 "items": items,
                 "confirm": True,
+                "run_id": new_run_id(),
             }
         )
         await gate.entered.wait()

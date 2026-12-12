@@ -505,6 +505,16 @@ function confirmDelete(ctx, handle, preview, targets, onFinished) {
 
 const LIST = "haghs/history/list";
 
+// A fresh id per confirmed run (32 lowercase hex): a resend of the same message carries it and the server refuses
+// it, a new confirmation gets a new one. getRandomValues also works over plain HTTP (randomUUID does not); where
+// it is missing, Math.random still keeps two runs apart (the id is no secret).
+export function newRunId(cryptoImpl = globalThis.crypto) {
+  const bytes = new Uint8Array(16);
+  if (cryptoImpl?.getRandomValues) cryptoImpl.getRandomValues(bytes);
+  else bytes.forEach((_, index) => (bytes[index] = Math.floor(Math.random() * 256)));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 // After Stop: how the elements in hand ended, from the action log (`haghs/history/list`, the run's `bulk_id`).
 // Waits until the log names them or a newer result than `startRev` shows the run is over (its one refresh), at
 // most `refreshTimeout(ctx)`; then {settled, final: false}. Without a known rev it reads the log once.
@@ -600,6 +610,7 @@ function follow(ctx, handle, preview, extra) {
       action,
       items: preview.eligible.map((row) => ({ target: row.entity_id, expected: row.expected })),
       confirm: preview.confirm,
+      run_id: newRunId(),
       ...(preview.undo_of_bulk ? { undo_of_bulk: preview.undo_of_bulk } : {}),
       ...extra,
     };

@@ -688,7 +688,8 @@ with the new score and "Undo these" for Ignore and Disable. Each entity gets
 its own action-log entry with the run's `bulk_id`, HAGHS calculates once per
 run, and the action log keeps the last 2000 entries instead of 500. Devices
 are still deleted one at a time. New admin-only WebSocket commands
-`haghs/action/bulk_preview` and `haghs/action/bulk` (a subscription);
+`haghs/action/bulk_preview` and `haghs/action/bulk` (a subscription, with a
+`run_id` per confirmed run: the same run never starts twice);
 snapshot `actions_enabled.bulk`. The History chart draws one tick per bulk
 run ("Disabled 4 zombies · Dec 12, 14:02") instead of one per entity.
 Scoring, counting and sensor attributes stay as they are.

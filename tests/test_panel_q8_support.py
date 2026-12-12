@@ -4,6 +4,7 @@ bulk commands and the JSON Schemas of their payloads."""
 from __future__ import annotations
 
 import json
+import uuid
 from typing import Any
 
 import jsonschema
@@ -37,11 +38,19 @@ def log_of(hass: HomeAssistant, entry: MockConfigEntry) -> list[dict[str, Any]]:
     return hass.data[actions.DATA_ACTION_LOGS][entry.entry_id].entries()
 
 
+def new_run_id() -> str:
+    """A fresh `run_id` (32 lowercase hex), as the panel makes one per confirmation."""
+    return uuid.uuid4().hex
+
+
 async def bulk(
     client: Any, entry: MockConfigEntry, command: str, skip: int = 0, **params: Any
 ) -> dict[str, Any]:
-    """One command and its answer; `skip` messages of another subscription come first."""
+    """One command and its answer; `skip` messages of another subscription come first. A run gets a fresh
+    `run_id` unless it names one."""
     kind = command if command.startswith("haghs/") else f"haghs/action/{command}"
+    if kind == "haghs/action/bulk":
+        params.setdefault("run_id", new_run_id())
     await client.send_json_auto_id({"type": kind, "entry_id": entry.entry_id, **params})
     for _ in range(skip):
         await client.receive_json()
@@ -83,6 +92,7 @@ async def run(
     **params: Any,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """A confirmed run of what the preview found (asked for here unless given): the `done` event and all events."""
+    run_id = params.pop("run_id", None) or new_run_id()
     if items is None:
         found = found or await preview(client, entry, action, targets, **params)
         items = [
@@ -91,7 +101,7 @@ async def run(
     params.pop("undo_of_bulk", None)
     confirm = "delete" if action == "delete_entity" else True
     response = await bulk(
-        client, entry, "bulk", action=action, items=items, confirm=confirm, **params
+        client, entry, "bulk", action=action, items=items, confirm=confirm, run_id=run_id, **params
     )
     assert response["success"] is True, response
     events: list[dict[str, Any]] = []

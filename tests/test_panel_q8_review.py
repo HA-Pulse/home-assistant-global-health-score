@@ -1,4 +1,4 @@
-"""Q8 bulk actions, review round 1: a run ends its subscription and is never run twice from the same message, an
+"""Q8 bulk actions, review round 1: a run ends its subscription and is never run twice (the same run_id), an
 element whose context cannot be built still ends the run with `done` and its one refresh, the undo of an Ignore
 run removes the run's own label, and the ignore label is part of each element's hash.
 """
@@ -6,6 +6,7 @@ run removes the run's own label, and the ignore label is part of each element's 
 from __future__ import annotations
 
 import asyncio
+import uuid
 from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -16,7 +17,15 @@ from homeassistant.helpers import entity_registry as er
 from custom_components.haghs.panel import actions_bulk
 from tests.test_panel import _patches
 from tests.test_panel_api import _client
-from tests.test_panel_q8_support import ZOMBIES, bulk, log_of, preview, run, setup_entry
+from tests.test_panel_q8_support import (
+    ZOMBIES,
+    bulk,
+    log_of,
+    new_run_id,
+    preview,
+    run,
+    setup_entry,
+)
 
 
 @pytest.fixture
@@ -51,6 +60,7 @@ async def test_bulk_run_message_sent_again_after_done_does_nothing(
         "action": "disable",
         "items": _items(found),
         "confirm": True,
+        "run_id": new_run_id(),
     }
     first = dict(message)
     await client.send_json_auto_id(first)
@@ -99,6 +109,7 @@ async def test_bulk_prepare_error_still_ends_with_done_and_one_refresh(
                 "action": "disable",
                 "items": _items(found),
                 "confirm": True,
+                "run_id": new_run_id(),
             }
         )
         assert (await client.receive_json())["success"] is True
@@ -193,3 +204,58 @@ async def test_bulk_ignore_label_is_part_of_the_element_hash(
     assert actions_bulk.element_hash("ignore", reg_entry, "haghs_ignore") != (
         actions_bulk.element_hash("ignore", reg_entry, "second")
     )
+
+
+async def test_bulk_same_elements_again_after_undo_run_with_a_new_run_id(
+    hass: HomeAssistant, client: Any
+) -> None:
+    """Disable three, undo the run, disable the same three again in the same session: the elements hash as in the
+    first run, the new run_id still lets the second run through."""
+    entry = await setup_entry(hass)
+    first, _ = await run(client, entry, "disable", ZOMBIES, run_id=new_run_id())
+    assert first["ok"] == 3
+    undone, _ = await run(client, entry, "undo", None, undo_of_bulk=first["bulk_id"])
+    assert undone["ok"] == 3
+    registry = er.async_get(hass)
+    assert [registry.async_get(eid).disabled_by for eid in ZOMBIES] == [None, None, None]
+    again, events = await run(client, entry, "disable", ZOMBIES, run_id=new_run_id())
+    assert (again["ok"], again["skipped"], again["not_run"], again["stopped"]) == (3, 0, 0, None)
+    assert [e["result"] for e in events if e["type"] == "item"] == ["ok", "ok", "ok"]
+    assert all(registry.async_get(eid).disabled_by is not None for eid in ZOMBIES)
+    assert [e["action"] for e in log_of(hass, entry)] == ["disable"] * 3 + ["enable"] * 3 + [
+        "disable"
+    ] * 3
+
+
+@pytest.mark.parametrize(
+    "run_id",
+    [None, "A" * 32, "a" * 31, "a" * 33, "g" * 32, str(uuid.UUID(int=1)), 12345],
+    ids=["missing", "upper", "short", "long", "not_hex", "dashes", "not_str"],
+)
+async def test_bulk_without_valid_run_id_is_invalid_format(
+    hass: HomeAssistant, client: Any, run_id: Any
+) -> None:
+    entry = await setup_entry(hass)
+    found = await preview(client, entry, "disable", ZOMBIES)
+    message = {
+        "type": "haghs/action/bulk",
+        "entry_id": entry.entry_id,
+        "action": "disable",
+        "items": _items(found),
+        "confirm": True,
+    }
+    if run_id is not None:
+        message["run_id"] = run_id
+    execute = Mock(side_effect=AssertionError("run"))
+    with patch.object(actions_bulk._Bulk, "execute", execute):
+        await client.send_json_auto_id(message)
+        response = await client.receive_json()
+        assert response["success"] is False
+        assert response["error"]["code"] == "invalid_format"
+        # No `started` follows: the next message is the answer to the next command.
+        snapshot = await bulk(client, entry, "haghs/panel/snapshot")
+    assert snapshot["type"] == "result"
+    assert snapshot["success"] is True
+    assert execute.call_count == 0
+    assert log_of(hass, entry) == []
+    assert [er.async_get(hass).async_get(eid).disabled_by for eid in ZOMBIES] == [None, None, None]
