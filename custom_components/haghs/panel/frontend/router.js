@@ -107,6 +107,33 @@ export function pageHref(prefix, id, search) {
   return `${base}${page.path ? `/${page.path}` : ""}${keptQuery(search)}`;
 }
 
+// The history state the toolbar's Export link pushes: the page it was opened from and that page's query, so Back on
+// the export page knows where to go. Browsers keep `history.state` through a reload of the page.
+export const BACK_STATE = "haghs_back";
+
+export function backState(page, search) {
+  return { [BACK_STATE]: { page, search: String(search ?? "") } };
+}
+
+// Where Back on the export page leads. `pop`: the entry before this one in the browser history is the page it was
+// opened from (pushed by the shell, same entry), so Back goes there like the browser's or the app's back button and
+// the history stays as it was. Else (opened from a bookmark or a link, or another entry was picked meanwhile) `href`
+// replaces the export page: the page it was opened from for the current entry, the overview without one.
+export function backTarget(state, prefix, search, available) {
+  const origin = state?.[BACK_STATE];
+  const known = typeof origin?.page === "string" && origin.page !== "export" && available.includes(origin.page);
+  const page = known ? origin.page : "overview";
+  return { href: pageHref(prefix, page, search), pop: known && sameEntryUrl(origin.search, search) };
+}
+
+// The history state without the Back origin (what an entry keeps when Back replaces it), null when nothing is left.
+export function withoutBackState(state) {
+  if (!state || typeof state !== "object") return null;
+  const rest = { ...state };
+  delete rest[BACK_STATE];
+  return Object.keys(rest).length ? rest : null;
+}
+
 // The numbers on the tabs, from the snapshot (null until it is read).
 export function tabCounts(snapshot) {
   if (!snapshot || typeof snapshot !== "object") return { zombies: null, excluded: null };

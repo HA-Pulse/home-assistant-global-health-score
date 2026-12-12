@@ -615,6 +615,33 @@ Files changed: `custom_components/haghs/panel/frontend/info.js` (new),
 `tests/js/panel-q2-fixtures.mjs` (new, shared test scaffolding),
 `docs/panel.md`, `CHANGELOG.md`.
 
+### Panel export: Copy on iPhone and in the companion app, Back, CSV rows
+
+Scores, attributes, the report format and rights stay as they are. Without
+the clipboard API (Home Assistant over plain HTTP, the companion app's web
+view) Copy now focuses a hidden read-only field (16px, so iOS does not zoom),
+selects its whole text with `setSelectionRange` and copies, then tries a
+Range selection if the browser refuses; focus and scroll position come back.
+If both fail, the card shows the whole file in a text field with
+**Select all** to copy it by hand; redraws leave that field in place, so its
+scroll position and selection stay. **Back** on the export page leads to the
+page it was opened from, the same step as the browser's or the app's back
+button. The CSV preview hint says "rows" and counts rows (a name with a line
+break is one row, as in a spreadsheet); the report's still says "lines". The
+docs say that the fixed English words of the report body are machine format.
+Files changed: `custom_components/haghs/panel/frontend/pages/export.js`,
+`custom_components/haghs/panel/frontend/pages/export-model.js`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/router.js`,
+`custom_components/haghs/panel/frontend/dom.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`,
+`tests/js/panel-q7-copy.test.mjs` (new), `tests/js/panel-q7-page.test.mjs`
+(new), `tests/js/panel-q7-keep.test.mjs` (new),
+`tests/js/panel-q2-fixtures.mjs`, `tests/js/panel-q2-round2.test.mjs`, `docs/panel.md`,
+`CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with
