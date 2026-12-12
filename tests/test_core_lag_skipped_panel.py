@@ -37,6 +37,9 @@ SKIPPED_ROW = {
     "would_count": True,
     "set_by": "home_assistant",
     "undo": {"kind": "more_info", "entity_id": CORE},
+    # The two search fields every exclusion row carries since #290 (none set for this row).
+    "device_name": None,
+    "integration": None,
 }
 
 
