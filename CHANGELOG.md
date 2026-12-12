@@ -553,6 +553,20 @@ Files changed: `custom_components/haghs/coordinator.py`,
 `tests/test_core_lag_skipped_panel.py` (new),
 `tests/js/core-lag-skipped.test.mjs` (new), `CHANGELOG.md`.
 
+### Panel settings: typing, errors and the gear note
+
+Text typed while a save is running stays in its field when the save ends; an
+error of a save that did not go through (a failed command, a failure on the
+page) goes away with the next successful save; `haghs/options/set` names the
+field when only one item of a list is refused instead of `base`; the note at
+the top names the gear only for a loaded entry; the extra "Current value: …
+(not in the list)" entry of a choice cannot be picked and is never sent.
+Saved values, scores and the options form stay as they are.
+Files changed: `custom_components/haghs/panel/options_api.py`,
+`custom_components/haghs/panel/frontend/pages/settings.js`, `docs/panel.md`,
+`tests/test_panel_q6_options.py` (new),
+`tests/js/panel-q6-settings.test.mjs` (new), `CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with
