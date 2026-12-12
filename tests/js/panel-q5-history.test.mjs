@@ -26,6 +26,11 @@ const move = (t, from, to, kind = "move", reasons = [{ source: "zombies", before
 const point = (t, global) => ({ t: iso(t), global, hardware: 100, application: global });
 
 // A long history: 40 days of points and moves, a restart, actions.
+// The fixture moved to the present by whole days, so each entry keeps its time of day (UTC) and the day headers do not
+// depend on the hour the tests run; the newest entry is at most a day old.
+const SHIFT = Math.floor((Date.now() - NOW) / DAY) * DAY;
+const shifted = (time) => time + SHIFT;
+
 function longHistory() {
   const points = [point(NOW - 40 * DAY, 90)];
   const moves = [];
@@ -299,9 +304,9 @@ async function renderPage(days, payload) {
 
 test("the page: views, a described chart, day headers, and a click on a point jumps to its entry", async () => {
   const history = longHistory();
-  history.moves = history.moves.map((m) => ({ ...m, t: iso(Date.now() - (NOW - Date.parse(m.t))) }));
-  history.points = history.points.map((p) => ({ ...p, t: iso(Date.now() - (NOW - Date.parse(p.t))) }));
-  history.actions = history.actions.map((a) => ({ ...a, ts: iso(Date.now() - (NOW - Date.parse(a.ts))) }));
+  history.moves = history.moves.map((m) => ({ ...m, t: iso(shifted(Date.parse(m.t))) }));
+  history.points = history.points.map((p) => ({ ...p, t: iso(shifted(Date.parse(p.t))) }));
+  history.actions = history.actions.map((a) => ({ ...a, ts: iso(shifted(Date.parse(a.ts))) }));
   const { root } = await renderPage(7, history);
   const buttons = all(root, (node) => node.dataset.focusKey?.startsWith("range-"));
   assert.deepEqual(buttons.map((node) => [node.dataset.focusKey, node.attributes["aria-pressed"]]), [
@@ -339,8 +344,8 @@ test("the page: views, a described chart, day headers, and a click on a point ju
 
 test("the page: the year view jumps to the day header; the 24-hour view reads the week", async () => {
   const history = longHistory();
-  history.moves = history.moves.map((m) => ({ ...m, t: iso(Date.now() - (NOW - Date.parse(m.t))) }));
-  history.points = history.points.map((p) => ({ ...p, t: iso(Date.now() - (NOW - Date.parse(p.t))) }));
+  history.moves = history.moves.map((m) => ({ ...m, t: iso(shifted(Date.parse(m.t))) }));
+  history.points = history.points.map((p) => ({ ...p, t: iso(shifted(Date.parse(p.t))) }));
   const { root } = await renderPage(365, history);
   const points = all(root, (node) => node.attributes.role === "button");
   const last = points.at(-1);
