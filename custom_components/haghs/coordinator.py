@@ -692,6 +692,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Counts every new result, so an open panel knows when to read again; and when it was computed.
         self.result_rev = 0
         self.result_at: datetime | None = None
+        # When the cycle of the last complete result started (the panel history matches actions from there).
+        self.result_started_at: datetime | None = None
+        self._attempt_started_at: datetime | None = None
         # The hardware pillar of the result before it is rounded down for the attribute (the panel's formula line).
         self.result_hardware = 100.0
         # When "no backup detected" was first seen (#254), per entry and kept across reloads and restarts.
@@ -839,6 +842,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         traceback so silent stalls become diagnosable.
         """
         self._pillar_fallbacks.clear()
+        self._attempt_started_at = dt_util.utcnow()
         try:
             self._apply_conditional_labels()
             return await self._async_update_data_inner()
@@ -964,6 +968,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.result_hardware = hw.hardware_score
         self.result_rev += 1
         self.result_at = dt_util.utcnow()
+        self.result_started_at = self._attempt_started_at
         return result
 
     def _stale_attributes(self, stale: _StaleResult) -> dict[str, Any]:

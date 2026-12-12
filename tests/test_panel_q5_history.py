@@ -59,6 +59,10 @@ def summary(found: EntryHistory) -> list[tuple[str, str, int, int, list[str]]]:
     ]
 
 
+def started(found: Cycle, minutes: float) -> Cycle:
+    return replace(found, started=T0 + timedelta(minutes=minutes))
+
+
 def at(minutes: float) -> str:
     return (T0 + timedelta(minutes=minutes)).isoformat()
 
@@ -236,22 +240,23 @@ async def test_an_action_during_a_running_cycle_marks_its_move_once(
 ) -> None:
     """Ignore A at minute 1.5 while the cycle of minute 2 is computing (that cycle does not show it yet; with
     ``logged_late`` its record is not even in the log when that cycle ends). The next cycle shows the rise: "rise by
-    excluding". Ignore B after the cycle of minute 3 marks the rise of minute 4 and no later one: an action that came
-    with a recorded move never marks another (RED on dev: the window started at the last result, after A;
+    excluding". Ignore B, logged while the cycle of minute 4 computes, marks its rise and not the next one: an action
+    that came with a recorded move never marks another (RED on dev: the window started at the last result, after A;
     /code-review 704e4b7 and 44f6e54)."""
     found = await fresh(hass)
     first = {"id": "a", "ts": at(1.5), "action": "ignore", "target": "sensor.x", "result": "ok"}
-    second = {"id": "b", "ts": at(3.5), "action": "ignore", "target": "sensor.y", "result": "ok"}
+    second = {"id": "b", "ts": at(3.9), "action": "ignore", "target": "sensor.y", "result": "ok"}
     log: list[dict[str, Any]] = []
     hass.data[DATA_ACTION_LOGS] = {ENTRY: Mock(entries=Mock(return_value=log))}
     coord = Mock(result_rev=0)
+    # Each cycle starts 0.2 min before its result, the one of minute 2 at 1.2 (before A).
     steps = [
-        (cycle(0, 86, {}), []),
-        (cycle(1, 86, {}), []),
-        (cycle(2, 86, {}), [] if logged_late else [first]),
-        (cycle(3, 90, {}), [first]),
-        (cycle(4, 93, {}), [first, second]),
-        (cycle(5, 97, {}), [first, second]),
+        (started(cycle(0, 86, {}), -0.2), []),
+        (started(cycle(1, 86, {}), 0.8), []),
+        (started(cycle(2, 86, {}), 1.2), [] if logged_late else [first]),
+        (started(cycle(3, 90, {}), 2.8), [first]),
+        (started(cycle(4, 93, {}), 3.8), [first, second]),
+        (started(cycle(5, 97, {}), 4.8), [first, second]),
     ]
     with (
         patch.object(history, "settling_of", Mock(return_value=SETTLED)),

@@ -34,15 +34,24 @@ function time(value) {
 
 // --- Dates in Home Assistant's time zone (the browser's when it is unknown) -----------------------------------------
 
+// One formatter per locale, time zone and options: building one is costly, a year view needs thousands of dates.
+const FORMATTERS = new Map();
+
 function formatter(locale, timeZone, options) {
+  const cacheKey = `${locale || "en"}|${timeZone ?? ""}|${JSON.stringify(options)}`;
+  let found = FORMATTERS.get(cacheKey);
+  if (found) return found;
   for (const zone of [timeZone, undefined]) {
     try {
-      return new Intl.DateTimeFormat(locale || "en", { ...options, timeZone: zone });
+      found = new Intl.DateTimeFormat(locale || "en", { ...options, timeZone: zone });
+      break;
     } catch {
       // an unknown time zone or locale: the browser's
     }
   }
-  return new Intl.DateTimeFormat("en", options);
+  found ??= new Intl.DateTimeFormat("en", options);
+  FORMATTERS.set(cacheKey, found);
+  return found;
 }
 
 // The calendar day of an instant: "YYYY-MM-DD" and a running day number (days since 1970-01-01 of that date).
@@ -164,7 +173,9 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
   const xDay = (t) => left + (dayOf(Math.min(Math.max(t, start), now), timeZone).n - firstDay + 0.5) * slotWidth;
   const x = daily ? xDay : xTime;
 
-  const dayAggs = daily ? aggregate(pts, firstDay, slots, timeZone) : [];
+  const dayAggs = daily && slots >= 1 ? aggregate(pts, firstDay, slots, timeZone) : [];
+  // Every point lies after today (a clock or time zone ahead of this browser): nothing to draw per day.
+  if (daily && dayAggs.length === 0) return { empty: true, width, height };
   const values = daily ? dayAggs.flatMap((day) => [day.low, day.high]) : pts.map((point) => point.v);
   const axis = yAxis(values);
   const y = (v) => bottom - ((v - axis.low) / (axis.high - axis.low)) * (bottom - top);
@@ -197,8 +208,15 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
   // arrow keys walk in time.
   const points = [];
   if (daily) {
+    // Each move's day once (not once per day slot): a year of 500 moves stays linear.
+    const byDay = new Map();
+    for (const move of moves) {
+      const key = dayOf(move.at, timeZone).key;
+      if (!byDay.has(key)) byDay.set(key, []);
+      byDay.get(key).push(move);
+    }
     for (const day of dayAggs) {
-      const inDay = moves.filter((move) => dayOf(move.at, timeZone).key === day.key);
+      const inDay = byDay.get(day.key) ?? [];
       if (inDay.length === 0) continue;
       points.push({
         key: `day:${day.key}`,
@@ -208,7 +226,8 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
         y: y(day.close),
         label: format(texts, "panel_history_point_day", {
           date: keyLabel(day.key, locale, { year: crossesYear }),
-          close: day.close, low: day.low, high: day.high, moves: inDay.length,
+          // Restarts are no moves (as in the summary); a day with only a restart says "moves: 0".
+          close: day.close, low: day.low, high: day.high, moves: inDay.filter((move) => move.kind !== "restart").length,
         }),
       });
     }

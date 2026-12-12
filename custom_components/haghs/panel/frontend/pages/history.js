@@ -53,7 +53,7 @@ export function render(ctx) {
   const chart = chartView(slot.payload, state.days, now, ctx.texts, {
     width: ctx.narrow ? 360 : 700, height: ctx.narrow ? 180 : 190, locale: locale(ctx), timeZone,
   });
-  if (!chart.empty) card.append(chartNode(chart, ctx.t("panel_history_title")), legend(ctx, chart));
+  if (!chart.empty) card.append(chartNode(chart, ctx.t("panel_history_title"), state), legend(ctx, chart));
   const rows = moveRows(viewPayload(slot.payload, state.days, now), ctx.texts, locale(ctx), timeZone);
   if (rows.length === 0) {
     card.append(el("div", "clear", ctx.t("panel_history_empty")));
@@ -111,7 +111,7 @@ function errorBox(ctx, slot) {
 
 let chartCount = 0;
 
-function chartNode(chart, label) {
+function chartNode(chart, label, state) {
   const box = el("div", chart.daily ? "chart daily" : "chart");
   const id = `hg-chart-${chartCount += 1}`;
   const summary = el("p", "sr-only", chart.summary);
@@ -142,18 +142,25 @@ function chartNode(chart, label) {
     mark.append(titleOf(action.label));
     svg.append(mark);
   }
-  svg.append(pointsNode(chart.points));
+  svg.append(pointsNode(chart.points, state));
   box.append(svg, summary);
   return box;
 }
 
-// The points: one tab stop (the newest point), the arrow keys move between them, Enter, Space or a click jumps to the
-// entry in the list. A point shows only under the pointer or with the focus (the line is a step line, not dots).
-function pointsNode(points) {
+// The points: one tab stop (the newest point, or the one last clicked or reached with the keys while it is still
+// drawn: `state.point` keeps it across redraws), the arrow keys move between them, Enter, Space or a click jumps to
+// the entry in the list. A point shows only under the pointer or with the focus (the line is a step line, not dots).
+function pointsNode(points, state) {
   const group = svgEl("g", { class: "pts" });
+  const kept = points.findIndex((point) => point.key === state?.point);
+  const stop = kept >= 0 ? kept : points.length - 1;
+  const move = (to) => {
+    for (const [at, other] of nodes.entries()) other.setAttribute("tabindex", at === to ? "0" : "-1");
+    if (state) state.point = points[to].key;
+  };
   const nodes = points.map((point, index) => {
     const node = svgEl("g", {
-      class: point.restart ? "pt restart" : "pt", role: "button", tabindex: index === points.length - 1 ? "0" : "-1",
+      class: point.restart ? "pt restart" : "pt", role: "button", tabindex: index === stop ? "0" : "-1",
       "aria-label": point.label,
     });
     node.dataset.focusKey = `pt-${point.key}`;
@@ -162,7 +169,10 @@ function pointsNode(points) {
       svgEl("circle", { class: "ring", cx: point.x, cy: point.y, r: 4.5 }),
       titleOf(point.label),
     );
-    node.addEventListener("click", () => jump(node, point));
+    node.addEventListener("click", () => {
+      move(index);
+      jump(node, point);
+    });
     node.addEventListener("keydown", (event) => {
       const moves = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
       let next = null;
@@ -176,8 +186,7 @@ function pointsNode(points) {
       } else return;
       event.preventDefault();
       if (next < 0 || next >= nodes.length) return;
-      node.setAttribute("tabindex", "-1");
-      nodes[next].setAttribute("tabindex", "0");
+      move(next);
       nodes[next].focus();
     });
     return node;

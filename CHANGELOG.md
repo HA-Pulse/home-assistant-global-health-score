@@ -888,7 +888,9 @@ history records and how the History page draws it change. A move caused only by
 CPU, RAM or I/O is recorded once it held for longer than 10 minutes (a flip back
 records nothing, a restart drops a waiting one), so a busy host no longer fills
 the 500 moves in hours; everything else is recorded at once. An Ignore or Disable
-that ran during a calculation now marks its rise, and a rise because Home
+marks the first calculation that ends after it (one taken while a calculation
+was running marks the next one; the coordinator now notes when its cycle
+started), and a rise because Home
 Assistant or an integration disabled a device is a normal move instead of "rise
 by excluding". The page has 24 h, 7 d, 30 d and 1 y (daily band and end-of-day
 line for 30 d and 1 y), starts a short history at its first point ("History
@@ -897,6 +899,7 @@ the year across a year boundary, has no glow, jumps from a point to its list
 entry (also by keyboard), groups the moves by day (#290) and titles a move
 without reasons "Score changed".
 Files changed: `custom_components/haghs/panel/history.py`,
+`custom_components/haghs/coordinator.py`,
 `custom_components/haghs/panel/frontend/history-chart.js` (new),
 `custom_components/haghs/panel/frontend/history-model.js`,
 `custom_components/haghs/panel/frontend/pages/history.js`,
@@ -904,7 +907,8 @@ Files changed: `custom_components/haghs/panel/history.py`,
 `custom_components/haghs/panel/frontend/texts.js`,
 `custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
 `docs/panel.md`, `CHANGELOG.md`, `tests/test_panel_q5_history.py` (new),
-`tests/js/panel-q5-history.test.mjs` (new).
+`tests/test_panel_q5_history_r1.py` (new), `tests/js/panel-q5-history.test.mjs` (new),
+`tests/js/panel-q5-history-r1.test.mjs` (new).
 
 ## v2.5.0 - 2026-12-03
 
