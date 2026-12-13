@@ -863,6 +863,8 @@ Files changed: `custom_components/haghs/const.py`,
 `docs/faq.md`, `docs/cards.md`, `docs/cards/lite.yaml`,
 `README.md` (one example), `tests/test_q9_texts.py` (new),
 `tests/test_q9_recommendation_keys.py` (new), `tests/js/panel-q9.test.mjs` (new),
+`tests/js/panel-q9-fixtures.mjs` (new, the overview's test document and context, shared
+with `tests/js/panel-q4-lists.test.mjs`),
 existing tests and pinned data with the new wording, the new attribute and the
 key filter of the cards (`tests/js/displays.test.mjs`, `tests/js/shell-pages.test.mjs`,
 `tests/test_backup_health_cards.py`, `tests/test_backup_health_v26.py`,
@@ -902,7 +904,8 @@ only: on a dashboard for other users, show the card only to administrators with
 Home Assistant's "User" condition (see `docs/cards.md`). Scores and attributes
 stay as they are.
 Files changed: `docs/cards/lite.yaml`, `docs/cards/pro.yaml` (deleted),
-`docs/images/dashboard-pro.png` (deleted), `docs/cards.md`, `docs/panel.md`,
+`docs/images/dashboard-pro.png` (deleted), `docs/images/dashboard-lite.png` (new
+screenshot of v1.5), `docs/cards.md`, `docs/panel.md`,
 `docs/faq.md`, `docs/attributes.md` (prose), `README.md`, `CONTRIBUTING.md`,
 `custom_components/haghs/panel/frontend/overview-lists.js` and
 `custom_components/haghs/panel/frontend/pages/overview.js` (comments only),

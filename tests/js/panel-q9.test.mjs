@@ -12,7 +12,8 @@ import { helpModel } from "../../custom_components/haghs/panel/frontend/displays
 import { render } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
 import { STYLES } from "../../custom_components/haghs/panel/frontend/styles.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { format, statusWordColor } from "../../custom_components/haghs/panel/frontend/view-model.js";
+import { statusWordColor } from "../../custom_components/haghs/panel/frontend/view-model.js";
+import { overviewContext, withDocument } from "./panel-q9-fixtures.mjs";
 
 const IRREVERSIBLE = readFileSync(
   new URL("../../custom_components/haghs/panel/frontend/row-actions-irreversible.js", import.meta.url), "utf8");
@@ -77,70 +78,6 @@ test("no panel text carries an emoji or a check mark; 'saved' stands alone", () 
 
 // --- The overview --------------------------------------------------------------------------------------------------
 
-class FakeNode {
-  constructor(tag) {
-    this.tag = tag;
-    this.children = [];
-    this.attributes = {};
-    this.dataset = {};
-    this.style = { props: {}, setProperty(name, value) { this.props[name] = value; } };
-    this.listeners = {};
-    this.className = "";
-    this.open = false;
-    this._text = "";
-    const classes = new Set();
-    this.classList = {
-      add: (name) => classes.add(name),
-      remove: (name) => classes.delete(name),
-      contains: (name) => classes.has(name),
-      toggle: (name, on = !classes.has(name)) => (on ? classes.add(name) : classes.delete(name), on),
-    };
-  }
-
-  get textContent() {
-    return this._text + this.children.map((child) => child.textContent).join("");
-  }
-
-  set textContent(value) {
-    this.children = [];
-    this._text = String(value);
-  }
-
-  get lastChild() {
-    return this.children.at(-1);
-  }
-
-  append(...nodes) {
-    this.children.push(...nodes.map((node) => (typeof node === "string" ? Object.assign(new FakeNode("#text"), { _text: node }) : node)));
-  }
-
-  setAttribute(name, value) {
-    this.attributes[name] = value;
-  }
-
-  addEventListener(name, fn) {
-    this.listeners[name] = fn;
-  }
-
-  find(predicate) {
-    return [...(predicate(this) ? [this] : []), ...this.children.flatMap((child) => child.find(predicate))];
-  }
-}
-
-function withDocument(fn) {
-  const previous = globalThis.document;
-  globalThis.document = {
-    createElement: (tag) => new FakeNode(tag),
-    createElementNS: (ns, tag) => new FakeNode(tag),
-    createTextNode: (text) => Object.assign(new FakeNode("#text"), { _text: text }),
-  };
-  try {
-    return fn();
-  } finally {
-    globalThis.document = previous;
-  }
-}
-
 // An overview with one deduction (updates) in "What helps most" and no note without points.
 function overview(score) {
   const attributes = {
@@ -149,13 +86,9 @@ function overview(score) {
     update_count: 1, pillar_fallback_count: 0, pillar_fallbacks: [], conditional_ignore_active: false,
     recommendations: "Maintenance: 1 update pending.",
   };
-  const ctx = {
-    hass: { locale: { language: "en" }, states: {}, async callWS() { return { resources: {} }; } },
-    texts: EN,
-    t: (key, values) => format(EN, key, values),
-    state: {},
-    entry: { entry_id: "entry" },
-    stateObj: { entity_id: "sensor.system_ha_global_health_score", state: String(score), attributes },
+  const ctx = overviewContext({
+    state: String(score),
+    attributes,
     snapshot: {
       rev: 1, complete: true, scores: { global: score }, coverage: [], updates: [], zombies: { groups: { integration: [] } },
       gains: {
@@ -164,10 +97,7 @@ function overview(score) {
         held: [],
       },
     },
-    link: (className, href, text) => Object.assign(new FakeNode("a"), { className: className ?? "", href, _text: text ?? "" }),
-    href: (page) => `/haghs/${page}?entry=entry`,
-    redraw: () => {},
-  };
+  });
   return withDocument(() => render(ctx));
 }
 

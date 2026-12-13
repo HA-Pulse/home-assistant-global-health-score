@@ -301,9 +301,26 @@ function advisorCard(ctx, model, state, helped = false, lists = null) {
     for (const row of model.advisor) list.append(advisorRow(ctx, row, rowKind(row, model.band), false, lists));
     card.append(list);
   }
+  appendNotes(ctx, card, model, helped, lists);
+  const recorder = recorderLine(lists?.attributes, ctx.texts);
+  if (recorder) {
+    card.append(el("div", "section-label", ctx.t("panel_cap_recorder")));
+    card.append(el("div", "note recorder", recorder));
+  }
+  if (model.sensorText.length) card.append(sensorTextDetails(ctx, model, state));
+  const foot = el("div", "foot");
+  const sensor = el("span");
+  sensor.append(el("span", "dot"), document.createTextNode(model.entityId));
+  foot.append(sensor);
+  card.append(foot);
+  return card;
+}
+
+// The advisor's notes without points, with the conditional-ignore note when it applies. 3-8: with "What helps most"
+// the card is titled "// notes without points"; without notes it says so.
+function appendNotes(ctx, card, model, helped, lists) {
   const conditional = conditionalNote(lists?.attributes, ctx.texts);
   const notes = conditional ? [...model.notes, { ...conditional, href: ctx.href("excluded") }] : model.notes;
-  // 3-8: with "What helps most" the card is titled "// notes without points"; without notes it says so.
   if (helped && notes.length === 0) card.append(el("div", "clear", ctx.t("panel_no_notes")));
   if (notes.length) {
     if (!helped) card.append(el("div", "section-label", ctx.t("panel_cap_notes")));
@@ -311,29 +328,20 @@ function advisorCard(ctx, model, state, helped = false, lists = null) {
     for (const row of notes) list.append(advisorRow(ctx, row, "info", true, lists));
     card.append(list);
   }
-  const recorder = recorderLine(lists?.attributes, ctx.texts);
-  if (recorder) {
-    card.append(el("div", "section-label", ctx.t("panel_cap_recorder")));
-    card.append(el("div", "note recorder", recorder));
-  }
-  if (model.sensorText.length) {
-    const details = el("details");
-    details.open = state.sensorTextOpen === true; // stays open across redraws
-    details.addEventListener("toggle", () => {
-      state.sensorTextOpen = details.open;
-    });
-    const summary = el("summary", null, ctx.t("panel_sensor_text"));
-    summary.dataset.focusKey = "sensor-text";
-    details.append(summary);
-    for (const line of model.sensorText) details.append(el("p", null, line));
-    card.append(details);
-  }
-  const foot = el("div", "foot");
-  const sensor = el("span");
-  sensor.append(el("span", "dot"), document.createTextNode(model.entityId));
-  foot.append(sensor);
-  card.append(foot);
-  return card;
+}
+
+// The sensor's recommendation lines, folded under "Recommendations"; open or closed stays across redraws.
+function sensorTextDetails(ctx, model, state) {
+  const details = el("details");
+  details.open = state.sensorTextOpen === true;
+  details.addEventListener("toggle", () => {
+    state.sensorTextOpen = details.open;
+  });
+  const summary = el("summary", null, ctx.t("panel_sensor_text"));
+  summary.dataset.focusKey = "sensor-text";
+  details.append(summary);
+  for (const line of model.sensorText) details.append(el("p", null, line));
+  return details;
 }
 
 // --- What helps most (SPEC item 1) -------------------------------------------------------------------------------
