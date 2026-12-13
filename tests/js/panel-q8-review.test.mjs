@@ -372,3 +372,26 @@ test("a refusal with a code without its own text reads as the general error, nev
     }
   });
 });
+
+test("a bulk Delete with nothing eligible shows the nothing text and the skipped rows, and closes", async () => {
+  await withDom(async (doc) => {
+    const ids = ["sensor.one", "sensor.two", "sensor.three"];
+    const preview = bulkPreview("delete_entity", {
+      skipped: ids.map((id) => ({ entity_id: id, name: id, code: "not_removable", reason: null })),
+    });
+    const ctx = { ...routedCtx(preview), subscribe: mock.fn() };
+    const running = Bulk.runBulk(ctx, { action: "delete_entity", targets: ids });
+    await settle();
+    const root = openDialogRoot(doc);
+    assert.equal(byTag(root, "h2")[0].textContent, EN.panel_bulk_action_delete);
+    assert.match(root.textContent, /Nothing in the selection can be changed right now\./);
+    assert.match(root.textContent, /Skipped \(3\)/);
+    const rows = byTag(root, "li");
+    assert.equal(rows.length, 3);
+    for (const row of rows) assert.ok(row.textContent.includes(EN.panel_error_not_removable), row.textContent);
+    await buttonOf(root, EN.panel_close).click();
+    assert.equal(await running, null);
+    assert.equal(openDialogRoot(doc), null);
+    assert.equal(ctx.subscribe.mock.callCount(), 0);
+  });
+});

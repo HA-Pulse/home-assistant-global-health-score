@@ -414,7 +414,8 @@ export async function runBulk(ctx, { action, targets = null, undoOfBulk = null, 
   }
   const handle = openBulkDialog("", options);
   if (preview.eligible.length === 0) {
-    const content = previewContent(preview, t);
+    // Only the skipped rows are shown; the delete has no confirm text of its own here (as confirmDelete).
+    const content = previewContent(action === "delete_entity" ? { ...preview, action: "disable" } : preview, t);
     handle.heading.textContent = t(ACTION_LABEL[action]);
     handle.body.replaceChildren(...[handle.node("p", null, t("panel_bulk_nothing")), skippedNode(handle, content)]
       .filter(Boolean));
