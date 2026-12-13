@@ -251,11 +251,11 @@ function listNode(ctx, source, lists) {
   return details;
 }
 
-function advisorRow(ctx, row, kind, note = false, lists = null) {
-  const className = note ? "row note" : "row";
-  // A skipped Core version (C-2) opens the Core update entity's dialog, where the skip shows and can be cleared.
+// The clickable part of an advisor row: a skipped Core version (C-2) opens the Core update entity's dialog, where the
+// skip shows and can be cleared; Q4c: repairs, updates and the device notes open their list page, which links on into
+// Home Assistant; anything else follows its own link (or is plain text).
+function advisorRowNode(ctx, row, className, note) {
   const entityId = row.moreInfo ? skippedCoreEntity(ctx.snapshot) : null;
-  // Q4c: repairs, updates and the device notes open their list page, which links on into Home Assistant.
   const listHref = entityId ? null : listPageHref(ctx, row.source);
   const href = listHref ?? row.href;
   let node;
@@ -263,6 +263,12 @@ function advisorRow(ctx, row, kind, note = false, lists = null) {
   else if (listHref) node = pageLink(ctx, className, listHref);
   else node = href ? ctx.link(className, href) : el("div", className);
   if (href) node.dataset.focusKey = `${note ? "note" : "row"}-${row.source}`;
+  return node;
+}
+
+function advisorRow(ctx, row, kind, note = false, lists = null) {
+  const className = note ? "row note" : "row";
+  const node = advisorRowNode(ctx, row, className, note);
   const badge = el("span", `ic ${kind}`);
   badge.append(icon(KIND_ICON[kind] ?? SOURCE_ICON[row.source] ?? "alert"));
   const text = el("span", "txt");

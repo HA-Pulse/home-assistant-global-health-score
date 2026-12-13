@@ -15,7 +15,8 @@ export function resetIssueTexts() {
 // calls `redraw` with the answer. A failed request is forgotten (the fallback titles show), so the next drawing asks
 // again; a failure does not redraw by itself, so nothing asks in a loop.
 export function issueTexts(hass, language, domains, redraw) {
-  const list = [...new Set((domains ?? []).filter((domain) => typeof domain === "string" && domain))].sort();
+  const list = [...new Set((domains ?? []).filter((domain) => typeof domain === "string" && domain))]
+    .sort((a, b) => a.localeCompare(b));
   if (list.length === 0) return {};
   const lang = language || "en";
   const key = `${lang}\n${list.join(",")}`;

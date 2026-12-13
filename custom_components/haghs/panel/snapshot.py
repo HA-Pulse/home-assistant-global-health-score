@@ -600,20 +600,24 @@ def repairs(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str,
     return {"total": total, "items": items, "truncated": total > len(items)}
 
 
+def _device_area_id(hass: HomeAssistant, device: dr.DeviceEntry | None) -> str | None:
+    """The device's area as Home Assistant shows it (its effective area where HA has that helper)."""
+    if device is None:
+        return None
+    effective_area = getattr(dr, "async_get_effective_area_id", None)
+    return effective_area(hass, device) if effective_area is not None else device.area_id
+
+
 def _device_rows(hass: HomeAssistant, data: dict[str, Any], kind: str) -> dict[str, Any]:
     """One device check's list (`<kind>_device_ids`, capped by the coordinator, in its order) with the name Home
     Assistant shows now (else the cycle's) and the area; ``total`` is the check's full count."""
     dev_reg = dr.async_get(hass)
     area_reg = ar.async_get(hass)
     names = data.get(f"{kind}_devices") or []
-    effective_area = getattr(dr, "async_get_effective_area_id", None)
     items: list[dict[str, Any]] = []
     for index, device_id in enumerate(data.get(f"{kind}_device_ids") or []):
         device = dev_reg.async_get(device_id)
-        if device is not None and effective_area is not None:
-            area_id = effective_area(hass, device)
-        else:
-            area_id = device.area_id if device is not None else None
+        area_id = _device_area_id(hass, device)
         area = area_reg.async_get_area(area_id) if area_id else None
         cycle_name = names[index] if index < len(names) else None
         items.append(

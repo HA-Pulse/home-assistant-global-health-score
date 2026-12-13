@@ -61,7 +61,7 @@ export function q4cSnapshot({ repairs = REPAIRS, devices = DEVICES, updates = nu
 export function listCtx(snapshot, { state = {}, states = {}, callWS = null } = {}) {
   const ctx = pageCtx(snapshot, state);
   ctx.search = "?entry=e1";
-  ctx.href = (page) => `/haghs${page === "overview" ? "" : `/${page}`}?entry=e1`;
+  ctx.href = (page) => (page === "overview" ? "/haghs?entry=e1" : "/haghs/" + page + "?entry=e1");
   ctx.back = { href: "/haghs?entry=e1", follow: mock.fn() };
   ctx.link = (className, href, label, historyState = null) => {
     const node = document.createElement("a");
