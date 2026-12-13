@@ -51,6 +51,7 @@ ADDED_LATER = (
         "empty_device_ids",
         "cpu_ram_source",
         "rec_cpu_ram_unmeasured",
+        "recommendation_keys",
     }
 )
 DEV_RESULTS = {
@@ -84,9 +85,9 @@ DEV_RESULTS = {
         "rec_update_failed": False,
         "rec_updates_pending": False,
         "rec_zombie": True,
-        "recommendations": "🧟 Hygiene: 3 zombies detected. Check before deleting: unavailable is "
+        "recommendations": "Hygiene: 3 zombies detected. Check before deleting: unavailable is "
         "not the same as unused.\n"
-        "🔧 Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / "
+        "Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / "
         "no entity filter).",
         "recorder_filter_active": False,
         "recorder_keep_days": None,
@@ -137,11 +138,11 @@ DEV_RESULTS = {
         "rec_update_failed": False,
         "rec_updates_pending": False,
         "rec_zombie": True,
-        "recommendations": "🧟 Hygiene: 108 zombies detected. Check before deleting: unavailable is "
+        "recommendations": "Hygiene: 108 zombies detected. Check before deleting: unavailable is "
         "not the same as unused.\n"
-        "🔧 Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / "
+        "Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / "
         "no entity filter).\n"
-        "🔌 Devices: 1 device with all monitored entities unavailable past the "
+        "Devices: 1 device with all monitored entities unavailable past the "
         "grace period.",
         "recorder_filter_active": False,
         "recorder_keep_days": None,
@@ -335,6 +336,10 @@ async def test_score_and_existing_attributes_are_unchanged(hass: HomeAssistant, 
     assert {key: result[key] for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
     # 100 - 20 (zombie cap) = the pinned application score of 80.
     assert result["score_deductions"] == [deduction("zombies", "application", -20, 3 + extra)]
+    # recommendation_keys (Q9): one key per pinned recommendation line, in order.
+    assert result["recommendation_keys"] == ["rec_zombies", "rec_config_audit"] + (
+        ["rec_dead_devices"] if extra else []
+    )
     added = {"zombie_since"} | ADDED_LATER
     assert {key: value for key, value in result.items() if key not in added} == DEV_RESULTS[extra]
 

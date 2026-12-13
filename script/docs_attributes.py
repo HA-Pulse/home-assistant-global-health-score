@@ -197,6 +197,10 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
         "string",
         "Advisor recommendations (CPU, RAM, I/O, disk, DB, power, updates, zombies, dead and empty devices, stale reporting, backup, core lag, integration health, config audit, repairs, calculation warnings)",
     ),
+    "recommendation_keys": (
+        "list",
+        'The template key of each line in `recommendations`, same order and same length (e.g. `["rec_updates_pending", "rec_zombies"]`); a counted line names its key without `_one`, the healthy line is `rec_all_clear`, calculation warnings are `rec_pillar_fallback` and `rec_update_failed`; empty only in the neutral first result. Lets cards and templates pick lines without parsing the translated text; $unrecorded',
+    ),
     "pillar_fallback_count": (
         "int",
         "Number of pillar calculations that failed or timed out during the current refresh attempt",

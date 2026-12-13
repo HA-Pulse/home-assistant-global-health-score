@@ -8,8 +8,8 @@ from homeassistant.core import HomeAssistant
 from tests.factories import patch_psi
 from tests.test_cards_v14_rendering import _attributes, _render, cards  # noqa: F401 - fixture
 
-NONE = "📊 CPU/RAM not measured (no PSI, no sensor selected); the hardware score uses the other components."
-PART = "📊 CPU/RAM partly measured (no PSI, one sensor missing); the hardware score uses the measured components."
+NONE = "CPU/RAM not measured (no PSI, no sensor selected); the hardware score uses the other components."
+PART = "CPU/RAM partly measured (no PSI, one sensor missing); the hardware score uses the measured components."
 CLASSIC = "Classic sensors (CPU + RAM + Disk)"
 PSI = "PSI active (CPU + RAM + Disk, I/O when the kernel provides it)"
 MEASURED = "hardware score uses the measured components"

@@ -117,13 +117,13 @@ def test_every_counted_recommendation_has_a_singular_form(language: str) -> None
             [
                 "Stale reporting: 1 watched entity has not reported for more than 24 h; application penalty 5 "
                 "points before the configuration bonus.",
-                "\N{PACKAGE} Maintenance: 1 update pending.",
-                "\N{ZOMBIE} Hygiene: 1 zombie detected. Check before deleting: unavailable is not the same as "
+                "Maintenance: 1 update pending.",
+                "Hygiene: 1 zombie detected. Check before deleting: unavailable is not the same as "
                 "unused.",
-                "\N{JIGSAW PUZZLE PIECE} Integrations: 1 integration entry failed to set up.",
-                "\N{HAMMER AND WRENCH}\N{VARIATION SELECTOR-16} Repairs: 1 open repair issue detected.",
-                "\N{ELECTRIC PLUG} Devices: 1 device with all monitored entities unavailable past the grace period.",
-                "\N{CARD INDEX DIVIDERS}\N{VARIATION SELECTOR-16} Devices: 1 device without any entity.",
+                "Integrations: 1 integration entry failed to set up.",
+                "Repairs: 1 open repair issue detected.",
+                "Devices: 1 device with all monitored entities unavailable past the grace period.",
+                "Devices: 1 device without any entity.",
             ],
         ),
         (
@@ -131,14 +131,13 @@ def test_every_counted_recommendation_has_a_singular_form(language: str) -> None
             [
                 "Stale reporting: 2 watched entities have not reported for more than 24 h; application penalty 10 "
                 "points before the configuration bonus.",
-                "\N{PACKAGE} Maintenance: 2 updates pending.",
-                "\N{ZOMBIE} Hygiene: 2 zombies detected. Check before deleting: unavailable is not the same as "
+                "Maintenance: 2 updates pending.",
+                "Hygiene: 2 zombies detected. Check before deleting: unavailable is not the same as "
                 "unused.",
-                "\N{JIGSAW PUZZLE PIECE} Integrations: 2 integration entries failed to set up.",
-                "\N{HAMMER AND WRENCH}\N{VARIATION SELECTOR-16} Repairs: 2 open repair issues detected.",
-                "\N{ELECTRIC PLUG} Devices: 2 devices with all monitored entities unavailable past the grace "
-                "period.",
-                "\N{CARD INDEX DIVIDERS}\N{VARIATION SELECTOR-16} Devices: 2 devices without any entity.",
+                "Integrations: 2 integration entries failed to set up.",
+                "Repairs: 2 open repair issues detected.",
+                "Devices: 2 devices with all monitored entities unavailable past the grace period.",
+                "Devices: 2 devices without any entity.",
             ],
         ),
     ],
@@ -172,18 +171,15 @@ async def test_german_singular_and_plural_come_from_the_translations(hass) -> No
     coord._rec_translations = await coord._async_load_rec_translations()
     one = coord._build_recommendations(_HardwareResult(), _counted_app(1))
     two = coord._build_recommendations(_HardwareResult(), _counted_app(2))
-    assert one[1] == "\N{PACKAGE} Wartung: 1 Update ausstehend."
-    assert two[1] == "\N{PACKAGE} Wartung: 2 Updates ausstehend."
-    assert (
-        one[3]
-        == "\N{JIGSAW PUZZLE PIECE} Integrationen: 1 Integrationseintrag konnte nicht eingerichtet werden."
-    )
+    assert one[1] == "Wartung: 1 Update ausstehend."
+    assert two[1] == "Wartung: 2 Updates ausstehend."
+    assert one[3] == "Integrationen: 1 Integrationseintrag konnte nicht eingerichtet werden."
     assert two[3] == (
-        "\N{JIGSAW PUZZLE PIECE} Integrationen: 2 Integrationseintr\N{LATIN SMALL LETTER A WITH DIAERESIS}ge "
+        "Integrationen: 2 Integrationseintr\N{LATIN SMALL LETTER A WITH DIAERESIS}ge "
         "konnten nicht eingerichtet werden."
     )
     assert one[6] == (
-        "\N{CARD INDEX DIVIDERS}\N{VARIATION SELECTOR-16} Ger\N{LATIN SMALL LETTER A WITH DIAERESIS}te: 1 "
+        "Ger\N{LATIN SMALL LETTER A WITH DIAERESIS}te: 1 "
         "Ger\N{LATIN SMALL LETTER A WITH DIAERESIS}t ohne jede Entit\N{LATIN SMALL LETTER A WITH DIAERESIS}t."
     )
 
@@ -194,7 +190,7 @@ def test_the_singular_falls_back_to_english_when_a_translation_lacks_it(hass) ->
     coord._rec_translations = {"rec_updates_pending": "Wartung: {count} Updates ausstehend."}
     app = _ApplicationResult(config_bonus=CONFIG_AUDIT_MAX_BONUS, update_count=1)
     assert coord._build_recommendations(_HardwareResult(), app) == [
-        "\N{PACKAGE} Maintenance: 1 update pending."
+        "Maintenance: 1 update pending."
     ]
 
 

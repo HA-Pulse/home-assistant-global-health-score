@@ -31,6 +31,7 @@ class HaghsSensor(CoordinatorEntity[HaghsDataUpdateCoordinator], SensorEntity): 
     # Capped lists and per-entity maps stay out of recorder history: together they can exceed
     # the recorder's 16 KB attribute limit, and HA then stores no attributes at all. Their counts
     # and breakdowns stay recorded; the current values stay in the state.
+    # recommendation_keys only mirrors the recorded recommendations text, so it stays out too.
     _unrecorded_attributes = frozenset(
         {
             "stale_candidates",
@@ -51,6 +52,7 @@ class HaghsSensor(CoordinatorEntity[HaghsDataUpdateCoordinator], SensorEntity): 
             "backup_missing_since",
             "backup_external_last_success",
             "backup_external_age_hours",
+            "recommendation_keys",
         }
     )
 
@@ -129,6 +131,7 @@ class HaghsSensor(CoordinatorEntity[HaghsDataUpdateCoordinator], SensorEntity): 
             "repairs": data["repairs"],
             "pending_updates": data["pending_updates"],
             "recommendations": data["recommendations"],
+            "recommendation_keys": data["recommendation_keys"],
             "pillar_fallback_count": data["pillar_fallback_count"],
             "pillar_fallbacks": data["pillar_fallbacks"],
             "update_cycle_failed": data["update_cycle_failed"],

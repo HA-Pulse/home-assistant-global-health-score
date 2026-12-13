@@ -13,8 +13,8 @@ from custom_components.haghs.const import REC_CPU_RAM_UNMEASURED, REC_TEMPLATES
 from tests.factories import patch_psi
 from tests.test_cards_v14_rendering import _attributes, _render, cards  # noqa: F401 - fixture
 
-LINE = REC_CPU_RAM_UNMEASURED.split(";")[0]  # "📊 Hardware: CPU and/or RAM are not measured (…)"
-STATUS = "📊 CPU/RAM not measured (no PSI, no sensor selected)"  # the Lite status line for `none`
+LINE = REC_CPU_RAM_UNMEASURED.split(";")[0]  # "Hardware: CPU and/or RAM are not measured (…)"
+STATUS = "CPU/RAM not measured (no PSI, no sensor selected)"  # the Lite status line for `none`
 
 
 async def test_both_cards_show_the_unmeasured_line(hass: HomeAssistant, cards) -> None:  # noqa: F811
@@ -48,6 +48,7 @@ async def test_null_source_shows_the_calculation_line_not_the_cpu_ram_line(
         pillar_fallbacks=["hardware"],
         rec_pillar_fallback=True,
         recommendations=fallback,
+        recommendation_keys=["rec_pillar_fallback"],
     )
     for name in ("Lite", "Pro"):
         rendered = _render(hass, cards[name], failed)

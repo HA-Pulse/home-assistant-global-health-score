@@ -445,7 +445,7 @@ async def test_143_dead_device_unknown_domain_hypotheses(
 def test_dead_device_recommendation_wording() -> None:
     """The English sources describe only monitored entities past grace."""
     expected = (
-        "🔌 Devices: {count} devices with all monitored entities unavailable past the grace period."
+        "Devices: {count} devices with all monitored entities unavailable past the grace period."
     )
     assert REC_DEAD_DEVICES == expected
     root = Path(__file__).parents[1] / "custom_components" / "haghs"

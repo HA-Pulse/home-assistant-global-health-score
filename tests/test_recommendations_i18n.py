@@ -55,7 +55,7 @@ def _app_with_full_bonus() -> _ApplicationResult:
     [
         (
             ("common", "rec_power_unstable"),
-            "⚠️ Power: Under-voltage detected: unstable power supply!",
+            "Power: Under-voltage detected: unstable power supply!",
         ),
         (
             ("config", "step", "user", "description"),
@@ -95,9 +95,7 @@ async def test_english_translations_mirror_const_templates(hass) -> None:
     assert loaded
     for key, template in REC_TEMPLATES.items():
         assert loaded[key] == template
-    assert loaded["rec_power_unstable"] == (
-        "⚠️ Power: Under-voltage detected: unstable power supply!"
-    )
+    assert loaded["rec_power_unstable"] == ("Power: Under-voltage detected: unstable power supply!")
 
 
 async def test_missing_language_falls_back_to_english(hass) -> None:
@@ -115,7 +113,7 @@ def test_lookup_miss_uses_const_default(hass) -> None:
     hw = _HardwareResult(p_power=1)
     assert coord._build_recommendations(hw, _app_with_full_bonus()) == [REC_POWER_UNSTABLE]
     assert coord._build_recommendations(hw, _app_with_full_bonus()) == [
-        "⚠️ Power: Under-voltage detected: unstable power supply!"
+        "Power: Under-voltage detected: unstable power supply!"
     ]
 
 
@@ -189,11 +187,11 @@ async def test_failure_translation_lookup_and_placeholders(hass, language):
 
 
 ZOMBIE_EN = (
-    "\U0001f9df Hygiene: {count} zombies detected. "
+    "Hygiene: {count} zombies detected. "
     "Check before deleting: unavailable is not the same as unused."
 )
 ZOMBIE_PT_BR = (
-    "\U0001f9df Higiene: {count} zumbis detectados. "
+    "Higiene: {count} zumbis detectados. "
     "Verifique antes de excluir: indisponível não significa sem uso."
 )
 

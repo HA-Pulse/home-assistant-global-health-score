@@ -13,8 +13,8 @@ from custom_components.haghs.const import DOMAIN, REC_BACKUP_NO_SCHEDULE, REC_BA
 from tests.test_cards_v14_rendering import _attributes, _render
 
 LINES = {
-    "not_configured": "💾 No automatic backup schedule",
-    "unknown": "💾 No successful automatic backup reported",
+    "not_configured": "No automatic backup schedule",
+    "unknown": "No successful automatic backup reported",
 }
 
 
@@ -44,7 +44,13 @@ async def test_unverified_line_names_the_case_and_links_the_backups_once(
 ) -> None:
     attrs, _ = await _attributes(hass)
     text = REC_BACKUP_NO_SCHEDULE if status == "not_configured" else REC_BACKUP_UNKNOWN
-    attrs.update(rec_backup_unverified=True, backup_status=status, recommendations=text)
+    key = "rec_backup_no_schedule" if status == "not_configured" else "rec_backup_unknown"
+    attrs.update(
+        rec_backup_unverified=True,
+        backup_status=status,
+        recommendations=text,
+        recommendation_keys=[key],
+    )
     rendered = _render(hass, cards[name], attrs)
     assert rendered.count(LINES[status]) == 1
     other = LINES["unknown" if status == "not_configured" else "not_configured"]

@@ -29,7 +29,7 @@ from tests.test_cards_v14_rendering import _render, cards  # noqa: F401 - fixtur
 CORE_UPDATE = "update.home_assistant_core_update"
 # The English recommendation line, written out (const.REC_CORE_LAG_IGNORED must match it).
 REC_CORE_LAG_IGNORED = (
-    "👴 Legacy: Core version is ≥3 months old; Core lag is ignored by label or pattern (no points)."
+    "Legacy: Core version is ≥3 months old; Core lag is ignored by label or pattern (no points)."
 )
 LAGGING = {"installed_version": "2026.6.0", "latest_version": "2026.12.0"}  # 6 months
 CURRENT = {"installed_version": "2026.12.0", "latest_version": "2026.12.0"}
@@ -89,7 +89,7 @@ async def test_an_ignored_core_lag_costs_no_points_and_is_shown(hass: HomeAssist
     assert REC_CORE_LAG_IGNORED not in without_lag["recommendations"]
     # Only the flag and the recommendation line differ from the same instance without the lag.
     differs = {key for key in ignored if ignored[key] != without_lag[key]}
-    assert differs == {"rec_core_lag_ignored", "recommendations"}
+    assert differs == {"rec_core_lag_ignored", "recommendations", "recommendation_keys"}
     assert (ignored["global_score"], ignored["application_score"]) == (
         without_lag["global_score"],
         without_lag["application_score"],
@@ -173,7 +173,7 @@ async def test_the_recommendation_is_translated(hass: HomeAssistant) -> None:
         data["recommendations"]
         .split("\n")
         .count(
-            "👴 Veraltet: Die Core-Version ist ≥3 Monate alt; der Core-Rückstand wird per Label oder Muster "
+            "Veraltet: Die Core-Version ist ≥3 Monate alt; der Core-Rückstand wird per Label oder Muster "
             "ignoriert (keine Punkte)."
         )
         == 1

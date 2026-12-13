@@ -103,7 +103,7 @@ async def test_a_skipped_core_version_costs_no_points_and_is_shown(hass: HomeAss
     assert REC_SKIPPED_2026_12 not in without_lag["recommendations"]
     # Only the flag and the recommendation line differ from the same instance without the lag.
     differs = {key for key in skipped if skipped[key] != without_lag[key]}
-    assert differs == {"rec_core_lag_skipped", "recommendations"}
+    assert differs == {"rec_core_lag_skipped", "recommendations", "recommendation_keys"}
     assert (skipped["global_score"], skipped["application_score"]) == (
         without_lag["global_score"],
         without_lag["application_score"],

@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from custom_components.haghs.const import DOMAIN, REC_BACKUP_MISSING
 from tests.test_cards_v14_rendering import _attributes, _render
 
-LINE = "💾 No backup detected"
+LINE = "No backup detected"
 OTHER_LINES = (
     "No automatic backup schedule",
     "No successful automatic backup reported",
@@ -51,6 +51,7 @@ async def test_no_backup_detected_shows_once_with_the_backup_link(
         rec_backup_stale=False,
         backup_status="no_source",
         recommendations=REC_BACKUP_MISSING,
+        recommendation_keys=["rec_backup_missing"],
     )
     if due:
         attrs["application_score"] = attrs["application_score"] - 30
@@ -75,9 +76,10 @@ async def test_a_silent_external_sensor_links_the_haghs_options(
         backup_status="unknown",
         backup_source="external",
         recommendations=REC_BACKUP_MISSING,
+        recommendation_keys=["rec_backup_missing"],
     )
     rendered = _render(hass, cards[name], attrs)
-    assert rendered.count("💾 External backup sensor silent") == 1
+    assert rendered.count("External backup sensor silent") == 1
     assert not any(other in rendered for other in (LINE, *OTHER_LINES))
     line = next(line for line in rendered.splitlines() if "External backup sensor silent" in line)
     assert "HAGHS options](/config/integrations/integration/haghs)" in line

@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from custom_components.haghs.coordinator import _RecorderInfo
 from tests.factories import make_coordinator
 
-TEXT = "🔧 Config-Audit: {missing} bonus points not earned (recorder keeps more than 10 days / no entity filter)."
+TEXT = "Config-Audit: {missing} bonus points not earned (recorder keeps more than 10 days / no entity filter)."
 
 
 @pytest.fixture

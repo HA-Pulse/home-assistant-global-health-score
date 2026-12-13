@@ -19,7 +19,7 @@ cards:
       '/config/repairs' %} {% set _int = '/config/integrations' %} {% set _dev
       = '/config/devices/dashboard' %} {% set _bak = '/config/backup' %}
 
-      {% if states(e) in ['unavailable', 'unknown'] %} ⚠️ Health Advisor sensor
+      {% if states(e) in ['unavailable', 'unknown'] %} Health Advisor sensor
       is offline ({{ states(e) }}). {% else %} {% set hw =
       state_attr(e, 'hardware_score') | int(0) %} {% set app = state_attr(e,
       'application_score') | int(0) %} {% set rec = state_attr(e,
@@ -43,40 +43,41 @@ cards:
 
       Hardware **{{ hw }}**/100 | Application **{{ app }}**/100
 
-      {% if cpu_ram == 'none' %} 📊 CPU/RAM not measured (no PSI, no sensor selected); the hardware score uses the other components. {% elif cpu_ram == 'partial' %} 📊 CPU/RAM partly measured (no PSI, one sensor missing); the hardware score uses the measured components. {% endif %}
+      {% if cpu_ram == 'none' %} CPU/RAM not measured (no PSI, no sensor selected); the hardware score uses the other components. {% elif cpu_ram == 'partial' %} CPU/RAM partly measured (no PSI, one sensor missing); the hardware score uses the measured components. {% endif %}
 
-      {% if fallbacks %} ⚠️ Calculation incomplete: {{ fallbacks | map('title') | join(', ') }}; neutral fallback values, not measurements. {% endif %}
+      {% if fallbacks %} Calculation incomplete: {{ fallbacks | map('title') | join(', ') }}; neutral fallback values, not measurements. {% endif %}
 
-      {% if cycle_failed %} ⚠️ The last update cycle failed; previous results or neutral initial values are shown. {% endif %}
+      {% if cycle_failed %} The last update cycle failed; previous results or neutral initial values are shown. {% endif %}
 
-      {% if updates | length > 0 %} 📦 {{ updates | length }} update(s) pending, [Open Updates]({{ _upd }}) {% endif %}
+      {% if updates | length > 0 %} {{ updates | length }} {{ 'update' if updates | length == 1 else 'updates' }} pending, [Open Updates]({{ _upd }}) {% endif %}
 
-      {% if zombies > 0 %} 🧟 {{ zombies }} zombie(s){% if per_reason %} ({% for reason, count in per_reason.items() %}{{ reason_labels.get(reason, reason) }}: {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}, [Check Entities]({{ _ent }}) {% endif %}
+      {% if zombies > 0 %} {{ zombies }} {{ 'zombie' if zombies == 1 else 'zombies' }}{% if per_reason %} ({% for reason, count in per_reason.items() %}{{ reason_labels.get(reason, reason) }}: {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}, [Check Entities]({{ _ent }}) {% endif %}
 
-      {% if dead > 0 %} 💀 {{ dead }} dead device(s) (informational, no score impact), [Open Devices]({{ _dev }}) {% endif %}
+      {% if dead > 0 %} {{ dead }} dead {{ 'device' if dead == 1 else 'devices' }} (informational, no score impact), [Open Devices]({{ _dev }}) {% endif %}
 
-      {% if empty > 0 %} 🗂️ {{ empty }} empty device(s) without any entity (informational, no score impact), [Open Devices]({{ _dev }}) {% endif %}
+      {% if empty > 0 %} {{ empty }} empty {{ 'device' if empty == 1 else 'devices' }} without any entity (informational, no score impact), [Open Devices]({{ _dev }}) {% endif %}
 
-      {% if repairs > 0 %} 🛠️ {{ repairs }} repair(s) open, [Open Repairs]({{ _rep }}) {% endif %}
+      {% if repairs > 0 %} {{ repairs }} {{ 'repair' if repairs == 1 else 'repairs' }} open, [Open Repairs]({{ _rep }}) {% endif %}
 
-      {% if integrations > 0 %} 🧩 {{ integrations }} integration entry(ies) in error, [Open Integrations]({{ _int }}) {% endif %}
+      {% if integrations > 0 %} {{ integrations }} integration {{ 'entry' if integrations == 1 else 'entries' }} in error, [Open Integrations]({{ _int }}) {% endif %}
 
-      {% if backup_stale %} 🚨 Backup is stale, [Open Backups]({{ _bak }}) {% endif %}
+      {% if backup_stale %} Backup is stale, [Open Backups]({{ _bak }}) {% endif %}
 
-      {% if backup_unset %} 💾 {% set _ext = state_attr(e, 'backup_status') == 'unknown' and state_attr(e, 'backup_source') == 'external' %}{% set _bak_name = 'HAGHS options' if _ext else 'Backups' %}{% set _bak_link = '/config/integrations/integration/haghs' if _ext else _bak %}{{ 'External backup sensor silent' if _ext else {'not_configured': 'No automatic backup schedule', 'no_source': 'No backup detected'}.get(state_attr(e, 'backup_status'), 'No successful automatic backup reported') }}, [Open {{ _bak_name }}]({{ _bak_link }}) {% endif %}
+      {% if backup_unset %} {% set _ext = state_attr(e, 'backup_status') == 'unknown' and state_attr(e, 'backup_source') == 'external' %}{% set _bak_name = 'HAGHS options' if _ext else 'Backups' %}{% set _bak_link = '/config/integrations/integration/haghs' if _ext else _bak %}{{ 'External backup sensor silent' if _ext else {'not_configured': 'No automatic backup schedule', 'no_source': 'No backup detected'}.get(state_attr(e, 'backup_status'), 'No successful automatic backup reported') }}, [Open {{ _bak_name }}]({{ _bak_link }}) {% endif %}
 
-      {# Hide recommendation lines already shown as a status line above: the linked lines, CPU/RAM not measured (📊) and the calculation notices (⚠️). After a failed update cycle the recommendations are the calculation notices; otherwise HAGHS appends the failed-pillar notice as the last line. #}
-      {% set rec_lines = rec.splitlines() if rec is string else [] %}{% if not cycle_failed and fallbacks and rec_lines and rec_lines[-1].strip().startswith('⚠️') %}{% set rec_lines = rec_lines[:-1] %}{% endif %}
-      {% set ns_rec = namespace(kept=[]) %}{% for line in rec_lines %}{% set s = line.strip() %}{% if s and not s.startswith(('📦', '🧟', '🔌', '🗂️', '🛠️', '🧩', '🚨', '💾')) and not (cpu_ram in ['none', 'partial'] and s.startswith('📊')) and not (cycle_failed and s.startswith('⚠️')) %}{% set ns_rec.kept = ns_rec.kept + [s] %}{% endif %}{% endfor %}
+      {# Hide recommendation lines already shown as a status line above, by their key in recommendation_keys (HAGHS v2.6+): the linked lines, CPU/RAM not measured and the calculation notices. Without the keys (older HAGHS) every line is shown. #}
+      {% set rec_lines = rec.splitlines() if rec is string else [] %}{% set keys = state_attr(e, 'recommendation_keys') %}{% set keyed = keys is iterable and keys is not string and keys | length == rec_lines | length %}
+      {% set hide = ['rec_updates_pending', 'rec_zombies', 'rec_dead_devices', 'rec_empty_devices', 'rec_repairs', 'rec_integration_health', 'rec_backup_stale', 'rec_backup_no_schedule', 'rec_backup_unknown', 'rec_backup_missing'] + (['rec_cpu_ram_unmeasured'] if cpu_ram in ['none', 'partial'] else []) + (['rec_pillar_fallback'] if fallbacks else []) + (['rec_update_failed'] if cycle_failed else []) %}
+      {% set ns_rec = namespace(kept=[]) %}{% for line in rec_lines %}{% set s = line.strip() %}{% if s and not (keyed and keys[loop.index0] in hide) %}{% set ns_rec.kept = ns_rec.kept + [s] %}{% endif %}{% endfor %}
 
-      {% if rec is string and '✅' in rec %} ✅ System healthy. No recommendations.
+      {% if keyed and 'rec_all_clear' in keys %} System healthy. No recommendations.
       {% elif ns_rec.kept %} {{ ns_rec.kept | join('\n') }}
       {% endif %}
 
       {% set keep = state_attr(e, 'recorder_keep_days') %} {% set filter =
       state_attr(e, 'recorder_filter_active') | default(false, true) %} {% if
       keep in [none, 'unknown'] or keep | int(0) > 10 or not filter %}
-      💡 Tips to improve your score ([recorder docs](https://www.home-assistant.io/integrations/recorder/)):
+      Tips to improve your score ([recorder docs](https://www.home-assistant.io/integrations/recorder/)):
 
       {% if keep in [none, 'unknown'] or keep | int(0) > 10 %}- Keep `purge_keep_days` at 10 days or less in your recorder configuration (+5 pts){% endif %}
 
@@ -84,5 +85,5 @@ cards:
       {% endif %}
 
 
-      **Metric source**: {% if cpu_ram in ['none', 'partial'] %}📊 No PSI and {{ 'no CPU/RAM sensor' if cpu_ram == 'none' else 'one CPU/RAM sensor' }} selected: hardware score uses the measured components{% elif psi %}🟢 PSI active (CPU + RAM + Disk, I/O when the kernel provides it){% else %}⚙️ Classic sensors (CPU + RAM + Disk); I/O pressure counts when the kernel provides it{% endif %}
+      **Metric source**: {% if cpu_ram in ['none', 'partial'] %}No PSI and {{ 'no CPU/RAM sensor' if cpu_ram == 'none' else 'one CPU/RAM sensor' }} selected: hardware score uses the measured components{% elif psi %}PSI active (CPU + RAM + Disk, I/O when the kernel provides it){% else %}Classic sensors (CPU + RAM + Disk); I/O pressure counts when the kernel provides it{% endif %}
       {% endif %}

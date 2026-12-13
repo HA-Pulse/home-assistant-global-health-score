@@ -218,7 +218,7 @@ Since v2.6.0 HAGHS also has its own page for administrators, see [The HAGHS pane
 > **Short version.** All questions and full answers are in [docs/faq.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/faq.md).
 
 **Why is my score so low?**
-Check the Advisor recommendations in the dashboard card. They tell you exactly where penalties come from (e.g., "5 update(s) pending", "Stale backup detected").
+Check the Advisor recommendations in the dashboard card. They tell you exactly where penalties come from (e.g., "5 updates pending", "Stale backup detected").
 
 **Can I delete all zombie entities?**
 No, not without checking them. A zombie only means that the entity has been `unavailable` (device domains also `unknown`) for longer than the grace period. Check its integration, device and config entry first; `zombie_reasons` tells you why each one is listed.

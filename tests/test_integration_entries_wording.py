@@ -23,8 +23,8 @@ TRANSLATIONS = Path(__file__).resolve().parents[1] / "custom_components/haghs/tr
 @pytest.mark.parametrize(
     ("language", "line"),
     [
-        ("en", "🧩 Integrations: 2 integration entries failed to set up."),
-        ("pt-BR", "🧩 Integrações: falha na configuração de 2 entradas de integração."),
+        ("en", "Integrations: 2 integration entries failed to set up."),
+        ("pt-BR", "Integrações: falha na configuração de 2 entradas de integração."),
     ],
 )
 async def test_two_entries_of_one_integration_are_named_entries(hass, language, line) -> None:
@@ -49,9 +49,9 @@ def test_translations_name_entries() -> None:
     portuguese = json.loads((TRANSLATIONS / "pt-BR.json").read_text(encoding="utf-8"))
     assert (
         english["common"]["rec_integration_health"]
-        == "🧩 Integrations: {count} integration entries failed to set up."
+        == "Integrations: {count} integration entries failed to set up."
     )
     assert (
         portuguese["common"]["rec_integration_health"]
-        == "🧩 Integrações: falha na configuração de {count} entradas de integração."
+        == "Integrações: falha na configuração de {count} entradas de integração."
     )

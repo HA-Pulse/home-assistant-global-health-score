@@ -31,7 +31,7 @@ PINS = json.loads(
     (Path(__file__).parent / "data" / "cpu_ram_source_dev.json").read_text(encoding="utf-8")
 )
 NEW_KEYS = (
-    {"cpu_ram_source", "rec_cpu_ram_unmeasured", "score_deductions"}
+    {"cpu_ram_source", "rec_cpu_ram_unmeasured", "score_deductions", "recommendation_keys"}
     | set(BACKUP_CONFIRMED_ELSEWHERE)
     | set(CORE_LAG_V26_UNSET)
 )
@@ -58,6 +58,21 @@ DEDUCTIONS = {
         deduction("ram", "hardware", -4),
         deduction("disk", "hardware", -5),
     ],
+}
+
+# recommendation_keys (Q9, added after the capture): the key of each pinned recommendation line, in order.
+_PSI_KEYS = ["rec_cpu_load_psi", "rec_ram_pressure_psi", "rec_disk_ssd_low", "rec_config_audit"]
+_CLASSIC_KEYS = [
+    "rec_cpu_load_classic",
+    "rec_ram_pressure_classic",
+    "rec_disk_ssd_low",
+    "rec_config_audit",
+]
+RECOMMENDATION_KEYS = {
+    "psi": _PSI_KEYS,
+    "psi_without_io": _PSI_KEYS,
+    "sensors": _CLASSIC_KEYS,
+    "sensors_with_io": _CLASSIC_KEYS,
 }
 
 # name -> (PSI values, configured sensors with their states)
@@ -95,3 +110,4 @@ async def test_score_and_every_attribute_unchanged(hass: HomeAssistant, freezer,
     assert {key: result[key] for key in BACKUP_CONFIRMED_ELSEWHERE} == BACKUP_CONFIRMED_ELSEWHERE
     assert {key: result[key] for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
     assert result["score_deductions"] == DEDUCTIONS[name]
+    assert result["recommendation_keys"] == RECOMMENDATION_KEYS[name]

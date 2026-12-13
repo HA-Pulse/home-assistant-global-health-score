@@ -148,7 +148,7 @@ async def test_pro_shows_reason_since_hint_and_device_links(hass: HomeAssistant,
 async def test_lite_shows_zombies_by_reason(hass: HomeAssistant, cards) -> None:
     attrs, _ = await _attributes(hass)
     rendered = _render(hass, cards["Lite"], attrs)
-    assert re.search(r"🧟 1 zombie\(s\) \([a-z ]+: 1\), \[Check Entities\]", rendered)
+    assert re.search(r"1 zombie \([a-z ]+: 1\), \[Check Entities\]", rendered)
 
 
 @pytest.mark.parametrize("name", ["Lite", "Pro"])
@@ -180,11 +180,12 @@ async def test_status_lines_and_backup(hass: HomeAssistant, cards) -> None:
         pillar_fallbacks=["hardware"],
         update_cycle_failed=True,
         rec_backup_stale=True,
-        recommendations="🚨 Security: Stale backup detected!",
+        recommendations="Security: Stale backup detected!",
+        recommendation_keys=["rec_backup_stale"],
     )
     pro = _render(hass, cards["Pro"], attrs)
     lite = _render(hass, cards["Lite"], attrs)
-    assert "🏖️ Conditional ignore labels are active" in pro
+    assert "Conditional ignore labels are active" in pro
     for rendered in (pro, lite):
         assert "Calculation incomplete: Hardware" in rendered
         assert "The last update cycle failed" in rendered
@@ -203,7 +204,7 @@ async def test_stale_lists_link_each_entity(hass: HomeAssistant, cards) -> None:
         stale_threshold_hours=12,
     )
     rendered = _render(hass, cards["Pro"], attrs)
-    assert "101 watched entity(ies) not reporting for more than 12 h" in rendered
+    assert "101 watched entities not reporting for more than 12 h" in rendered
     assert f'href="/config/entities?more-info-entity-id={ids["zombie"]}"' in rendered
     assert 'href="/config/entities?more-info-entity-id=sensor.outdoor_temp"' in rendered
     assert "showing first 1, 100 more hidden" in rendered

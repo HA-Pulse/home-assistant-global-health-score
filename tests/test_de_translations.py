@@ -32,15 +32,15 @@ async def test_de_recommendation_resolves(hass) -> None:
     hass.config.language = "de"
     coord = make_coordinator(hass)
     loaded = await coord._async_load_rec_translations()
-    assert loaded["rec_all_clear"] == "✅ System optimiert"
+    assert loaded["rec_all_clear"] == "System optimiert"
     assert loaded["rec_integration_health"].format(count=2) == (
-        "🧩 Integrationen: 2 Integrationseinträge konnten nicht eingerichtet werden."
+        "Integrationen: 2 Integrationseinträge konnten nicht eingerichtet werden."
     )
 
 
 @pytest.mark.parametrize("key", ["rec_zombies", "rec_dead_devices", "rec_repairs"])
-def test_de_texts_keep_their_emoji_prefix(key: str) -> None:
-    """The dashboard cards hide lines by their emoji prefix, so the prefix must match English."""
+def test_de_texts_start_with_a_word_not_an_emoji(key: str) -> None:
+    """The dashboard cards hide lines by their key (recommendation_keys, Q9), so no text carries an emoji prefix."""
     english = _load("en.json")["common"][key]
     german = _load("de.json")["common"][key]
-    assert german.split(" ")[0] == english.split(" ")[0]
+    assert [text.split(" ")[0].rstrip(":").isalpha() for text in (english, german)] == [True, True]

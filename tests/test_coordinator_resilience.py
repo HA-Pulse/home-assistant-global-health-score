@@ -13,7 +13,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs.const import DOMAIN
+from custom_components.haghs.const import DOMAIN, REC_ALL_CLEAR
 from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
 
 
@@ -142,7 +142,7 @@ async def test_outer_failure_is_safe_and_current(hass, monkeypatch, retained, fa
     assert result["pillar_fallbacks"] == []
     assert result["pillar_fallback_count"] == 0
     assert result["rec_pillar_fallback"] is False
-    assert "✅" not in result["recommendations"]
+    assert REC_ALL_CLEAR not in result["recommendations"]
     assert "update cycle failed" in result["recommendations"]
     assert result["global_score"] == (84 if retained else 100)
     assert first == original
@@ -191,11 +191,11 @@ async def test_outer_failure_only_reports_observed_pillars(
     assert failed["rec_update_failed"] is True
     assert failed["rec_pillar_fallback"] is (point == "after")
     assert "Application" not in failed["recommendations"]
-    assert "✅" not in failed["recommendations"]
+    assert REC_ALL_CLEAR not in failed["recommendations"]
     assert coord.data == original
     for key, value in original.items():
         if (
-            key != "recommendations"
+            key not in ("recommendations", "recommendation_keys")
             and not key.startswith("rec_")
             and key not in ("pillar_fallbacks", "pillar_fallback_count", "update_cycle_failed")
         ):

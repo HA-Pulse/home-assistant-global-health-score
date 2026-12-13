@@ -121,6 +121,7 @@ async def test_state_attributes_match_the_dev_pins_plus_state_class(
         **BACKUP_CONFIRMED_ELSEWHERE,
         **CORE_LAG_V26_UNSET,
         "score_deductions": attribute_size.WORST_CASE_DEDUCTIONS,
+        "recommendation_keys": attribute_size.WORST_CASE_RECOMMENDATION_KEYS,
     }
     assert {key: value for key, value in state.attributes.items() if key not in HA_META} == expected
     assert {key: state.attributes[key] for key in HA_META} == {

@@ -12,6 +12,8 @@ Below are two ready-to-use card configurations:
 
 Both configurations are wired to the entity ID `sensor.system_ha_global_health_score`. If your sensor has a different ID (the ID comes from the sensor name "System: HA - Global Health Score"; it differs when you renamed the entity or another entity already had that ID), replace it everywhere it appears: the `entity:` line of the gauge card and the `{% set e = ... %}` line at the top of each markdown card.
 
+Both cards leave out the recommendation lines they already show as a linked status line; they find them by the sensor attribute `recommendation_keys` (HAGHS v2.6.0 or newer; with an older HAGHS they show every line). A card copied from HAGHS v2.5 or older shows these lines twice from v2.6.0 on: copy the card again.
+
 A link to a single entity opens its more-info dialog directly on Home Assistant 2026.9 to 2026.12 (checked in a browser before each release). On 2026.6, the oldest supported version, the same link opens the entity list without the dialog; 2026.7 and 2026.8 were not checked. All other card links behaved the same on all checked versions.
 
 ### HAGHS Lite v1.4 (Quick Check)
