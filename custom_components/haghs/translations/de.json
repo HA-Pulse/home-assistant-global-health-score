@@ -561,6 +561,7 @@
     "panel_cap_updates": "// Aktualisierungen, die zählen",
     "panel_updates_empty": "Gerade zählt keine ausstehende Aktualisierung.",
     "panel_updates_busy": "Immer nur eine Installation: Die anderen Schaltflächen „Installieren“ warten, bis sie fertig ist.",
+    "panel_updates_open_failed": "Der Installationsdialog ließ sich nicht öffnen: {message}",
     "panel_devices_title": "Tote und leere Geräte",
     "panel_devices_dead": "Tote Geräte",
     "panel_cap_dead": "// alle Entitäten nicht verfügbar",

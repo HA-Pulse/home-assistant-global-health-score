@@ -815,7 +815,8 @@ Files changed: `custom_components/haghs/panel/snapshot.py`,
 `tests/js/shell-pages.test.mjs`, `tests/js/shell-router.test.mjs` (the route lists),
 `tests/test_panel_q4c_snapshot.py` (new), `tests/js/panel-q4c-fixtures.mjs` (new),
 `tests/js/panel-q4c-pages.test.mjs` (new), `tests/js/panel-q4c-install.test.mjs` (new),
-`tests/js/panel-q4c-overview.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
+`tests/js/panel-q4c-overview.test.mjs` (new),
+`tests/js/panel-q4c-errors.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2
 

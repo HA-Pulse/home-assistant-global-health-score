@@ -38,6 +38,7 @@ Q4C_KEYS = (
     "panel_cap_updates",
     "panel_updates_empty",
     "panel_updates_busy",
+    "panel_updates_open_failed",
     "panel_devices_title",
     "panel_devices_dead",
     "panel_cap_dead",

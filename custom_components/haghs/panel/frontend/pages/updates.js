@@ -28,6 +28,7 @@ export function pageState(ctx) {
     state.open = null;
   }
   state.open ??= null;
+  state.failed ??= null;
   return state;
 }
 
@@ -36,18 +37,25 @@ export function pageState(ctx) {
 export function openInstall(ctx, state, irreversible, update) {
   if (state.open) return null;
   state.open = update.entity_id;
+  state.failed = null;
   ctx.redraw();
   const done = () => {
     if (state.open !== update.entity_id) return;
     state.open = null;
     ctx.redraw();
   };
+  // A dialog that does not open frees the buttons, says why on the page and is logged.
+  const failed = (error) => {
+    console.warn("HAGHS: the install dialog did not open", error);
+    if (state.open === update.entity_id) state.failed = String(error?.message ?? error);
+    done();
+  };
   return Promise.resolve()
     .then(() => irreversible.openUpdateDialog(update, hookContext(ctx)))
     .then((handle) => {
       if (!handle || handle.closed) done();
       else handle.onClose.push(done);
-    }, done);
+    }, failed);
 }
 
 function installButton(ctx, state, irreversible, row, busy) {
@@ -73,8 +81,10 @@ export function render(ctx) {
   const card = el("section", "card");
   card.dataset.list = "updates";
   card.append(cardHead(ctx, "panel_updates_title", model.total, "panel_cap_updates"));
+  let buttons = 0;
   const rows = (row) => {
     const install = offers && row.installable && irreversible.offersInstall(row.update, ctx.snapshot);
+    if (install) buttons += 1;
     return listRow(ctx, {
       key: row.key,
       name: row.name,
@@ -82,8 +92,11 @@ export function render(ctx) {
       actions: install ? [installButton(ctx, state, irreversible, row, model.busy)] : [],
     });
   };
-  if (offers && model.busy !== null && !model.empty) card.append(el("div", "note", ctx.t("panel_updates_busy")));
-  card.append(...listBody(ctx, model, "panel_updates_empty", rows));
+  const body = listBody(ctx, model, "panel_updates_empty", rows);
+  // The wait note only where Install buttons were drawn.
+  if (buttons > 0 && model.busy !== null) card.append(el("div", "note", ctx.t("panel_updates_busy")));
+  if (state.failed) card.append(el("div", "note", ctx.t("panel_updates_open_failed", { message: state.failed })));
+  card.append(...body);
   const foot = el("div", "foot");
   foot.append(ctx.link(null, UPDATES_PATH, ctx.t("panel_sub_updates")));
   card.append(foot);

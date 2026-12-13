@@ -526,6 +526,7 @@ export const EN = Object.freeze({
   panel_cap_updates: "// updates that count",
   panel_updates_empty: "No pending update counts right now.",
   panel_updates_busy: "One install at a time: the other Install buttons wait until it has finished.",
+  panel_updates_open_failed: "The install dialog could not open: {message}",
   panel_devices_title: "Dead and empty devices",
   panel_devices_dead: "Dead devices",
   panel_cap_dead: "// every entity unavailable",

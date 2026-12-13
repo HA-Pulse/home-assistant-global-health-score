@@ -29,7 +29,9 @@ export function issueTexts(hass, language, domains, redraw) {
       const resources = result?.resources && typeof result.resources === "object" ? result.resources : {};
       asked.set(key, { ...resources });
       redraw?.();
-    }, () => {
+    }, (error) => {
+      // The fallback titles stay; the next drawing asks again. Logged, so a refused request is not silent.
+      console.warn("HAGHS: Home Assistant did not give the repair titles", error);
       asked.delete(key);
     });
   return {};
