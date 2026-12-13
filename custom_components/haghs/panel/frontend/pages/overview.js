@@ -3,7 +3,7 @@
 // most" takes over the advisor's rows (the same deductions, now with their gain); the advisor card keeps the notes
 // without points and the sensor text. The formula line sits in the score card (sketch), from the snapshot when
 // there is one. Q4: the rows and notes with a list behind them (failed integration entries, repairs, updates, stale
-// and the informational notes) open it in place, as the Pro card does; the advisor card ends with the database and
+// and the informational notes) open it in place; the advisor card ends with the database and
 // recorder values. Q4c: the repairs and updates rows and the notes on dead devices and devices without entities lead to
 // their list pages (/haghs/repairs, /haghs/updates, /haghs/devices), drawn from the snapshot.
 import { el, icon, svgEl } from "../dom.js";
@@ -166,7 +166,6 @@ function scoreCard(ctx, model) {
   inner.setAttribute("role", "img");
   inner.setAttribute("aria-label", `${model.score} / 100, ${model.statusWord}`);
   const status = el("div", "status", model.statusWord);
-  status.dataset.band = model.band; // the attention word takes the AA warning text colour (styles.js)
   inner.append(el("span", "num", String(model.score)), el("span", "of", "/100"), status);
   readout.append(inner);
   wrap.append(svg, readout);

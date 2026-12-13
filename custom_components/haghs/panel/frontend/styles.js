@@ -1,5 +1,7 @@
 // HAGHS panel styles. Page and card colours, text and font come from the Home Assistant theme; HAGHS adds only the
-// emerald accent (R7: warning and error colours are the theme's own) and, in dark mode, the glow (R8).
+// emerald accent (R7: warning and error colours are the theme's own; one exception, S3: the status word in the light
+// theme uses amber 700 #b45309 for WCAG AA, the dark theme keeps the theme's warning colour) and, in dark mode, the
+// glow (R8).
 export const STYLES = `
 :host {
   display: block;
@@ -118,7 +120,6 @@ main.above-bar { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 
 .of { color: var(--hg-fg-3); font-size: 18px; margin-left: 2px; font-variant-numeric: tabular-nums; }
 .status { margin-top: 6px; font-family: var(--hg-mono); font-size: 10px; text-transform: uppercase; letter-spacing: .14em;
           color: var(--band-text, var(--primary-text-color)); }
-/* "Needs attention": the warning colour as text (AA in light, the theme's warning colour in dark). */
 .split { margin: 12px 24px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; }
 .tile { background: var(--hg-card); border: 1px solid var(--hg-line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px;
         align-content: start; }
@@ -235,10 +236,10 @@ a.vchip { padding: 3px 10px; }
 .settings.narrow { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .settings.narrow .settings-nav { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
   /* Scroll hint: the chip row fades out at its right edge, so a cut chip shows that the row scrolls. The spacer
-     after the last chip lets it scroll clear of the fade. */
+     after the last chip is as wide as the fade, so the last chip is fully opaque once scrolled to the end. */
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
-.settings.narrow .settings-nav::after { content: ""; flex: none; width: 32px; }
+.settings.narrow .settings-nav::after { content: ""; flex: none; width: 40px; }
 .settings.narrow .settings-nav .sec { flex: none; white-space: nowrap; border: 1px solid var(--hg-line); border-radius: 12px; }
 .settings.narrow .settings-nav .sec.on { border-color: var(--hg-accent-line); }
 .settings.narrow .field { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; }

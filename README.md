@@ -203,7 +203,7 @@ Since v2.6.0 HAGHS also has its own page for administrators, see [The HAGHS pane
 
 **HAGHS Lite v1.5 (Quick Check):** a compact card for a fast overview: score, sub-scores, status lines and links into the HAGHS panel. Configuration: [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml).
 
-<img width="492" height="403" alt="HAGHS Lite v1.4 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-lite.png" />
+<img width="492" height="403" alt="HAGHS Lite v1.5 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-lite.png" />
 
 [All card details →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md)
 

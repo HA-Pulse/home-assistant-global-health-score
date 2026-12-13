@@ -12,13 +12,13 @@ The card is wired to the entity ID `sensor.system_ha_global_health_score`. If yo
 
 The card shows little on purpose; its links lead into the HAGHS panel: "Open HAGHS" at the top (always shown) and each status line to the matching page (the zombie line to `/haghs/zombies`, the other lines to the overview `/haghs`). The panel is for administrators only: on a dashboard for users who are not administrators, show the card only to administrators with Home Assistant's "User" condition (the card's Visibility tab or a conditional card; the Visibility tab is not offered for cards inside a stack, so set it on the whole card).
 
-The card leaves out the recommendation lines it already shows as a status line; it finds them by the sensor attribute `recommendation_keys` (HAGHS v2.6.0 or newer; with an older HAGHS it shows every line). A card copied from HAGHS v2.5 or older shows these lines twice from v2.6.0 on: copy the card again.
+The card leaves out the recommendation lines it already shows as a status line; it finds them by the sensor attribute `recommendation_keys` (the v1.5 card needs HAGHS v2.6.0 or newer; with an older HAGHS it shows every line and no "System healthy"). A card copied from HAGHS v2.5 or older shows these lines twice from v2.6.0 on: copy the card again.
 
 ### HAGHS Lite v1.5 (Quick Check)
 
 A compact card for a fast overview: score, sub-scores, status lines and links into the HAGHS panel.
 
-<img width="492" height="403" alt="HAGHS Lite v1.4 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-lite.png" />
+<img width="492" height="403" alt="HAGHS Lite v1.5 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-lite.png" />
 
 Configuration: [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml)
 

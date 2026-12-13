@@ -1,4 +1,4 @@
-// The lists behind the overview's rows and notes (Q4), as the Pro card shows them: failed integration entries with
+// The lists behind the overview's rows and notes (Q4): failed integration entries with
 // their reason and a link to the entry, open repairs, counted pending updates, watched sensors that stopped
 // reporting, dead and empty devices, overdue sensors nobody watches, entities without a unique ID. Pure functions,
 // no DOM. The data are the score sensor's attributes (lists capped by HAGHS, counts complete), the snapshot's
@@ -179,7 +179,7 @@ export function incompleteText(attributes, texts) {
 }
 
 // "Database 412.3 MB · recorder keeps 10 days · entity filter on · Config-Audit bonus 5/10" from the sensor's
-// values (the Pro card's maintenance block); null on a sensor without these attributes.
+// values (the advisor card's last line); null on a sensor without these attributes.
 export function recorderLine(attributes, texts) {
   if (!attributes || !("db_size_mb" in attributes || "recorder_keep_days" in attributes)) return null;
   const parts = [];

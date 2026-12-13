@@ -894,13 +894,17 @@ link above the scores, shown also when everything is healthy, the zombie line to
 the panel's zombie list (`/haghs/zombies`) and every other status line (updates,
 dead and empty devices, repairs, integration entries, backup) to the panel
 overview (`/haghs`); the recorder tips keep their link to the recorder docs.
-**Copy the card again** to get the new links. The panel is for administrators
+**Copy the card again** to get the new links; the v1.5 card needs HAGHS v2.6.0
+or newer (with an older HAGHS it shows every recommendation line and no "System
+healthy"). The panel is for administrators
 only: on a dashboard for other users, show the card only to administrators with
 Home Assistant's "User" condition (see `docs/cards.md`). Scores and attributes
 stay as they are.
 Files changed: `docs/cards/lite.yaml`, `docs/cards/pro.yaml` (deleted),
 `docs/images/dashboard-pro.png` (deleted), `docs/cards.md`, `docs/panel.md`,
 `docs/faq.md`, `docs/attributes.md` (prose), `README.md`, `CONTRIBUTING.md`,
+`custom_components/haghs/panel/frontend/overview-lists.js` and
+`custom_components/haghs/panel/frontend/pages/overview.js` (comments only),
 `tests/test_q9_lite_panel_links.py` (new), `tests/test_pro_card_titles.py` and
 `tests/test_cards_recorder_line.py` (deleted, Pro card only), the card tests
 without their Pro cases and with the panel links (`tests/test_backup_health_cards.py`,

@@ -271,3 +271,33 @@ async def test_cards_show_every_line_without_matching_keys(
     rendered = _render(hass, cards["Lite"], attrs)
     assert rendered.count(old_healthy) == 1
     assert "System healthy" not in rendered
+
+
+@pytest.mark.parametrize("case", ["line_separator", "next_line", "trailing_empty"])
+async def test_cards_split_the_lines_like_the_coordinator_joins_them(
+    hass: HomeAssistant, cards, case
+) -> None:
+    """The coordinator joins the lines with "\\n" only, so the card splits on "\\n" only.
+
+    A line break character inside one line (a name or a translation) or an empty last line keeps the lines and
+    the keys one to one, so the linked line stays hidden.
+    """
+    attrs, _ = await _attributes(hass)
+    power, keys = POWER, ["rec_power_unstable", "rec_updates_pending"]
+    if case == "line_separator":
+        power = POWER.replace(": unstable", ":\N{LINE SEPARATOR}unstable")
+    elif case == "next_line":
+        power = POWER.replace(": unstable", ":\N{NEXT LINE}unstable")
+    lines = [power, UPDATES_1]
+    if case == "trailing_empty":
+        lines.append("")
+        keys.append("rec_disk_low")
+    attrs.update(
+        pending_updates=["ESPHome"],
+        recommendations="\n".join(lines),
+        recommendation_keys=keys,
+    )
+    rendered = _render(hass, cards["Lite"], attrs)
+    assert rendered.count(UPDATES_1) == 0  # shown once, as the linked status line
+    assert rendered.count("1 update pending, [Open in HAGHS](/haghs)") == 1
+    assert rendered.count(power) == 1

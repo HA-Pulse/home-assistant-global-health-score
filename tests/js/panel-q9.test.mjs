@@ -83,7 +83,7 @@ class FakeNode {
     this.children = [];
     this.attributes = {};
     this.dataset = {};
-    this.style = { setProperty() {} };
+    this.style = { props: {}, setProperty(name, value) { this.props[name] = value; } };
     this.listeners = {};
     this.className = "";
     this.open = false;
@@ -190,12 +190,21 @@ test("the sensor's lines sit under 'Recommendations' in the advisor card", () =>
   assert.ok(summary.includes("Recommendations"), summary.join(" | "));
 });
 
-test("S3: the status word names its band, so 'Needs attention' takes the AA warning text colour", () => {
-  for (const [score, band] of [[97, "healthy"], [78, "attention"], [40, "critical"]]) {
-    const status = overview(score).find((node) => node.className === "status");
+test("S3: the status word takes its colour from --band-text, so 'Needs attention' gets the AA warning text colour", () => {
+  for (const [score, colour] of [
+    [97, "var(--hg-accent-fg)"],
+    [78, "var(--hg-warn-fg)"],
+    [40, "var(--primary-text-color)"],
+  ]) {
+    const page = overview(score);
+    const status = page.find((node) => node.className === "status");
     assert.equal(status.length, 1);
-    assert.equal(status[0].dataset.band, band);
+    assert.equal(status[0].dataset.band, undefined); // no second colour path beside --band-text
+    const card = page.find((node) => node.className === "card" && node.find((child) => child === status[0]).length);
+    assert.equal(card.length, 1);
+    assert.equal(card[0].style.props["--band-text"], colour, String(score));
   }
+  assert.match(declaration(STYLES, ".status"), /color: var\(--band-text, var\(--primary-text-color\)\);/);
   assert.equal(statusWordColor("attention"), "var(--hg-warn-fg)");
   assert.doesNotMatch(STYLES, /\.status\[data-band/);
   const light = variable(STYLES, ":host", "--hg-warn-fg");
@@ -231,6 +240,9 @@ test("S5: the settings section chips fade out at the right edge on phones and th
   assert.match(nav, /overflow-x: auto/);
   assert.match(nav, /-webkit-mask-image: linear-gradient\(to right, #000 calc\(100% - 40px\), transparent\);/);
   assert.match(nav, /\n {2}mask-image: linear-gradient\(to right, #000 calc\(100% - 40px\), transparent\);/);
+  const fade = Number(/calc\(100% - (\d+)px\)/.exec(nav)[1]);
   const spacer = declaration(STYLES, ".settings.narrow .settings-nav::after");
-  assert.match(spacer, /content: ""; flex: none; width: 32px;/);
+  assert.match(spacer, /content: ""; flex: none; width: \d+px;/);
+  const width = Number(/width: (\d+)px;/.exec(spacer)[1]);
+  assert.ok(width >= fade, `spacer ${width}px, fade ${fade}px: the last chip stays under the fade`);
 });
