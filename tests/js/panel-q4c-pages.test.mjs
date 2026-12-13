@@ -1,0 +1,183 @@
+// node --test: Q4c list pages (repairs, updates, dead and empty devices): routes without tabs, what each row shows
+// and where it links (a repair always to Home Assistant's repairs page, a device to its device page), the capped
+// and empty lists, Back, and Install only with more than one counted update.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { resetIntegrationTitles } from "../../custom_components/haghs/panel/frontend/integration-names.js";
+import { repairTitle, resetIssueTexts } from "../../custom_components/haghs/panel/frontend/issue-titles.js";
+import {
+  REPAIRS_PATH, devicePath, devicesModel, repairsModel, updatesModel,
+} from "../../custom_components/haghs/panel/frontend/list-pages.js";
+import { render as renderDevices } from "../../custom_components/haghs/panel/frontend/pages/devices.js";
+import { render as renderRepairs } from "../../custom_components/haghs/panel/frontend/pages/repairs.js";
+import { render as renderUpdates } from "../../custom_components/haghs/panel/frontend/pages/updates.js";
+import {
+  PAGES, backState, backTarget, pageForPath, pageHref, resolveRoute, tabs,
+} from "../../custom_components/haghs/panel/frontend/router.js";
+import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+import { settle } from "./actions-support.mjs";
+import { DEVICES, REPAIRS, listCtx, loadP7, q4cSnapshot, update } from "./panel-q4c-fixtures.mjs";
+import { byClass, byFocus, byTag, find, t, withDom } from "./panel-q8-fixtures.mjs";
+
+const ALL = PAGES.map((page) => page.id);
+const rowsOf = (page) => byClass(page, "lrow");
+const linksOf = (node) => byTag(node, "a").filter((link) => !link.classList.contains("page-back"));
+
+test("the list pages have their own URL, no tab, wait for the snapshot, and Back returns to the overview", () => {
+  for (const id of ["repairs", "updates", "devices"]) {
+    const page = PAGES.find((item) => item.id === id);
+    assert.ok(page, `the router knows the page ${id}`);
+    assert.deepEqual([page.path, page.tab, page.snapshot], [id, false, true], id);
+    assert.equal(pageForPath(`/${id}`, ALL), id);
+    assert.equal(pageHref("/haghs", id, "?config_entry=e1&x=1"), `/haghs/${id}?entry=e1`);
+    assert.deepEqual(resolveRoute("/haghs", `/${id}`, "?entry=e1", ALL), { page: id, replace: null, notLoaded: false });
+    assert.ok(page.label in EN, page.label);
+  }
+  assert.deepEqual(tabs(ALL, "repairs", null).map((tab) => tab.id), ["overview", "zombies", "excluded", "history", "settings"]);
+  // Back on a list page opened from the overview steps back; opened by URL it leads to the overview.
+  assert.deepEqual(backTarget(backState("overview", "?entry=e1"), "/haghs", "?entry=e1", ALL),
+    { href: "/haghs?entry=e1", pop: true });
+  assert.deepEqual(backTarget(null, "/haghs", "?entry=e1", ALL), { href: "/haghs?entry=e1", pop: false });
+});
+
+test("repairs: HA's title, integration and severity; every row links to the repairs page (HA has no URL for one)", () => {
+  assert.equal(REPAIRS_PATH, "/config/repairs");
+  const model = repairsModel(q4cSnapshot(), EN, { hue: "Philips Hue" }, {});
+  assert.deepEqual(model.rows.map((row) => [row.key, row.href, row.integration, row.severity]), [
+    ["hue/bridge_offline", "/config/repairs", "Philips Hue", "Critical"],
+    ["zha/old_firmware/1", "/config/repairs", "zha", "Error"],
+    ["met/gone", "/config/repairs", "met", null],
+  ]);
+  assert.deepEqual([model.total, model.more, model.empty], [3, 0, null]);
+  // A repair's title is Home Assistant's: its translation with placeholders, else "<domain>: <key>".
+  const texts = { "component.hue.issues.bridge_offline.title": "Bridge {name} is offline ({missing})" };
+  assert.equal(repairTitle(texts, REPAIRS.items[0]), "Bridge Living room is offline ({missing})");
+  assert.equal(repairTitle(texts, REPAIRS.items[1]), "zha: old_firmware/1");
+  assert.equal(repairTitle({}, { domain: "met", issue_id: "x", translation_key: "y" }), "met: y");
+});
+
+test("the repairs page draws title, integration and severity per counted repair and asks HA for the words",
+  async () => {
+    resetIntegrationTitles();
+    resetIssueTexts();
+    const calls = [];
+    const callWS = async (message) => {
+      calls.push(message);
+      if (message.category === "title") return { resources: { "component.hue.title": "Philips Hue" } };
+      return { resources: { "component.hue.issues.bridge_offline.title": "Bridge {name} is offline" } };
+    };
+    await withDom(async () => {
+      const ctx = listCtx(q4cSnapshot(), { callWS });
+      renderRepairs(ctx);
+      await settle();
+      const page = renderRepairs(ctx);
+      assert.deepEqual(calls.map((call) => [call.category, call.integration]).sort(), [
+        ["issues", ["hue", "met", "zha"]], ["title", ["hue", "zha", "met"]],
+      ]);
+      const rows = rowsOf(page);
+      assert.deepEqual(rows.map((row) => row.textContent), [
+        "Bridge Living room is offlinePhilips Hue · Critical",
+        "zha: old_firmware/1zha · Error",
+        "met: gonemet",
+      ]);
+      assert.deepEqual(linksOf(page).map((link) => link.href), ["/config/repairs", "/config/repairs", "/config/repairs"]);
+      const back = byClass(page, "page-back")[0];
+      assert.equal(back.href, "/haghs?entry=e1");
+      assert.equal(back.textContent, EN.panel_back);
+      await back.dispatch("click", { button: 0 });
+      assert.equal(ctx.back.follow.mock.callCount(), 1);
+      assert.ok(page.textContent.includes(EN.panel_repairs_note));
+      assert.equal(byClass(page, "chip")[0].textContent, "3");
+    });
+    resetIntegrationTitles();
+    resetIssueTexts();
+  });
+
+test("repairs: a capped list says how many more; none counted and a check that did not run say so", async () => {
+  await withDom(async () => {
+    const capped = q4cSnapshot({ repairs: { ...REPAIRS, total: 60, truncated: true } });
+    const page = renderRepairs(listCtx(capped));
+    assert.ok(page.textContent.includes(t("panel_list_more", { count: 57 })));
+    const none = renderRepairs(listCtx(q4cSnapshot({ repairs: { total: 0, truncated: false, items: [] } })));
+    assert.equal(rowsOf(none).length, 0);
+    assert.ok(none.textContent.includes(EN.panel_repairs_empty));
+    const failed = q4cSnapshot({ repairs: { total: 0, truncated: false, items: [] } });
+    failed.coverage.find((tile) => tile.check === "repairs").status = "failed";
+    assert.ok(renderRepairs(listCtx(failed)).textContent.includes(EN.panel_list_not_checked));
+  });
+});
+
+test("devices: dead and empty devices in two cards, each name linked to its device page, with its area", async () => {
+  assert.equal(devicePath("abc123"), "/config/devices/device/abc123");
+  const model = devicesModel(q4cSnapshot());
+  assert.deepEqual(model.dead.rows.map((row) => [row.name, row.href, row.area]), [
+    ["Smart Plug", "/config/devices/device/dev_plug", "Kitchen"],
+    ["Desk Lamp", "/config/devices/device/dev_lamp", null],
+  ]);
+  await withDom(async () => {
+    const page = renderDevices(listCtx(q4cSnapshot()));
+    const cards = find(page, (node) => node.dataset?.list !== undefined);
+    assert.deepEqual(cards.map((card) => card.dataset.list), ["dead", "empty"]);
+    assert.deepEqual(rowsOf(cards[0]).map((row) => row.textContent), ["Smart PlugKitchen", "Desk Lamp"]);
+    assert.deepEqual(linksOf(cards[1]).map((link) => [link.textContent, link.href]), [
+      ["Old Bridge", "/config/devices/device/dev_bridge"],
+    ]);
+    assert.ok(cards[0].textContent.includes(EN.panel_devices_dead) && cards[1].textContent.includes(EN.panel_devices_empty));
+    assert.ok(page.textContent.includes(EN.panel_devices_note));
+    assert.equal(byClass(page, "page-back").length, 1);
+  });
+});
+
+test("devices: a capped list says how many more; an empty one says none; a failed check says not checked", async () => {
+  const devices = structuredClone(DEVICES);
+  devices.dead.total = 130;
+  devices.dead.truncated = true;
+  devices.empty = { total: 0, truncated: false, items: [] };
+  await withDom(async () => {
+    const snapshot = q4cSnapshot({ devices });
+    let page = renderDevices(listCtx(snapshot));
+    assert.ok(page.textContent.includes(t("panel_list_more", { count: 128 })));
+    assert.ok(page.textContent.includes(EN.panel_devices_empty_none));
+    snapshot.coverage.find((tile) => tile.check === "empty_devices").status = "failed";
+    page = renderDevices(listCtx(snapshot));
+    assert.ok(page.textContent.includes(EN.panel_list_not_checked));
+    assert.ok(!page.textContent.includes(EN.panel_devices_empty_none));
+  });
+});
+
+test("updates: the counted updates with their versions; Install per row only with more than one", async () => {
+  await loadP7();
+  await withDom(async () => {
+    const one = q4cSnapshot({ updates: [update("update.a"), update("update.b", { counted: false })] });
+    assert.equal(updatesModel(one, {}).install, false);
+    let page = renderUpdates(listCtx(one));
+    assert.deepEqual(rowsOf(page).map((row) => row.textContent), ["a1.0 → 1.1"]);
+    assert.equal(byTag(page, "button").length, 0, "one counted update: the overview's single Install stays the way");
+
+    const two = q4cSnapshot({ updates: [update("update.a"), update("update.b"), update("update.c", { installable: false })] });
+    page = renderUpdates(listCtx(two));
+    assert.deepEqual(byTag(page, "button").map((button) => [button.textContent, button.dataset.focusKey, button.disabled]), [
+      [EN.panel_action_install, "install-update.a", false],
+      [EN.panel_action_install, "install-update.b", false],
+    ]);
+    assert.ok(rowsOf(page)[2].textContent.includes(EN.panel_dialog_update_not_installable));
+    assert.equal(byFocus(page, "install-update.c"), null);
+    assert.ok(linksOf(page).some((link) => link.href === "/config/updates"));
+
+    const off = q4cSnapshot({ updates: [update("update.a"), update("update.b")], enabled: { install_update: false } });
+    assert.equal(byTag(renderUpdates(listCtx(off)), "button").length, 0, "no Install while the snapshot does not allow it");
+    const none = q4cSnapshot({ updates: [] });
+    assert.ok(renderUpdates(listCtx(none)).textContent.includes(EN.panel_updates_empty));
+  });
+});
+
+test("updates without P7's module show the list without buttons", async () => {
+  await loadP7(null);
+  await withDom(async () => {
+    const page = renderUpdates(listCtx(q4cSnapshot({ updates: [update("update.a"), update("update.b")] })));
+    assert.equal(rowsOf(page).length, 2);
+    assert.equal(byTag(page, "button").length, 0);
+  });
+  await loadP7();
+});

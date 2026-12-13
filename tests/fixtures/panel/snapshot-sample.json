@@ -110,6 +110,31 @@
    "status": "measured"
   }
  ],
+ "devices": {
+  "dead": {
+   "items": [
+    {
+     "area_id": null,
+     "area_name": null,
+     "device_id": "device_desk_lamp",
+     "name": "Desk Lamp"
+    },
+    {
+     "area_id": "kitchen",
+     "area_name": "Kitchen",
+     "device_id": "device_smart_plug",
+     "name": "Smart Plug"
+    }
+   ],
+   "total": 2,
+   "truncated": false
+  },
+  "empty": {
+   "items": [],
+   "total": 0,
+   "truncated": false
+  }
+ },
  "exclusions": {
   "counts": {},
   "items": [],
@@ -176,6 +201,19 @@
    "score_after": 100
   }
  },
+ "repairs": {
+  "items": [
+   {
+    "domain": "test_platform",
+    "issue_id": "broken",
+    "severity": "error",
+    "translation_key": "broken",
+    "translation_placeholders": {}
+   }
+  ],
+  "total": 1,
+  "truncated": false
+ },
  "rev": 1,
  "scores": {
   "application": 70,
@@ -188,6 +226,7 @@
    "counted": true,
    "entity_id": "update.zigbee_firmware",
    "has_release_notes": true,
+   "installable": true,
    "installed": "1.2.0",
    "latest": "1.3.0",
    "release_url": "https://example.invalid/update.zigbee_firmware",

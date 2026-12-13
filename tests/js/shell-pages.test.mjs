@@ -23,7 +23,9 @@ test("every route has its page module with available and render(ctx)", async () 
 test("with P3 every page ships (P3: zombies, excluded, history; P5: settings; P6: export)", async () => {
   const modules = {};
   for (const page of PAGES) modules[page.id] = await pageModule(page.id);
-  assert.deepEqual(availablePages(modules), ["overview", "zombies", "excluded", "history", "settings", "export"]);
+  assert.deepEqual(availablePages(modules), [
+    "overview", "zombies", "excluded", "history", "settings", "export", "repairs", "updates", "devices",
+  ]);
 });
 
 test("no page is a stub any more: every page module ships its content", () => {

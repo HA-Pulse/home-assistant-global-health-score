@@ -780,6 +780,44 @@ Files changed: `custom_components/haghs/panel/frontend/zombie-sort.js` (new),
 `tests/js/panel-q4b-fixtures.mjs` (new), `tests/js/panel-q4b-layout.test.mjs` (new),
 `docs/panel.md`, `CHANGELOG.md`.
 
+### Panel: lists of repairs, updates and dead or empty devices
+
+Three panel pages without a tab, reached from the overview and at their own
+address (`/haghs/repairs`, `/haghs/updates`, `/haghs/devices`), each with
+**Back** like the export page. **Repairs:** every counted repair with its
+title and integration as Home Assistant's repairs page shows them and its
+severity; Home Assistant has no address for a single repair, so each row
+opens the repairs page. **Updates:** the counted pending updates with their
+versions; with more than one, each row has **Install…**, the same dialog and
+command as the single Install on the overview (preview, backup choice,
+progress), and only one install at a time: while the dialog is open or Home
+Assistant reports an install running, the other buttons wait and say why.
+**Devices:** dead devices and devices without entities, each name linked to
+the device in Home Assistant, with its area. "What helps most" links to the
+repairs and updates lists next to Home Assistant's page; the advisor's
+repairs and updates rows and the notes on dead and empty devices open the
+lists while a snapshot is there. The snapshot gains `repairs`, `devices` and
+`installable` per update (lists capped as the sensor caps them, with full
+counts). Read-only apart from the existing install; no new command or right;
+scoring, counting and sensor attributes stay as they are.
+Files changed: `custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/issue-titles.js` (new),
+`custom_components/haghs/panel/frontend/list-pages.js` (new),
+`custom_components/haghs/panel/frontend/pages/devices.js` (new),
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/pages/repairs.js` (new),
+`custom_components/haghs/panel/frontend/pages/updates.js` (new),
+`custom_components/haghs/panel/frontend/router.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/fixtures/panel/` (snapshot schema and regenerated snapshots),
+`tests/js/shell-pages.test.mjs`, `tests/js/shell-router.test.mjs` (the route lists),
+`tests/test_panel_q4c_snapshot.py` (new), `tests/js/panel-q4c-fixtures.mjs` (new),
+`tests/js/panel-q4c-pages.test.mjs` (new), `tests/js/panel-q4c-install.test.mjs` (new),
+`tests/js/panel-q4c-overview.test.mjs` (new),
+`tests/js/panel-q4c-errors.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with

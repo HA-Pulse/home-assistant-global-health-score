@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
@@ -557,6 +558,7 @@ def updates(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dict
                 "latest": state.attributes.get("latest_version"),
                 "counted": counted,
                 "core": entity_id == core,
+                "installable": bool(features & UpdateEntityFeature.INSTALL),
                 "supports_backup": bool(features & UpdateEntityFeature.BACKUP),
                 "supports_progress": bool(features & UpdateEntityFeature.PROGRESS),
                 "release_url": state.attributes.get("release_url"),
@@ -564,6 +566,76 @@ def updates(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dict
             }
         )
     return result
+
+
+# Home Assistant's repairs page lists the most severe issues first.
+_SEVERITY_ORDER = {"critical": 0, "error": 1, "warning": 2}
+
+
+def repairs(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str, Any]:
+    """The open repairs the last cycle counted (its `repairs` list, capped by the coordinator, and `repair_count`),
+    each with what Home Assistant's repairs page shows for it: the title's translation key and placeholders, the
+    integration (``domain``, whose name the page shows) and the severity, most severe first like Home Assistant. An
+    issue removed since the cycle keeps its row without these details. Home Assistant has no address for one repair
+    (its repairs page opens an issue only on a click), so the panel links every row to that page."""
+    data = coord.data or {}
+    registry = ir.async_get(hass)
+    items: list[dict[str, Any]] = []
+    for identifier in data.get("repairs") or []:
+        domain, _, issue_id = str(identifier).partition("/")
+        issue = registry.async_get_issue(domain, issue_id)
+        severity = getattr(issue, "severity", None)
+        placeholders = (issue.translation_placeholders if issue is not None else None) or {}
+        items.append(
+            {
+                "domain": domain,
+                "issue_id": issue_id,
+                "translation_key": issue.translation_key if issue is not None else None,
+                "translation_placeholders": {str(k): str(v) for k, v in placeholders.items()},
+                "severity": str(getattr(severity, "value", severity)) if severity else None,
+            }
+        )
+    items.sort(key=lambda item: _SEVERITY_ORDER.get(item["severity"], len(_SEVERITY_ORDER)))
+    total = max(int(data.get("repair_count") or 0), len(items))
+    return {"total": total, "items": items, "truncated": total > len(items)}
+
+
+def _device_area_id(hass: HomeAssistant, device: dr.DeviceEntry | None) -> str | None:
+    """The device's area as Home Assistant shows it (its effective area where HA has that helper)."""
+    if device is None:
+        return None
+    effective_area = getattr(dr, "async_get_effective_area_id", None)
+    return effective_area(hass, device) if effective_area is not None else device.area_id
+
+
+def _device_rows(hass: HomeAssistant, data: dict[str, Any], kind: str) -> dict[str, Any]:
+    """One device check's list (`<kind>_device_ids`, capped by the coordinator, in its order) with the name Home
+    Assistant shows now (else the cycle's) and the area; ``total`` is the check's full count."""
+    dev_reg = dr.async_get(hass)
+    area_reg = ar.async_get(hass)
+    names = data.get(f"{kind}_devices") or []
+    items: list[dict[str, Any]] = []
+    for index, device_id in enumerate(data.get(f"{kind}_device_ids") or []):
+        device = dev_reg.async_get(device_id)
+        area_id = _device_area_id(hass, device)
+        area = area_reg.async_get_area(area_id) if area_id else None
+        cycle_name = names[index] if index < len(names) else None
+        items.append(
+            {
+                "device_id": device_id,
+                "name": _device_name(device) or cycle_name or device_id,
+                "area_id": area.id if area is not None else None,
+                "area_name": area.name if area is not None else None,
+            }
+        )
+    total = max(int(data.get(f"{kind}_device_count") or 0), len(items))
+    return {"total": total, "items": items, "truncated": total > len(items)}
+
+
+def devices(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str, Any]:
+    """The dead devices and the devices without entities of the last cycle (informational, no points)."""
+    data = coord.data or {}
+    return {"dead": _device_rows(hass, data, "dead"), "empty": _device_rows(hass, data, "empty")}
 
 
 def backup(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str, Any]:
@@ -621,6 +693,8 @@ def build_snapshot(
         "exclusions": exclusions(hass, entry, coord, log),
         "coverage": coverage(hass, coord),
         "updates": updates(hass, coord),
+        "repairs": repairs(hass, coord),
+        "devices": devices(hass, coord),
         "backup": backup(hass, coord),
         "actions_enabled": {action: enabled(action) for action in ACTIONS},
     }
