@@ -2,7 +2,8 @@
 // so `node --test` covers them. Every page lives in pages/<id>.js and exports `available` and `render(ctx)`; a page
 // whose package is not shipped yet exports `available = false` and stays hidden (no tab, its URL shows the overview).
 
-// In tab order. `tab: false` pages are reached from the toolbar (Export). `snapshot: true` pages are drawn from the
+// In tab order. `tab: false` pages are reached from the toolbar (Export) or from the overview's rows (Q4c: the lists
+// of repairs, updates and dead or empty devices, also at their own URL). `snapshot: true` pages are drawn from the
 // snapshot and wait for it; the others read their own commands (history, options, export).
 export const PAGES = Object.freeze([
   { id: "overview", path: "", tab: true, icon: "home", label: "panel_tab_overview" },
@@ -13,6 +14,9 @@ export const PAGES = Object.freeze([
   { id: "history", path: "history", tab: true, icon: "history", label: "panel_tab_history" },
   { id: "settings", path: "settings", tab: true, icon: "cog", label: "panel_tab_settings" },
   { id: "export", path: "export", tab: false, icon: "download", label: "panel_tab_export" },
+  { id: "repairs", path: "repairs", tab: false, icon: "wrench", label: "panel_repairs_title", snapshot: true },
+  { id: "updates", path: "updates", tab: false, icon: "refresh", label: "panel_updates_title", snapshot: true },
+  { id: "devices", path: "devices", tab: false, icon: "alert", label: "panel_devices_title", snapshot: true },
 ]);
 
 // The query parameters every link between the pages keeps (SPEC item 10): the panel writes `?entry=<id>`;
@@ -115,7 +119,7 @@ export function backState(page, search) {
   return { [BACK_STATE]: { page, search: String(search ?? "") } };
 }
 
-// Where Back on the export page leads. `pop`: the entry before this one in the browser history is the page it was
+// Where Back on the export page (and on the list pages of Q4c) leads. `pop`: the entry before this one in the browser history is the page it was
 // opened from (pushed by the shell, same entry), so Back goes there like the browser's or the app's back button and
 // the history stays as it was. Else (opened from a bookmark or a link, or another entry was picked meanwhile) `href`
 // replaces the export page: the page it was opened from for the current entry, the overview without one.

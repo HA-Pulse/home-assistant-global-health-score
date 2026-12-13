@@ -110,6 +110,18 @@
    "status": "measured"
   }
  ],
+ "devices": {
+  "dead": {
+   "items": [],
+   "total": 0,
+   "truncated": false
+  },
+  "empty": {
+   "items": [],
+   "total": 0,
+   "truncated": false
+  }
+ },
  "exclusions": {
   "counts": {
    "conditional_label": 1,
@@ -402,6 +414,11 @@
    "score_after": 100
   }
  },
+ "repairs": {
+  "items": [],
+  "total": 0,
+  "truncated": false
+ },
  "rev": 1,
  "scores": {
   "application": 95,
@@ -414,6 +431,7 @@
    "counted": true,
    "entity_id": "update.temp_sensor_firmware",
    "has_release_notes": true,
+   "installable": true,
    "installed": "1.0",
    "latest": "1.1",
    "release_url": "https://example.invalid/update.temp_sensor_firmware",

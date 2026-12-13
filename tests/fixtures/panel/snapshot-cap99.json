@@ -110,6 +110,18 @@
    "status": "measured"
   }
  ],
+ "devices": {
+  "dead": {
+   "items": [],
+   "total": 0,
+   "truncated": false
+  },
+  "empty": {
+   "items": [],
+   "total": 0,
+   "truncated": false
+  }
+ },
  "exclusions": {
   "counts": {},
   "items": [],
@@ -145,6 +157,11 @@
    "gain": 1,
    "score_after": 100
   }
+ },
+ "repairs": {
+  "items": [],
+  "total": 0,
+  "truncated": false
  },
  "rev": 1,
  "scores": {

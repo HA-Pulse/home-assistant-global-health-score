@@ -1,0 +1,92 @@
+// Updates page (/haghs/updates, Q4c; no tab, reached from the overview's updates row): the pending updates the last
+// calculation counted, with their versions. With more than one, each row has P7's "Install…": the same dialog as the
+// overview's single Install (row-actions-irreversible.js, openUpdateDialog: its preview from the server, the backup
+// choice, the progress) and the same `haghs/action/install_update` command. One install at a time: while the dialog
+// is open or Home Assistant reports an install running, every Install button waits and says why. A missing P7 module
+// or an install the snapshot does not allow means no buttons.
+import { el } from "../dom.js";
+import { DISPLAY_STYLES } from "../displays-styles.js";
+import {
+  LIST_STYLES, UPDATES_PATH, backLink, cardHead, installKey, listBody, listRow, updatesModel,
+} from "../list-pages.js";
+import { hookContext, rowHooks } from "../row-hooks.js";
+
+export const available = true;
+
+// The shell redraws a page only when its own data changed; this page also follows the update entities' running
+// state in Home Assistant, so its buttons wait while an install runs that the panel did not start (or whose dialog
+// was closed).
+export function redrawKey(hass, snapshot) {
+  return installKey(snapshot, hass?.states);
+}
+
+// ctx.state: the update whose install dialog is open (per entry).
+export function pageState(ctx) {
+  const state = ctx.state;
+  if (state.entryId !== ctx.entry?.entry_id) {
+    state.entryId = ctx.entry?.entry_id;
+    state.open = null;
+  }
+  state.open ??= null;
+  return state;
+}
+
+// Opens P7's install dialog for one update; the page knows it is open until the dialog closes (the dialog follows
+// the install while it is open; after that Home Assistant's `in_progress` keeps the buttons waiting).
+export function openInstall(ctx, state, irreversible, update) {
+  if (state.open) return null;
+  state.open = update.entity_id;
+  ctx.redraw();
+  const done = () => {
+    if (state.open !== update.entity_id) return;
+    state.open = null;
+    ctx.redraw();
+  };
+  return Promise.resolve()
+    .then(() => irreversible.openUpdateDialog(update, hookContext(ctx)))
+    .then((handle) => {
+      if (!handle || handle.closed) done();
+      else handle.onClose.push(done);
+    }, done);
+}
+
+function installButton(ctx, state, irreversible, row, busy) {
+  const button = el("button", "btn small", ctx.t("panel_action_install"));
+  button.type = "button";
+  button.dataset.focusKey = `install-${row.key}`;
+  button.disabled = busy !== null;
+  if (busy !== null) button.title = ctx.t("panel_updates_busy");
+  button.addEventListener("click", () => void openInstall(ctx, state, irreversible, row.update));
+  return button;
+}
+
+export function render(ctx) {
+  const state = pageState(ctx);
+  const hooks = rowHooks(ctx.redraw);
+  const irreversible = hooks?.irreversible;
+  const model = updatesModel(ctx.snapshot, ctx.hass?.states, state.open);
+  // Install per row only with more than one counted update, P7's module there and the action allowed.
+  const offers = model.install && typeof irreversible?.openUpdateDialog === "function"
+    && typeof irreversible?.offersInstall === "function";
+  const page = el("div", "page");
+  page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES), backLink(ctx));
+  const card = el("section", "card");
+  card.dataset.list = "updates";
+  card.append(cardHead(ctx, "panel_updates_title", model.total, "panel_cap_updates"));
+  const rows = (row) => {
+    const install = offers && row.installable && irreversible.offersInstall(row.update, ctx.snapshot);
+    return listRow(ctx, {
+      key: row.key,
+      name: row.name,
+      details: [row.versions, row.installable ? null : ctx.t("panel_dialog_update_not_installable")],
+      actions: install ? [installButton(ctx, state, irreversible, row, model.busy)] : [],
+    });
+  };
+  if (offers && model.busy !== null && !model.empty) card.append(el("div", "note", ctx.t("panel_updates_busy")));
+  card.append(...listBody(ctx, model, "panel_updates_empty", rows));
+  const foot = el("div", "foot");
+  foot.append(ctx.link(null, UPDATES_PATH, ctx.t("panel_sub_updates")));
+  card.append(foot);
+  page.append(card);
+  return page;
+}

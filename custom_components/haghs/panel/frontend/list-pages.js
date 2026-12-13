@@ -1,0 +1,206 @@
+// HAGHS panel, Q4c: the list pages behind the overview's rows for repairs, updates and dead or empty devices
+// (/haghs/repairs, /haghs/updates, /haghs/devices). What the lists show comes from the snapshot, exactly what the last
+// calculation counted (or, for the devices, reported); this module only picks words, links and the order sent. Pure
+// models first (node --test), then the few DOM parts the three pages share (Back, the card head, a row). Read-only:
+// the only write is P7's install, which the updates page opens through its own dialog.
+import { el, icon } from "./dom.js";
+import { integrationName } from "./integration-names.js";
+import { repairTitle } from "./issue-titles.js";
+import { format } from "./view-model.js";
+
+// Home Assistant opens one repair only on a click on its repairs page (no URL names an issue: the page reads no
+// parameter but `dialog=system-health`, HA frontend src/panels/config/repairs/ha-config-repairs-dashboard.ts), so
+// every repair row links to that page.
+export const REPAIRS_PATH = "/config/repairs";
+export const UPDATES_PATH = "/config/updates";
+const SEVERITIES = new Set(["critical", "error", "warning"]);
+
+export function devicePath(deviceId) {
+  return `/config/devices/device/${encodeURIComponent(deviceId)}`;
+}
+
+function list(value) {
+  return Array.isArray(value) ? value.filter((item) => item && typeof item === "object") : [];
+}
+
+function count(value, fallback) {
+  return typeof value === "number" && value >= fallback ? value : fallback;
+}
+
+// Whether the check behind a list ran in the last calculation (its coverage tile says "measured"); a snapshot
+// without the tile counts as checked.
+export function checked(snapshot, check) {
+  const tile = list(snapshot?.coverage).find((item) => item.check === check);
+  return !tile || tile.status === "measured";
+}
+
+// "none" (the check ran and found nothing), "not_checked" (it did not run or failed) or null (there are rows).
+function emptyState(snapshot, check, rows) {
+  if (!checked(snapshot, check)) return "not_checked";
+  return rows.length ? null : "none";
+}
+
+// --- Repairs ----------------------------------------------------------------------------------------------------
+
+// The domains whose integration names and issue texts the repairs page needs.
+export function repairDomains(snapshot) {
+  return [...new Set(list(snapshot?.repairs?.items).map((item) => item.domain).filter((domain) => typeof domain === "string" && domain))];
+}
+
+// The repairs page: per counted repair its title as Home Assistant shows it, the integration's name and the
+// severity; every row links to Home Assistant's repairs page (REPAIRS_PATH). `titles`: integration names by domain;
+// `issueTexts`: HA's issue translations (issue-titles.js).
+export function repairsModel(snapshot, texts, titles = {}, issueTexts = {}) {
+  const items = list(snapshot?.repairs?.items);
+  const rows = items.map((item) => ({
+    key: `${item.domain}/${item.issue_id}`,
+    title: repairTitle(issueTexts, item),
+    integration: integrationName(titles, item.domain),
+    severity: SEVERITIES.has(item.severity) ? format(texts, `panel_severity_${item.severity}`) : null,
+    href: REPAIRS_PATH,
+  }));
+  const total = count(snapshot?.repairs?.total, rows.length);
+  return { total, rows, more: total - rows.length, empty: emptyState(snapshot, "repairs", rows) };
+}
+
+// --- Updates ----------------------------------------------------------------------------------------------------
+
+// Whether Home Assistant reports an install running on an update entity (`in_progress` true or a percentage), the
+// rule P7's install follower reads too.
+export function installing(state) {
+  const progress = state?.attributes?.in_progress;
+  return progress !== undefined && progress !== null && progress !== false;
+}
+
+// The update entity of the snapshot with an install running in Home Assistant right now, else null.
+export function runningInstall(snapshot, states) {
+  const found = list(snapshot?.updates).find((item) => installing(states?.[item.entity_id]));
+  return found ? found.entity_id : null;
+}
+
+// What the shell compares to know the updates page needs a redraw when only Home Assistant's states changed: the
+// running state of each update entity of the snapshot.
+export function installKey(snapshot, states) {
+  return list(snapshot?.updates).map((item) => `${item.entity_id}:${installing(states?.[item.entity_id])}`).join(",");
+}
+
+// The updates page: the counted pending updates with their versions. `install`: Install shows per row only with
+// more than one counted update (with one, the overview's own Install stays the way). `busy`: the update whose
+// install runs (the panel's install dialog is open for it, `open`, or Home Assistant reports one running), so every
+// Install waits; null when none runs.
+export function updatesModel(snapshot, states, open = null) {
+  const counted = list(snapshot?.updates).filter((item) => item.counted === true);
+  const rows = counted.map((item) => ({
+    key: item.entity_id,
+    name: item.title || item.entity_id,
+    versions: item.installed && item.latest ? `${item.installed} → ${item.latest}` : null,
+    installable: item.installable !== false,
+    update: item,
+  }));
+  return {
+    total: rows.length,
+    rows,
+    install: rows.length > 1,
+    busy: open ?? runningInstall(snapshot, states),
+    empty: emptyState(snapshot, "updates", rows),
+  };
+}
+
+// --- Devices ----------------------------------------------------------------------------------------------------
+
+function deviceSection(snapshot, kind, check) {
+  const part = snapshot?.devices?.[kind];
+  const rows = list(part?.items).filter((item) => typeof item.device_id === "string" && item.device_id).map((item) => ({
+    key: item.device_id,
+    name: item.name || item.device_id,
+    area: typeof item.area_name === "string" && item.area_name ? item.area_name : null,
+    href: devicePath(item.device_id),
+  }));
+  const total = count(part?.total, rows.length);
+  return { total, rows, more: total - rows.length, empty: emptyState(snapshot, check, rows) };
+}
+
+// The devices page: dead devices and devices without entities, each with its name linked to the device in Home
+// Assistant and its area.
+export function devicesModel(snapshot) {
+  return { dead: deviceSection(snapshot, "dead", "dead_devices"), empty: deviceSection(snapshot, "empty", "empty_devices") };
+}
+
+// --- Shared DOM ---------------------------------------------------------------------------------------------------
+
+export const LIST_STYLES = `
+.page-back { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px;
+             text-decoration: none; }
+.page-back svg { width: 18px; height: 18px; }
+.lrows { padding-bottom: 6px; }
+.lrow { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 9px 20px; align-items: center;
+        border-top: 1px solid var(--hg-line); }
+.lrow:first-child { border-top: 0; }
+.lrow .txt { overflow-wrap: anywhere; }
+.lrow .txt > a { color: var(--hg-accent-fg); text-decoration: none; }
+.lrow .txt > a:hover, .lrow .txt > a:focus-visible { text-decoration: underline; outline: none; }
+.lrow small { color: var(--hg-fg-2); }
+.lrow .btn:disabled { opacity: .45; cursor: default; }
+.foot a { color: var(--hg-accent-fg); text-decoration: none; }
+.foot a:hover, .foot a:focus-visible { text-decoration: underline; outline: none; }
+:host(.narrow) .lrow { grid-template-columns: 1fr; }
+:host(.narrow) .lrow .acts { justify-content: flex-start; }
+@media (max-width: 480px) {
+  .lrow { grid-template-columns: 1fr; }
+  .lrow .acts { justify-content: flex-start; }
+}
+`;
+
+// Back to the page this one was opened from (the shell decides how: router.js, backTarget), like the export page.
+export function backLink(ctx) {
+  const link = el("a", "btn page-back");
+  link.href = ctx.back?.href ?? ctx.href("overview");
+  link.dataset.focusKey = "page-back";
+  link.append(icon("back"), el("span", null, ctx.t("panel_back")));
+  link.addEventListener("click", (event) => ctx.back?.follow?.(event));
+  return link;
+}
+
+// "Repairs [3] // repairs that count".
+export function cardHead(ctx, title, total, cap) {
+  const head = el("div", "card-head wrap");
+  head.append(el("span", "t", ctx.t(title)), el("span", "chip", String(total)), el("span", "cap", ctx.t(cap)));
+  return head;
+}
+
+// One row: the name (a link where Home Assistant has a page for it), the details below it, the buttons on the right.
+export function listRow(ctx, { name, href, details = [], actions = [], key }) {
+  const row = el("div", "lrow");
+  if (key) row.dataset.key = key;
+  const text = el("div", "txt");
+  if (href) {
+    const link = ctx.link(null, href, name);
+    if (key) link.dataset.focusKey = `item-${key}`;
+    text.append(link);
+  } else {
+    text.append(document.createTextNode(name));
+  }
+  const shown = details.filter(Boolean);
+  if (shown.length) text.append(el("small", null, shown.join(" · ")));
+  row.append(text);
+  if (actions.length) {
+    const box = el("div", "acts");
+    box.append(...actions);
+    row.append(box);
+  }
+  return row;
+}
+
+// The rows of a list, its empty text ("none" or "not checked") and "n more, see Home Assistant" for a capped list.
+export function listBody(ctx, model, noneKey, row) {
+  if (model.empty) return [el("div", "clear", ctx.t(model.empty === "none" ? noneKey : "panel_list_not_checked"))];
+  const box = el("div", "lrows");
+  box.append(...model.rows.map(row));
+  const nodes = [box];
+  if (model.more > 0) nodes.push(el("div", "note", ctx.t("panel_list_more", { count: model.more })));
+  return nodes;
+}
+
+export function language(ctx) {
+  return ctx.hass?.locale?.language ?? ctx.hass?.language ?? "en";
+}

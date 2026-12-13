@@ -785,6 +785,9 @@
      "core": {
       "type": "boolean"
      },
+     "installable": {
+      "type": "boolean"
+     },
      "supports_backup": {
       "type": "boolean"
      },
@@ -806,6 +809,7 @@
      "counted",
      "entity_id",
      "has_release_notes",
+     "installable",
      "installed",
      "latest",
      "release_url",
@@ -815,6 +819,175 @@
     ],
     "additionalProperties": false
    }
+  },
+  "repairs": {
+   "type": "object",
+   "properties": {
+    "total": {
+     "type": "integer"
+    },
+    "items": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "domain": {
+        "type": "string"
+       },
+       "issue_id": {
+        "type": "string"
+       },
+       "translation_key": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "translation_placeholders": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "string"
+        }
+       },
+       "severity": {
+        "enum": [
+         null,
+         "critical",
+         "error",
+         "warning"
+        ]
+       }
+      },
+      "required": [
+       "domain",
+       "issue_id",
+       "severity",
+       "translation_key",
+       "translation_placeholders"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "truncated": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "items",
+    "total",
+    "truncated"
+   ],
+   "additionalProperties": false
+  },
+  "devices": {
+   "type": "object",
+   "properties": {
+    "dead": {
+     "type": "object",
+     "properties": {
+      "total": {
+       "type": "integer"
+      },
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "device_id": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "area_id": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "area_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "area_id",
+         "area_name",
+         "device_id",
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "truncated": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "items",
+      "total",
+      "truncated"
+     ],
+     "additionalProperties": false
+    },
+    "empty": {
+     "type": "object",
+     "properties": {
+      "total": {
+       "type": "integer"
+      },
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "device_id": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "area_id": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "area_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "area_id",
+         "area_name",
+         "device_id",
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "truncated": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "items",
+      "total",
+      "truncated"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "dead",
+    "empty"
+   ],
+   "additionalProperties": false
   },
   "backup": {
    "type": "object",
@@ -897,10 +1070,12 @@
   "complete",
   "computed_at",
   "coverage",
+  "devices",
   "exclusions",
   "format",
   "formula",
   "gains",
+  "repairs",
   "rev",
   "scores",
   "updates",

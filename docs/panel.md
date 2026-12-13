@@ -28,6 +28,9 @@ Throughout, Python decides and the page only draws: every number, every "exclude
 | `/haghs/history` | History | the history command |
 | `/haghs/settings` | Settings | the options command |
 | `/haghs/export` | Export (toolbar icon) | the export commands |
+| `/haghs/repairs` | Repairs (no tab, see [Lists of repairs, updates and devices](#lists-of-repairs-updates-and-devices)) | the snapshot |
+| `/haghs/updates` | Updates (no tab) | the snapshot |
+| `/haghs/devices` | Dead and empty devices (no tab) | the snapshot |
 
 - **Links:** every link the page writes keeps `?entry=<entry id>` and `?section=<id>`. `?config_entry=<entry id>` is read as well; when both are there, `entry` wins. A bare `/haghs?config_entry=<entry id>` is Home Assistant's gear link of the integration entry: it opens that entry's Settings.
 - **Layout:** on a desktop, five tabs sit under the top bar (Overview, Zombies with the zombie count, Excluded with the number of excluded rows, History, Settings), with Export and Recalculate as icons in the top bar. Recalculate stays off until the snapshot allows it. On a phone the tabs become a bottom bar with icon and label, clear of the home indicator. Another tab always starts at the top of its page; an update of the page you are on keeps your place.
@@ -39,7 +42,7 @@ Throughout, Python decides and the page only draws: every number, every "exclude
 
 | Command | Result |
 |---|---|
-| `haghs/panel/snapshot` | the snapshot (`haghs-snapshot/1`) of the entry's last cycle: scores, formula line, gains, zombies with groups, exclusions, coverage, updates, backup and the allowed actions |
+| `haghs/panel/snapshot` | the snapshot (`haghs-snapshot/1`) of the entry's last cycle: scores, formula line, gains, zombies with groups, exclusions, coverage, updates, the counted repairs, dead and empty devices, backup and the allowed actions |
 | `haghs/panel/subscribe` | an event `{"rev": n}` at once and after every new result; `{"rev": null}` while the entry reloads, then the new result's rev. The page reads the snapshot again after each event. |
 | `haghs/options/get` | the options form of the entry (`haghs-options/1`), also for an entry that is not loaded; see [Settings](#settings) |
 | `haghs/options/set` | saves changed options with the options flow's checks; see [Settings](#settings) |
@@ -72,6 +75,14 @@ How the history is recorded (`custom_components/haghs/panel/history.py`, store `
 | Command | Result |
 |---|---|
 | `haghs/history/list` | `days` 7, 30 (default) or 365: the points and moves of that range and the panel's actions in it (`haghs-history/1`). Also while the entry is not loaded. |
+
+### Lists of repairs, updates and devices
+
+Three pages without a tab, opened from the overview ("Open the repairs list" and "Open the updates list" under "What helps most"; without a complete calculation the advisor's repairs and updates rows; the notes on dead devices and devices without entities) or at their own address. Each shows exactly what the last calculation counted or reported, from the snapshot (`repairs`, `updates`, `devices`), with **Back** to the page it was opened from, as on the export page. A list the sensor caps (50 repairs, 100 devices per check) ends with how many more there are; a check that did not run in the last calculation says so instead of "none".
+
+- **Repairs** (`/haghs/repairs`): each counted repair with its title and integration as Home Assistant's repairs page shows them, and its severity (critical, error, warning), most severe first. Home Assistant has no address for a single repair (its repairs page opens one only on a click), so every row opens Settings › System › Repairs.
+- **Updates** (`/haghs/updates`): the counted pending updates with installed and offered version, and a link to Settings › Updates. With more than one, each row Home Assistant can install has **Install…**: the same dialog and the same `haghs/action/install_update` command as the single Install on the overview (preview, backup choice, progress, see [Delete, install, back up](#delete-install-back-up)). Only one install at a time: while that dialog is open, or Home Assistant reports an install running on one of the updates, every Install button waits and the page says why. With one counted update, its Install stays on the overview.
+- **Dead and empty devices** (`/haghs/devices`): two cards, dead devices (every entity unavailable) and devices without any entity, each device's name linked to its page in Home Assistant, with its area. Information only; they cost no points.
 
 ## Actions
 

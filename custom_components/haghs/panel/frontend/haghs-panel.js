@@ -10,8 +10,11 @@ import { infoNotesDrawn } from "./info.js";
 import * as excluded from "./pages/excluded.js";
 import * as exportPage from "./pages/export.js";
 import * as history from "./pages/history.js";
+import * as devices from "./pages/devices.js";
 import * as overview from "./pages/overview.js";
+import * as repairs from "./pages/repairs.js";
 import * as settings from "./pages/settings.js";
+import * as updates from "./pages/updates.js";
 import * as zombies from "./pages/zombies.js";
 import {
   PAGES, availablePages, backState, backTarget, entryOptions, entryParam, pageHref, resolveRoute, sameEntryUrl, tabs,
@@ -22,7 +25,9 @@ import { EN } from "./texts.js";
 import { format, isDarkColor, isExternal, loadTexts, selectEntry } from "./view-model.js";
 import { SnapshotSource, settleActions, toError } from "./ws.js";
 
-const MODULES = Object.freeze({ overview, zombies, excluded, history, settings, export: exportPage });
+const MODULES = Object.freeze({
+  overview, zombies, excluded, history, settings, export: exportPage, repairs, updates, devices,
+});
 
 const SELECT_HOLD_MS = 10_000;
 // How long the page keeps an entry that left the panel's list: a reload (options saved) brings it back within
@@ -211,8 +216,10 @@ class HaghsPanel extends HTMLElement {
     ));
     const dark = this._hass.themes?.darkMode === true
       || isDarkColor(getComputedStyle(this).getPropertyValue("--primary-background-color"));
-    // `hass` changes on every state change in HA: redraw only when what this page shows changed.
-    const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length, source, page, held, notLoaded];
+    // `hass` changes on every state change in HA: redraw only when what this page shows changed. A page that also
+    // follows other states of Home Assistant says which (`redrawKey`: the updates page, an install running).
+    const pageKey = MODULES[page]?.redrawKey?.(this._hass, source.snapshot) ?? null;
+    const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length, source, page, held, notLoaded, pageKey];
     if (!force && this._drawn && key.every((value, index) => value === this._drawn[index])) return;
     const holdLeft = this._selectBusyUntil - Date.now();
     if (!fromSelect && holdLeft > 0) {
@@ -330,7 +337,8 @@ class HaghsPanel extends HTMLElement {
       search,
       section: new URLSearchParams(search).get("section"),
       state: this._pageState(view.page), // kept across redraws, per page
-      link: (className, href, text) => this._link(className, href, text),
+      // `state`: the history state of the new entry (a list page opened from the overview keeps it, for Back).
+      link: (className, href, text, state = null) => this._link(className, href, text, state),
       moreInfo: (className, entityId, text, fallback) => this._moreInfoLink(className, entityId, text, fallback),
       href: (page) => pageHref(this._route?.prefix, page, window.location.search),
       // Back on the export page: its link target, and what a click on it does (_back).

@@ -16,6 +16,7 @@ const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/${n
 test("the routes of SPEC item 10, five of them tabs", () => {
   assert.deepEqual(PAGES.map((page) => `/haghs${page.path ? `/${page.path}` : ""}`), [
     "/haghs", "/haghs/zombies", "/haghs/excluded", "/haghs/history", "/haghs/settings", "/haghs/export",
+    "/haghs/repairs", "/haghs/updates", "/haghs/devices",
   ]);
   assert.deepEqual(PAGES.filter((page) => page.tab).map((page) => page.id), [
     "overview", "zombies", "excluded", "history", "settings",
