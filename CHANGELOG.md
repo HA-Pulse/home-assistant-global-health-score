@@ -582,6 +582,29 @@ Files changed: `custom_components/haghs/panel/snapshot.py`, `docs/panel.md`,
 `docs/changelog.md`, `README.md`, `CONTRIBUTING.md`,
 `tests/test_panel_load_rows.py` (new), `CHANGELOG.md`.
 
+### Panel: spacing at the card edges
+
+No text in the panel sits closer to a card edge than the card's own inner
+padding of 20 px. On phones the settings fields, the rows of "What helps most"
+and the notes, and an open "Show the list" now keep 20 px on both sides (they
+had 16), and the list starts under the row text. The empty-state lines ("No
+moves yet.") align with the card head and the note below them (20 instead of
+22 px). The single-choice settings fields (for example "Active while
+(helper)") draw their own arrow 13 px from the border, and a long value stops
+13 px before the arrow, with an ellipsis where the browser supports one for a
+select, instead of being cut mid-word at the arrow; with forced colours the
+browser's own select stays. The search placeholder in Excluded ends in an
+ellipsis instead of being cut through a letter. On phones the Excluded card
+head puts its caption on its own line like the other list pages, and the
+floating buttons in select mode keep 12 px from the bar's border (they had 8).
+Only spacing and edge fixes: colours, texts, scores and attributes stay as they
+are.
+Files changed: `custom_components/haghs/panel/frontend/styles.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/row-actions-bulk.js`,
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
+`tests/js/panel-spacing.test.mjs` (new), `CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with

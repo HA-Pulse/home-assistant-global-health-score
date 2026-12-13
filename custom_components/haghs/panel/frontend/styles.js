@@ -153,7 +153,7 @@ a.row:hover, a.row:focus-visible { background: var(--hg-bg-2); outline: none; }
 .chip { font-family: var(--hg-mono); font-size: 11px; color: var(--primary-text-color, #212121); background: var(--hg-bg-2); padding: 3px 8px; border-radius: 999px;
         border: 1px solid var(--hg-line); white-space: nowrap; }
 .chip.bonus { color: var(--hg-accent-fg); background: var(--hg-accent-soft); border-color: var(--hg-accent-line); }
-.clear { padding: 16px 22px; font-size: 13px; color: var(--hg-fg-2); }
+.clear { padding: 16px 20px; font-size: 13px; color: var(--hg-fg-2); }
 .section-label { padding: 12px 22px 0; font-family: var(--hg-mono); font-size: 11px; color: var(--hg-fg-3); }
 details { padding: 4px 22px 12px; font-size: 12.5px; color: var(--hg-fg-2); }
 details summary { cursor: pointer; padding: 6px 0; }
@@ -196,6 +196,20 @@ main:has(.settings-page) { max-width: 1040px; }
 .input, .chips-box {
   width: 100%; min-height: 42px; font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--hg-card);
   border: 1px solid var(--hg-line); border-radius: 10px; padding: 9px 12px;
+}
+/* Single-choice fields: the browser's own arrow sits 5 px from the border and a long value is cut mid-word, so the
+   arrow is drawn here (two gradients in the theme's secondary text colour, light and dark alike) 13 px from the
+   border, and the value ends in an ellipsis 13 px before the arrow. */
+select.input {
+  appearance: none; -webkit-appearance: none; padding-right: 36px; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--hg-fg-2) 50%),
+    linear-gradient(135deg, var(--hg-fg-2) 50%, transparent 50%);
+  background-position: right 18px center, right 13px center; background-size: 5px 5px; background-repeat: no-repeat;
+}
+/* Forced colours drop background images: the browser's own select comes back. */
+@media (forced-colors: active) {
+  select.input { appearance: auto; -webkit-appearance: auto; background-image: none; padding-right: 12px; }
 }
 .input:focus-visible, .chip-add:focus-visible, .chip-input:focus-visible, .switch:focus-visible, .vchip:focus-visible {
   outline: 2px solid var(--hg-accent-line); outline-offset: 1px;
@@ -242,13 +256,14 @@ a.vchip { padding: 3px 10px; }
 .settings.narrow .settings-nav::after { content: ""; flex: none; width: 40px; }
 .settings.narrow .settings-nav .sec { flex: none; white-space: nowrap; border: 1px solid var(--hg-line); border-radius: 12px; }
 .settings.narrow .settings-nav .sec.on { border-color: var(--hg-accent-line); }
-.settings.narrow .field { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; }
+.settings.narrow .field { grid-template-columns: minmax(0, 1fr); padding: 14px 20px; }
 .settings.narrow .field .fc { grid-column: 1; grid-row: 2; }
 .settings.narrow .field .fs { grid-row: 3; }
 @media (max-width: 480px) {
   main { margin: 12px auto; padding: 0 8px 16px; }
   .split { grid-template-columns: 1fr; margin: 12px 16px 16px; }
-  .row { padding: 9px 8px; gap: 10px; }
+  /* 8 (list) + 12 = 20, the card head's inner padding. */
+  .row { padding: 9px 12px; gap: 10px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .icon-btn.spin svg { animation: hg-spin 1s linear infinite; }

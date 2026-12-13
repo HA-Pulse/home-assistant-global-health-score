@@ -37,7 +37,8 @@ export const DISPLAY_STYLES = `
 .card-head .chip { font-size: 11px; }
 .filters { display: flex; gap: 8px; padding: 12px 20px; border-bottom: 1px solid var(--hg-line); flex-wrap: wrap; align-items: center; }
 .search { flex: 1; min-width: 160px; font: inherit; font-size: 13px; color: var(--primary-text-color); background: transparent;
-          border: 1px solid var(--hg-line); border-radius: 8px; padding: 7px 10px; }
+          border: 1px solid var(--hg-line); border-radius: 8px; padding: 7px 10px; text-overflow: ellipsis; }
+.search::placeholder { text-overflow: ellipsis; }
 .search:focus-visible { outline: 2px solid var(--hg-accent-line); outline-offset: 0; }
 /* Room under the last zombie row before the note (#290). */
 .zlist { padding-bottom: 8px; }
@@ -107,7 +108,6 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 /* The gain chip and the "earned" chip go under the text, as wide as their text (not into the 28px badge column). */
 :host(.narrow) .row.help > .gain, :host(.narrow) .row.help > .chip { grid-column: 2; justify-self: start; }
 :host(.narrow) .zrow { grid-template-columns: 1fr; padding-left: 20px; }
-:host(.narrow) details.list { padding-left: 46px; padding-right: 8px; }
 :host(.narrow) .zrow .acts, :host(.narrow) .xrow .acts { justify-content: flex-start; }
 :host(.narrow) .xrow { grid-template-columns: 1fr; }
 :host(.narrow) .mv { grid-template-columns: 1fr auto; }
@@ -134,7 +134,9 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 /* The sort order (#290) on a phone: the name order across, the two "since" orders side by side under it. */
 :host(.narrow) .filters .seg.sort button:first-child { grid-column: 1 / -1; }
 @media (max-width: 480px) {
-  details.list { padding-left: 46px; padding-right: 8px; }
+  /* An open list follows the phone row (styles.js): under its text (12 + 28 badge + 10 gap), 8 + 12 = 20 px from the
+     right card edge. Wider, narrow or not, it keeps the desktop values under the desktop row. */
+  details.list { padding-left: 50px; padding-right: 12px; }
   .row.help { grid-template-columns: 28px 1fr; }
   .row.help > .gain, .row.help > .chip { grid-column: 2; justify-self: start; }
   .zrow { grid-template-columns: 1fr; padding-left: 20px; }

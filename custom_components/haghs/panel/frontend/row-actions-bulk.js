@@ -249,7 +249,7 @@ export const BULK_PAGE_STYLES = `
 /* A backdrop filter would make the bar the containing block of the floating buttons on phones. */
 :host(.narrow) .bulk-bar { backdrop-filter: none; }
 :host(.narrow) .bulk-acts { position: fixed; left: 12px; right: 12px; z-index: 3; margin: 0; justify-content: center;
-  bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 8px); padding: 8px; border-radius: 16px;
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 8px); padding: 8px 12px; border-radius: 16px;
   background: var(--hg-card); border: 1px solid var(--hg-line); box-shadow: 0 4px 18px rgba(0, 0, 0, .18); }
 :host(.narrow) .card.selecting { margin-bottom: 72px; }
 :host(.narrow) .zrow.sel, :host(.narrow) .xrow.sel { grid-template-columns: auto 1fr; padding-left: 10px; }

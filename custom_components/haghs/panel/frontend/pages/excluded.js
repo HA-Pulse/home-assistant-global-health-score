@@ -48,7 +48,7 @@ export function render(ctx) {
   const page = el("div", "page");
   page.append(el("style", null, DISPLAY_STYLES));
   const card = el("section", "card");
-  const head = el("div", "card-head");
+  const head = el("div", "card-head wrap");
   head.append(el("span", "t", ctx.t("panel_excluded_title")), el("span", "chip", String(model.total)),
     el("span", "cap", ctx.t("panel_cap_excluded")));
   card.append(head);
