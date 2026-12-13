@@ -37,6 +37,9 @@ const ACTION_LABELS = {
   options: "panel_tab_settings",
 };
 
+// Q8: the kind of a bulk run by the actions of its entries (an undo run mixes unignore and enable).
+const RUN_KINDS = { ignore: "ignore", disable: "disable", unignore: "undo", enable: "undo", delete_entity: "delete" };
+
 function time(value) {
   const t = Date.parse(value);
   return Number.isNaN(t) ? null : t;
@@ -119,6 +122,39 @@ export function moveRows(payload, texts, locale = "en", timeZone = undefined) {
   });
 }
 
+// The ticks of the panel's actions: one per single action, one per bulk run (its entries share a `bulk_id`: "Disabled
+// 4 zombies · Dec 12, 14:02", at its first entry), in the order of the log.
+export function actionMarks(actions, texts, locale = "en", timeZone = undefined) {
+  const marks = [];
+  const runs = new Map();
+  for (const action of actions) {
+    const kind = RUN_KINDS[action.action];
+    if (typeof action.bulk_id === "string" && action.bulk_id && kind) {
+      const run = runs.get(action.bulk_id);
+      if (run) {
+        run.count += 1;
+        continue;
+      }
+      const mark = { ts: action.ts, kind, count: 1 };
+      runs.set(action.bulk_id, mark);
+      marks.push(mark);
+      continue;
+    }
+    marks.push({
+      ts: action.ts,
+      label: format(texts, "panel_history_marker", {
+        action: format(texts, ACTION_LABELS[action.action] ?? String(action.action)),
+      }),
+    });
+  }
+  for (const mark of runs.values()) {
+    mark.label = format(texts, `panel_history_bulk_${mark.kind}_${mark.count === 1 ? "one" : "other"}`, {
+      count: mark.count, time: shortDate(mark.ts, locale, timeZone) ?? "",
+    });
+  }
+  return marks.map(({ ts, label }) => ({ ts, label }));
+}
+
 // Since Q5 the page draws its chart with history-chart.js (`chartView`); this older geometry is no longer drawn and
 // stays only while tests/js/displays-history.test.mjs pins it (to be removed together with those tests).
 // The chart of one range: a step line through the points (holding each value until the next), filled below,
@@ -154,14 +190,9 @@ export function chartModel(payload, days, now, texts, { width = 700, height = 17
   }));
   const restarts = moves.filter((move) => move.kind === "restart" && time(move.t) >= start)
     .map((move) => ({ x: x(time(move.t)), label: format(texts, "panel_history_restart") }));
-  const actions = (Array.isArray(payload?.actions) ? payload.actions : [])
-    .filter((action) => action.result === "ok" && time(action.ts) !== null && time(action.ts) >= start)
-    .map((action) => ({
-      x: x(time(action.ts)),
-      label: format(texts, "panel_history_marker", {
-        action: format(texts, ACTION_LABELS[action.action] ?? String(action.action)),
-      }),
-    }));
+  const ok = (Array.isArray(payload?.actions) ? payload.actions : [])
+    .filter((action) => action.result === "ok" && time(action.ts) !== null && time(action.ts) >= start);
+  const actions = actionMarks(ok, texts, locale, timeZone).map((mark) => ({ x: x(time(mark.ts)), label: mark.label }));
   const xLabels = [
     { x: left, text: shortDate(new Date(start).toISOString(), locale, timeZone, false) ?? "", anchor: "start" },
     { x: right, text: format(texts, "panel_history_today"), anchor: "end" },

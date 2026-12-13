@@ -58,7 +58,7 @@ The overview and the Zombies and Excluded pages change something only through th
 - **Zombies:** grouped by integration (default), device or area, or as one list; search by name or entity ID. An integration group is headed by the integration's name as Home Assistant shows it (its domain when Home Assistant has none); groups are ordered by size, groups of the same size by that name, the group without an integration last among them. Each group shows its count, its devices and the gain of fixing the whole group ("+5 together"; a group of one shows its own gain; "+0" with the reason). Without a search the first group shown is open. Each zombie shows why it counts (its integration entry is gone or not loaded, the integration no longer provides it, or unavailable), since when, and the neutral chip "can be deleted" where Home Assistant would allow it. Long lists show 100 rows and "Show more". The hint on gains, undo and Delete is behind the (i) under the list.
 - **The (i) buttons:** a short line with an (i) holds a longer explanation. With a mouse it opens when you point at it; on a phone or tablet a tap opens and closes it, a tap beside it closes it too, and scrolling the page keeps it open. A click opens it on every device, the keyboard focus opens it, and Escape closes it. A note you opened stays open while the page updates and is closed again when you come back after leaving the page.
 - **Excluded** ("Disabled or ignored by you"): every entity HAGHS does not count, with one filter per group and its count: ignore labels (on the entity, its device, the parent device or the area), patterns, conditional labels (with their helper), disabled (entities, devices and integration entries) and "Integrations and Core" (ignored integration entries, Core lag ignored and Core lag of a version skipped in Home Assistant; the skipped row has no undo in HAGHS, its link opens the Core update's dialog). Each row says where it was set (and, for one entity's own label or disable, whether in HAGHS or in Home Assistant) and shows "would count as zombie" (or "as pending update") when it would count without the exclusion. A row for a disabled device or integration entry shows how many of its entities are excluded (never "0 entities"). Rows for a device, an area or an integration link to that page; patterns and ignored integration entries link to the setting. Lists page by 100; above the snapshot's limit the page says how many it shows. A search field next to the filters finds rows by name, entity ID, device or integration among all rows of the snapshot, not only the page shown, together with the chosen filter; the filter counts stay complete and "Show more" pages through the hits. Above the snapshot's limit the search covers only the rows listed, and an empty result says so.
-- **History:** the global score over 24 hours, 7 days, 30 days or a year. 24 hours and 7 days show a step line (the score holds until it moves); 30 days and a year show one entry per day in Home Assistant's time zone: a band from the day's lowest to its highest score and a line at the score at the end of the day. A history shorter than the range starts the axis at its first point, labelled "History since <date>"; a history younger than an hour gets an axis of one hour with the label under its first point. The score axis always has at least three lines (steps of 5 when the lowest score is 92 or more). Markers only for actions taken in the panel (small triangles at the bottom) and for Home Assistant restarts after which the score settled where it was (a dotted line); the 100 line is always drawn, and the labels carry the year when the range crosses a year boundary. Clicking or tapping a point jumps to its entry in the list (in the 30-day and year views to the day); with the keyboard, Tab reaches the newest point (or the one last clicked or chosen, also after the page redraws), the arrow keys move between points and Enter jumps. Screen readers get a summary of the range (first and last score, lowest and highest, number of moves and restarts). Below, the moves newest first, grouped by day under a day header: the time, what moved (per source, with points and counts before and after), from → to; a move whose sources all show the same points as before (the change is below their rounding) is titled **Score changed**. Panel actions in the range whose result is unknown (an install or a backup the panel could not follow to the end) are listed under the moves with **Result unknown** and the link to Home Assistant's updates or backup page. The history starts with v2.6.0b2; earlier days are not filled in from the recorder.
+- **History:** the global score over 24 hours, 7 days, 30 days or a year. 24 hours and 7 days show a step line (the score holds until it moves); 30 days and a year show one entry per day in Home Assistant's time zone: a band from the day's lowest to its highest score and a line at the score at the end of the day. A history shorter than the range starts the axis at its first point, labelled "History since <date>"; a history younger than an hour gets an axis of one hour with the label under its first point. The score axis always has at least three lines (steps of 5 when the lowest score is 92 or more). Markers only for actions taken in the panel (small triangles at the bottom; one per bulk run, for example "Disabled 4 zombies · Dec 12, 14:02", instead of one per entity) and for Home Assistant restarts after which the score settled where it was (a dotted line); the 100 line is always drawn, and the labels carry the year when the range crosses a year boundary. Clicking or tapping a point jumps to its entry in the list (in the 30-day and year views to the day); with the keyboard, Tab reaches the newest point (or the one last clicked or chosen, also after the page redraws), the arrow keys move between points and Enter jumps. Screen readers get a summary of the range (first and last score, lowest and highest, number of moves and restarts). Below, the moves newest first, grouped by day under a day header: the time, what moved (per source, with points and counts before and after), from → to; a move whose sources all show the same points as before (the change is below their rounding) is titled **Score changed**. Panel actions in the range whose result is unknown (an install or a backup the panel could not follow to the end) are listed under the moves with **Result unknown** and the link to Home Assistant's updates or backup page. The history starts with v2.6.0b2; earlier days are not filled in from the recorder.
 
 How the history is recorded (`custom_components/haghs/panel/history.py`, store `haghs.history.<entry_id>`, format `haghs-history/1`):
 
@@ -105,7 +105,7 @@ Assistant's entity settings make. Only administrators can run them.
   calculates again, so the page shows the new score at once. An Ignore that adds a new ignore label reloads the
   entry instead; the dialog says so and the page updates after the reload.
 - **Action log:** every confirmed action, also a refused or failed one, is kept in the entry's action log (the last
-  500, at most one year; removed with the entry). Opening a dialog (the preview) is not logged. The Excluded list
+  2000, at most one year; removed with the entry). Opening a dialog (the preview) is not logged. The Excluded list
   marks rows set in HAGHS.
 - **A damaged action log:** a log that is no valid JSON (for example after an unclean shutdown) is handled by Home
   Assistant itself: it renames the file to `haghs.actions.<entry id>.corrupt.<time>`, raises its own repair and
@@ -135,6 +135,50 @@ Without `confirm: true` a write changes nothing and answers `{"ok": false, "code
 
 With these commands the snapshot's `actions_enabled` turns on `recalculate`, `ignore`, `unignore`, `disable` and
 `enable`.
+
+### Select several
+
+The Zombies and Excluded lists can act on several rows at once, as Home Assistant's own entity table does.
+**Select** in the filter row starts the selection: each row gets a checkbox, the row buttons hide and a bar shows
+the count with the actions. **×** in the bar, **Select** again or Escape in the list ends it and clears the
+selection. The selection is never kept (not per page change, not per entry).
+
+- **What you act on is what you see.** The checkbox in the bar selects every row the current search and filter
+  match, also in closed groups, in the order shown; a group's checkbox selects its matching rows ("3 of 7 selected"
+  on a closed group). A search or filter that hides a selected row unselects it, and the bar says so; so does a new
+  calculation that takes a row off the list.
+- **Zombies:** Ignore, Disable and Delete entities. **Excluded:** Undo (removes the row's ignore label or enables
+  the entity, per row), only on rows of exactly one entity that the single Undo or Enable offers; the other rows
+  keep their link and get no checkbox.
+- **At most 100 per run**, Delete 25. With more matching rows, the first 100 in the order shown are selected and the
+  bar says the rest comes after this run.
+- **One dialog per run.** It lists what changes and what is skipped and why (no longer a zombie, changed since,
+  not removable, device disabled). Ignore and Disable show the gain of the whole selection, computed with the score
+  formula itself; Undo says how many count as zombies again and how many integrations Home Assistant reloads
+  (about 30 seconds after the last change, once per integration; one that cannot reload needs a restart). The bulk
+  delete shows the single delete's message for all of them (what is removed, why HAGHS reports them, that it
+  cannot be undone, the tick before the button) and offers **Disable instead**; it shows no gain.
+- **Each one checked again.** The run checks every entity again right before it changes it, with the same checks as
+  a single action; one that changed since the dialog is skipped, the others run. The dialog shows the progress
+  ("2 of 5 done"); **Stop after this one** finishes the entity in hand and changes nothing more; the result
+  shows how that entity ended as the action log has it ("unknown" when the panel cannot read it within 15 seconds,
+  and for the first entity when Stop comes before the run reported its start).
+  A lost connection (a closed browser tab, for example) stops the run the same way. A run stops by itself when the
+  calculation becomes incomplete, the entry is no longer loaded or the action log cannot be read. A run that ended
+  never starts again as the same run (also not after a reconnect): every run needs its own dialog.
+- **The result** shows how many were changed and the new score. After Ignore or Disable, **Undo these** opens the
+  Undo dialog for exactly the entities of that run that are still excluded by it (after Ignore it removes the label
+  that run added, never another ignore label on the entity); later the Excluded list does the
+  same (Select, Undo). Skipped and not-run rows stay selected, so you can check them. A delete cannot be undone.
+- **One entry per entity** in the action log, as a single action, with the run's `bulk_id`. HAGHS calculates once at
+  the end of a run, not per entity. Devices are deleted one at a time from the row's **More ▾** menu.
+
+| Command | Parameters | Result |
+|---|---|---|
+| `haghs/action/bulk_preview` | `action` (`ignore`, `disable`, `undo`, `delete_entity`), `targets` (1 to 100 entity IDs, Delete 25) or `undo_of_bulk` (a run's `bulk_id`, with `undo`), `label_id` (optional) | what the dialog shows (`haghs-bulk-preview/1`): `eligible` (each with its `expected` hash), `skipped` (code, reason), `gain`, `would_count`, `reload_integrations`, `restart_needed`, `delete`, `confirm`, `limit`; changes nothing |
+| `haghs/action/bulk` | `action`, `items` (`target` and `expected` from the preview), `label_id` (optional; the panel sends the previewed one), `undo_of_bulk` (with `undo`, from the preview), `run_id` (32 lowercase hex, new for each confirmed run; a `run_id` that already started is refused with `changed`), `confirm` (`true`; `"delete"` for Delete) | a subscription: `started` (`bulk_id`, `total`), one `item` per entity (`result` `ok`, `refused` or `error`, `code`, `log_id`), `done` (`ok`, `skipped`, `not_run`, `stopped`, `rev`); unsubscribing stops after the entity in hand |
+
+With these commands the snapshot's `actions_enabled` turns on `bulk`; each bulk action also needs its single action.
 
 ## Settings
 

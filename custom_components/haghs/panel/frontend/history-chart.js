@@ -8,7 +8,7 @@
 //   is a point that jumps to its entry in the list. The 100 line is always drawn; the year is in the labels when the
 //   axis crosses a year boundary.
 import { format } from "./view-model.js";
-import { moveKey, moveTitle } from "./history-model.js";
+import { actionMarks as runMarks, moveKey, moveTitle } from "./history-model.js";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -16,18 +16,6 @@ const HOUR = 3_600_000;
 const MIN_SPAN = HOUR;
 // The room the now/today label needs at the right edge (viewBox units).
 const END_GAP = 40;
-const ACTION_LABELS = {
-  recalculate: "panel_recalculate",
-  ignore: "panel_action_ignore",
-  unignore: "panel_action_unignore",
-  disable: "panel_action_disable",
-  enable: "panel_action_enable",
-  delete_entity: "panel_action_delete",
-  delete_device: "panel_action_delete",
-  install_update: "panel_action_install",
-  start_backup: "panel_action_backup",
-  options: "panel_tab_settings",
-};
 
 function time(value) {
   const t = Date.parse(value);
@@ -147,12 +135,6 @@ export function yAxis(values) {
   return { low, high: 100, step, ticks };
 }
 
-function actionLabel(action, texts) {
-  return format(texts, "panel_history_marker", {
-    action: format(texts, ACTION_LABELS[action.action] ?? String(action.action)),
-  });
-}
-
 // The geometry of one view in a viewBox of `width` × `height` (labels included), plus the texts it needs: the hint,
 // a summary for screen readers, a label per point.
 export function chartView(payload, days, now, texts, { width = 700, height = 190, locale = "en", timeZone } = {}) {
@@ -257,7 +239,8 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
     }
   }
   const restarts = restartMoves.map((move) => ({ x: x(move.at), label: format(texts, "panel_history_restart") }));
-  const actionMarks = actions.map((action) => ({ x: x(time(action.ts)), label: actionLabel(action, texts) }));
+  // One tick per single action and one per bulk run (Q8), each at its first entry.
+  const actionMarks = runMarks(actions, texts, locale, timeZone).map((mark) => ({ x: x(time(mark.ts)), label: mark.label }));
 
   // Labels under the axis: the start (or the hint), the middle on a wide chart, now/today.
   const labelOf = (t) => dateLabel(t, locale, timeZone, { clock: days === 1, year: crossesYear });

@@ -423,7 +423,7 @@ export function removedList(ctx, preview) {
   return list;
 }
 
-function whyLines(ctx, preview) {
+export function whyLines(ctx, preview) {
   const seen = new Map();
   for (const row of preview.items) {
     if (row.kind !== "entity" || !row.zombie || !row.reason) continue;

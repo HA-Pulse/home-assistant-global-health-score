@@ -586,6 +586,8 @@ ACTIONS: tuple[str, ...] = (
     "delete_device",
     "install_update",
     "start_backup",
+    # Q8: the bulk runs of Ignore, Disable, Undo and Delete (each still needs its own action to be on).
+    "bulk",
 )
 
 

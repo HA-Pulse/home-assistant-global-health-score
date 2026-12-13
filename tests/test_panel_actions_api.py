@@ -31,7 +31,14 @@ from custom_components.haghs.const import (
     DOMAIN,
 )
 from custom_components.haghs.exclusions import Exclusion
-from custom_components.haghs.panel import actions, actions_api, actions_irreversible, api, snapshot
+from custom_components.haghs.panel import (
+    actions,
+    actions_api,
+    actions_bulk,
+    actions_irreversible,
+    api,
+    snapshot,
+)
 from tests import panel_fixtures as pf
 from tests.test_panel import _patches
 from tests.test_panel_api import _client
@@ -618,11 +625,12 @@ async def test_snapshot_turns_on_the_actions_of_this_package(
         "delete_device": False,
         "install_update": False,
         "start_backup": False,
+        "bulk": True,
     }
     assert actions_api.ACTIONS == ("recalculate", "ignore", "unignore", "disable", "enable")
     # Registered: this package's actions and those of P7 (they stay off above: no target in this cycle).
     assert api.enabled_actions(hass) == frozenset(
-        actions_api.ACTIONS + actions_irreversible.ACTIONS
+        actions_api.ACTIONS + actions_irreversible.ACTIONS + actions_bulk.ACTIONS
     )
 
 
@@ -672,7 +680,7 @@ async def test_a_package_whose_commands_fail_to_register_enables_nothing(
     with patch.object(websocket_api, "async_register_command", side_effect=register):
         await api.async_register_commands(hass)
     assert api.enabled_actions(hass) == frozenset(
-        actions_irreversible.ACTIONS
+        actions_irreversible.ACTIONS + actions_bulk.ACTIONS
     )  # none of this package's
 
 
@@ -687,7 +695,14 @@ async def test_an_action_whose_own_command_fails_to_register_stays_off(hass: Hom
     with patch.object(websocket_api, "async_register_command", side_effect=register):
         await api.async_register_commands(hass)
     assert api.enabled_actions(hass) == frozenset(
-        {"recalculate", "ignore", "unignore", "disable", *actions_irreversible.ACTIONS}
+        {
+            "recalculate",
+            "ignore",
+            "unignore",
+            "disable",
+            *actions_irreversible.ACTIONS,
+            *actions_bulk.ACTIONS,
+        }
     )
 
 

@@ -1,0 +1,303 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "haghs-bulk-preview/1",
+ "type": "object",
+ "properties": {
+  "format": {
+   "enum": [
+    "haghs-bulk-preview/1"
+   ]
+  },
+  "action": {
+   "enum": [
+    "ignore",
+    "disable",
+    "undo",
+    "delete_entity"
+   ]
+  },
+  "limit": {
+   "enum": [
+    25,
+    100
+   ]
+  },
+  "confirm": {
+   "enum": [
+    true,
+    "delete"
+   ]
+  },
+  "eligible": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "entity_id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "integration": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "area_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "reason": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "since": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "action": {
+      "enum": [
+       "ignore",
+       "disable",
+       "unignore",
+       "enable",
+       "delete_entity"
+      ]
+     },
+     "label_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "expected": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+     },
+     "would_count": {
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
+     "reload_after_s": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "config_entry_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "action",
+     "area_name",
+     "config_entry_id",
+     "entity_id",
+     "expected",
+     "integration",
+     "label_id",
+     "name",
+     "reason",
+     "reload_after_s",
+     "since",
+     "would_count"
+    ]
+   }
+  },
+  "skipped": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "entity_id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "code": {
+      "enum": [
+       "not_a_zombie",
+       "not_excluded",
+       "not_removable",
+       "device_disabled",
+       "changed",
+       "ha_refused"
+      ]
+     },
+     "reason": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "code",
+     "entity_id",
+     "name",
+     "reason"
+    ]
+   }
+  },
+  "gain": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "points": {
+     "type": "integer"
+    },
+    "score_before": {
+     "type": "integer"
+    },
+    "score_after": {
+     "type": "integer"
+    },
+    "application_before": {
+     "type": "integer"
+    },
+    "application_after": {
+     "type": "integer"
+    },
+    "blocked_by": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "blockers": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "application_after",
+    "application_before",
+    "blocked_by",
+    "blockers",
+    "points",
+    "score_after",
+    "score_before"
+   ],
+   "additionalProperties": false
+  },
+  "label": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "label_id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "label_id",
+    "name"
+   ],
+   "additionalProperties": false
+  },
+  "labels": {
+   "type": "array",
+   "items": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "label_id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "label_id",
+     "name"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "would_count": {
+   "type": [
+    "integer",
+    "null"
+   ]
+  },
+  "reload_integrations": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "restart_needed": {
+   "type": "boolean"
+  },
+  "delete": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "items": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     }
+    },
+    "count": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "count",
+    "items"
+   ],
+   "additionalProperties": false
+  },
+  "undo_of_bulk": {
+   "type": [
+    "string",
+    "null"
+   ]
+  }
+ },
+ "additionalProperties": false,
+ "required": [
+  "action",
+  "confirm",
+  "delete",
+  "eligible",
+  "format",
+  "gain",
+  "label",
+  "labels",
+  "limit",
+  "reload_integrations",
+  "restart_needed",
+  "skipped",
+  "undo_of_bulk",
+  "would_count"
+ ]
+}

@@ -871,9 +871,13 @@
     },
     "start_backup": {
      "type": "boolean"
+    },
+    "bulk": {
+     "type": "boolean"
     }
    },
    "required": [
+    "bulk",
     "delete_device",
     "delete_entity",
     "disable",

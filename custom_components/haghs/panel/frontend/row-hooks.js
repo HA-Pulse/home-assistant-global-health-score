@@ -53,6 +53,34 @@ export function resetRowHooks() {
   waiting.clear();
 }
 
+// Q8: the bulk module (row-actions-bulk.js: Select button, checkboxes, bar, runs), or null while it loads or when it is
+// not shipped (no Select button then); `redraw` runs once when it is there. Loaded apart from the row hooks, so a
+// page without it keeps its row buttons.
+let bulkLoaded; // undefined while not settled, then the module or null
+let bulkLoading = null;
+const bulkWaiting = new Set();
+
+export function bulkHooks(redraw, importer = null) {
+  if (bulkLoaded !== undefined) return bulkLoaded;
+  if (typeof redraw === "function") bulkWaiting.add(redraw);
+  bulkLoading ??= optionalModule(importer ?? (() => import("./row-actions-bulk.js")), "row-actions-bulk.js").then(
+    (module) => {
+      bulkLoaded = module;
+      const callbacks = [...bulkWaiting];
+      bulkWaiting.clear();
+      for (const callback of callbacks) callback();
+    },
+  );
+  return null;
+}
+
+// Tests only: forget the bulk module.
+export function resetBulkHooks() {
+  bulkLoaded = undefined;
+  bulkLoading = null;
+  bulkWaiting.clear();
+}
+
 // The `ctx` every hook gets: {hass, entryId, snapshot, call(type, params), refresh(), texts(key, vars)}.
 export function hookContext(ctx) {
   return {

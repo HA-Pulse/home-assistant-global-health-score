@@ -275,7 +275,8 @@ export function groupChip(texts, group) {
 }
 
 // The Zombies page: header, the groups of the chosen mode (Python's keys, names and gains; open/closed and paging
-// from `view`), or the flat list (mode none). view: {mode, query, open: {key: bool}, shown: {key: n}, titles}: in the
+// from `view`), or the flat list (mode none). `matching` (Q8): every zombie the search matches, in display order,
+// before paging and whether its group is open or not (each group also has its own `matching`). view: {mode, query, open: {key: bool}, shown: {key: n}, titles}: in the
 // integration mode a group is headed by the integration's name (`titles` by domain), else its domain.
 export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone = undefined) {
   const zombies = snapshot?.zombies ?? {};
@@ -295,9 +296,13 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
     const limit = shown[key] ?? PAGE_SIZE;
     return { rows: list.slice(0, limit).map((item) => zombieRow(item, texts, locale, timeZone)), more: Math.max(0, list.length - limit) };
   };
-  const result = { mode, head, empty: items.length === 0, noMatch: items.length > 0 && found.length === 0, groups: [], flat: null };
+  const result = {
+    mode, head, empty: items.length === 0, noMatch: items.length > 0 && found.length === 0, groups: [], flat: null,
+    matching: [],
+  };
   if (mode === "none") {
     result.flat = page("none", found);
+    result.matching = found;
     return result;
   }
   const field = GROUP_FIELD[mode];
@@ -315,6 +320,7 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
     // first group shown is open (3-7): groups without a zombie in the list are skipped, so it is not always index 0.
     const isOpen = open[id] ?? (query ? true : result.groups.length === 0);
     const title = mode === "integration" && group.key ? integrationName(view.titles, group.key) : null;
+    result.matching.push(...members);
     result.groups.push({
       id,
       name: title ?? group.name ?? format(texts, `panel_group_no_${mode}`),
@@ -324,6 +330,7 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
       zero: group.gain === 0,
       blocked: blockedText(texts, group),
       open: isOpen,
+      matching: members,
       ...(isOpen ? page(id, members) : { rows: [], more: 0 }),
     });
   });
@@ -420,7 +427,8 @@ function rowId(row, texts) {
 // view: {filter: "all" | section id, shown: n, query: text}. `settingsHref(key)`: where an option is changed. The
 // search (#290, list-filter.js) runs over every row of the snapshot, not only the page shown; the chips keep their
 // counts, the paging counts the hits. `integrationName(domain)`: HA's name of an integration, a list of its names, or
-// null (list-filter.js searchTexts).
+// null (list-filter.js searchTexts). `matching` (Q8): every row of the chosen filter the search matches, in display
+// order (section by section), before paging.
 export function excludedView(snapshot, texts, view = {}, settingsHref = () => null, integrationName = () => null) {
   const exclusions = snapshot?.exclusions ?? {};
   const counts = exclusions.counts && typeof exclusions.counts === "object" ? exclusions.counts : {};
@@ -440,12 +448,14 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
   let rest = 0;
   let listed = 0;
   let found = 0;
+  const matching = [];
   const sections = [];
   for (const section of SECTIONS) {
     if (filter !== "all" && filter !== section.id) continue;
     listed += items.filter((row) => section.kinds.includes(row.kind)).length;
     const rows = hits.filter((row) => section.kinds.includes(row.kind));
     found += rows.length;
+    matching.push(...rows);
     if (rows.length === 0) continue;
     const visible = rows.slice(0, Math.max(0, left));
     left -= visible.length;
@@ -490,6 +500,7 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
       ? format(texts, "panel_no_match_truncated", { shown: items.length })
       : format(texts, "panel_no_match"),
     found,
+    matching,
     more: Math.min(PAGE_SIZE, rest),
     // "Nothing is excluded" only when the counts say so too (items can be capped while counts are not).
     empty: total === 0 && items.length === 0,
