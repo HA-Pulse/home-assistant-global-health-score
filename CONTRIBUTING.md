@@ -153,8 +153,9 @@ to every pull request (feature, fix or docs) and are checked by
   of `en.json`, with the same structure and the same format fields
   (`tests/test_de_translations.py`, `tests/test_pt_br_translations.py`).
 - Recommendation texts must be translated (not identical to English) and
-  keep the emoji prefix of the English text, because the dashboard cards
-  filter by it (checked for German in `tests/test_de_translations.py`).
+  start with a word, not an emoji; the dashboard card hides lines by the
+  `recommendation_keys` attribute, not by their text (checked for German in
+  `tests/test_de_translations.py`).
 - If you cannot translate a language, say so in the PR; the maintainer adds
   it before the merge.
 

@@ -572,7 +572,7 @@
     "panel_updates_open_failed": "Der Installationsdialog ließ sich nicht öffnen: {message}",
     "panel_devices_title": "Tote und leere Geräte",
     "panel_devices_dead": "Tote Geräte",
-    "panel_cap_dead": "// alle Entitäten nicht verfügbar",
+    "panel_cap_dead": "// alle überwachten Entitäten nicht verfügbar",
     "panel_devices_dead_none": "Keine toten Geräte.",
     "panel_devices_empty": "Geräte ohne Entitäten",
     "panel_cap_empty": "// keine einzige Entität",
