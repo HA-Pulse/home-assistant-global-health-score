@@ -73,7 +73,7 @@
 
 - HAGHS computed these scores with its published formula. Do not recompute or reweight them; explain them.
 - Dead devices, empty devices, entities without a unique ID, sensors that have not reported for a while and notes without points only inform; they do not change the score.
-- A zombie is an entity that stayed unavailable or unknown past the grace period. It is not an order to delete it: the device may be offline, asleep or out of battery.
+- A zombie is an entity that stayed unavailable past the grace period (in device domains such as lights or switches also unknown). It is not an order to delete it: the device may be offline, asleep or out of battery.
 - Prefer disabling an entity over deleting it: disabling can be undone, deleting cannot.
 - Never advise removing an integration that a device still uses.
 - Before advising an update, check its release notes for breaking changes.

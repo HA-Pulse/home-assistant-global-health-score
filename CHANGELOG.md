@@ -755,7 +755,8 @@ Files changed: `custom_components/haghs/coordinator.py`,
 `docs/faq.md`, `tests/test_zombie_by_state.py` (new),
 `tests/test_zombie_by_state_panel.py` (new),
 `tests/test_zombie_by_state_measurement.py` (new),
-`tests/test_zombie_by_state_removal.py` (new), `tests/test_zombies.py`,
+`tests/test_zombie_by_state_removal.py` (new),
+`tests/fixtures/panel/report-sample*.md` (regenerated), `tests/test_zombies.py`,
 `tests/test_zombie_reasons.py`, `tests/test_zombie_reasons_recorder.py`,
 `tests/test_panel_actions_api.py`, `CHANGELOG.md`.
 
