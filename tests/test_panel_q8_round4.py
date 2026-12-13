@@ -101,7 +101,8 @@ async def test_bulk_preview_refused_as_a_whole_by_a_stopping_code(
 
 
 HANDLER = "Either targets or undo_of_bulk"
-SCHEMA = "two or more values in the same group of exclusion 'selection' at '<selection>'. Got None"
+# The schema's own wording of the path differs between voluptuous versions; its start does not.
+SCHEMA = "two or more values in the same group of exclusion 'selection' "
 
 
 @pytest.mark.parametrize(
@@ -121,7 +122,11 @@ async def test_bulk_preview_refuses_a_malformed_selection(
     with patch.object(actions_bulk._Bulk, "check", check):
         response = await bulk(client, entry, "bulk_preview", **params)
     assert response["success"] is False
-    assert response["error"] == {"code": "invalid_format", "message": message}
+    assert response["error"]["code"] == "invalid_format"
+    if message == HANDLER:
+        assert response["error"]["message"] == HANDLER
+    else:
+        assert response["error"]["message"].startswith(SCHEMA)
     check.assert_not_awaited()
     # Refused before the entry is looked up: the action log was never even opened.
     assert entry.entry_id not in hass.data.get(actions.DATA_ACTION_LOGS, {})
