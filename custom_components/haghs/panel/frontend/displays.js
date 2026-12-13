@@ -5,6 +5,7 @@
 import { integrationName } from "./integration-names.js";
 import { filterRows, normalizeQuery } from "./list-filter.js";
 import { advisorRows, format, pointsLabel } from "./view-model.js";
+import { SORT_ORDERS, sortLabelKey, sortZombies, validSort } from "./zombie-sort.js";
 
 export const PAGE_SIZE = 100;
 const HARDWARE_CHECKS = ["cpu", "ram", "io", "disk"];
@@ -244,6 +245,11 @@ export function groupModes(texts) {
   return GROUP_MODES.map((mode) => ({ mode, label: format(texts, MODE_LABEL[mode]) }));
 }
 
+// The sort orders of the Zombies page (#290), in the control's order.
+export function sortModes(texts) {
+  return SORT_ORDERS.map((sort) => ({ sort, label: format(texts, sortLabelKey(sort)) }));
+}
+
 export function matches(item, query) {
   const text = String(query ?? "").trim().toLowerCase();
   if (!text) return true;
@@ -277,7 +283,8 @@ export function groupChip(texts, group) {
 // The Zombies page: header, the groups of the chosen mode (Python's keys, names and gains; open/closed and paging
 // from `view`), or the flat list (mode none). `matching` (Q8): every zombie the search matches, in display order,
 // before paging and whether its group is open or not (each group also has its own `matching`). view: {mode, query, open: {key: bool}, shown: {key: n}, titles}: in the
-// integration mode a group is headed by the integration's name (`titles` by domain), else its domain.
+// integration mode a group is headed by the integration's name (`titles` by domain), else its domain. `view.sort`
+// (#290, zombie-sort.js): the order of the zombies inside each group and in the flat list; the groups keep theirs.
 export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone = undefined) {
   const zombies = snapshot?.zombies ?? {};
   const items = Array.isArray(zombies.items) ? zombies.items : [];
@@ -291,13 +298,15 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
     chip: format(texts, "panel_zombies_of", { count: zombies.total ?? items.length, total: zombies.denominator ?? "–" }),
     cap: deduction ? `// ${format(texts, "panel_help_points_application", { points: pointsLabel(deduction.points) })}` : null,
   };
-  const found = items.filter((item) => matches(item, query));
+  const sort = validSort(view.sort);
+  const found = sortZombies(items.filter((item) => matches(item, query)), sort);
   const page = (key, list) => {
     const limit = shown[key] ?? PAGE_SIZE;
     return { rows: list.slice(0, limit).map((item) => zombieRow(item, texts, locale, timeZone)), more: Math.max(0, list.length - limit) };
   };
   const result = {
-    mode, head, empty: items.length === 0, noMatch: items.length > 0 && found.length === 0, groups: [], flat: null,
+    mode, sort, head, empty: items.length === 0, noMatch: items.length > 0 && found.length === 0, groups: [],
+    flat: null,
     matching: [],
   };
   if (mode === "none") {

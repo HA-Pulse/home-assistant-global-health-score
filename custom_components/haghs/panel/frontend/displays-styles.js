@@ -116,6 +116,8 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 :host(.narrow) .cov { grid-template-columns: 1fr 1fr; }
 :host(.narrow) .filters .seg { display: grid; grid-template-columns: 1fr 1fr; border-radius: 12px; width: 100%; }
 :host(.narrow) .filters .seg button { text-align: center; }
+/* The sort order (#290) on a phone: the name order across, the two "since" orders side by side under it. */
+:host(.narrow) .filters .seg.sort button:first-child { grid-column: 1 / -1; }
 @media (max-width: 480px) {
   details.list { padding-left: 46px; padding-right: 8px; }
   .row.help { grid-template-columns: 28px 1fr; }

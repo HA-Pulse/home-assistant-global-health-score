@@ -3,18 +3,21 @@
 // neutral "can be deleted" chip. The buttons come from the optional hooks: Ignore and Disable from P4
 // (`row-actions.js`, zombieActions), "More" with Delete from P7 (`row-actions-irreversible.js`, zombieMoreMenu); a
 // module that is not shipped means no buttons. Q8: "Select" picks several zombies for one bulk action (bulk-page.js).
+// #290 (Q4b): the sort order (name, since newest or oldest first) inside the groups, kept per browser (zombie-sort.js).
 import { bulkPage } from "../bulk-page.js";
 import { el } from "../dom.js";
-import { PAGE_SIZE, groupModes, zombieView } from "../displays.js";
+import { PAGE_SIZE, groupModes, sortModes, zombieView } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
 
 import { integrationTitles } from "../integration-names.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
+import { readSortOrder, writeSortOrder } from "../zombie-sort.js";
 
 export const available = true;
 
-// ctx.state: the grouping, the search, which groups are open and how many rows each shows, per entry.
+// ctx.state: the grouping, the search, which groups are open and how many rows each shows, per entry; the sort
+// order is the browser's (localStorage), the same for every entry.
 export function pageState(ctx) {
   const state = ctx.state;
   if (state.entryId !== ctx.entry?.entry_id) {
@@ -24,6 +27,7 @@ export function pageState(ctx) {
     state.shown = {};
   }
   state.mode ??= "integration";
+  state.sort ??= readSortOrder();
   return state;
 }
 
@@ -70,6 +74,21 @@ export function render(ctx) {
     });
     seg.append(button);
   }
+  const sort = el("div", "seg sort");
+  sort.setAttribute("role", "group");
+  sort.setAttribute("aria-label", ctx.t("panel_sort_by"));
+  for (const option of sortModes(ctx.texts)) {
+    const button = el("button", null, option.label);
+    button.type = "button";
+    button.dataset.focusKey = `sort-${option.sort}`;
+    button.setAttribute("aria-pressed", String(option.sort === model.sort));
+    button.addEventListener("click", () => {
+      state.sort = option.sort;
+      writeSortOrder(option.sort);
+      ctx.redraw();
+    });
+    sort.append(button);
+  }
   const search = el("input", "search");
   search.type = "search";
   search.value = state.query;
@@ -78,7 +97,7 @@ export function render(ctx) {
   search.dataset.focusKey = "zombie-search";
   // Focus comes back after every redraw: put the caret after the text, not before it.
   search.addEventListener("focus", () => search.setSelectionRange(search.value.length, search.value.length));
-  filters.append(seg, search);
+  filters.append(seg, sort, search);
   if (bulk) filters.append(bulk.selectButton());
   card.append(filters);
 

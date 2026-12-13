@@ -760,6 +760,15 @@ Files changed: `custom_components/haghs/coordinator.py`,
 `tests/test_zombie_reasons.py`, `tests/test_zombie_reasons_recorder.py`,
 `tests/test_panel_actions_api.py`, `CHANGELOG.md`.
 
+### Panel: sort the zombies (#290)
+
+The Zombies page gets a sort choice next to the grouping: Name A to Z (the
+default and the order so far), Since, newest first, or Since, oldest first,
+inside each group and in the list without groups (zombies without a since time
+last, equal times by name; the groups stay ordered by size); the browser
+remembers it, and "select all" takes the first 100 in that order. Panel only;
+scoring, counting and sensor attributes stay as they are.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with
