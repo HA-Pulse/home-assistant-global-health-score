@@ -141,7 +141,7 @@ Where the Linux kernel provides PSI, nothing is needed. Otherwise add the built-
 2.  Go to **Settings > Devices & Services > Integrations > Add Integration** and search for **HAGHS**.
 3.  Follow the setup mask: CPU and RAM sensors (only used without PSI), storage type, ignore labels and patterns, optionally a database size sensor for an external database.
 
-Change any of it later in **Settings > Devices & Services > Integrations > HAGHS**; since v2.6.0 the gear of a loaded entry opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) instead of the options dialog. Changes apply immediately, no restart required.
+Change any of it later in **Settings > Devices & Services > Integrations > HAGHS**; since v2.6.0 the gear of a loaded entry opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) instead of the options dialog while the panel is registered (otherwise the options dialog, as before). Changes apply immediately, no restart required.
 
 [All configuration options →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md)
 
@@ -154,7 +154,7 @@ Change any of it later in **Settings > Devices & Services > Integrations > HAGHS
 Three ways keep an entity out of the score:
 
 1. **Disable the entity**; disabled entities never count.
-2. **Apply an ignore label** to an area, device, entity or update entity. The `haghs_ignore` label is created during setup; list further labels in **HAGHS > Configure > Ignore labels**.
+2. **Apply an ignore label** to an area, device, entity or update entity. The `haghs_ignore` label is created during setup; list further labels under **Ignore labels** in the HAGHS settings (the gear of the HAGHS entry).
 3. **Use a glob pattern** for entities without a unique ID, which cannot carry a label.
 
 [All label options →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md#label-configuration-smart-whitelisting)
