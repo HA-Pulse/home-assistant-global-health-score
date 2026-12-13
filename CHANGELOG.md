@@ -550,8 +550,9 @@ without their Pro cases and with the panel links (`tests/test_backup_health_card
 
 In "What helps most" only the CPU, RAM and I/O rows say "changes with load",
 the same sources the history waits for as load; the disk row (free storage)
-no longer does. Only the label changes: scores, gains, attributes and what is
-counted stay as they are. The rest is documentation:
+no longer does. Only this flag changes, in the label and in the `volatile`
+field of the AI report's data: scores, gains, attributes and what is counted
+stay as they are. The rest is documentation:
 - `docs/panel.md`: the sidebar and the gear need a registered panel and a
   loaded entry; what changes something (row buttons, the Select bar, the
   updates list; Recalculate without confirmation; History only shows); the
