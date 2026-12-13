@@ -1,4 +1,4 @@
-"""Zombie detection by state (Q1d, variant B, card H-20261213-02).
+"""Zombie detection by state (Q1d, variant B).
 
 `unavailable` counts in every domain except ZOMBIE_EXCLUDED_DOMAINS, `unknown` only in
 ZOMBIE_UNKNOWN_DOMAINS, and the denominator is every entity outside the excluded domains.
@@ -23,7 +23,7 @@ from custom_components.haghs import coordinator as coordinator_module
 from custom_components.haghs.const import CONF_IGNORE_LABELS, CONF_IGNORE_PATTERNS
 from tests.factories import make_coordinator
 
-# The sets of the measurement script (state/reports/zombie-messung-20261212/analyse.py).
+# The sets of the measurement script (variant B).
 EXCLUDED = {
     "automation",
     "script",

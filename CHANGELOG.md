@@ -737,8 +737,10 @@ taken of every entity outside the excluded domains, so `zombie_count`, the
 zombie points, `zombie_entities` and the other zombie attributes, the
 unregistered list, the panel's zombie and Excluded lists and the actions'
 "would count" follow the new rule; ignore labels set only for unknown sensors,
-selects or numbers are no longer needed. On the measured instance the result
-stayed the same (2 zombies, 2 points). Dead devices keep their 22 domains
+selects or numbers are no longer needed. The Excluded list therefore also
+shows what you disabled or ignored in the newly counted domains (for example
+buttons or event entities). On the measured instance the result stayed the
+same (2 zombies, 2 points). Dead devices keep their 22 domains
 (`DEAD_DEVICE_DOMAINS`).
 Files changed: `custom_components/haghs/coordinator.py`,
 `custom_components/haghs/panel/snapshot.py`,

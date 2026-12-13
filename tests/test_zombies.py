@@ -107,7 +107,7 @@ def _coordinator_with_boot_age(
 
 
 async def test_denominator_uses_zombie_domains_only(hass: HomeAssistant) -> None:
-    """Ratio is computed against ZOMBIE_DOMAINS entity count, not total states.
+    """Ratio is computed against the entities outside ZOMBIE_EXCLUDED_DOMAINS, not total states.
 
     Pre-fix: 1 zombie / 56 total states ≈ 1.8 % → p_zombie ≈ 13.
     Post-fix: 1 zombie / 6 zombie-domain sensors ≈ 16.7 % → p_zombie capped at 20.
@@ -131,7 +131,7 @@ async def test_denominator_uses_zombie_domains_only(hass: HomeAssistant) -> None
 async def test_denominator_zero_when_no_zombie_domain_states(
     hass: HomeAssistant,
 ) -> None:
-    """An instance with no entities in ZOMBIE_DOMAINS yields p_zombie = 0."""
+    """An instance with no entities outside ZOMBIE_EXCLUDED_DOMAINS yields p_zombie = 0."""
     entry = MockConfigEntry(domain=DOMAIN, data={})
     entry.add_to_hass(hass)
 

@@ -69,7 +69,7 @@ OLD_INTEGRATION_LINE = "🧩 Integrations: 2 integration(s) failed to set up."
 NEW_INTEGRATION_LINE = "🧩 Integrations: 2 integration entry(ies) failed to set up."
 
 
-# Zombie detection by state (Q1d, variant B, H-20261213-02): unknown no longer makes a sensor a
+# Zombie detection by state (Q1d, variant B): unknown no longer makes a sensor a
 # zombie, so the scenario's unknown `sensor.unloaded` (entry not loaded) drops out of the dev
 # result: one zombie less, and in the capped case the next extra zombie moves up into the list.
 NO_LONGER_A_ZOMBIE = "sensor.unloaded"

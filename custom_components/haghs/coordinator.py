@@ -178,7 +178,7 @@ PSI_IO_PATH = "/proc/pressure/io"
 # Regex to extract 'some avg10=X.XX' from PSI files
 _PSI_SOME_AVG10_RE = re.compile(r"some\s+avg10=(\d+\.?\d*)")
 
-# Zombie detection by state (variant B, Deniz 2026-12-13, card H-20261213-02).
+# Zombie detection by state (variant B, v2.6.0).
 #
 # `unavailable` is a zombie state in every domain except these: user logic
 # (a broken automation, script or scene is a Home Assistant repair),
