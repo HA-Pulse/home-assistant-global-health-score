@@ -546,6 +546,41 @@ without their Pro cases and with the panel links (`tests/test_backup_health_card
 `tests/test_lite_card_no_duplicate_notices.py`, `tests/test_pillar_fallback_cards.py`,
 `tests/test_q9_recommendation_keys.py`), `CHANGELOG.md`.
 
+### Documentation follows the code before v2.6.0b3; the disk row without "changes with load"
+
+In "What helps most" only the CPU, RAM and I/O rows say "changes with load",
+the same sources the history waits for as load; the disk row (free storage)
+no longer does. Only the label changes: scores, gains, attributes and what is
+counted stay as they are. The rest is documentation:
+- `docs/panel.md`: the sidebar and the gear need a registered panel and a
+  loaded entry; what changes something (row buttons, the Select bar, the
+  updates list; Recalculate without confirmation; History only shows); the
+  history list titles "Rise by excluding" and "Settings changed", without a
+  marker of their own in the chart; an install still running after one hour
+  stays `pending` until the panel reads its data after the install ended; when
+  the updates row offers Install… for an update Home Assistant cannot install;
+  the delete reasons no integration and composite device; the pseudonym note
+  of the AI report.
+- `docs/configuration.md`, `docs/faq.md`, `README.md`: the HAGHS settings
+  open through the gear of the entry (the panel's Settings), no longer
+  "Configure"; the README names that the gear opens the panel only while it
+  is registered.
+- `docs/cards.md`: the first line links the panel page again.
+- `docs/scoring.md`, `docs/changelog.md`, this file: the rounding fix of the
+  global score changed pairs with a hardware score of 16 or below (not just
+  "below 20"); the b2 panel highlight names #277, #278 and #280.
+- `CONTRIBUTING.md`: the lead feature section shrinks to one to three
+  sentences once a new lead feature takes its place, at the latest with v3.
+- This file: the v2.6.0 entries are ordered by beta (the entries since b2
+  above "Release v2.6.0b2", the history entry at its merge place), the new
+  files of "Panel overview and lists" are listed exactly, and the actions
+  entry says where its buttons show and that Enable is also refused while the
+  integration entry is disabled.
+Files changed: `custom_components/haghs/panel/snapshot.py`, `docs/panel.md`,
+`docs/configuration.md`, `docs/faq.md`, `docs/cards.md`, `docs/scoring.md`,
+`docs/changelog.md`, `README.md`, `CONTRIBUTING.md`,
+`tests/test_panel_load_rows.py` (new), `CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with
