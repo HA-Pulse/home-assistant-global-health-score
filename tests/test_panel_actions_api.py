@@ -871,10 +871,12 @@ async def test_unignore_of_an_entity_without_a_state_does_not_know_if_it_counts(
 
 
 async def test_a_pending_update_never_counts_as_a_zombie_again(hass: HomeAssistant) -> None:
-    """`_would_count` is False outside the zombie domains, whatever the state (round 2, 4e)."""
+    """`_would_count` is False outside the zombie domains, whatever the state (round 2, 4e).
+
+    The zombie is unavailable: since variant B an unknown sensor is no zombie (Q1d)."""
     coord = Mock(_past_grace=Mock(return_value=True))
     hass.states.async_set("update.home_assistant_core_update", "unknown")
-    hass.states.async_set(ZOMBIE, "unknown")
+    hass.states.async_set(ZOMBIE, "unavailable")
     assert actions_api._would_count(hass, coord, "update.home_assistant_core_update") is False
     assert actions_api._would_count(hass, coord, ZOMBIE) is True
 

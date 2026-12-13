@@ -23,7 +23,6 @@ import attr
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import RELOAD_AFTER_UPDATE_DELAY, ConfigEntry
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
@@ -41,7 +40,7 @@ from ..const import (
     DEFAULT_IGNORE_LABEL_NAME,
     DOMAIN,
 )
-from ..coordinator import ZOMBIE_DOMAINS
+from ..coordinator import zombie_domain, zombie_state
 from ..scoring import Change, apply_change, gain
 from . import actions
 from .actions import (
@@ -126,13 +125,13 @@ def _would_count(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entity_id: str
 ) -> bool | None:
     """Whether the entity would count as a zombie without its exclusion (as the Excluded row's chip says)."""
-    if entity_id.split(".", 1)[0] not in ZOMBIE_DOMAINS:
+    if not zombie_domain(entity_id.split(".", 1)[0]):
         return False  # a pending update (the Core lag row) is never a zombie
     state = hass.states.get(entity_id)
     if state is None:
         return None  # a disabled entity has no state: unknown until it runs again
     return (
-        state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+        zombie_state(state.domain, state.state)  # the zombie check's own state rule
         and coord._past_grace(state, dt_util.utcnow())
         and "integration_health" not in entity_id
     )
@@ -205,7 +204,7 @@ def _excluded_entity(
         raise _refused("not_excluded")
     state = hass.states.get(entity_id)
     # The Excluded list covers the zombie domains and pending updates (the Core lag row included).
-    listed = reg_entry.domain in ZOMBIE_DOMAINS or (
+    listed = zombie_domain(reg_entry.domain) or (
         reg_entry.domain == "update" and state is not None and state.state == "on"
     )
     found = coord.exclusion_for(entity_id, reg_entry) if listed else None

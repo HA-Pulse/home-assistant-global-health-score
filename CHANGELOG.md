@@ -721,6 +721,35 @@ Files changed: `custom_components/haghs/panel/actions.py`,
 `tests/js/panel-q8-review.test.mjs` (new),
 `docs/panel.md`, `CHANGELOG.md`.
 
+### Zombie detection by state
+
+**Score change:** which states make a zombie now depends on the domain instead
+of a fixed list of 22 domains. `unavailable` counts in every domain except
+automations, scripts, scenes, `person`, `zone`, `sun`, the helpers
+(`input_*`, `counter`, `timer`, `schedule`), groups, the Assist services
+(`conversation`, `ai_task`, `stt`, `tts`, `wake_word`) and `update`;
+`unknown` counts only in device domains that always report a state once
+connected (`alarm_control_panel`, `climate`, `cover`, `device_tracker`, `fan`,
+`humidifier`, `lawn_mower`, `light`, `lock`, `media_player`, `remote`, `siren`,
+`switch`, `vacuum`, `valve`, `water_heater`). Example: an unknown sensor no
+longer counts; an unavailable event entity now counts. The zombie share is
+taken of every entity outside the excluded domains, so `zombie_count`, the
+zombie points, `zombie_entities` and the other zombie attributes, the
+unregistered list, the panel's zombie and Excluded lists and the actions'
+"would count" follow the new rule; ignore labels set only for unknown sensors,
+selects or numbers are no longer needed. On the measured instance the result
+stayed the same (2 zombies, 2 points). Dead devices keep their 22 domains
+(`DEAD_DEVICE_DOMAINS`).
+Files changed: `custom_components/haghs/coordinator.py`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/actions_api.py`, `script/docs_attributes.py`,
+`docs/attributes.md`, `docs/scoring.md`, `docs/configuration.md`,
+`docs/faq.md`, `tests/test_zombie_by_state.py` (new),
+`tests/test_zombie_by_state_panel.py` (new),
+`tests/test_zombie_by_state_measurement.py` (new), `tests/test_zombies.py`,
+`tests/test_zombie_reasons.py`, `tests/test_zombie_reasons_recorder.py`,
+`tests/test_panel_actions_api.py`, `CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with
