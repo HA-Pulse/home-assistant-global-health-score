@@ -3,13 +3,16 @@
 // pages with bulk actions on, bulk previews that follow the schema Python validates its real previews against, and a
 // fake subscription for `haghs/action/bulk`.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mock } from "node:test";
 
 import { bulkHooks, resetBulkHooks } from "../../custom_components/haghs/panel/frontend/row-hooks.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
+
+// Node 18 has no global crypto in ES modules; the browser always has it (row-actions-bulk.js newRunId).
+globalThis.crypto ??= webcrypto;
 import { fakeDocument, settle } from "./actions-support.mjs";
 import { validate } from "./schema.mjs";
 

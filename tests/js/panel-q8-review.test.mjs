@@ -4,6 +4,7 @@
 // undo of a run names that run; a skip without a server message has no "Detail" line; "First 100 of N" only for a
 // full selection; the running title has a singular.
 import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
 import { mock, test } from "node:test";
 
 import * as Bulk from "../../custom_components/haghs/panel/frontend/row-actions-bulk.js";
@@ -213,5 +214,6 @@ test("each confirmation sends its own run_id: 32 lowercase hex, two confirmation
     assert.notEqual(first, second);
   });
   assert.match(Bulk.newRunId({ getRandomValues: (bytes) => bytes.fill(171) }), /^(ab){16}$/);
-  assert.match(Bulk.newRunId(undefined), /^[0-9a-f]{32}$/);
+  assert.throws(() => Bulk.newRunId({}), /getRandomValues/);
+  assert.match(Bulk.newRunId(webcrypto), /^[0-9a-f]{32}$/);
 });

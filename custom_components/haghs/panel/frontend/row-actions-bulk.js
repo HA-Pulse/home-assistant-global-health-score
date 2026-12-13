@@ -506,12 +506,12 @@ function confirmDelete(ctx, handle, preview, targets, onFinished) {
 const LIST = "haghs/history/list";
 
 // A fresh id per confirmed run (32 lowercase hex): a resend of the same message carries it and the server refuses
-// it, a new confirmation gets a new one. getRandomValues also works over plain HTTP (randomUUID does not); where
-// it is missing, Math.random still keeps two runs apart (the id is no secret).
+// it, a new confirmation gets a new one. getRandomValues also works over plain HTTP (randomUUID does not) and is in
+// every browser the panel supports; without it no run starts.
 export function newRunId(cryptoImpl = globalThis.crypto) {
+  if (typeof cryptoImpl?.getRandomValues !== "function") throw new Error("crypto.getRandomValues is missing");
   const bytes = new Uint8Array(16);
-  if (cryptoImpl?.getRandomValues) cryptoImpl.getRandomValues(bytes);
-  else bytes.forEach((_, index) => (bytes[index] = Math.floor(Math.random() * 256)));
+  cryptoImpl.getRandomValues(bytes);
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
