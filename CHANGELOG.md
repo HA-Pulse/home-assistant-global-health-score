@@ -743,7 +743,7 @@ stayed the same (2 zombies, 2 points). Dead devices keep their 22 domains
 Files changed: `custom_components/haghs/coordinator.py`,
 `custom_components/haghs/panel/snapshot.py`,
 `custom_components/haghs/panel/actions_api.py`, `script/docs_attributes.py`,
-`docs/attributes.md`, `docs/scoring.md`, `docs/configuration.md`,
+`README.md` (two sentences), `docs/attributes.md`, `docs/scoring.md`, `docs/configuration.md`,
 `docs/faq.md`, `tests/test_zombie_by_state.py` (new),
 `tests/test_zombie_by_state_panel.py` (new),
 `tests/test_zombie_by_state_measurement.py` (new), `tests/test_zombies.py`,

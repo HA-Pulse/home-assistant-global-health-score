@@ -112,7 +112,7 @@ Measures "maintenance debt". Every missing point prints a recommendation line an
 
 | Factor | Points | Rule |
 |---|---|---|
-| Zombie entities | up to −20, caps at 99 | Entities `unavailable` or `unknown` past the grace period (5 min, battery 60 min), scaled by their share. An availability signal, not a deletion list. |
+| Zombie entities | up to −20, caps at 99 | Entities `unavailable` (device domains also `unknown`) past the grace period (5 min, battery 60 min), scaled by their share. An availability signal, not a deletion list. |
 | Updates and Core age | −5 per update, −20 Core lag, at most −35 | An update counts after HAGHS has seen that version pending for 7 days, also across restarts. |
 | Integration health | −5 per entry, at most −15 | Config entries stuck in setup error, setup retry or failed unload. |
 | Repairs | −5 each, at most −10, caps at 99 | Open repairs of other integrations; Home Assistant's "Ignore" takes one out. |
@@ -221,7 +221,7 @@ Since v2.6.0 HAGHS also has its own page for administrators, see [The HAGHS pane
 Check the Advisor recommendations in the dashboard card. They tell you exactly where penalties come from (e.g., "5 update(s) pending", "Stale backup detected").
 
 **Can I delete all zombie entities?**
-No, not without checking them. A zombie only means that the entity has been `unavailable` or `unknown` for longer than the grace period. Check its integration, device and config entry first; `zombie_reasons` tells you why each one is listed.
+No, not without checking them. A zombie only means that the entity has been `unavailable` (device domains also `unknown`) for longer than the grace period. Check its integration, device and config entry first; `zombie_reasons` tells you why each one is listed.
 
 **Why did my score change after an update?**
 The [release summaries](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md) list the behavior changes per release. The recommendations and `rec_*` flags show which factors cost points right now.
