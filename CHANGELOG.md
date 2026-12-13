@@ -592,9 +592,10 @@ not the pickers that add a chip) draw their own arrow 13 px from the border,
 and a long value stops 13 px before the arrow, with an ellipsis where the
 browser supports one for a select, instead of being cut mid-word at the arrow;
 with forced colours the browser's own select stays. The search placeholder in
-Excluded ends in an ellipsis instead of being cut through a letter. On phones the Excluded card
-head puts its caption on its own line like the other list pages, and the
-floating buttons in select mode keep 12 px from the bar's border (they had 8).
+Excluded ends in an ellipsis instead of being cut through a letter. On phones
+the Excluded card head puts its caption on its own line like the other list
+pages, and the floating buttons in select mode keep 12 px from the bar's border
+(they had 8).
 In select mode the rows keep 20 px from the card edge (they had 10 in Zombies
 and 18 in Excluded), and so do the group heads in Zombies; a long entity ID in
 the delete dialog wraps inside its box instead of running past the border. Only
@@ -611,18 +612,21 @@ Files changed: `custom_components/haghs/panel/frontend/styles.js`,
 
 The doc audit before the beta found eight places that no longer matched the
 code. The devices page now says what it counts: a dead device has every
-monitored entity unavailable (only the domains HAGHS watches for dead
-devices), in the card note `// every monitored entity unavailable` in all four
-languages. `docs/panel.md`: the status word of the attention band is amber
-(#b45309) in a light theme and the theme's warning colour in a dark theme;
-the updates list comes from the panel's snapshot; the busy error is quoted as
-the panel shows it; an `unknown` button never was a zombie, only the `unknown`
-sensor changed with v2.6.0. `CONTRIBUTING.md`: recommendation texts start
-with a word, the dashboard card hides lines by `recommendation_keys`. This
-file: two entries no longer mention the removed Pro card, and the spacing
-entry names the group heads for Zombies only. The three panel pictures in the
-README (overview, zombies, phone) are taken again from one gallery run on the
-test instance, with the spacing of v2.6.0b3.
+monitored entity unavailable (only the domains HAGHS watches for dead devices),
+in the card note `// every monitored entity unavailable` in English and German
+(Japanese and Brazilian Portuguese keep the English text, like the other panel
+texts). `docs/panel.md`: the status word of the attention band is amber
+(#b45309) in a light theme and the theme's warning colour in a dark theme; the
+updates list comes from the panel's snapshot, without a limit; the busy error
+is quoted as the panel shows it; an `unknown` entity outside the device domains
+keeps a device from Delete device: since v2.6.0 also a sensor, binary sensor,
+camera, number, select or text, while a button or an event entity never was a
+zombie. `CONTRIBUTING.md`: recommendation texts start with a word, the
+dashboard card hides lines by `recommendation_keys`. This file: two entries no
+longer mention the removed Pro card, and the spacing entry names the group
+heads for Zombies only. The three panel pictures in the README (overview,
+zombies, phone) are taken again from one gallery run on the test instance, with
+the spacing of v2.6.0b3.
 Files changed: `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/en.json`,
 `custom_components/haghs/translations/de.json`,
