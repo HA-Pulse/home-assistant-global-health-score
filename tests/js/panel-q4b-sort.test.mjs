@@ -11,25 +11,13 @@ import { render as renderZombies } from "../../custom_components/haghs/panel/fro
 import {
   BULK_LIMIT, createSelection, matchingKeys, setMode, toggleAll,
 } from "../../custom_components/haghs/panel/frontend/selection.js";
-import { bulkHooks } from "../../custom_components/haghs/panel/frontend/row-hooks.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { settle } from "./actions-support.mjs";
-import { byClass, byFocus, loadBulk, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
+import { bulkReady, draw, group, installStorage, memoryStorage, zombie } from "./panel-q4b-fixtures.mjs";
+import { byClass, byFocus, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
 
 const KEY = "haghs-zombies-sort";
 const LABELS = ["Name A to Z", "Since, newest first", "Since, oldest first"];
 
-function zombie(entityId, name, since, fields = {}) {
-  return {
-    entity_id: entityId, name, domain: entityId.split(".")[0], integration: "zha", device_id: null, device_name: null,
-    area_id: null, area_name: null, reason: "unavailable", since, removable: false, removable_reason: null,
-    device_removable: false, ...fields,
-  };
-}
-
-function group(key, count, name = key) {
-  return { key, name, count, gain: 1, blocked_by: null, blockers: [] };
-}
 
 // A snapshot with `items` (in the order given) and the integration groups `groups` (largest first, as Python sends).
 function snapshotWith(items, groups = [group("zha", items.length)]) {
@@ -66,9 +54,6 @@ const FLAT = [
 const ids = (rows) => rows.map((row) => row.entityId);
 
 // localStorage as the browser gives it, replaced per test; `null` removes it again.
-function installStorage(storage) {
-  Object.defineProperty(globalThis, "localStorage", { configurable: true, get: () => storage });
-}
 
 function installThrowingStorageGetter() {
   Object.defineProperty(globalThis, "localStorage", {
@@ -79,39 +64,10 @@ function installThrowingStorageGetter() {
   });
 }
 
-function memoryStorage(initial = {}) {
-  const data = new Map(Object.entries(initial));
-  const calls = [];
-  return {
-    data, calls,
-    getItem(key) {
-      calls.push(["get", key]);
-      return data.has(key) ? data.get(key) : null;
-    },
-    setItem(key, value) {
-      calls.push(["set", key, value]);
-      data.set(key, String(value));
-    },
-  };
-}
-
-// The bulk module, loaded and settled: its first import can take longer than one settle when an earlier draw already
-// started it.
-async function bulkReady() {
-  await loadBulk();
-  for (let round = 0; round < 50 && !bulkHooks(null); round += 1) await settle();
-  assert.ok(bulkHooks(null), "the bulk module is loaded");
-}
-
 afterEach(() => {
   delete globalThis.localStorage;
 });
 
-async function draw(snapshot, state) {
-  const ctx = pageCtx(snapshot, state);
-  const page = await withDom(() => renderZombies(ctx));
-  return { ctx, page };
-}
 
 function sortControl(page) {
   return byClass(page, "sort")[0] ?? null;
