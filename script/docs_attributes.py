@@ -50,7 +50,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "zombie_count": (
         "int",
-        "Total number of zombie entities (unavailable/unknown past the grace period, with an entity-registry entry)",
+        "Total number of zombie entities (past the grace period, with an entity-registry entry): `unavailable` in every domain except helpers, automations, scripts, scenes, groups, HA-internal, Assist and update entities; `unknown` only in device domains such as lights, switches and device trackers (see the zombie rule in docs/scoring.md)",
     ),
     "zombie_entities": (
         "list",
@@ -78,7 +78,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "unregistered_count": (
         "int",
-        "Number of entities without an entity-registry entry that are `unavailable`/`unknown` past the grace period in the monitored domains (informational only, does not affect the score)",
+        "Number of entities without an entity-registry entry that are in a zombie state (same rule as `zombie_count`) past the grace period (informational only, does not affect the score)",
     ),
     "unregistered_entities": (
         "list",
@@ -87,7 +87,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     "unregistered_count_per_domain": ("dict", "Per-domain breakdown of unregistered entities"),
     "dead_device_count": (
         "int",
-        "Number of devices whose monitored entities in `ZOMBIE_DOMAINS` are all unavailable past their respective grace periods; unknown does not count as an outage (informational, does not affect the score)",
+        "Number of devices whose monitored entities in `DEAD_DEVICE_DOMAINS` are all unavailable past their respective grace periods; unknown does not count as an outage (informational, does not affect the score)",
     ),
     "dead_devices": (
         "list",
@@ -239,7 +239,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     "rec_repairs": ("bool", "At least one open repair issue from another integration is counted"),
     "rec_dead_devices": (
         "bool",
-        "At least one dead device (all monitored entities in `ZOMBIE_DOMAINS` unavailable past their respective grace periods) is reported; unknown does not count as an outage (informational, no score impact)",
+        "At least one dead device (all monitored entities in `DEAD_DEVICE_DOMAINS` unavailable past their respective grace periods) is reported; unknown does not count as an outage (informational, no score impact)",
     ),
     "rec_empty_devices": (
         "bool",

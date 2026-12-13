@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.update import UpdateEntityFeature
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_FRIENDLY_NAME, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import ATTR_FRIENDLY_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -21,7 +21,7 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
 from ..const import CONF_IGNORED_INTEGRATION_ENTRIES
-from ..coordinator import ZOMBIE_DOMAINS
+from ..coordinator import zombie_domain, zombie_state
 from ..exclusions import Exclusion
 from ..scoring import (
     APPLICATION_SOURCES,
@@ -270,7 +270,7 @@ def exclusions(
         state = hass.states.get(entity_id)
         return (
             state is not None
-            and state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+            and zombie_state(state.domain, state.state)  # the zombie check's own state rule
             and coord._past_grace(state, now)
             and "integration_health" not in entity_id  # skipped by the zombie check too
         )
@@ -318,12 +318,12 @@ def exclusions(
     candidates: list[tuple[str, er.RegistryEntry | None]] = [
         (reg_entry.entity_id, reg_entry)
         for reg_entry in ent_reg.entities.values()
-        if reg_entry.domain in ZOMBIE_DOMAINS
+        if zombie_domain(reg_entry.domain)
     ]
     candidates += [
         (state.entity_id, None)
         for state in hass.states.async_all()
-        if state.domain in ZOMBIE_DOMAINS and ent_reg.async_get(state.entity_id) is None
+        if zombie_domain(state.domain) and ent_reg.async_get(state.entity_id) is None
     ]
     # Pending updates (the update check skips ignored ones); the Core lag has its own row below.
     core_lag_ignored = bool(coord.data and coord.data.get("rec_core_lag_ignored"))

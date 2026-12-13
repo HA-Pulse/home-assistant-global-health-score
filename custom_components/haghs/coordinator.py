@@ -178,15 +178,88 @@ PSI_IO_PATH = "/proc/pressure/io"
 # Regex to extract 'some avg10=X.XX' from PSI files
 _PSI_SOME_AVG10_RE = re.compile(r"some\s+avg10=(\d+\.?\d*)")
 
-# Domains to check for zombie entities.
+# Zombie detection by state (variant B, v2.6.0).
+#
+# `unavailable` is a zombie state in every domain except these: user logic
+# (a broken automation, script or scene is a Home Assistant repair),
+# HA-internal entities, helpers, groups (they mirror their members, a double
+# count), Assist services and `update` (the update pillar covers it). The same
+# domains stay out of the denominator.
+ZOMBIE_EXCLUDED_DOMAINS: frozenset[str] = frozenset(
+    [
+        "automation",
+        "script",
+        "scene",
+        "person",
+        "zone",
+        "sun",
+        "input_boolean",
+        "input_button",
+        "input_datetime",
+        "input_number",
+        "input_select",
+        "input_text",
+        "counter",
+        "timer",
+        "schedule",
+        "group",
+        "conversation",
+        "ai_task",
+        "stt",
+        "tts",
+        "wake_word",
+        "update",
+    ]
+)
+
+# `unknown` is a zombie state only in these device domains: once connected
+# they always report a state. Elsewhere (sensor, binary_sensor, button,
+# event, select, number, ...) `unknown` is a normal value: no reading yet,
+# never pressed, no event since the start.
+ZOMBIE_UNKNOWN_DOMAINS: frozenset[str] = frozenset(
+    [
+        "alarm_control_panel",
+        "climate",
+        "cover",
+        "device_tracker",
+        "fan",
+        "humidifier",
+        "lawn_mower",
+        "light",
+        "lock",
+        "media_player",
+        "remote",
+        "siren",
+        "switch",
+        "vacuum",
+        "valve",
+        "water_heater",
+    ]
+)
+
+
+def zombie_domain(domain: str) -> bool:
+    """Whether entities of the domain can be zombies (and count in the zombie denominator)."""
+    return domain not in ZOMBIE_EXCLUDED_DOMAINS
+
+
+def zombie_state(domain: str, state: str) -> bool:
+    """Whether the state is a zombie state in its domain (before grace, registry and ignore checks)."""
+    if not zombie_domain(domain):
+        return False
+    if state == STATE_UNAVAILABLE:
+        return True
+    return state == STATE_UNKNOWN and domain in ZOMBIE_UNKNOWN_DOMAINS
+
+
+# Domains the dead-device check looks at (informational, no score impact).
 #
 # Selection rule: any domain whose entities represent a physical device or
-# integration channel whose `unavailable` / `unknown` state signals a real
-# health problem. Helpers (input_*, counter, timer), user-defined logic
+# integration channel. Helpers (input_*, counter, timer), user-defined logic
 # (automation, script, scene), HA-internal entities (person, zone, sun) and
 # domains whose default state is `unknown` until first interaction (button,
-# event) are intentionally excluded so they cannot trigger false positives.
-ZOMBIE_DOMAINS: frozenset[str] = frozenset(
+# event) are left out. This was the zombie domain set before v2.6.0.
+DEAD_DEVICE_DOMAINS: frozenset[str] = frozenset(
     [
         "alarm_control_panel",
         "binary_sensor",
@@ -1659,9 +1732,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ]:
         """Detect zombie and unregistered entities, respecting ignore labels.
 
-        Zombies: entities in ZOMBIE_DOMAINS that have been unavailable /
-        unknown longer than the grace period and have an entity-registry
-        entry. These affect the score.
+        Zombies: entities in a zombie state for their domain (`zombie_state`:
+        unavailable outside ZOMBIE_EXCLUDED_DOMAINS, unknown only in
+        ZOMBIE_UNKNOWN_DOMAINS) longer than the grace period, with an
+        entity-registry entry. These affect the score.
 
         Unregistered entities (#98): valid HA entities (YAML templates,
         Utility Meter, Riemann Sum, ...) without a registry entry. They are
@@ -1702,10 +1776,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         zombie_domain_total = 0
 
         for state in self.hass.states.async_all():
-            if state.domain not in ZOMBIE_DOMAINS:
+            if not zombie_domain(state.domain):
                 continue
             zombie_domain_total += 1
-            if state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            if not zombie_state(state.domain, state.state):
                 continue
 
             # Grace period: skip entities that changed less than the window
@@ -1765,9 +1839,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 zombie_per_reason[reason] = count
         unregistered_count = len(unregistered_list)
 
-        # Ratio-based penalty: percentage of zombies relative to entities in
-        # ZOMBIE_DOMAINS only. Factor 7 + ceil ensures zombies are visible on
-        # all instance sizes. Unregistered entities do not contribute (#98).
+        # Ratio-based penalty: percentage of zombies relative to the entities
+        # outside ZOMBIE_EXCLUDED_DOMAINS only. Factor 7 + ceil ensures zombies
+        # are visible on all instance sizes. Unregistered entities do not
+        # contribute (#98).
         p_zombie = zombie_penalty(zombie_count, zombie_domain_total)
         self._zombie_denominator = zombie_domain_total
         self._attempt_zombies = {
@@ -1845,7 +1920,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _calc_dead_devices(self) -> _DeviceList:
         """Detect devices with every monitored entity unavailable past grace.
 
-        A "dead device" has at least one registered entity in ZOMBIE_DOMAINS
+        A "dead device" has at least one registered entity in DEAD_DEVICE_DOMAINS
         and all of its monitored entities (with a state, not disabled) are
         unavailable beyond their respective grace windows. Unknown states
         do not count as outages. Devices without monitored entities are out of scope
@@ -1874,7 +1949,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # grace that is currently unavailable.
         candidate_ids: set[str] = set()
         for state in self.hass.states.async_all():
-            if state.domain not in ZOMBIE_DOMAINS or state.state != STATE_UNAVAILABLE:
+            if state.domain not in DEAD_DEVICE_DOMAINS or state.state != STATE_UNAVAILABLE:
                 continue
             entity_entry = ent_reg.async_get(state.entity_id)
             if entity_entry is None or entity_entry.device_id is None:
@@ -1895,7 +1970,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ignored = 0
             for entry in entries:
                 entity_state = self.hass.states.get(entry.entity_id)
-                if entity_state is None or entity_state.domain not in ZOMBIE_DOMAINS:
+                if entity_state is None or entity_state.domain not in DEAD_DEVICE_DOMAINS:
                     continue
                 relevant += 1
                 if self._is_ignored(entry.entity_id, entry):
