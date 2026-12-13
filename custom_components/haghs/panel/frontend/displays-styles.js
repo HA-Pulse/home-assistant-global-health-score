@@ -116,6 +116,14 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 :host(.narrow) .cov { grid-template-columns: 1fr 1fr; }
 :host(.narrow) .filters .seg { display: grid; grid-template-columns: 1fr 1fr; border-radius: 12px; width: 100%; }
 :host(.narrow) .filters .seg button { text-align: center; }
+/* The sort order (#290): where the card is too narrow for its labels but HA does not report narrow (tablets,
+   split views), it takes the phone layout instead of being cut off. */
+.filters { container-type: inline-size; }
+@container (max-width: 440px) {
+  .filters .seg.sort { display: grid; grid-template-columns: 1fr 1fr; border-radius: 12px; width: 100%; }
+  .filters .seg.sort button { text-align: center; }
+  .filters .seg.sort button:first-child { grid-column: 1 / -1; }
+}
 /* The sort order (#290) on a phone: the name order across, the two "since" orders side by side under it. */
 :host(.narrow) .filters .seg.sort button:first-child { grid-column: 1 / -1; }
 @media (max-width: 480px) {

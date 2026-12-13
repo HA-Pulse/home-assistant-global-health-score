@@ -768,6 +768,13 @@ inside each group and in the list without groups (zombies without a since time
 last, equal times by name; the groups stay ordered by size); the browser
 remembers it, and "select all" takes the first 100 in that order. Panel only;
 scoring, counting and sensor attributes stay as they are.
+Files changed: `custom_components/haghs/panel/frontend/zombie-sort.js` (new),
+`custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/pages/zombies.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/js/panel-q4b-sort.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2
 
