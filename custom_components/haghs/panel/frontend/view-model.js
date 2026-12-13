@@ -314,12 +314,12 @@ export function statusColor(band) {
 }
 
 // The status word as the panel draws it since SPEC r3 (Deniz, 2026-12-10): healthy in the accent text colour, "needs
-// attention" in the theme's warning colour like the gauge arc (this reverses the #270 choice above; HA's default
-// #ffa600 stays below WCAG AA as small text on a light card), critical in the primary text colour. `statusColor`
-// keeps the #270 rule for its pinned test.
+// attention" in the warning text colour `--hg-warn-fg` (AA on the light card, the theme's warning colour in dark
+// mode; HA's default #ffa600 stays below WCAG AA as small text on a light card), critical in the primary text
+// colour. `statusColor` keeps the #270 rule for its pinned test.
 export function statusWordColor(band) {
   if (band === "healthy") return "var(--hg-accent-fg)";
-  if (band === "attention") return "var(--hg-warn)";
+  if (band === "attention") return "var(--hg-warn-fg)";
   return "var(--primary-text-color)";
 }
 

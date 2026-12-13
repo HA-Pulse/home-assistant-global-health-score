@@ -60,6 +60,7 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `repairs` | list | `domain/issue_id` entries of the counted repair issues (capped at 50); current only, excluded from recorder history (`repair_count` stays in the history) |
 | `pending_updates` | list | Names of pending updates (e.g., `["Home Assistant Core Update"]` with the Supervisor, on Home Assistant OS or Supervised). Listed immediately; only counted toward the score after HAGHS has seen that version pending for 7 days (also across restarts); current only, excluded from recorder history (`rec_updates_pending` stays in the history) |
 | `recommendations` | string | Advisor recommendations (CPU, RAM, I/O, disk, DB, power, updates, zombies, dead and empty devices, stale reporting, backup, core lag, integration health, config audit, repairs, calculation warnings) |
+| `recommendation_keys` | list | The template key of each line in `recommendations`, same order and same length (e.g. `["rec_updates_pending", "rec_zombies"]`); a counted line names its key without `_one`, the healthy line is `rec_all_clear`, calculation warnings are `rec_pillar_fallback` and `rec_update_failed`; empty only in the neutral first result. Lets cards and templates pick lines without parsing the translated text; current only, excluded from recorder history |
 | `pillar_fallback_count` | int | Number of pillar calculations that failed or timed out during the current refresh attempt |
 | `pillar_fallbacks` | list | Affected pillars in stable order: `hardware`, then `application`; an empty list means no observed pillar failure in this attempt |
 | `update_cycle_failed` | bool | The current update attempt failed outside a guarded pillar calculation; existing numeric results are retained, or neutral values are used on the first update |
@@ -87,7 +88,7 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `rec_core_lag_skipped` | bool | HA Core is ≥ 3 months behind the latest release, but that release is skipped in Home Assistant (the Core update entity's `skipped_version` equals its `latest_version`): shown without points, `rec_core_lag` stays false; a newer release counts again. An ignore label or pattern wins (`rec_core_lag_ignored`) |
 <!-- END GENERATED: attributes -->
 
-**Calculation failures:** Neutral fallback values are not successful measurements. If a pillar fails or times out, `pillar_fallbacks` names the affected pillar and `recommendations` includes a warning instead of an all-clear message. Both dashboard cards show the failure as a status line; the Pro card also shows the recommendation in its Advisor section. If the outer update cycle fails, `update_cycle_failed` is set and the existing numeric result is retained, or neutral values are returned on the first update. A successful refresh clears the failure indicators. Failure indicators do not change the score.
+**Calculation failures:** Neutral fallback values are not successful measurements. If a pillar fails or times out, `pillar_fallbacks` names the affected pillar and `recommendations` includes a warning instead of an all-clear message. The dashboard card shows the failure as a status line. If the outer update cycle fails, `update_cycle_failed` is set and the existing numeric result is retained, or neutral values are returned on the first update. A successful refresh clears the failure indicators. Failure indicators do not change the score.
 
 ## Recommendation texts
 
@@ -96,27 +97,27 @@ Each `rec_*` flag adds one line to `recommendations` while it is set; with no fl
 <!-- BEGIN GENERATED: recommendations (script/gen_docs.py) -->
 | Flag | Recommendation text (English template) |
 |---|---|
-| `rec_cpu_load` | `⚡ Optimization: PSI CPU stall time is impacting score ({cpu_pct:.1f}%).`<br>`⚡ Optimization: CPU utilization is impacting score ({cpu_pct:.1f}%).` |
-| `rec_ram_pressure` | `⚡ Optimization: PSI memory stall time is impacting score ({ram_pct:.1f}%).`<br>`⚡ Optimization: Memory utilization is impacting score ({ram_pct:.1f}%).` |
-| `rec_io_pressure` | `⚡ Optimization: I/O pressure is impacting score ({io_pct:.1f}%).` |
-| `rec_disk_low` | `⚠️ Disk Space: Only {free_gb:.1f} GB free on {storage_type}!`<br>`⚠️ Disk Space: Less than 10% free ({free_gb:.1f} GB)!` |
-| `rec_db_over_limit` | `🗄️ Database: DB ({db_gb:.1f} GB) exceeds dynamic limit ({limit_gb:.1f} GB).` |
-| `rec_power_unstable` | `⚠️ Power: Under-voltage detected: unstable power supply!` |
-| `rec_backup_stale` | `🚨 Security: Stale backup detected!` |
-| `rec_updates_pending` | `📦 Maintenance: {count} update(s) pending.` |
-| `rec_zombie` | `🧟 Hygiene: {count} zombie(s) detected. Check before deleting: unavailable is not the same as unused.` |
-| `rec_core_lag` | `👴 Legacy: Core version is ≥3 months old.` |
-| `rec_integration_health` | `🧩 Integrations: {count} integration entry(ies) failed to set up.` |
-| `rec_config_audit` | `🔧 Config-Audit: {missing} bonus point(s) not earned (recorder keeps more than 10 days / no entity filter).` |
-| `rec_repairs` | `🛠️ Repairs: {count} open repair issue(s) detected.` |
-| `rec_dead_devices` | `🔌 Devices: {count} device(s) with all monitored entities unavailable past the grace period.` |
-| `rec_empty_devices` | `🗂️ Devices: {count} device(s) without any entity.` |
-| `rec_stale` | `Stale reporting: {count} watched entity/entities have not reported for more than {hours} hour(s); application penalty {penalty} point(s) before the configuration bonus.` |
-| `rec_pillar_fallback` | `⚠️ Calculation: {pillars} failed or timed out; neutral fallback values are not measurements.` |
-| `rec_update_failed` | `⚠️ Calculation: The update cycle failed; previous results or neutral initial values are shown.` |
-| `rec_cpu_ram_unmeasured` | `📊 Hardware: CPU and/or RAM are not measured (no PSI, no sensor selected); the hardware score uses the other components.` |
-| `rec_backup_unverified` | `💾 Backups: No automatic backup schedule is set up in Home Assistant.`<br>`💾 Backups: Home Assistant reports no successful automatic backup (none yet, or the backup sensors are unavailable).`<br>`💾 Backups: Backup source silent since {date}; {points} points from {due}. Set up automatic backups in Home Assistant, or confirm backups made elsewhere in the HAGHS options (external backup sensor, or the switch for backups outside Home Assistant).` |
-| `rec_core_lag_ignored` | `👴 Legacy: Core version is ≥3 months old; Core lag is ignored by label or pattern (no points).` |
+| `rec_cpu_load` | `Optimization: PSI CPU stall time is impacting score ({cpu_pct:.1f}%).`<br>`Optimization: CPU utilization is impacting score ({cpu_pct:.1f}%).` |
+| `rec_ram_pressure` | `Optimization: PSI memory stall time is impacting score ({ram_pct:.1f}%).`<br>`Optimization: Memory utilization is impacting score ({ram_pct:.1f}%).` |
+| `rec_io_pressure` | `Optimization: I/O pressure is impacting score ({io_pct:.1f}%).` |
+| `rec_disk_low` | `Disk Space: Only {free_gb:.1f} GB free on {storage_type}!`<br>`Disk Space: Less than 10% free ({free_gb:.1f} GB)!` |
+| `rec_db_over_limit` | `Database: DB ({db_gb:.1f} GB) exceeds dynamic limit ({limit_gb:.1f} GB).` |
+| `rec_power_unstable` | `Power: Under-voltage detected: unstable power supply!` |
+| `rec_backup_stale` | `Security: Stale backup detected!` |
+| `rec_updates_pending` | `Maintenance: {count} update pending.`<br>`Maintenance: {count} updates pending.` |
+| `rec_zombie` | `Hygiene: {count} zombie detected. Check before deleting: unavailable is not the same as unused.`<br>`Hygiene: {count} zombies detected. Check before deleting: unavailable is not the same as unused.` |
+| `rec_core_lag` | `Legacy: Core version is ≥3 months old.` |
+| `rec_integration_health` | `Integrations: {count} integration entry failed to set up.`<br>`Integrations: {count} integration entries failed to set up.` |
+| `rec_config_audit` | `Config-Audit: {missing} bonus points not earned (recorder keeps more than 10 days / no entity filter).` |
+| `rec_repairs` | `Repairs: {count} open repair issue detected.`<br>`Repairs: {count} open repair issues detected.` |
+| `rec_dead_devices` | `Devices: {count} device with all monitored entities unavailable past the grace period.`<br>`Devices: {count} devices with all monitored entities unavailable past the grace period.` |
+| `rec_empty_devices` | `Devices: {count} device without any entity.`<br>`Devices: {count} devices without any entity.` |
+| `rec_stale` | `Stale reporting: {count} watched entity has not reported for more than {hours} h; application penalty {penalty} points before the configuration bonus.`<br>`Stale reporting: {count} watched entities have not reported for more than {hours} h; application penalty {penalty} points before the configuration bonus.` |
+| `rec_pillar_fallback` | `Calculation: {pillars} failed or timed out; neutral fallback values are not measurements.` |
+| `rec_update_failed` | `Calculation: The update cycle failed; previous results or neutral initial values are shown.` |
+| `rec_cpu_ram_unmeasured` | `Hardware: CPU and/or RAM are not measured (no PSI, no sensor selected); the hardware score uses the other components.` |
+| `rec_backup_unverified` | `Backups: No automatic backup schedule is set up in Home Assistant.`<br>`Backups: Home Assistant reports no successful automatic backup (none yet, or the backup sensors are unavailable).`<br>`Backups: Backup source silent since {date}; {points} points from {due}. Set up automatic backups in Home Assistant, or confirm backups made elsewhere in the HAGHS options (external backup sensor, or the switch for backups outside Home Assistant).` |
+| `rec_core_lag_ignored` | `Legacy: Core version is ≥3 months old; Core lag is ignored by label or pattern (no points).` |
 | `rec_core_lag_skipped` | `Legacy: Core version is ≥3 months old; the update to {version} is skipped (no points until a newer version is offered).` |
-| (none set) | `✅ System optimized` |
+| (none set) | `System optimized` |
 <!-- END GENERATED: recommendations -->

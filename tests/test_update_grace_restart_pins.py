@@ -43,4 +43,6 @@ async def test_cycle_without_restart_matches_dev(hass, freezer) -> None:
     assert {key: result.pop(key) for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
     # score_deductions added later: the one update pending for 8 days costs the 5 points of the pinned 95.
     assert result.pop("score_deductions") == [deduction("updates", "application", -5, 1)]
+    # recommendation_keys added later (Q9): one key per pinned recommendation line.
+    assert result.pop("recommendation_keys") == ["rec_updates_pending", "rec_config_audit"]
     assert result == PINNED

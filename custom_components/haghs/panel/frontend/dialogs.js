@@ -10,6 +10,8 @@ export const DIALOG_STYLES = `
 :host {
   --hg-accent: #059669;
   --hg-accent-fg: #047857;
+  /* White text on the primary button: emerald 700 in both themes (5.5:1, WCAG AA; #059669 is 3.8:1). */
+  --hg-accent-button: #047857;
   --hg-line: var(--divider-color, rgba(0, 0, 0, .12));
   --hg-bg-2: var(--secondary-background-color, #f3f4f5);
   --hg-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -42,7 +44,7 @@ button {
   border: 1px solid var(--hg-line); background: transparent; color: var(--primary-text-color, #212121);
 }
 button:focus-visible { outline: 2px solid var(--hg-accent); outline-offset: 2px; }
-button.primary { border-color: transparent; background: var(--hg-accent); color: #fff; }
+button.primary { border-color: transparent; background: var(--hg-accent-button); color: #fff; }
 button.danger { border-color: transparent; background: var(--error-color, #db4437); color: #fff; }
 button:disabled { opacity: .5; cursor: default; }
 `;

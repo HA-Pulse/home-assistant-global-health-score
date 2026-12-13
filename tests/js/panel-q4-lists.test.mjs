@@ -16,6 +16,7 @@ import { render } from "../../custom_components/haghs/panel/frontend/pages/overv
 import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
+import { overviewContext, withDocument } from "./panel-q9-fixtures.mjs";
 
 const settle = async () => {
   for (let round = 0; round < 10; round += 1) await new Promise((resolve) => setImmediate(resolve));
@@ -165,72 +166,7 @@ test("value lines: the pillars of an incomplete calculation, the recorder line, 
 
 // --- The overview drawing them ------------------------------------------------------------------------------------
 
-class FakeNode {
-  constructor(tag) {
-    this.tag = tag;
-    this.children = [];
-    this.attributes = {};
-    this.dataset = {};
-    this.style = { setProperty() {} };
-    this.listeners = {};
-    this.className = "";
-    this.open = false;
-    this._text = "";
-    // The (i) note of #295 on the overview and the Zombies page toggles classes.
-    const classes = new Set();
-    this.classList = {
-      add: (name) => classes.add(name),
-      remove: (name) => classes.delete(name),
-      contains: (name) => classes.has(name),
-      toggle: (name, on = !classes.has(name)) => (on ? classes.add(name) : classes.delete(name), on),
-    };
-  }
-
-  get textContent() {
-    return this._text + this.children.map((child) => child.textContent).join("");
-  }
-
-  set textContent(value) {
-    this.children = [];
-    this._text = String(value);
-  }
-
-  get lastChild() {
-    return this.children.at(-1);
-  }
-
-  append(...nodes) {
-    this.children.push(...nodes.map((node) => (typeof node === "string" ? Object.assign(new FakeNode("#text"), { _text: node }) : node)));
-  }
-
-  setAttribute(name, value) {
-    this.attributes[name] = value;
-  }
-
-  addEventListener(name, fn) {
-    this.listeners[name] = fn;
-  }
-
-  find(predicate) {
-    return [...(predicate(this) ? [this] : []), ...this.children.flatMap((child) => child.find(predicate))];
-  }
-}
-
-function withDocument(fn) {
-  const previous = globalThis.document;
-  globalThis.document = {
-    createElement: (tag) => new FakeNode(tag),
-    createElementNS: (ns, tag) => new FakeNode(tag),
-    createTextNode: (text) => Object.assign(new FakeNode("#text"), { _text: text }),
-  };
-  try {
-    return fn();
-  } finally {
-    globalThis.document = previous;
-  }
-}
-
-function overviewContext(calls) {
+function listsContext(calls) {
   const attributes = {
     hardware_score: 100, application_score: 95,
     score_deductions: [{ source: "integrations", pillar: "application", points: -5, count: 1 }],
@@ -240,21 +176,9 @@ function overviewContext(calls) {
     db_size_mb: 12.5, recorder_keep_days: 10, recorder_filter_active: true, config_audit_bonus: 10,
     pillar_fallback_count: 0, pillar_fallbacks: [],
   };
-  return {
-    hass: {
-      locale: { language: "en" },
-      states: {},
-      async callWS(message) {
-        calls.push(message);
-        if (message.type === "config_entries/get") return [configEntry({ entry_id: "h1", reason: "Bridge offline" })];
-        return { resources: { "component.hue.title": "Philips Hue" } };
-      },
-    },
-    texts: EN,
-    t: (key, values) => format(EN, key, values),
-    state: {},
-    entry: { entry_id: "entry" },
-    stateObj: { entity_id: "sensor.system_ha_global_health_score", state: "97", attributes },
+  return overviewContext({
+    state: "97",
+    attributes,
     snapshot: {
       rev: 4, complete: true, scores: { global: 97 }, coverage: [], updates: [], zombies: { groups: { integration: [] } },
       gains: {
@@ -263,16 +187,18 @@ function overviewContext(calls) {
         held: [],
       },
     },
-    link: (className, href, text) => Object.assign(new FakeNode("a"), { className: className ?? "", href, _text: text ?? "" }),
-    href: (page) => `/haghs/${page}?entry=entry`,
-    redraw: () => {},
-  };
+    async callWS(message) {
+      calls.push(message);
+      if (message.type === "config_entries/get") return [configEntry({ entry_id: "h1", reason: "Bridge offline" })];
+      return { resources: { "component.hue.title": "Philips Hue" } };
+    },
+  });
 }
 
 test("the overview: the failed integration row opens its entries with reason and entry link; notes and lines", async () => {
   resetIntegrationTitles();
   const calls = [];
-  const ctx = overviewContext(calls);
+  const ctx = listsContext(calls);
   withDocument(() => render(ctx));
   await settle();
   const page = withDocument(() => render(ctx));
@@ -299,7 +225,7 @@ test("the overview: the failed integration row opens its entries with reason and
 });
 
 test("the overview: the incomplete banner names the pillar that fell back", () => {
-  const ctx = overviewContext([]);
+  const ctx = listsContext([]);
   ctx.stateObj.attributes.pillar_fallback_count = 1;
   ctx.stateObj.attributes.pillar_fallbacks = ["hardware"];
   ctx.snapshot = null;
@@ -313,7 +239,7 @@ test("the overview: the incomplete banner names the pillar that fell back", () =
 test("the Zombies page asks HA for the names of its integration groups and heads the groups with them", async () => {
   resetIntegrationTitles();
   const calls = [];
-  const ctx = overviewContext(calls);
+  const ctx = listsContext(calls);
   ctx.hass.callWS = async (message) => {
     calls.push(message);
     return { resources: { "component.mobile_app.title": "Mobile App" } };

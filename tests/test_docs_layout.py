@@ -249,7 +249,4 @@ def test_readme_attribute_rows_match_the_full_table() -> None:
 
 def test_card_yaml_files_carry_their_version_line() -> None:
     first = {p.name: _read(p).splitlines()[0] for p in sorted((DOCS / "cards").glob("*.yaml"))}
-    assert first == {
-        "lite.yaml": "# HAGHS Lite v1.4 (Quick Check)",
-        "pro.yaml": "# HAGHS Pro v1.4 (Command Center)",
-    }
+    assert first == {"lite.yaml": "# HAGHS Lite v1.5 (Quick Check)"}

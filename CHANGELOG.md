@@ -818,6 +818,108 @@ Files changed: `custom_components/haghs/panel/snapshot.py`,
 `tests/js/panel-q4c-overview.test.mjs` (new),
 `tests/js/panel-q4c-errors.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
 
+### Texts and look: singular and plural, "already earned", contrast
+
+The recommendations (the `recommendations` attribute your dashboards show) say
+"1 update pending" and "2 updates pending" instead of "update(s)", in English,
+German and Brazilian Portuguese, for updates, zombies, integration entries,
+repairs, dead and empty devices and stale reporting; the stale threshold reads
+"24 h". Each counted text has a second key `<key>_one` that HAGHS picks for
+exactly 1 (Japanese uses one text). The panel: "// already earned" with the
+chip "earned" (German "// bereits erreicht", "erreicht"), the chip fits its
+text on phones, "Recommendations" instead of "Sensor text", "saved" without
+the check mark, the advisor card says when it has no notes, German dialog
+titles quote names with „…“. The status word "Needs attention" and white text
+on the primary dialog buttons reach WCAG AA (amber 700 #b45309 for the word in
+the light theme, emerald 700 #047857 for the buttons). On phones the settings
+section chips fade out at the right edge while more follow. The options form
+description and the help of "Show HAGHS in the sidebar" are translated into
+Japanese and Brazilian Portuguese. Scores, counted entities, `rec_*` flags and
+the other attributes stay as they are.
+
+**Breaking for templates that match a recommendation by its emoji:** the
+recommendations carry no emoji any more, in every language ("📦 Maintenance: 1
+update pending." is now "Maintenance: 1 update pending."). A new attribute
+`recommendation_keys` lists the template key of each line, in the same order
+(for example `["rec_updates_pending", "rec_zombies"]`; a counted line names its
+key without `_one`, the healthy line is `rec_all_clear`, the calculation notices
+`rec_pillar_fallback` and `rec_update_failed`); it is not recorded in the
+history. The Lite dashboard card hides the lines it already shows as a
+linked status line by this key instead of by the emoji, finds the healthy case by
+`rec_all_clear`, shows no emoji of its own and says "1 update" / "2 updates"
+instead of "update(s)"; with an older HAGHS without the attribute it shows
+every line. **Copy the card again:** a card copied from v2.5 or older shows
+the linked lines twice and no longer says "System healthy".
+Files changed: `custom_components/haghs/const.py`,
+`custom_components/haghs/coordinator.py`, `custom_components/haghs/sensor.py`,
+`custom_components/haghs/panel/frontend/dialogs.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
+`custom_components/haghs/panel/frontend/styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`script/docs_attributes.py`, `docs/attributes.md` (generated), `docs/panel.md`,
+`docs/faq.md`, `docs/cards.md`, `docs/cards/lite.yaml`,
+`README.md` (one example), `tests/test_q9_texts.py` (new),
+`tests/test_q9_recommendation_keys.py` (new), `tests/js/panel-q9.test.mjs` (new),
+`tests/js/panel-q9-fixtures.mjs` (new, the overview's test document and context, shared
+with `tests/js/panel-q4-lists.test.mjs`),
+existing tests and pinned data with the new wording, the new attribute and the
+key filter of the cards (`tests/js/displays.test.mjs`, `tests/js/shell-pages.test.mjs`,
+`tests/test_backup_health_cards.py`, `tests/test_backup_health_v26.py`,
+`tests/test_backup_health_v26_cards.py`, `tests/test_cards_v14_rendering.py`,
+`tests/test_config_audit_keep_days.py`, `tests/test_coordinator_resilience.py`,
+`tests/test_core_lag_ignore_v26.py`, `tests/test_core_lag_skipped.py`,
+`tests/test_cpu_ram_source_cards.py`, `tests/test_cpu_ram_source_cards_line.py`,
+`tests/test_cpu_ram_source_unchanged.py`, `tests/test_de_translations.py`,
+`tests/test_dead_devices.py`, `tests/test_empty_devices.py`,
+`tests/test_informational_isolation.py`, `tests/test_integration_entries_wording.py`,
+`tests/test_lite_card_no_duplicate_notices.py`, `tests/test_pillar_fallback_cards.py`,
+`tests/test_pillar_fallback_visibility.py`, `tests/test_recommendations_i18n.py`,
+`tests/test_recorder_attribute_size.py`, `tests/test_score_deductions_unchanged.py`,
+`tests/test_score_explainability.py`, `tests/test_score_state_class.py`,
+`tests/test_stale_entities.py`, `tests/test_update_grace_restart_pins.py`,
+`tests/test_zombie_reasons.py`, `tests/test_zombie_since.py`,
+`tests/data/cpu_ram_source_dev.json`, `tests/data/recorder_attribute_size_dev.json`,
+`tests/data/score_deductions_dev.json`, `tests/data/update_grace_dev.json`,
+`tests/fixtures/panel/{clean,critical,mixed,sketch}.json`), `CHANGELOG.md`.
+
+### One dashboard card: the Lite card links into the HAGHS panel
+
+The Pro card is removed: `docs/cards/pro.yaml` and its screenshot are gone, and
+the README and the docs describe only the Lite card. Upgrade note: if you copied
+the Pro card into a dashboard, it keeps working as it is, but it is no longer
+maintained. The Lite card (now v1.5) still shows little, and its links lead into
+the HAGHS panel instead of Home Assistant's settings pages: a fixed "Open HAGHS"
+link above the scores, shown also when everything is healthy, and each status
+line to its panel page: zombies to `/haghs/zombies`, updates to
+`/haghs/updates`, repairs to `/haghs/repairs`, dead and empty devices to
+`/haghs/devices`, integration entries and backup to the overview (`/haghs`);
+the recorder tips keep their link to the recorder docs.
+**Copy the card again** to get the new links; the v1.5 card needs HAGHS v2.6.0
+or newer (with an older HAGHS it shows every recommendation line and no "System
+healthy"). The panel is for administrators
+only: on a dashboard for other users, show the card only to administrators with
+Home Assistant's "User" condition (see `docs/cards.md`). Scores and attributes
+stay as they are.
+Files changed: `docs/cards/lite.yaml`, `docs/cards/pro.yaml` (deleted),
+`docs/images/dashboard-pro.png` (deleted), `docs/images/dashboard-lite.png` (new
+screenshot of v1.5), `docs/cards.md`, `docs/panel.md`,
+`docs/faq.md`, `docs/attributes.md` (prose), `README.md`, `CONTRIBUTING.md`,
+`custom_components/haghs/panel/frontend/overview-lists.js` and
+`custom_components/haghs/panel/frontend/pages/overview.js` (comments only),
+`tests/test_q9_lite_panel_links.py` (new), `tests/test_pro_card_titles.py` and
+`tests/test_cards_recorder_line.py` (deleted, Pro card only), the card tests
+without their Pro cases and with the panel links (`tests/test_backup_health_cards.py`,
+`tests/test_backup_health_v26_cards.py`, `tests/test_cards_psi_components.py`,
+`tests/test_cards_readable_lists.py`, `tests/test_cards_v14_rendering.py`,
+`tests/test_config_audit_keep_days_cards.py`, `tests/test_core_lag_ignore_v26.py`,
+`tests/test_core_lag_skipped.py`, `tests/test_cpu_ram_source_cards.py`,
+`tests/test_cpu_ram_source_cards_line.py`, `tests/test_docs_layout.py`,
+`tests/test_lite_card_no_duplicate_notices.py`, `tests/test_pillar_fallback_cards.py`,
+`tests/test_q9_recommendation_keys.py`), `CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with

@@ -103,7 +103,7 @@ async def test_a_skipped_core_version_costs_no_points_and_is_shown(hass: HomeAss
     assert REC_SKIPPED_2026_12 not in without_lag["recommendations"]
     # Only the flag and the recommendation line differ from the same instance without the lag.
     differs = {key for key in skipped if skipped[key] != without_lag[key]}
-    assert differs == {"rec_core_lag_skipped", "recommendations"}
+    assert differs == {"rec_core_lag_skipped", "recommendations", "recommendation_keys"}
     assert (skipped["global_score"], skipped["application_score"]) == (
         without_lag["global_score"],
         without_lag["application_score"],
@@ -224,8 +224,8 @@ async def test_the_recommendation_is_translated(hass: HomeAssistant) -> None:
     )
 
 
-async def test_the_sensor_and_both_cards_show_the_skipped_lag(hass: HomeAssistant, cards) -> None:  # noqa: F811
-    """The flag is a sensor attribute; the cards render the recommendation line in their Advisor."""
+async def test_the_sensor_and_the_card_show_the_skipped_lag(hass: HomeAssistant, cards) -> None:  # noqa: F811
+    """The flag is a sensor attribute; the card renders the recommendation line in its advisor list."""
     _core_entry(hass)
     _core_state(hass, SKIPPED)
     coord = make_coordinator(hass, options=BACKUP_CONFIRMED_OPTIONS)
@@ -235,10 +235,9 @@ async def test_the_sensor_and_both_cards_show_the_skipped_lag(hass: HomeAssistan
         HaghsSensor(coord, hass.config_entries.async_entries(DOMAIN)[0]).extra_state_attributes
     )
     assert (attrs["rec_core_lag_skipped"], attrs["rec_core_lag"]) == (True, False)
-    for name in ("Lite", "Pro"):
-        rendered = _render(hass, cards[name], attrs)
-        assert rendered.count(REC_SKIPPED_2026_12) == 1, name
-        assert REC_CORE_LAG not in rendered.replace(REC_SKIPPED_2026_12, ""), name
+    rendered = _render(hass, cards["Lite"], attrs)
+    assert rendered.count(REC_SKIPPED_2026_12) == 1
+    assert REC_CORE_LAG not in rendered.replace(REC_SKIPPED_2026_12, "")
 
 
 class _CoreUpdate(UpdateEntity):

@@ -58,8 +58,8 @@ async def test_direct_watch_labels_score_any_domain(hass, count, bonus, score):
     assert result["application_score"] == score
     assert result["rec_stale"] is True
     assert result["recommendations"].splitlines()[0] == (
-        f"Stale reporting: {count} watched entity/entities have not reported for more than 24 hour(s); "
-        f"application penalty {min(10, 5 * count)} point(s) before the configuration bonus."
+        f"Stale reporting: {count} watched {'entity has' if count == 1 else 'entities have'} not reported for "
+        f"more than 24 h; application penalty {min(10, 5 * count)} points before the configuration bonus."
     )
 
 

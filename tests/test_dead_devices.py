@@ -24,7 +24,11 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import coordinator as coordinator_module
-from custom_components.haghs.const import CONFIG_AUDIT_MAX_BONUS, REC_DEAD_DEVICES
+from custom_components.haghs.const import (
+    CONFIG_AUDIT_MAX_BONUS,
+    REC_DEAD_DEVICES,
+    REC_DEAD_DEVICES_ONE,
+)
 from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
 from tests.factories import device_check, make_coordinator
 
@@ -255,7 +259,7 @@ def test_dead_device_recommendation_and_flag(hass: HomeAssistant) -> None:
     )
 
     advice = coord._build_recommendations(hw, app)
-    assert REC_DEAD_DEVICES.format(count=1) in advice
+    assert REC_DEAD_DEVICES_ONE.format(count=1) in advice
     assert coord._build_rec_flags(hw, app)["rec_dead_devices"] is True
 
 
@@ -441,8 +445,7 @@ async def test_143_dead_device_unknown_domain_hypotheses(
 def test_dead_device_recommendation_wording() -> None:
     """The English sources describe only monitored entities past grace."""
     expected = (
-        "🔌 Devices: {count} device(s) with all monitored entities "
-        "unavailable past the grace period."
+        "Devices: {count} devices with all monitored entities unavailable past the grace period."
     )
     assert REC_DEAD_DEVICES == expected
     root = Path(__file__).parents[1] / "custom_components" / "haghs"

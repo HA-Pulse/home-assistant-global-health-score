@@ -457,6 +457,33 @@ type HaghsConfigEntry = ConfigEntry[HaghsDataUpdateCoordinator]
 _PILLARS = ("hardware", "application")
 
 
+class _RecLine(str):
+    """One rendered recommendation line that remembers the template key it came from.
+
+    A plain ``str`` everywhere else (comparisons, joining); ``key`` is the template key without the
+    ``_one`` suffix. The `recommendations` text and the `recommendation_keys` list are both built from
+    the same lines (_recommendation_attributes), so they cannot drift apart.
+    """
+
+    key: str
+
+    def __new__(cls, key: str, text: str) -> _RecLine:
+        # str() would turn anything into text ("None"); a broken translation must fail like joining it did.
+        if not isinstance(text, str):
+            raise TypeError(f"recommendation text for {key} is {type(text).__name__}, not str")
+        line = super().__new__(cls, text)
+        line.key = key
+        return line
+
+
+def _recommendation_attributes(lines: list[_RecLine]) -> dict[str, Any]:
+    """The `recommendations` text (one line each) and the `recommendation_keys` in the same order."""
+    return {
+        "recommendations": "\n".join(lines),
+        "recommendation_keys": [line.key for line in lines],
+    }
+
+
 @dataclass(frozen=True)
 class _DeviceList:
     """Result of a device check: capped names, the full count, and ``ids`` in the same order as ``names``.
@@ -932,19 +959,24 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # and formatting may themselves be the cause of the outer failure.
             try:
                 warnings = self._failure_recommendations()
-                warnings.append(self._rec("rec_update_failed"))
-                result["recommendations"] = "\n".join(warnings)
+                warnings.append(_RecLine("rec_update_failed", self._rec("rec_update_failed")))
+                result.update(_recommendation_attributes(warnings))
             except Exception:
                 pillars = result["pillar_fallbacks"]
                 warnings = []
                 if pillars:
                     warnings.append(
-                        REC_TEMPLATES["rec_pillar_fallback"].format(
-                            pillars=", ".join(REC_TEMPLATES[f"pillar_{name}"] for name in pillars)
+                        _RecLine(
+                            "rec_pillar_fallback",
+                            REC_TEMPLATES["rec_pillar_fallback"].format(
+                                pillars=", ".join(
+                                    REC_TEMPLATES[f"pillar_{name}"] for name in pillars
+                                )
+                            ),
                         )
                     )
-                warnings.append(REC_TEMPLATES["rec_update_failed"])
-                result["recommendations"] = "\n".join(warnings)
+                warnings.append(_RecLine("rec_update_failed", REC_TEMPLATES["rec_update_failed"]))
+                result.update(_recommendation_attributes(warnings))
             return result
 
     async def _async_update_data_inner(self) -> dict[str, Any]:
@@ -1029,7 +1061,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "repair_count": app.repair_count,
             "repairs": app.repair_list,
             "pending_updates": app.pending_updates,
-            "recommendations": ("\n".join(advice) if advice else self._rec("rec_all_clear")),
+            **_recommendation_attributes(
+                advice or [_RecLine("rec_all_clear", self._rec("rec_all_clear"))]
+            ),
             **self._failure_attributes(),
             **rec_flags,
             **self._stale_attributes(app.stale),
@@ -1113,14 +1147,17 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "rec_update_failed": False,
         }
 
-    def _failure_recommendations(self) -> list[str]:
+    def _failure_recommendations(self) -> list[_RecLine]:
         """Render the affected pillars with the normal translation lookup."""
         pillars = self._failure_attributes()["pillar_fallbacks"]
         if not pillars:
             return []
         return [
-            self._rec("rec_pillar_fallback").format(
-                pillars=", ".join(self._rec(f"pillar_{name}") for name in pillars)
+            _RecLine(
+                "rec_pillar_fallback",
+                self._rec("rec_pillar_fallback").format(
+                    pillars=", ".join(self._rec(f"pillar_{name}") for name in pillars)
+                ),
             )
         ]
 
@@ -1181,7 +1218,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "repair_count": app.repair_count,
             "repairs": app.repair_list,
             "pending_updates": app.pending_updates,
-            "recommendations": "",
+            **_recommendation_attributes([]),
             "pillar_fallbacks": [],
             "pillar_fallback_count": 0,
             "update_cycle_failed": False,
@@ -2860,55 +2897,71 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Return the template for *key*: translated if present, else English."""
         return self._rec_translations.get(key, REC_TEMPLATES[key])
 
+    def _rec_count(self, key: str, count: int) -> str:
+        """Return the template for *key* in the form for *count*: `<key>_one` for exactly 1, else `<key>`.
+
+        HA's translations are plain str.format() templates and cannot choose a plural form themselves.
+        """
+        return self._rec(f"{key}_one" if count == 1 else key)
+
     def _build_recommendations(
         self,
         hw: _HardwareResult,
         app: _ApplicationResult,
-    ) -> list[str]:
-        """Build human-readable recommendation strings.
+    ) -> list[_RecLine]:
+        """Build human-readable recommendation strings, each with its template key.
 
         Templates resolve via HA translations (category "common"); the
         const.py defaults are the final fallback.
         """
-        advice: list[str] = []
+        advice: list[_RecLine] = []
+
+        def add(key: str, text: str) -> None:
+            advice.append(_RecLine(key, text))
+
         if app.stale.watch_count > 0:
-            advice.append(
-                self._rec("rec_stale").format(
+            add(
+                "rec_stale",
+                self._rec_count("rec_stale", app.stale.watch_count).format(
                     count=app.stale.watch_count,
                     hours=self.stale_threshold_hours,
                     penalty=app.stale.penalty,
-                )
+                ),
             )
         if hw.p_cpu > 0:
             cpu_key = "rec_cpu_load_psi" if hw.cpu_used_psi else "rec_cpu_load_classic"
-            advice.append(self._rec(cpu_key).format(cpu_pct=hw.cpu))
+            add(cpu_key, self._rec(cpu_key).format(cpu_pct=hw.cpu))
         if hw.p_ram > 0:
             ram_key = "rec_ram_pressure_psi" if hw.ram_used_psi else "rec_ram_pressure_classic"
-            advice.append(self._rec(ram_key).format(ram_pct=hw.ram))
+            add(ram_key, self._rec(ram_key).format(ram_pct=hw.ram))
         if self._cpu_ram_unmeasured(hw):
-            advice.append(self._rec("rec_cpu_ram_unmeasured"))
+            add("rec_cpu_ram_unmeasured", self._rec("rec_cpu_ram_unmeasured"))
         if hw.p_io > 0:
-            advice.append(self._rec("rec_io_pressure").format(io_pct=hw.io))
+            add("rec_io_pressure", self._rec("rec_io_pressure").format(io_pct=hw.io))
         if self._is_disk_low_sd(hw):
-            advice.append(
+            add(
+                "rec_disk_sd_low",
                 self._rec("rec_disk_sd_low").format(
                     free_gb=hw.disk_free / _GB,
                     storage_type=self._storage_type,
-                )
+                ),
             )
         elif self._is_disk_low_ssd(hw):
-            advice.append(self._rec("rec_disk_ssd_low").format(free_gb=hw.disk_free / _GB))
+            add(
+                "rec_disk_ssd_low", self._rec("rec_disk_ssd_low").format(free_gb=hw.disk_free / _GB)
+            )
         if app.db_mb > app.db_limit_mb:
-            advice.append(
+            add(
+                "rec_db_over_limit",
                 self._rec("rec_db_over_limit").format(
                     db_gb=app.db_mb / 1000,
                     limit_gb=app.db_limit_mb / 1000,
-                )
+                ),
             )
         if hw.p_power > 0:
-            advice.append(self._rec("rec_power_unstable"))
+            add("rec_power_unstable", self._rec("rec_power_unstable"))
         if app.p_backup > 0 and not app.backup.missing_due:
-            advice.append(self._rec("rec_backup_stale"))
+            add("rec_backup_stale", self._rec("rec_backup_stale"))
         if app.backup.unverified:
             # The reason (no schedule, no successful backup known), then since when and from when
             # it costs points (#254, Deniz 2026-12-09).
@@ -2917,37 +2970,65 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "unknown": "rec_backup_unknown",
             }.get(app.backup.reason or "")
             if reason is not None:
-                advice.append(self._rec(reason))
+                add(reason, self._rec(reason))
             if app.backup.missing_since is not None:
                 since, due = _backup_missing_dates(app.backup.missing_since)
-                advice.append(
+                add(
+                    "rec_backup_missing",
                     self._rec("rec_backup_missing").format(
                         date=since, due=due, points=BACKUP_PENALTY
-                    )
+                    ),
                 )
         if app.update_count > 0:
-            advice.append(self._rec("rec_updates_pending").format(count=app.update_count))
+            add(
+                "rec_updates_pending",
+                self._rec_count("rec_updates_pending", app.update_count).format(
+                    count=app.update_count
+                ),
+            )
         if app.p_zombie > 0:
-            advice.append(self._rec("rec_zombies").format(count=app.zombie_count))
+            add(
+                "rec_zombies",
+                self._rec_count("rec_zombies", app.zombie_count).format(count=app.zombie_count),
+            )
         if app.p_core_lag > 0:
-            advice.append(self._rec("rec_core_lag"))
+            add("rec_core_lag", self._rec("rec_core_lag"))
         if app.core_lag_ignored:
-            advice.append(self._rec("rec_core_lag_ignored"))
+            add("rec_core_lag_ignored", self._rec("rec_core_lag_ignored"))
         if app.core_lag_skipped is not None:
-            advice.append(self._rec("rec_core_lag_skipped").format(version=app.core_lag_skipped))
+            add(
+                "rec_core_lag_skipped",
+                self._rec("rec_core_lag_skipped").format(version=app.core_lag_skipped),
+            )
         if app.integration_unhealthy_count > 0:
-            advice.append(
-                self._rec("rec_integration_health").format(count=app.integration_unhealthy_count)
+            add(
+                "rec_integration_health",
+                self._rec_count("rec_integration_health", app.integration_unhealthy_count).format(
+                    count=app.integration_unhealthy_count
+                ),
             )
         missing_bonus = CONFIG_AUDIT_MAX_BONUS - app.config_bonus
         if missing_bonus > 0 and not self._pillar_failed("application"):
-            advice.append(self._rec("rec_config_audit").format(missing=missing_bonus))
+            add("rec_config_audit", self._rec("rec_config_audit").format(missing=missing_bonus))
         if app.p_repairs > 0:
-            advice.append(self._rec("rec_repairs").format(count=app.repair_count))
+            add(
+                "rec_repairs",
+                self._rec_count("rec_repairs", app.repair_count).format(count=app.repair_count),
+            )
         if app.dead_device_count > 0:
-            advice.append(self._rec("rec_dead_devices").format(count=app.dead_device_count))
+            add(
+                "rec_dead_devices",
+                self._rec_count("rec_dead_devices", app.dead_device_count).format(
+                    count=app.dead_device_count
+                ),
+            )
         if app.empty_device_count > 0:
-            advice.append(self._rec("rec_empty_devices").format(count=app.empty_device_count))
+            add(
+                "rec_empty_devices",
+                self._rec_count("rec_empty_devices", app.empty_device_count).format(
+                    count=app.empty_device_count
+                ),
+            )
         return advice + self._failure_recommendations()
 
     def _is_disk_low_sd(self, hw: _HardwareResult) -> bool:

@@ -943,7 +943,7 @@ async def test_recommendation_and_flags_before_and_after_the_14_days(hass) -> No
     lead = _ApplicationResult(config_bonus=10, backup=_settled(coord))
     line = _missing_line()
     assert line.startswith(
-        "💾 Backups: Backup source silent since 2026-11-27; 30 points from 2026-12-11."
+        "Backups: Backup source silent since 2026-11-27; 30 points from 2026-12-11."
     )
     assert coord._build_recommendations(_HardwareResult(), lead) == [line]
     flags = coord._build_rec_flags(_HardwareResult(), lead)

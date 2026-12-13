@@ -54,6 +54,13 @@ WORST_CASE_DEDUCTIONS = [
     deduction("zombies", "application", -20, 120),
     deduction("repairs", "application", -10, 60),
 ]
+# recommendation_keys of the worst case (Q9, added after the dev capture): one key per captured line, in order.
+WORST_CASE_RECOMMENDATION_KEYS = [
+    "rec_zombies",
+    "rec_config_audit",
+    "rec_repairs",
+    "rec_dead_devices",
+]
 # Sensor attributes of the same scenario on dev 6533ffd before this change, captured on a clean
 # checkout of that commit without PR code, clock frozen at FROZEN. The change only touches the
 # recorder, so the current attributes must stay exactly as they were.
@@ -209,5 +216,6 @@ async def test_current_attributes_are_unchanged(hass: HomeAssistant, freezer) ->
         **BACKUP_CONFIRMED_ELSEWHERE,
         **CORE_LAG_V26_UNSET,
         "score_deductions": WORST_CASE_DEDUCTIONS,
+        "recommendation_keys": WORST_CASE_RECOMMENDATION_KEYS,
     }
     object.__setattr__(entry, "state", ConfigEntryState.NOT_LOADED)
