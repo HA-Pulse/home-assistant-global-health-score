@@ -111,16 +111,15 @@ skipped (no points until a newer version is offered)" in the dashboard card's
 advisor lines, a note in the HAGHS panel that opens the Core update's dialog
 (where the skip shows and can be cleared; the updates page hides skipped
 updates by default), and a row "Skipped in Home Assistant" under "Integrations
-and Core" on the
-Excluded page and in the AI report, listed first like the other special rows,
-without an undo in HAGHS. `score_deductions` has no `core_lag` entry then and
-`rec_core_lag` stays false. Once a newer version than the skipped one is
-offered, Core lag counts again. Each skipped version stays without points until
-a newer one is offered, so skipping every release keeps Core lag off for good;
-the note stays visible. An ignore label or pattern wins: then only
-`rec_core_lag_ignored` and its row are set. Upgrade note: the application score
-rises by up to 20 points (the total by up to 12) while the offered Core version
-is skipped and Core is 3 or more months behind.
+and Core" on the Excluded page and in the AI report, listed first like the
+other special rows, without an undo in HAGHS. `score_deductions` has no
+`core_lag` entry then and `rec_core_lag` stays false. Once a newer version than
+the skipped one is offered, Core lag counts again. Each skipped version stays
+without points until a newer one is offered, so skipping every release keeps
+Core lag off for good; the note stays visible. An ignore label or pattern wins:
+then only `rec_core_lag_ignored` and its row are set. Upgrade note: the
+application score rises by up to 20 points (the total by up to 12) while the
+offered Core version is skipped and Core is 3 or more months behind.
 Files changed: `custom_components/haghs/coordinator.py`,
 `custom_components/haghs/const.py`, `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/*.json`,
@@ -232,22 +231,20 @@ Files changed: `custom_components/haghs/panel/frontend/pages/export.js`,
 
 ### Panel: lists in the overview, integration names
 
-Display only; scores, counts, attributes and rights stay as they are. Rows
-and notes of the overview with a list behind them open it in place: failed
+Display only; scores, counts, attributes and rights stay as they are. Rows and
+notes of the overview with a list behind them open it in place: failed
 integration entries with their state, Home Assistant's reason (read again after
 each sensor update) and a link to the entry (never to an entry you ignored),
 repairs, counted updates with their versions, overdue sensors, dead and empty
-devices and entities without
-a unique ID. The advisor card adds a note while conditional ignore labels are
-active and one line with database size, recorder days, entity filter and the
-Config-Audit bonus; the banner of an incomplete calculation names the pillar.
-Integration groups on the Zombies page (and the biggest group on the overview)
-show the integration's name instead of its domain, groups of equal size
-ordered by that name; an unmeasured database size reads "Database size not
-measured"; without a search the first
-group shown is always open; a disabled device row never says "0 entities";
-the search on the Excluded page also finds a row by the integration name the
-Zombies page shows.
+devices and entities without a unique ID. The advisor card adds a note while
+conditional ignore labels are active and one line with database size, recorder
+days, entity filter and the Config-Audit bonus; the banner of an incomplete
+calculation names the pillar. Integration groups on the Zombies page (and the
+biggest group on the overview) show the integration's name instead of its
+domain, groups of equal size ordered by that name; an unmeasured database size
+reads "Database size not measured"; without a search the first group shown is
+always open; a disabled device row never says "0 entities"; the search on the
+Excluded page also finds a row by the integration name the Zombies page shows.
 Files changed: `custom_components/haghs/panel/frontend/displays.js`,
 `custom_components/haghs/panel/frontend/displays-styles.js`,
 `custom_components/haghs/panel/frontend/integration-names.js` (new),
