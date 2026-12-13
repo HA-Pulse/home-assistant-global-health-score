@@ -26,6 +26,7 @@ export function pageState(ctx) {
   if (state.entryId !== ctx.entry?.entry_id) {
     state.entryId = ctx.entry?.entry_id;
     state.open = null;
+    state.failed = null;
   }
   state.open ??= null;
   state.failed ??= null;

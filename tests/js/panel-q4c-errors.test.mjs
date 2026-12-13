@@ -49,6 +49,7 @@ test("an install dialog that does not open says why on the page, is logged, and 
   try {
     await withDom(async () => {
       const ctx = listCtx(q4cSnapshot({ updates: UPDATES }));
+      renderUpdates(ctx); // the page is drawn before its Install button can be clicked
       const broken = { openUpdateDialog: () => Promise.reject(new Error("no dialog")) };
       await openInstall(ctx, ctx.state, broken, UPDATES[0]);
       assert.equal(ctx.state.open, null);
@@ -61,6 +62,26 @@ test("an install dialog that does not open says why on the page, is logged, and 
       await openInstall(ctx, ctx.state, closed, UPDATES[1]);
       assert.equal(ctx.state.failed, null);
       assert.ok(!renderUpdates(ctx).textContent.includes(EN.panel_updates_open_failed.split(":")[0]));
+    });
+  } finally {
+    warn.mock.restore();
+  }
+});
+
+test("a failed open on one HAGHS entry does not show on another entry's updates page", async () => {
+  await loadP7();
+  const warn = mock.method(console, "warn", () => undefined);
+  try {
+    await withDom(async () => {
+      const ctx = listCtx(q4cSnapshot({ updates: UPDATES }));
+      renderUpdates(ctx); // the page is drawn before its Install button can be clicked
+      const broken = { openUpdateDialog: () => Promise.reject(new Error("no dialog")) };
+      await openInstall(ctx, ctx.state, broken, UPDATES[0]);
+      const note = t("panel_updates_open_failed", { message: "no dialog" });
+      assert.ok(renderUpdates(ctx).textContent.includes(note), "entry e1 shows its failed open");
+      ctx.entry = { entry_id: "e2" };
+      assert.ok(!renderUpdates(ctx).textContent.includes(note), "entry e2 does not show e1's failed open");
+      assert.equal(ctx.state.failed, null);
     });
   } finally {
     warn.mock.restore();
