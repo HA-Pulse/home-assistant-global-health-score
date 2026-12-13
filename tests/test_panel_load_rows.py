@@ -65,3 +65,4 @@ def test_the_load_rows_are_the_sources_the_history_debounces() -> None:
     for row in rows:
         assert row["volatile"] is (row["source"] in history.VOLATILE_SOURCES), row["source"]
     assert history.VOLATILE_SOURCES == frozenset({"cpu", "ram", "io"})
+    assert snapshot._LOAD_SOURCES == history.VOLATILE_SOURCES
