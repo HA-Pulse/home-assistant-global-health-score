@@ -890,10 +890,11 @@ the README and the docs describe only the Lite card. Upgrade note: if you copied
 the Pro card into a dashboard, it keeps working as it is, but it is no longer
 maintained. The Lite card (now v1.5) still shows little, and its links lead into
 the HAGHS panel instead of Home Assistant's settings pages: a fixed "Open HAGHS"
-link above the scores, shown also when everything is healthy, the zombie line to
-the panel's zombie list (`/haghs/zombies`) and every other status line (updates,
-dead and empty devices, repairs, integration entries, backup) to the panel
-overview (`/haghs`); the recorder tips keep their link to the recorder docs.
+link above the scores, shown also when everything is healthy, and each status
+line to its panel page: zombies to `/haghs/zombies`, updates to
+`/haghs/updates`, repairs to `/haghs/repairs`, dead and empty devices to
+`/haghs/devices`, integration entries and backup to the overview (`/haghs`);
+the recorder tips keep their link to the recorder docs.
 **Copy the card again** to get the new links; the v1.5 card needs HAGHS v2.6.0
 or newer (with an older HAGHS it shows every recommendation line and no "System
 healthy"). The panel is for administrators

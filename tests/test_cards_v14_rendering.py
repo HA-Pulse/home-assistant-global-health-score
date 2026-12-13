@@ -30,6 +30,9 @@ SENSOR = "sensor.system_ha_global_health_score"
 ROUTES = (
     r"/haghs",
     r"/haghs/zombies",
+    r"/haghs/updates",
+    r"/haghs/repairs",
+    r"/haghs/devices",
     r"https://www\.home-assistant\.io/integrations/recorder/",
 )
 V24_KEYS = {

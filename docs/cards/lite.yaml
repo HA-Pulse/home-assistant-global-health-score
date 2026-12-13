@@ -15,7 +15,9 @@ cards:
   - type: markdown
     content: >
       {% set e = 'sensor.system_ha_global_health_score' %} {% set _haghs =
-      '/haghs' %} {% set _zombies = '/haghs/zombies' %}
+      '/haghs' %} {% set _zombies = '/haghs/zombies' %} {% set _updates =
+      '/haghs/updates' %} {% set _repairs = '/haghs/repairs' %} {% set _devices =
+      '/haghs/devices' %}
 
       [Open HAGHS]({{ _haghs }})
 
@@ -49,15 +51,15 @@ cards:
 
       {% if cycle_failed %} The last update cycle failed; previous results or neutral initial values are shown. {% endif %}
 
-      {% if updates | length > 0 %} {{ updates | length }} {{ 'update' if updates | length == 1 else 'updates' }} pending, [Open in HAGHS]({{ _haghs }}) {% endif %}
+      {% if updates | length > 0 %} {{ updates | length }} {{ 'update' if updates | length == 1 else 'updates' }} pending, [Open in HAGHS]({{ _updates }}) {% endif %}
 
       {% if zombies > 0 %} {{ zombies }} {{ 'zombie' if zombies == 1 else 'zombies' }}{% if per_reason %} ({% for reason, count in per_reason.items() %}{{ reason_labels.get(reason, reason) }}: {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}, [Open zombies]({{ _zombies }}) {% endif %}
 
-      {% if dead > 0 %} {{ dead }} dead {{ 'device' if dead == 1 else 'devices' }} (informational, no score impact), [Open in HAGHS]({{ _haghs }}) {% endif %}
+      {% if dead > 0 %} {{ dead }} dead {{ 'device' if dead == 1 else 'devices' }} (informational, no score impact), [Open in HAGHS]({{ _devices }}) {% endif %}
 
-      {% if empty > 0 %} {{ empty }} empty {{ 'device' if empty == 1 else 'devices' }} without any entity (informational, no score impact), [Open in HAGHS]({{ _haghs }}) {% endif %}
+      {% if empty > 0 %} {{ empty }} empty {{ 'device' if empty == 1 else 'devices' }} without any entity (informational, no score impact), [Open in HAGHS]({{ _devices }}) {% endif %}
 
-      {% if repairs > 0 %} {{ repairs }} {{ 'repair' if repairs == 1 else 'repairs' }} open, [Open in HAGHS]({{ _haghs }}) {% endif %}
+      {% if repairs > 0 %} {{ repairs }} {{ 'repair' if repairs == 1 else 'repairs' }} open, [Open in HAGHS]({{ _repairs }}) {% endif %}
 
       {% if integrations > 0 %} {{ integrations }} integration {{ 'entry' if integrations == 1 else 'entries' }} in error, [Open in HAGHS]({{ _haghs }}) {% endif %}
 

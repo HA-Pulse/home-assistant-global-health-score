@@ -1,7 +1,7 @@
 """Q9 addendum (v2.6.0b3): the Lite card is the only dashboard card and links into the HAGHS panel.
 
-Every status line links a panel page (the zombie line `/haghs/zombies`, the others the overview `/haghs`),
-"Open HAGHS" is always there, no link leads to Home Assistant's settings any more, the Pro card is gone from
+Every status line links its panel page (zombies, updates, repairs, dead and empty devices their list pages,
+integration entries and backup the overview `/haghs`), "Open HAGHS" is always there, no link leads to Home Assistant's settings any more, the Pro card is gone from
 the repository and its documentation, and docs/cards.md says the panel is for administrators only.
 """
 
@@ -20,11 +20,11 @@ OPEN = "[Open HAGHS](/haghs)"
 RECORDER_DOCS = "https://www.home-assistant.io/integrations/recorder/"
 # Each status line of the card and the page its link opens.
 LINE_TARGETS = {
-    "1 update pending": "/haghs",
+    "1 update pending": "/haghs/updates",
     "1 zombie": "/haghs/zombies",
-    "1 dead device": "/haghs",
-    "1 empty device": "/haghs",
-    "1 repair open": "/haghs",
+    "1 dead device": "/haghs/devices",
+    "1 empty device": "/haghs/devices",
+    "1 repair open": "/haghs/repairs",
     "1 integration entry in error": "/haghs",
     "Backup is stale": "/haghs",
     "No automatic backup schedule": "/haghs",
@@ -59,7 +59,14 @@ async def test_every_link_goes_into_the_panel_or_the_recorder_docs(
 ) -> None:
     links = _links(_render(hass, cards["Lite"], await _unhealthy(hass)))
     assert [link for link in links if "/config" in link] == []
-    assert sorted(set(links)) == ["/haghs", "/haghs/zombies", RECORDER_DOCS]
+    assert sorted(set(links)) == [
+        "/haghs",
+        "/haghs/devices",
+        "/haghs/repairs",
+        "/haghs/updates",
+        "/haghs/zombies",
+        RECORDER_DOCS,
+    ]
     assert "/config" not in (ROOT / "docs" / "cards" / "lite.yaml").read_text(encoding="utf-8")
 
 

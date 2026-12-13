@@ -299,5 +299,5 @@ async def test_cards_split_the_lines_like_the_coordinator_joins_them(
     )
     rendered = _render(hass, cards["Lite"], attrs)
     assert rendered.count(UPDATES_1) == 0  # shown once, as the linked status line
-    assert rendered.count("1 update pending, [Open in HAGHS](/haghs)") == 1
+    assert rendered.count("1 update pending, [Open in HAGHS](/haghs/updates)") == 1
     assert rendered.count(power) == 1
