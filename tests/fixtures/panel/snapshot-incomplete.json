@@ -1,5 +1,6 @@
 {
  "actions_enabled": {
+  "bulk": false,
   "delete_device": false,
   "delete_entity": false,
   "disable": false,
@@ -109,6 +110,18 @@
    "status": "failed"
   }
  ],
+ "devices": {
+  "dead": {
+   "items": [],
+   "total": 0,
+   "truncated": false
+  },
+  "empty": {
+   "items": [],
+   "total": 0,
+   "truncated": false
+  }
+ },
  "exclusions": {
   "counts": {},
   "items": [],
@@ -120,6 +133,11 @@
   "held": [],
   "rows": [],
   "together": null
+ },
+ "repairs": {
+  "items": [],
+  "total": 0,
+  "truncated": false
  },
  "rev": 2,
  "scores": {

@@ -71,8 +71,8 @@ HAGHS's own page at `/haghs`, no card needed: it shows what to fix first and let
 - [Scoring](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md): every component, threshold, penalty and cap of both pillars
 - [Sensor attributes](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/attributes.md): every attribute with type and meaning
 - [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md): every page, action and setting
-- [Dashboard cards](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md): installation, entity ID, Lite vs. Pro
-  - [Lite card YAML](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml) · [Pro card YAML](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/pro.yaml)
+- [Dashboard card](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md): installation, entity ID, what it shows
+  - [Lite card YAML](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml)
 - [FAQ](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/faq.md): every question with its full answer
 - [Release summaries](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md): one summary per release
 
@@ -112,7 +112,7 @@ Measures "maintenance debt". Every missing point prints a recommendation line an
 
 | Factor | Points | Rule |
 |---|---|---|
-| Zombie entities | up to −20, caps at 99 | Entities `unavailable` or `unknown` past the grace period (5 min, battery 60 min), scaled by their share. An availability signal, not a deletion list. |
+| Zombie entities | up to −20, caps at 99 | Entities `unavailable` (device domains also `unknown`) past the grace period (5 min, battery 60 min), scaled by their share. An availability signal, not a deletion list. |
 | Updates and Core age | −5 per update, −20 Core lag, at most −35 | An update counts after HAGHS has seen that version pending for 7 days, also across restarts. |
 | Integration health | −5 per entry, at most −15 | Config entries stuck in setup error, setup retry or failed unload. |
 | Repairs | −5 each, at most −10, caps at 99 | Open repairs of other integrations; Home Assistant's "Ignore" takes one out. |
@@ -141,7 +141,7 @@ Where the Linux kernel provides PSI, nothing is needed. Otherwise add the built-
 2.  Go to **Settings > Devices & Services > Integrations > Add Integration** and search for **HAGHS**.
 3.  Follow the setup mask: CPU and RAM sensors (only used without PSI), storage type, ignore labels and patterns, optionally a database size sensor for an external database.
 
-Change any of it later in **Settings > Devices & Services > Integrations > HAGHS**; since v2.6.0 the gear of a loaded entry opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) instead of the options dialog. Changes apply immediately, no restart required.
+Change any of it later in **Settings > Devices & Services > Integrations > HAGHS**; since v2.6.0 the gear of a loaded entry opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) instead of the options dialog while the panel is registered (otherwise the options dialog, as before). Changes apply immediately, no restart required.
 
 [All configuration options →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md)
 
@@ -154,7 +154,7 @@ Change any of it later in **Settings > Devices & Services > Integrations > HAGHS
 Three ways keep an entity out of the score:
 
 1. **Disable the entity**; disabled entities never count.
-2. **Apply an ignore label** to an area, device, entity or update entity. The `haghs_ignore` label is created during setup; list further labels in **HAGHS > Configure > Ignore labels**.
+2. **Apply an ignore label** to an area, device, entity or update entity. The `haghs_ignore` label is created during setup; list further labels under **Ignore labels** in the HAGHS settings (the gear of the HAGHS entry).
 3. **Use a glob pattern** for entities without a unique ID, which cannot carry a label.
 
 [All label options →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md#label-configuration-smart-whitelisting)
@@ -195,19 +195,15 @@ Planned features, declined items, and completed milestones live in [`ROADMAP.md`
 
 ## UI Integration
 
-> **Short version.** Installation, entity ID and the Lite vs. Pro comparison are in [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
+> **Short version.** Installation, entity ID and what the card shows are in [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
 
-HAGHS provides all data as sensor attributes; two ready-to-use dashboard cards show them. Both are wired to `sensor.system_ha_global_health_score`.
+HAGHS provides all data as sensor attributes; a ready-to-use dashboard card shows them, wired to `sensor.system_ha_global_health_score`. Its links lead into the HAGHS panel.
 
 Since v2.6.0 HAGHS also has its own page for administrators, see [The HAGHS panel](#the-haghs-panel).
 
-**HAGHS Lite v1.4 (Quick Check):** a compact card for a fast overview, score, sub-scores, and actionable links. Configuration: [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml).
+**HAGHS Lite v1.5 (Quick Check):** a compact card for a fast overview: score, sub-scores, status lines and links into the HAGHS panel. Configuration: [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml).
 
-<img width="492" height="403" alt="HAGHS Lite v1.4 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-lite.png" />
-
-**HAGHS Pro v1.4 (Command Center):** a comprehensive dashboard with full score breakdown, grouped zombies, database monitoring, recorder health, and deep-links. Configuration: [docs/cards/pro.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/pro.yaml).
-
-<img width="328" height="1165" alt="HAGHS Pro v1.4 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-pro.png" />
+<img width="492" height="439" alt="HAGHS Lite v1.5 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-lite.png" />
 
 [All card details →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md)
 
@@ -218,10 +214,10 @@ Since v2.6.0 HAGHS also has its own page for administrators, see [The HAGHS pane
 > **Short version.** All questions and full answers are in [docs/faq.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/faq.md).
 
 **Why is my score so low?**
-Check the Advisor recommendations in the dashboard card. They tell you exactly where penalties come from (e.g., "5 update(s) pending", "Stale backup detected").
+Check the Advisor recommendations in the dashboard card. They tell you exactly where penalties come from (e.g., "5 updates pending", "Stale backup detected").
 
 **Can I delete all zombie entities?**
-No, not without checking them. A zombie only means that the entity has been `unavailable` or `unknown` for longer than the grace period. Check its integration, device and config entry first; `zombie_reasons` tells you why each one is listed.
+No, not without checking them. A zombie only means that the entity has been `unavailable` (device domains also `unknown`) for longer than the grace period. Check its integration, device and config entry first; `zombie_reasons` tells you why each one is listed.
 
 **Why did my score change after an update?**
 The [release summaries](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md) list the behavior changes per release. The recommendations and `rec_*` flags show which factors cost points right now.

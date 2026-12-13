@@ -8,6 +8,7 @@
 import { DialogError, openDialog, openErrorDialog } from "./dialogs.js";
 import { EN } from "./texts.js";
 import { format, isDarkColor } from "./view-model.js";
+import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
 
 export const COMMANDS = Object.freeze({
   ignore: "haghs/action/ignore",
@@ -145,6 +146,13 @@ export function doneNote(action, result, t) {
     : t("panel_enable_done_restart");
 }
 
+// The action is done, but the snapshot read after it failed: what the dialog says (the done note, if any, first).
+// A read that did not end within the limit has no error text of its own.
+export function refreshFailedNote(action, result, error, t) {
+  const detail = error === REFRESH_TIMED_OUT ? null : errorText(error, t);
+  return [doneNote(action, result, t), t("panel_action_refresh_failed"), detail].filter(Boolean).join(" ");
+}
+
 function darkOf(ctx) {
   if (ctx?.hass?.themes?.darkMode === true) return true;
   const doc = globalThis.document;
@@ -157,7 +165,8 @@ function darkOf(ctx) {
 }
 
 // One action from click to result: preview, dialog, confirmed call, refresh. Resolves with the command's result,
-// or null when nothing was done (refused preview, cancelled).
+// or null when nothing was done (refused preview, cancelled). The dialog stays on "working" until the snapshot after
+// the action is read, so the row's button comes back only with the new result.
 export async function runAction(ctx, action, params, { doc = globalThis.document } = {}) {
   const t = textOf(ctx);
   const type = COMMANDS[action];
@@ -181,7 +190,11 @@ export async function runAction(ctx, action, params, { doc = globalThis.document
       throw new DialogError(errorText(error, t));
     }
     // While the entry reloads, the reload-aware snapshot source updates the page; a refresh now would meet it unloaded.
-    if (!reloadsEntry(action, result)) ctx.refresh?.();
+    if (!reloadsEntry(action, result)) {
+      // At most REFRESH_TIMEOUT_MS: the dialog blocks Cancel and Escape while it works.
+      const failed = await awaitRefresh(ctx, refreshTimeout(ctx));
+      if (failed) return refreshFailedNote(action, result, failed, t);
+    }
     return doneNote(action, result, t) ?? undefined;
   }, options);
   const ran = await opened.done;

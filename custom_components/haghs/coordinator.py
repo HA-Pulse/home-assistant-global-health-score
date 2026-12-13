@@ -8,7 +8,7 @@ import logging
 import os
 import re
 import shutil
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -178,15 +178,88 @@ PSI_IO_PATH = "/proc/pressure/io"
 # Regex to extract 'some avg10=X.XX' from PSI files
 _PSI_SOME_AVG10_RE = re.compile(r"some\s+avg10=(\d+\.?\d*)")
 
-# Domains to check for zombie entities.
+# Zombie detection by state (variant B, v2.6.0).
+#
+# `unavailable` is a zombie state in every domain except these: user logic
+# (a broken automation, script or scene is a Home Assistant repair),
+# HA-internal entities, helpers, groups (they mirror their members, a double
+# count), Assist services and `update` (the update pillar covers it). The same
+# domains stay out of the denominator.
+ZOMBIE_EXCLUDED_DOMAINS: frozenset[str] = frozenset(
+    [
+        "automation",
+        "script",
+        "scene",
+        "person",
+        "zone",
+        "sun",
+        "input_boolean",
+        "input_button",
+        "input_datetime",
+        "input_number",
+        "input_select",
+        "input_text",
+        "counter",
+        "timer",
+        "schedule",
+        "group",
+        "conversation",
+        "ai_task",
+        "stt",
+        "tts",
+        "wake_word",
+        "update",
+    ]
+)
+
+# `unknown` is a zombie state only in these device domains: once connected
+# they always report a state. Elsewhere (sensor, binary_sensor, button,
+# event, select, number, ...) `unknown` is a normal value: no reading yet,
+# never pressed, no event since the start.
+ZOMBIE_UNKNOWN_DOMAINS: frozenset[str] = frozenset(
+    [
+        "alarm_control_panel",
+        "climate",
+        "cover",
+        "device_tracker",
+        "fan",
+        "humidifier",
+        "lawn_mower",
+        "light",
+        "lock",
+        "media_player",
+        "remote",
+        "siren",
+        "switch",
+        "vacuum",
+        "valve",
+        "water_heater",
+    ]
+)
+
+
+def zombie_domain(domain: str) -> bool:
+    """Whether entities of the domain can be zombies (and count in the zombie denominator)."""
+    return domain not in ZOMBIE_EXCLUDED_DOMAINS
+
+
+def zombie_state(domain: str, state: str) -> bool:
+    """Whether the state is a zombie state in its domain (before grace, registry and ignore checks)."""
+    if not zombie_domain(domain):
+        return False
+    if state == STATE_UNAVAILABLE:
+        return True
+    return state == STATE_UNKNOWN and domain in ZOMBIE_UNKNOWN_DOMAINS
+
+
+# Domains the dead-device check looks at (informational, no score impact).
 #
 # Selection rule: any domain whose entities represent a physical device or
-# integration channel whose `unavailable` / `unknown` state signals a real
-# health problem. Helpers (input_*, counter, timer), user-defined logic
+# integration channel. Helpers (input_*, counter, timer), user-defined logic
 # (automation, script, scene), HA-internal entities (person, zone, sun) and
 # domains whose default state is `unknown` until first interaction (button,
-# event) are intentionally excluded so they cannot trigger false positives.
-ZOMBIE_DOMAINS: frozenset[str] = frozenset(
+# event) are left out. This was the zombie domain set before v2.6.0.
+DEAD_DEVICE_DOMAINS: frozenset[str] = frozenset(
     [
         "alarm_control_panel",
         "binary_sensor",
@@ -264,6 +337,16 @@ def _points(value: float) -> int | float:
     return int(rounded) if rounded.is_integer() else rounded
 
 
+def _skipped_version(attributes: Mapping[str, Any]) -> str | None:
+    """The version the user skipped on an update entity (its ``skipped_version`` attribute), or None.
+
+    Home Assistant keeps the attribute only while it equals ``latest_version`` (it clears it once a newer
+    version is offered or the skipped one is installed) and then reports the entity as "off".
+    """
+    skipped = attributes.get("skipped_version")
+    return skipped if skipped is None or isinstance(skipped, str) else str(skipped)
+
+
 def _backup_missing_dates(since: str) -> tuple[str, str]:
     """The local dates of "no backup detected" (#254): since when, and from when it costs points."""
     seen = dt_util.parse_datetime(since)
@@ -320,6 +403,9 @@ class _ApplicationResult:
     p_core_lag: int = 0
     # #256: Core is 3 or more months behind, but the Core update entity is ignored (label or pattern): no points.
     core_lag_ignored: bool = False
+    # C-2: Core is 3 or more months behind, but the user skipped the offered version in Home Assistant
+    # (skipped_version == latest_version): that version, no points.
+    core_lag_skipped: str | None = None
     p_zombie: int = 0
     integration_unhealthy_count: int = 0
     integration_unhealthy_list: list[str] = field(default_factory=list)
@@ -369,6 +455,33 @@ type HaghsConfigEntry = ConfigEntry[HaghsDataUpdateCoordinator]
 
 # The guarded score pillars (_safe_calc), in the order the fallback attribute and advice name them.
 _PILLARS = ("hardware", "application")
+
+
+class _RecLine(str):
+    """One rendered recommendation line that remembers the template key it came from.
+
+    A plain ``str`` everywhere else (comparisons, joining); ``key`` is the template key without the
+    ``_one`` suffix. The `recommendations` text and the `recommendation_keys` list are both built from
+    the same lines (_recommendation_attributes), so they cannot drift apart.
+    """
+
+    key: str
+
+    def __new__(cls, key: str, text: str) -> _RecLine:
+        # str() would turn anything into text ("None"); a broken translation must fail like joining it did.
+        if not isinstance(text, str):
+            raise TypeError(f"recommendation text for {key} is {type(text).__name__}, not str")
+        line = super().__new__(cls, text)
+        line.key = key
+        return line
+
+
+def _recommendation_attributes(lines: list[_RecLine]) -> dict[str, Any]:
+    """The `recommendations` text (one line each) and the `recommendation_keys` in the same order."""
+    return {
+        "recommendations": "\n".join(lines),
+        "recommendation_keys": [line.key for line in lines],
+    }
 
 
 @dataclass(frozen=True)
@@ -655,6 +768,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ).setdefault(entry.entry_id, {})
         # Set by every _calc_updates (#256): the Core lag of this cycle is ignored by label or pattern.
         self._core_lag_ignored = False
+        # Set by every _calc_updates (C-2): the Core version the user skipped while Core lags 3 or more months.
+        self._core_lag_skipped: str | None = None
         # Set by every _calc_zombies: the entities in the zombie domains (the zombie penalty's denominator).
         self._zombie_denominator = 0
         # The inputs of the last result, for the panel's gain engine; complete=False until a full cycle.
@@ -677,6 +792,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Counts every new result, so an open panel knows when to read again; and when it was computed.
         self.result_rev = 0
         self.result_at: datetime | None = None
+        # When the cycle of the last complete result started (the panel history matches actions from there).
+        self.result_started_at: datetime | None = None
+        self._attempt_started_at: datetime | None = None
         # The hardware pillar of the result before it is rounded down for the attribute (the panel's formula line).
         self.result_hardware = 100.0
         # When "no backup detected" was first seen (#254), per entry and kept across reloads and restarts.
@@ -824,6 +942,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         traceback so silent stalls become diagnosable.
         """
         self._pillar_fallbacks.clear()
+        self._attempt_started_at = dt_util.utcnow()
         try:
             self._apply_conditional_labels()
             return await self._async_update_data_inner()
@@ -840,19 +959,24 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # and formatting may themselves be the cause of the outer failure.
             try:
                 warnings = self._failure_recommendations()
-                warnings.append(self._rec("rec_update_failed"))
-                result["recommendations"] = "\n".join(warnings)
+                warnings.append(_RecLine("rec_update_failed", self._rec("rec_update_failed")))
+                result.update(_recommendation_attributes(warnings))
             except Exception:
                 pillars = result["pillar_fallbacks"]
                 warnings = []
                 if pillars:
                     warnings.append(
-                        REC_TEMPLATES["rec_pillar_fallback"].format(
-                            pillars=", ".join(REC_TEMPLATES[f"pillar_{name}"] for name in pillars)
+                        _RecLine(
+                            "rec_pillar_fallback",
+                            REC_TEMPLATES["rec_pillar_fallback"].format(
+                                pillars=", ".join(
+                                    REC_TEMPLATES[f"pillar_{name}"] for name in pillars
+                                )
+                            ),
                         )
                     )
-                warnings.append(REC_TEMPLATES["rec_update_failed"])
-                result["recommendations"] = "\n".join(warnings)
+                warnings.append(_RecLine("rec_update_failed", REC_TEMPLATES["rec_update_failed"]))
+                result.update(_recommendation_attributes(warnings))
             return result
 
     async def _async_update_data_inner(self) -> dict[str, Any]:
@@ -937,7 +1061,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "repair_count": app.repair_count,
             "repairs": app.repair_list,
             "pending_updates": app.pending_updates,
-            "recommendations": ("\n".join(advice) if advice else self._rec("rec_all_clear")),
+            **_recommendation_attributes(
+                advice or [_RecLine("rec_all_clear", self._rec("rec_all_clear"))]
+            ),
             **self._failure_attributes(),
             **rec_flags,
             **self._stale_attributes(app.stale),
@@ -949,6 +1075,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.result_hardware = hw.hardware_score
         self.result_rev += 1
         self.result_at = dt_util.utcnow()
+        self.result_started_at = self._attempt_started_at
         return result
 
     def _stale_attributes(self, stale: _StaleResult) -> dict[str, Any]:
@@ -1020,14 +1147,17 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "rec_update_failed": False,
         }
 
-    def _failure_recommendations(self) -> list[str]:
+    def _failure_recommendations(self) -> list[_RecLine]:
         """Render the affected pillars with the normal translation lookup."""
         pillars = self._failure_attributes()["pillar_fallbacks"]
         if not pillars:
             return []
         return [
-            self._rec("rec_pillar_fallback").format(
-                pillars=", ".join(self._rec(f"pillar_{name}") for name in pillars)
+            _RecLine(
+                "rec_pillar_fallback",
+                self._rec("rec_pillar_fallback").format(
+                    pillars=", ".join(self._rec(f"pillar_{name}") for name in pillars)
+                ),
             )
         ]
 
@@ -1088,7 +1218,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "repair_count": app.repair_count,
             "repairs": app.repair_list,
             "pending_updates": app.pending_updates,
-            "recommendations": "",
+            **_recommendation_attributes([]),
             "pillar_fallbacks": [],
             "pillar_fallback_count": 0,
             "update_cycle_failed": False,
@@ -1531,6 +1661,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             backup=backup,
             p_core_lag=p_core_lag,
             core_lag_ignored=self._core_lag_ignored,
+            core_lag_skipped=self._core_lag_skipped,
             p_zombie=p_zombie,
             integration_unhealthy_count=integration_unhealthy_count,
             integration_unhealthy_list=integration_unhealthy_list,
@@ -1638,9 +1769,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ]:
         """Detect zombie and unregistered entities, respecting ignore labels.
 
-        Zombies: entities in ZOMBIE_DOMAINS that have been unavailable /
-        unknown longer than the grace period and have an entity-registry
-        entry. These affect the score.
+        Zombies: entities in a zombie state for their domain (`zombie_state`:
+        unavailable outside ZOMBIE_EXCLUDED_DOMAINS, unknown only in
+        ZOMBIE_UNKNOWN_DOMAINS) longer than the grace period, with an
+        entity-registry entry. These affect the score.
 
         Unregistered entities (#98): valid HA entities (YAML templates,
         Utility Meter, Riemann Sum, ...) without a registry entry. They are
@@ -1681,10 +1813,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         zombie_domain_total = 0
 
         for state in self.hass.states.async_all():
-            if state.domain not in ZOMBIE_DOMAINS:
+            if not zombie_domain(state.domain):
                 continue
             zombie_domain_total += 1
-            if state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            if not zombie_state(state.domain, state.state):
                 continue
 
             # Grace period: skip entities that changed less than the window
@@ -1744,9 +1876,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 zombie_per_reason[reason] = count
         unregistered_count = len(unregistered_list)
 
-        # Ratio-based penalty: percentage of zombies relative to entities in
-        # ZOMBIE_DOMAINS only. Factor 7 + ceil ensures zombies are visible on
-        # all instance sizes. Unregistered entities do not contribute (#98).
+        # Ratio-based penalty: percentage of zombies relative to the entities
+        # outside ZOMBIE_EXCLUDED_DOMAINS only. Factor 7 + ceil ensures zombies
+        # are visible on all instance sizes. Unregistered entities do not
+        # contribute (#98).
         p_zombie = zombie_penalty(zombie_count, zombie_domain_total)
         self._zombie_denominator = zombie_domain_total
         self._attempt_zombies = {
@@ -1824,7 +1957,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _calc_dead_devices(self) -> _DeviceList:
         """Detect devices with every monitored entity unavailable past grace.
 
-        A "dead device" has at least one registered entity in ZOMBIE_DOMAINS
+        A "dead device" has at least one registered entity in DEAD_DEVICE_DOMAINS
         and all of its monitored entities (with a state, not disabled) are
         unavailable beyond their respective grace windows. Unknown states
         do not count as outages. Devices without monitored entities are out of scope
@@ -1853,7 +1986,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # grace that is currently unavailable.
         candidate_ids: set[str] = set()
         for state in self.hass.states.async_all():
-            if state.domain not in ZOMBIE_DOMAINS or state.state != STATE_UNAVAILABLE:
+            if state.domain not in DEAD_DEVICE_DOMAINS or state.state != STATE_UNAVAILABLE:
                 continue
             entity_entry = ent_reg.async_get(state.entity_id)
             if entity_entry is None or entity_entry.device_id is None:
@@ -1874,7 +2007,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ignored = 0
             for entry in entries:
                 entity_state = self.hass.states.get(entry.entity_id)
-                if entity_state is None or entity_state.domain not in ZOMBIE_DOMAINS:
+                if entity_state is None or entity_state.domain not in DEAD_DEVICE_DOMAINS:
                     continue
                 relevant += 1
                 if self._is_ignored(entry.entity_id, entry):
@@ -2527,7 +2660,11 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         pending_updates immediately but only contribute to update_count after
         UPDATE_GRACE_DAYS (#26). Core lag threshold: >= 3 months behind. An ignored
         Core update entity (label or pattern, the same check as the pending updates)
-        costs no Core lag points; it sets ``_core_lag_ignored`` instead (#256).
+        costs no Core lag points; it sets ``_core_lag_ignored`` instead (#256). A Core
+        version the user skipped in Home Assistant (``skipped_version`` equals
+        ``latest_version``) costs no Core lag points either; it sets
+        ``_core_lag_skipped`` to that version instead (C-2). The ignore rule wins when
+        both apply; a newer offered version counts again.
         """
         p_backup = (backup if backup is not None else self._calc_backup()).p_backup
 
@@ -2595,6 +2732,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         p_core_lag = 0
         self._core_lag_ignored = False
+        self._core_lag_skipped = None
         core_entity_id = self._detect_core_update_entity()
         core_state = self.hass.states.get(core_entity_id) if core_entity_id else None
         if core_entity_id and core_state:
@@ -2609,6 +2747,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     ) >= 3:
                         if self._is_ignored(core_entity_id, ent_reg.async_get(core_entity_id)):
                             self._core_lag_ignored = True
+                        elif _skipped_version(core_state.attributes) == latest:
+                            self._core_lag_skipped = latest
                         else:
                             p_core_lag = 20
                 except (ValueError, IndexError):
@@ -2757,55 +2897,71 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Return the template for *key*: translated if present, else English."""
         return self._rec_translations.get(key, REC_TEMPLATES[key])
 
+    def _rec_count(self, key: str, count: int) -> str:
+        """Return the template for *key* in the form for *count*: `<key>_one` for exactly 1, else `<key>`.
+
+        HA's translations are plain str.format() templates and cannot choose a plural form themselves.
+        """
+        return self._rec(f"{key}_one" if count == 1 else key)
+
     def _build_recommendations(
         self,
         hw: _HardwareResult,
         app: _ApplicationResult,
-    ) -> list[str]:
-        """Build human-readable recommendation strings.
+    ) -> list[_RecLine]:
+        """Build human-readable recommendation strings, each with its template key.
 
         Templates resolve via HA translations (category "common"); the
         const.py defaults are the final fallback.
         """
-        advice: list[str] = []
+        advice: list[_RecLine] = []
+
+        def add(key: str, text: str) -> None:
+            advice.append(_RecLine(key, text))
+
         if app.stale.watch_count > 0:
-            advice.append(
-                self._rec("rec_stale").format(
+            add(
+                "rec_stale",
+                self._rec_count("rec_stale", app.stale.watch_count).format(
                     count=app.stale.watch_count,
                     hours=self.stale_threshold_hours,
                     penalty=app.stale.penalty,
-                )
+                ),
             )
         if hw.p_cpu > 0:
             cpu_key = "rec_cpu_load_psi" if hw.cpu_used_psi else "rec_cpu_load_classic"
-            advice.append(self._rec(cpu_key).format(cpu_pct=hw.cpu))
+            add(cpu_key, self._rec(cpu_key).format(cpu_pct=hw.cpu))
         if hw.p_ram > 0:
             ram_key = "rec_ram_pressure_psi" if hw.ram_used_psi else "rec_ram_pressure_classic"
-            advice.append(self._rec(ram_key).format(ram_pct=hw.ram))
+            add(ram_key, self._rec(ram_key).format(ram_pct=hw.ram))
         if self._cpu_ram_unmeasured(hw):
-            advice.append(self._rec("rec_cpu_ram_unmeasured"))
+            add("rec_cpu_ram_unmeasured", self._rec("rec_cpu_ram_unmeasured"))
         if hw.p_io > 0:
-            advice.append(self._rec("rec_io_pressure").format(io_pct=hw.io))
+            add("rec_io_pressure", self._rec("rec_io_pressure").format(io_pct=hw.io))
         if self._is_disk_low_sd(hw):
-            advice.append(
+            add(
+                "rec_disk_sd_low",
                 self._rec("rec_disk_sd_low").format(
                     free_gb=hw.disk_free / _GB,
                     storage_type=self._storage_type,
-                )
+                ),
             )
         elif self._is_disk_low_ssd(hw):
-            advice.append(self._rec("rec_disk_ssd_low").format(free_gb=hw.disk_free / _GB))
+            add(
+                "rec_disk_ssd_low", self._rec("rec_disk_ssd_low").format(free_gb=hw.disk_free / _GB)
+            )
         if app.db_mb > app.db_limit_mb:
-            advice.append(
+            add(
+                "rec_db_over_limit",
                 self._rec("rec_db_over_limit").format(
                     db_gb=app.db_mb / 1000,
                     limit_gb=app.db_limit_mb / 1000,
-                )
+                ),
             )
         if hw.p_power > 0:
-            advice.append(self._rec("rec_power_unstable"))
+            add("rec_power_unstable", self._rec("rec_power_unstable"))
         if app.p_backup > 0 and not app.backup.missing_due:
-            advice.append(self._rec("rec_backup_stale"))
+            add("rec_backup_stale", self._rec("rec_backup_stale"))
         if app.backup.unverified:
             # The reason (no schedule, no successful backup known), then since when and from when
             # it costs points (#254, Deniz 2026-12-09).
@@ -2814,35 +2970,65 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "unknown": "rec_backup_unknown",
             }.get(app.backup.reason or "")
             if reason is not None:
-                advice.append(self._rec(reason))
+                add(reason, self._rec(reason))
             if app.backup.missing_since is not None:
                 since, due = _backup_missing_dates(app.backup.missing_since)
-                advice.append(
+                add(
+                    "rec_backup_missing",
                     self._rec("rec_backup_missing").format(
                         date=since, due=due, points=BACKUP_PENALTY
-                    )
+                    ),
                 )
         if app.update_count > 0:
-            advice.append(self._rec("rec_updates_pending").format(count=app.update_count))
+            add(
+                "rec_updates_pending",
+                self._rec_count("rec_updates_pending", app.update_count).format(
+                    count=app.update_count
+                ),
+            )
         if app.p_zombie > 0:
-            advice.append(self._rec("rec_zombies").format(count=app.zombie_count))
+            add(
+                "rec_zombies",
+                self._rec_count("rec_zombies", app.zombie_count).format(count=app.zombie_count),
+            )
         if app.p_core_lag > 0:
-            advice.append(self._rec("rec_core_lag"))
+            add("rec_core_lag", self._rec("rec_core_lag"))
         if app.core_lag_ignored:
-            advice.append(self._rec("rec_core_lag_ignored"))
+            add("rec_core_lag_ignored", self._rec("rec_core_lag_ignored"))
+        if app.core_lag_skipped is not None:
+            add(
+                "rec_core_lag_skipped",
+                self._rec("rec_core_lag_skipped").format(version=app.core_lag_skipped),
+            )
         if app.integration_unhealthy_count > 0:
-            advice.append(
-                self._rec("rec_integration_health").format(count=app.integration_unhealthy_count)
+            add(
+                "rec_integration_health",
+                self._rec_count("rec_integration_health", app.integration_unhealthy_count).format(
+                    count=app.integration_unhealthy_count
+                ),
             )
         missing_bonus = CONFIG_AUDIT_MAX_BONUS - app.config_bonus
         if missing_bonus > 0 and not self._pillar_failed("application"):
-            advice.append(self._rec("rec_config_audit").format(missing=missing_bonus))
+            add("rec_config_audit", self._rec("rec_config_audit").format(missing=missing_bonus))
         if app.p_repairs > 0:
-            advice.append(self._rec("rec_repairs").format(count=app.repair_count))
+            add(
+                "rec_repairs",
+                self._rec_count("rec_repairs", app.repair_count).format(count=app.repair_count),
+            )
         if app.dead_device_count > 0:
-            advice.append(self._rec("rec_dead_devices").format(count=app.dead_device_count))
+            add(
+                "rec_dead_devices",
+                self._rec_count("rec_dead_devices", app.dead_device_count).format(
+                    count=app.dead_device_count
+                ),
+            )
         if app.empty_device_count > 0:
-            advice.append(self._rec("rec_empty_devices").format(count=app.empty_device_count))
+            add(
+                "rec_empty_devices",
+                self._rec_count("rec_empty_devices", app.empty_device_count).format(
+                    count=app.empty_device_count
+                ),
+            )
         return advice + self._failure_recommendations()
 
     def _is_disk_low_sd(self, hw: _HardwareResult) -> bool:
@@ -2893,6 +3079,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "rec_cpu_ram_unmeasured": self._cpu_ram_unmeasured(hw),
             "rec_backup_unverified": app.backup.unverified,
             "rec_core_lag_ignored": app.core_lag_ignored,
+            "rec_core_lag_skipped": app.core_lag_skipped is not None,
         }
 
     def _sync_cpu_ram_issue(self, hw: _HardwareResult) -> None:

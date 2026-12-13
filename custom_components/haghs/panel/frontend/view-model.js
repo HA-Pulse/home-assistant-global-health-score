@@ -158,7 +158,19 @@ function backupNoteSource(source, attributes) {
 }
 
 // Where a note without points links to.
-const NOTE_LINKS = { backup_unverified: "/config/backup", core_lag_ignored: LINKS.core_lag };
+const NOTE_LINKS = {
+  backup_unverified: "/config/backup",
+  core_lag_ignored: LINKS.core_lag,
+  core_lag_skipped: LINKS.core_lag,
+};
+
+// The Core update entity of a skipped Core version (C-2): from the snapshot's exclusion row, else null.
+export function skippedCoreEntity(snapshot) {
+  const items = Array.isArray(snapshot?.exclusions?.items) ? snapshot.exclusions.items : [];
+  const row = items.find((item) => item?.kind === "core_lag_skipped");
+  const entityId = row?.undo?.entity_id ?? row?.entity_id;
+  return typeof entityId === "string" ? entityId : null;
+}
 
 export function noteRows(attributes, texts, timeZone) {
   // Findings that never cost points (informational): no chip.
@@ -181,8 +193,10 @@ export function noteRows(attributes, texts, timeZone) {
     }
   }
   // rec_core_lag_ignored (#256): the Core lag an ignore label or pattern switched off, so the 20 points do not
-  // vanish silently; it links to the updates page.
-  for (const flag of ["rec_cpu_ram_unmeasured", "rec_backup_unverified", "rec_core_lag_ignored"]) {
+  // vanish silently; it links to the updates page. rec_core_lag_skipped (C-2): the same for a Core version the
+  // user skipped in Home Assistant.
+  const flags = ["rec_cpu_ram_unmeasured", "rec_backup_unverified", "rec_core_lag_ignored", "rec_core_lag_skipped"];
+  for (const flag of flags) {
     if (attributes[flag] === true) {
       const source = backupNoteSource(flag.slice(4), attributes);
       if (source === null) continue;
@@ -193,6 +207,9 @@ export function noteRows(attributes, texts, timeZone) {
         text: format(texts, `panel_note_${source}`, missing ? backupDates(attributes, timeZone) : {}),
         subtitle: format(texts, missing ? "panel_sub_backup_missing" : "panel_sub_note"),
         href: missing ? LINKS.backup_missing : NOTE_LINKS[source] ?? null,
+        // C-2: the page opens the Core update entity's dialog instead (skippedCoreEntity); the updates page hides
+        // skipped updates by default, so it is only the link for a new tab or without a snapshot.
+        ...(source === "core_lag_skipped" ? { moreInfo: true } : {}),
       });
     }
   }
@@ -297,12 +314,12 @@ export function statusColor(band) {
 }
 
 // The status word as the panel draws it since SPEC r3 (Deniz, 2026-12-10): healthy in the accent text colour, "needs
-// attention" in the theme's warning colour like the gauge arc (this reverses the #270 choice above; HA's default
-// #ffa600 stays below WCAG AA as small text on a light card), critical in the primary text colour. `statusColor`
-// keeps the #270 rule for its pinned test.
+// attention" in the warning text colour `--hg-warn-fg` (AA on the light card, the theme's warning colour in dark
+// mode; HA's default #ffa600 stays below WCAG AA as small text on a light card), critical in the primary text
+// colour. `statusColor` keeps the #270 rule for its pinned test.
 export function statusWordColor(band) {
   if (band === "healthy") return "var(--hg-accent-fg)";
-  if (band === "attention") return "var(--hg-warn)";
+  if (band === "attention") return "var(--hg-warn-fg)";
   return "var(--primary-text-color)";
 }
 

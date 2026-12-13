@@ -52,7 +52,7 @@ test("help: one row has no 'together' line; the bonus is held already", () => {
   assert.equal(model.together, null);
   assert.deepEqual(model.held, [{
     source: "config_bonus", tag: "// config bonus", text: "Config audit bonus earned",
-    points: "+10 application points", chip: "kept",
+    points: "+10 application points", chip: "earned",
   }]);
 });
 
@@ -349,8 +349,8 @@ test("excluded: undo kinds and where an option is changed", () => {
   assert.equal(settingsLink("/haghs/settings", "unknown", true), "/haghs/settings");
   assert.equal(settingsLink("/haghs/settings?entry=abc", "ignore_patterns", false), INTEGRATION_PATH);
   assert.deepEqual(SECTIONS.flatMap((section) => section.kinds).sort(), [
-    "conditional_label", "core_lag_ignored", "disabled_config_entry", "disabled_device", "disabled_entity",
-    "ignored_integration_entry", "label", "pattern",
+    "conditional_label", "core_lag_ignored", "core_lag_skipped", "disabled_config_entry", "disabled_device",
+    "disabled_entity", "ignored_integration_entry", "label", "pattern",
   ]);
 });
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, STATE_UNAVAILABLE
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -107,7 +107,7 @@ def _coordinator_with_boot_age(
 
 
 async def test_denominator_uses_zombie_domains_only(hass: HomeAssistant) -> None:
-    """Ratio is computed against ZOMBIE_DOMAINS entity count, not total states.
+    """Ratio is computed against the entities outside ZOMBIE_EXCLUDED_DOMAINS, not total states.
 
     Pre-fix: 1 zombie / 56 total states ≈ 1.8 % → p_zombie ≈ 13.
     Post-fix: 1 zombie / 6 zombie-domain sensors ≈ 16.7 % → p_zombie capped at 20.
@@ -131,7 +131,7 @@ async def test_denominator_uses_zombie_domains_only(hass: HomeAssistant) -> None
 async def test_denominator_zero_when_no_zombie_domain_states(
     hass: HomeAssistant,
 ) -> None:
-    """An instance with no entities in ZOMBIE_DOMAINS yields p_zombie = 0."""
+    """An instance with no entities outside ZOMBIE_EXCLUDED_DOMAINS yields p_zombie = 0."""
     entry = MockConfigEntry(domain=DOMAIN, data={})
     entry.add_to_hass(hass)
 
@@ -818,13 +818,19 @@ async def test_newly_included_domains_are_detected(hass: HomeAssistant) -> None:
 async def test_button_unknown_state_is_never_a_zombie(hass: HomeAssistant) -> None:
     """Buttons default to state=unknown and must not be flagged as zombies.
 
-    Regression guard: if someone re-adds `button` to ZOMBIE_DOMAINS, every
-    freshly-installed Zigbee/MQTT button would become a false positive.
+    Regression guard: if someone adds `button` to the domains where unknown
+    counts (ZOMBIE_UNKNOWN_DOMAINS), every freshly-installed Zigbee/MQTT
+    button would become a false positive. Since variant B an unavailable
+    button counts, so the state here is the button's default, unknown.
     """
     entry = MockConfigEntry(domain=DOMAIN, data={})
     entry.add_to_hass(hass)
 
     _make_zombie(hass, "button.unpressed_zigbee_button", age_minutes=60)
+    hass.states.async_set("button.unpressed_zigbee_button", STATE_UNKNOWN)
+    hass.states.get("button.unpressed_zigbee_button").last_changed = dt_util.utcnow() - timedelta(
+        minutes=60
+    )
 
     coordinator = _coordinator_with_boot_age(hass, entry)
     _zombie_list, p_zombie, zombie_count, per_domain, *_ = coordinator._calc_zombies()

@@ -12,16 +12,17 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.update import UpdateEntityFeature
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_FRIENDLY_NAME, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import ATTR_FRIENDLY_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
 from ..const import CONF_IGNORED_INTEGRATION_ENTRIES
-from ..coordinator import ZOMBIE_DOMAINS
+from ..coordinator import zombie_domain, zombie_state
 from ..exclusions import Exclusion
 from ..scoring import (
     APPLICATION_SOURCES,
@@ -43,6 +44,10 @@ EXCLUSION_ITEMS_CAP = 2000
 _FORMULA_SOURCES = frozenset({"cap_100", "cap_99", "floor_0"})
 # A deduction source -> the gain engine source it is removed by.
 _GAIN_SOURCE = {"backup_missing": "backup"}
+# The rows that change with load (the label "changes with load"): CPU, RAM and I/O, the sources the history debounces
+# as load (`history.VOLATILE_SOURCES`; history imports this module through `api`, so the set is written out here and
+# a test keeps both equal). Disk and power do not change with load (86-4).
+_LOAD_SOURCES = frozenset({"cpu", "ram", "io"})
 # Where the user can act on a source (spec 12-09 §5.4); the panel adds its own actions from P4/P7.
 FIX_LINKS: dict[str, str] = {
     "updates": "/config/updates",
@@ -105,7 +110,7 @@ def gains(inputs: ScoreInputs, deductions: Iterable[dict[str, Any]]) -> dict[str
                 "pillar": entry["pillar"],
                 "points": entry["points"],
                 "count": entry["count"],
-                "volatile": entry["pillar"] == "hardware" and source != "power",
+                "volatile": source in _LOAD_SOURCES,
                 "fix": FIX_LINKS.get(source),
                 **_gain_dict(gain(inputs, Change.source(engine_source))),
             }
@@ -270,7 +275,7 @@ def exclusions(
         state = hass.states.get(entity_id)
         return (
             state is not None
-            and state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+            and zombie_state(state.domain, state.state)  # the zombie check's own state rule
             and coord._past_grace(state, now)
             and "integration_health" not in entity_id  # skipped by the zombie check too
         )
@@ -284,8 +289,12 @@ def exclusions(
         undo: dict[str, Any],
         counts_if_included: bool,
         set_by_key: str | None,
+        device_name: str | None = None,
+        integration: str | None = None,
     ) -> dict[str, Any]:
-        """One row; every kind has the same fields (None where a field does not apply)."""
+        """One row; every kind has the same fields (None where a field does not apply). `device_name` and
+        `integration` (the domain) only feed the page's search (#290), like the zombie rows' fields of that name; a
+        disabled device's row names every integration of its entities, sorted and separated by spaces."""
         label_id = found.label_id if found is not None else None
         return {
             "kind": kind,
@@ -301,23 +310,32 @@ def exclusions(
             "would_count": counts_if_included,
             "set_by": "haghs" if set_by_key in set_by_haghs else "home_assistant",
             "undo": undo,
+            "device_name": device_name,
+            "integration": integration,
         }
+
+    def device_of(reg_entry: er.RegistryEntry | None) -> str | None:
+        device_id = reg_entry.device_id if reg_entry is not None else None
+        return _device_name(dev_reg.async_get(device_id)) if device_id else None
 
     dev_reg = dr.async_get(hass)
     # Registered entities of the zombie domains, plus states without a registry entry (patterns can match them).
     candidates: list[tuple[str, er.RegistryEntry | None]] = [
         (reg_entry.entity_id, reg_entry)
         for reg_entry in ent_reg.entities.values()
-        if reg_entry.domain in ZOMBIE_DOMAINS
+        if zombie_domain(reg_entry.domain)
     ]
     candidates += [
         (state.entity_id, None)
         for state in hass.states.async_all()
-        if state.domain in ZOMBIE_DOMAINS and ent_reg.async_get(state.entity_id) is None
+        if zombie_domain(state.domain) and ent_reg.async_get(state.entity_id) is None
     ]
     # Pending updates (the update check skips ignored ones); the Core lag has its own row below.
     core_lag_ignored = bool(coord.data and coord.data.get("rec_core_lag_ignored"))
     core = coord._detect_core_update_entity() if core_lag_ignored else None
+    # C-2: the Core lag of a version skipped in Home Assistant (the entity is "off", so never a pending update).
+    core_lag_skipped = bool(coord.data and coord.data.get("rec_core_lag_skipped"))
+    skipped_core = coord._detect_core_update_entity() if core_lag_skipped else None
     candidates += [
         (state.entity_id, ent_reg.async_get(state.entity_id))
         for state in hass.states.async_all("update")
@@ -335,17 +353,33 @@ def exclusions(
                 target = reg_entry.device_id
                 device = dev_reg.async_get(target) if target else None
                 name = _device_name(device) or str(target)
+                device_name = _device_name(device)
+                domain = reg_entry.platform
             else:
                 target = reg_entry.config_entry_id
                 config_entry = hass.config_entries.async_get_entry(target) if target else None
                 name = (config_entry.title or config_entry.domain) if config_entry else str(target)
+                device_name = None
+                domain = config_entry.domain if config_entry else reg_entry.platform
             group = grouped.get((found.kind, str(target)))
             if group is None:
                 group = grouped[(found.kind, str(target))] = row(
-                    None, found.kind, name, [], target, _undo(found, reg_entry), False, None
+                    None,
+                    found.kind,
+                    name,
+                    [],
+                    target,
+                    _undo(found, reg_entry),
+                    False,
+                    None,
+                    device_name,
+                    domain,
                 )
             group["entity_ids"].append(entity_id)
             group["entity_id"] = group["entity_ids"][0] if len(group["entity_ids"]) == 1 else None
+            if found.kind == "disabled_device":
+                domains = set((group["integration"] or "").split()) | {reg_entry.platform}
+                group["integration"] = " ".join(sorted(domains))
             group["would_count"] = group["would_count"] or would_count(entity_id)
             continue
         items.append(
@@ -361,6 +395,8 @@ def exclusions(
                 entity_id.startswith("update.")
                 or (reg_entry is not None and would_count(entity_id)),
                 entity_id,
+                device_of(reg_entry),
+                reg_entry.platform if reg_entry is not None else None,
             )
         )
     # Grouped and special rows first, so the cap at EXCLUSION_ITEMS_CAP only ever cuts single-entity rows.
@@ -380,6 +416,8 @@ def exclusions(
                 {"kind": "options", "key": CONF_IGNORED_INTEGRATION_ENTRIES},
                 False,
                 entry_id,
+                None,
+                config_entry.domain,
             )
         )
     if core_lag_ignored and core is not None:
@@ -397,6 +435,23 @@ def exclusions(
                 else {"kind": "none", "reason": "core"},
                 True,
                 core,
+                device_of(core_entry),
+                core_entry.platform if core_entry is not None else None,
+            )
+        )
+    if core_lag_skipped and skipped_core is not None:
+        # Set in Home Assistant, not by a HAGHS rule: no undo here; the link opens the entity, where the skip shows
+        # and can be cleared (the updates page hides skipped updates by default).
+        special.append(
+            row(
+                None,
+                "core_lag_skipped",
+                _name(hass.states.get(skipped_core), ent_reg.async_get(skipped_core), skipped_core),
+                [skipped_core],
+                None,
+                {"kind": "more_info", "entity_id": skipped_core},
+                True,
+                None,
             )
         )
     items = special + items
@@ -507,6 +562,7 @@ def updates(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dict
                 "latest": state.attributes.get("latest_version"),
                 "counted": counted,
                 "core": entity_id == core,
+                "installable": bool(features & UpdateEntityFeature.INSTALL),
                 "supports_backup": bool(features & UpdateEntityFeature.BACKUP),
                 "supports_progress": bool(features & UpdateEntityFeature.PROGRESS),
                 "release_url": state.attributes.get("release_url"),
@@ -514,6 +570,76 @@ def updates(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dict
             }
         )
     return result
+
+
+# Home Assistant's repairs page lists the most severe issues first.
+_SEVERITY_ORDER = {"critical": 0, "error": 1, "warning": 2}
+
+
+def repairs(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str, Any]:
+    """The open repairs the last cycle counted (its `repairs` list, capped by the coordinator, and `repair_count`),
+    each with what Home Assistant's repairs page shows for it: the title's translation key and placeholders, the
+    integration (``domain``, whose name the page shows) and the severity, most severe first like Home Assistant. An
+    issue removed since the cycle keeps its row without these details. Home Assistant has no address for one repair
+    (its repairs page opens an issue only on a click), so the panel links every row to that page."""
+    data = coord.data or {}
+    registry = ir.async_get(hass)
+    items: list[dict[str, Any]] = []
+    for identifier in data.get("repairs") or []:
+        domain, _, issue_id = str(identifier).partition("/")
+        issue = registry.async_get_issue(domain, issue_id)
+        severity = getattr(issue, "severity", None)
+        placeholders = (issue.translation_placeholders if issue is not None else None) or {}
+        items.append(
+            {
+                "domain": domain,
+                "issue_id": issue_id,
+                "translation_key": issue.translation_key if issue is not None else None,
+                "translation_placeholders": {str(k): str(v) for k, v in placeholders.items()},
+                "severity": str(getattr(severity, "value", severity)) if severity else None,
+            }
+        )
+    items.sort(key=lambda item: _SEVERITY_ORDER.get(item["severity"], len(_SEVERITY_ORDER)))
+    total = max(int(data.get("repair_count") or 0), len(items))
+    return {"total": total, "items": items, "truncated": total > len(items)}
+
+
+def _device_area_id(hass: HomeAssistant, device: dr.DeviceEntry | None) -> str | None:
+    """The device's area as Home Assistant shows it (its effective area where HA has that helper)."""
+    if device is None:
+        return None
+    effective_area = getattr(dr, "async_get_effective_area_id", None)
+    return effective_area(hass, device) if effective_area is not None else device.area_id
+
+
+def _device_rows(hass: HomeAssistant, data: dict[str, Any], kind: str) -> dict[str, Any]:
+    """One device check's list (`<kind>_device_ids`, capped by the coordinator, in its order) with the name Home
+    Assistant shows now (else the cycle's) and the area; ``total`` is the check's full count."""
+    dev_reg = dr.async_get(hass)
+    area_reg = ar.async_get(hass)
+    names = data.get(f"{kind}_devices") or []
+    items: list[dict[str, Any]] = []
+    for index, device_id in enumerate(data.get(f"{kind}_device_ids") or []):
+        device = dev_reg.async_get(device_id)
+        area_id = _device_area_id(hass, device)
+        area = area_reg.async_get_area(area_id) if area_id else None
+        cycle_name = names[index] if index < len(names) else None
+        items.append(
+            {
+                "device_id": device_id,
+                "name": _device_name(device) or cycle_name or device_id,
+                "area_id": area.id if area is not None else None,
+                "area_name": area.name if area is not None else None,
+            }
+        )
+    total = max(int(data.get(f"{kind}_device_count") or 0), len(items))
+    return {"total": total, "items": items, "truncated": total > len(items)}
+
+
+def devices(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str, Any]:
+    """The dead devices and the devices without entities of the last cycle (informational, no points)."""
+    data = coord.data or {}
+    return {"dead": _device_rows(hass, data, "dead"), "empty": _device_rows(hass, data, "empty")}
 
 
 def backup(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str, Any]:
@@ -536,6 +662,8 @@ ACTIONS: tuple[str, ...] = (
     "delete_device",
     "install_update",
     "start_backup",
+    # Q8: the bulk runs of Ignore, Disable, Undo and Delete (each still needs its own action to be on).
+    "bulk",
 )
 
 
@@ -569,6 +697,8 @@ def build_snapshot(
         "exclusions": exclusions(hass, entry, coord, log),
         "coverage": coverage(hass, coord),
         "updates": updates(hass, coord),
+        "repairs": repairs(hass, coord),
+        "devices": devices(hass, coord),
         "backup": backup(hass, coord),
         "actions_enabled": {action: enabled(action) for action in ACTIONS},
     }

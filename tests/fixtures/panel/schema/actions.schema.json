@@ -94,6 +94,12 @@
        "string",
        "null"
       ]
+     },
+     "bulk_id": {
+      "type": [
+       "string",
+       "null"
+      ]
      }
     },
     "required": [

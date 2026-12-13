@@ -5,22 +5,29 @@
 // (ws.js: subscription, a new read after every cycle, reconnect). Pages get one `ctx` object (see `_context`) and
 // return a DOM node from `render(ctx)`; a page whose package is not shipped yet says `available = false` and stays
 // hidden. The shell itself never writes; the pages send their write commands (Settings: haghs/options/set).
-import { el, icon, logo } from "./dom.js";
+import { el, icon, logo, patchChildren } from "./dom.js";
+import { infoNotesDrawn } from "./info.js";
 import * as excluded from "./pages/excluded.js";
 import * as exportPage from "./pages/export.js";
 import * as history from "./pages/history.js";
+import * as devices from "./pages/devices.js";
 import * as overview from "./pages/overview.js";
+import * as repairs from "./pages/repairs.js";
 import * as settings from "./pages/settings.js";
+import * as updates from "./pages/updates.js";
 import * as zombies from "./pages/zombies.js";
 import {
-  PAGES, availablePages, entryOptions, entryParam, pageHref, resolveRoute, sameEntryUrl, tabs, unlistedEntry,
+  PAGES, availablePages, backState, backTarget, entryOptions, entryParam, pageHref, resolveRoute, sameEntryUrl, tabs,
+  unlistedEntry, withoutBackState,
 } from "./router.js";
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
 import { format, isDarkColor, isExternal, loadTexts, selectEntry } from "./view-model.js";
 import { SnapshotSource, settleActions, toError } from "./ws.js";
 
-const MODULES = Object.freeze({ overview, zombies, excluded, history, settings, export: exportPage });
+const MODULES = Object.freeze({
+  overview, zombies, excluded, history, settings, export: exportPage, repairs, updates, devices,
+});
 
 const SELECT_HOLD_MS = 10_000;
 // How long the page keeps an entry that left the panel's list: a reload (options saved) brings it back within
@@ -30,6 +37,21 @@ const RECALCULATE = "haghs/recalculate";
 
 function unavailable(stateObj) {
   return !stateObj || stateObj.state === "unavailable" || stateObj.state === "unknown";
+}
+
+// Another page shows (a tab, the bottom bar, Back from Export, the browser's back/forward): it starts at the top.
+// Which element scrolls depends on Home Assistant's layout (the document, or a container around the panel across
+// shadow roots), so every scrolled ancestor of the panel goes back to 0, and the window too; no smooth scrolling.
+export function scrollToTop(host, win) {
+  for (let node = host; node; node = node.parentNode ?? (node.nodeType === 11 ? node.host : null)) {
+    if (node.scrollTop > 0) node.scrollTop = 0;
+  }
+  if (typeof win?.scrollTo !== "function") return;
+  try {
+    win.scrollTo({ top: 0, behavior: "instant" });
+  } catch {
+    win.scrollTo(0, 0); // a browser that does not know "instant" yet
+  }
 }
 
 class HaghsPanel extends HTMLElement {
@@ -44,6 +66,7 @@ class HaghsPanel extends HTMLElement {
     this._selectBusyUntil = 0;
     this._holdTimer = null;
     this._drawn = null;
+    this._drawnPage = null; // the page last drawn: another one starts at the top (scrollToTop)
     this._pageStates = new Map();
     this._shownEntry = null;
     this._shownSearch = undefined;
@@ -193,8 +216,10 @@ class HaghsPanel extends HTMLElement {
     ));
     const dark = this._hass.themes?.darkMode === true
       || isDarkColor(getComputedStyle(this).getPropertyValue("--primary-background-color"));
-    // `hass` changes on every state change in HA: redraw only when what this page shows changed.
-    const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length, source, page, held, notLoaded];
+    // `hass` changes on every state change in HA: redraw only when what this page shows changed. A page that also
+    // follows other states of Home Assistant says which (`redrawKey`: the updates page, an install running).
+    const pageKey = MODULES[page]?.redrawKey?.(this._hass, source.snapshot) ?? null;
+    const key = [stateObj, dark, this._texts, this._narrow, entry, entries.length, source, page, held, notLoaded, pageKey];
     if (!force && this._drawn && key.every((value, index) => value === this._drawn[index])) return;
     const holdLeft = this._selectBusyUntil - Date.now();
     if (!fromSelect && holdLeft > 0) {
@@ -216,6 +241,14 @@ class HaghsPanel extends HTMLElement {
     this.classList.toggle("dark", dark);
     this.classList.toggle("narrow", Boolean(this._narrow));
     this._render({ entries, entry, stateObj, page, available, source, reloading, unlisted, notLoaded });
+    // Only another page scrolls up; a redraw of the same page (new results, Show more, a filter) keeps the place.
+    // Once more in the next frame: after a history step (Back from Export, the browser's back) a phone's browser puts
+    // back the old place of that URL only after this draw.
+    if (this._drawnPage !== null && this._drawnPage !== page) {
+      scrollToTop(this, window);
+      window.requestAnimationFrame?.(() => scrollToTop(this, window));
+    }
+    this._drawnPage = page;
   }
 
   _replaceUrl(href) {
@@ -227,23 +260,57 @@ class HaghsPanel extends HTMLElement {
     return format(this._texts, key, values);
   }
 
-  _navigate(event, href) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  // A click the panel handles itself; a middle click or one with a modifier key opens the link the browser's way.
+  _plainClick(event) {
+    return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+  }
+
+  _navigate(event, href, state = null) {
+    if (!this._plainClick(event)) return;
     event.preventDefault();
-    window.history.pushState(null, "", href);
+    window.history.pushState(state, "", href);
     window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
 
-  _link(className, href, text) {
+  // `state`: the history state of the new entry (the Export link keeps the page it was opened from, router.js).
+  _link(className, href, text, state = null) {
     const link = el("a", className, text);
     link.href = href;
     if (isExternal(href)) {
       link.target = "_blank";
       link.rel = "noopener";
     } else {
-      link.addEventListener("click", (event) => this._navigate(event, href));
+      link.addEventListener("click", (event) => this._navigate(event, href, state));
     }
     return link;
+  }
+
+  // A link that opens Home Assistant's dialog of one entity (the event the Disable fallback sends too); a modified
+  // click (new tab, new window) follows `fallback`.
+  _moreInfoLink(className, entityId, text, fallback) {
+    const link = el("a", className, text);
+    link.href = fallback;
+    link.addEventListener("click", (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      link.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } }));
+    });
+    return link;
+  }
+
+  // Back on the export page (router.js, backTarget): the browser's back step when the entry before it is the panel
+  // page it was opened from, so the browser's and the app's back button and this one agree; else that page (or the
+  // overview) takes the export page's place in the history.
+  _back(event) {
+    if (!this._plainClick(event)) return;
+    event.preventDefault();
+    const target = backTarget(window.history.state, this._route?.prefix, window.location.search, this._available());
+    if (target.pop) {
+      window.history.back();
+      return;
+    }
+    window.history.replaceState(withoutBackState(window.history.state), "", target.href);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } }));
   }
 
   // One state object per page (bounded by the routes); the page itself resets what belongs to an entry when
@@ -270,8 +337,15 @@ class HaghsPanel extends HTMLElement {
       search,
       section: new URLSearchParams(search).get("section"),
       state: this._pageState(view.page), // kept across redraws, per page
-      link: (className, href, text) => this._link(className, href, text),
+      // `state`: the history state of the new entry (a list page opened from the overview keeps it, for Back).
+      link: (className, href, text, state = null) => this._link(className, href, text, state),
+      moreInfo: (className, entityId, text, fallback) => this._moreInfoLink(className, entityId, text, fallback),
       href: (page) => pageHref(this._route?.prefix, page, window.location.search),
+      // Back on the export page: its link target, and what a click on it does (_back).
+      back: {
+        href: backTarget(window.history.state, this._route?.prefix, search, view.available).href,
+        follow: (event) => this._back(event),
+      },
       call: (type, params) => this._source.call(type, params),
       refresh: () => this._source.refresh(),
       redraw: () => this._update(true),
@@ -279,21 +353,23 @@ class HaghsPanel extends HTMLElement {
   }
 
   _render(view) {
-    const ctx = this._context(view);
-    const main = el("main");
-    main.append(...this._banners(view), this._page(view, ctx));
-    // The page is drawn anew on every change: keep the focused control focused (keyboard users).
+    // The page is drawn anew on every change: keep the focused control focused (keyboard users). Read before the
+    // page draws: a page may move a kept node (the export page's text area) into its new tree, which ends its focus.
     const focusKey = this._root.activeElement?.dataset?.focusKey;
+    const ctx = this._context(view);
+    // `main` stays, and so does a node a page keeps from one drawing to the next (the export page's text area to copy
+    // by hand): patchChildren never takes a kept node out of the document.
+    const main = (this._main ??= el("main"));
+    patchChildren(main, [...this._banners(view), this._page(view, ctx)]);
     const nodes = [el("style", null, STYLES), this._toolbar(view)];
     const tabList = tabs(view.available, view.page, view.source.snapshot);
     const showTabs = tabList.length > 1; // the overview alone needs no tab bar
     if (showTabs && !this._narrow) nodes.push(this._tabs(tabList));
     nodes.push(main);
-    if (showTabs && this._narrow) {
-      main.classList.add("above-bar");
-      nodes.push(this._bottomBar(tabList));
-    }
-    this._root.replaceChildren(...nodes);
+    main.className = showTabs && this._narrow ? "above-bar" : "";
+    if (showTabs && this._narrow) nodes.push(this._bottomBar(tabList));
+    patchChildren(this._root, nodes);
+    infoNotesDrawn(); // an (i) note that was not drawn again loses its pin
     if (focusKey) {
       for (const node of this._root.querySelectorAll("[data-focus-key]")) {
         if (node.dataset.focusKey === focusKey) node.focus();
@@ -401,7 +477,18 @@ class HaghsPanel extends HTMLElement {
     if (entry && !view.unlisted) {
       right.append(this._recalculateButton(view));
       if (view.available.includes("export")) {
-        const exportLink = this._link("icon-btn", pageHref(this._route?.prefix, "export", window.location.search));
+        const href = pageHref(this._route?.prefix, "export", window.location.search);
+        let exportLink;
+        if (view.page === "export") {
+          // The page already shown: no second history entry, so Back still leads to the page before it.
+          exportLink = el("a", "icon-btn");
+          exportLink.href = href;
+          exportLink.addEventListener("click", (event) => {
+            if (this._plainClick(event)) event.preventDefault();
+          });
+        } else {
+          exportLink = this._link("icon-btn", href, undefined, backState(view.page, window.location.search));
+        }
         exportLink.dataset.focusKey = "export";
         exportLink.setAttribute("aria-label", this._t("panel_tab_export"));
         exportLink.title = this._t("panel_tab_export");

@@ -23,7 +23,9 @@ test("every route has its page module with available and render(ctx)", async () 
 test("with P3 every page ships (P3: zombies, excluded, history; P5: settings; P6: export)", async () => {
   const modules = {};
   for (const page of PAGES) modules[page.id] = await pageModule(page.id);
-  assert.deepEqual(availablePages(modules), ["overview", "zombies", "excluded", "history", "settings", "export"]);
+  assert.deepEqual(availablePages(modules), [
+    "overview", "zombies", "excluded", "history", "settings", "export", "repairs", "updates", "devices",
+  ]);
 });
 
 test("no page is a stub any more: every page module ships its content", () => {
@@ -73,7 +75,7 @@ test("the keys of the later pages are in place (SPEC: P2 lays out every shared t
 
 test("the status word: warning colour in the attention band (SPEC r3), the #270 helper unchanged", () => {
   assert.equal(statusWordColor("healthy"), "var(--hg-accent-fg)");
-  assert.equal(statusWordColor("attention"), "var(--hg-warn)");
+  assert.equal(statusWordColor("attention"), "var(--hg-warn-fg)");
   assert.equal(statusWordColor("critical"), "var(--primary-text-color)");
   assert.equal(statusWordColor(undefined), "var(--primary-text-color)");
   assert.equal(statusColor("attention"), "var(--primary-text-color)");

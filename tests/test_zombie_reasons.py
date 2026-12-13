@@ -51,6 +51,7 @@ ADDED_LATER = (
         "empty_device_ids",
         "cpu_ram_source",
         "rec_cpu_ram_unmeasured",
+        "recommendation_keys",
     }
 )
 FROZEN = "2026-10-24T08:00:00+00:00"  # clock of the dev capture
@@ -66,17 +67,67 @@ DEV_RESULTS = {
 }
 # Reworded after the capture (plan HAGHS-20261025-001): the count is config entries, not integrations.
 OLD_INTEGRATION_LINE = "🧩 Integrations: 2 integration(s) failed to set up."
-NEW_INTEGRATION_LINE = "🧩 Integrations: 2 integration entry(ies) failed to set up."
+NEW_INTEGRATION_LINE = "Integrations: 2 integration entries failed to set up."
+# Reworded after the capture (Q9, v2.6.0b3): real singular and plural instead of "(s)", and no leading emoji.
+REWORDED_LINES = {
+    OLD_INTEGRATION_LINE: NEW_INTEGRATION_LINE,
+    "🔧 Config-Audit: 10 bonus point(s) not earned (recorder keeps more than 10 days / no entity filter).": (
+        "Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / no entity filter)."
+    ),
+    **{
+        f"🧟 Hygiene: {count} zombie(s) detected. Check before deleting: unavailable is not the same as unused.": (
+            f"Hygiene: {count - 1} zombies detected. Check before deleting: unavailable is not the same as unused."
+        )
+        for count in (
+            8,
+            113,
+        )  # one zombie less since the zombie detection by state (NO_LONGER_A_ZOMBIE)
+    },
+    **{
+        f"🔌 Devices: {count} device(s) with all monitored entities unavailable past the grace period.": (
+            f"Devices: {count} devices with all monitored entities unavailable past the grace period."
+        )
+        for count in (5, 110)
+    },
+}
+
+
+# Zombie detection by state (Q1d, variant B): unknown no longer makes a sensor a
+# zombie, so the scenario's unknown `sensor.unloaded` (entry not loaded) drops out of the dev
+# result: one zombie less, and in the capped case the next extra zombie moves up into the list.
+NO_LONGER_A_ZOMBIE = "sensor.unloaded"
 
 
 def _expected(extra: int) -> dict:
-    """The pinned dev result with exactly the reworded recommendation line replaced."""
+    """The pinned dev result with exactly the reworded recommendation lines replaced and
+    NO_LONGER_A_ZOMBIE taken out (score and every other value as pinned)."""
     expected = dict(DEV_RESULTS[extra])
     lines = expected["recommendations"].split("\n")
     assert lines.count(OLD_INTEGRATION_LINE) == 1
-    expected["recommendations"] = "\n".join(
-        NEW_INTEGRATION_LINE if line == OLD_INTEGRATION_LINE else line for line in lines
-    )
+    assert sum(line in REWORDED_LINES for line in lines) == len(lines)
+    expected["recommendations"] = "\n".join(REWORDED_LINES[line] for line in lines)
+    assert NO_LONGER_A_ZOMBIE in expected["zombie_entities"]
+    expected["zombie_count"] -= 1
+    expected["zombie_count_per_domain"] = {
+        **expected["zombie_count_per_domain"],
+        "sensor": expected["zombie_count_per_domain"]["sensor"] - 1,
+    }
+    assert expected["zombie_count_per_integration"]["unloadedint"] == 1
+    expected["zombie_count_per_integration"] = {
+        key: value
+        for key, value in expected["zombie_count_per_integration"].items()
+        if key != "unloadedint"
+    }
+    entities = [e for e in expected["zombie_entities"] if e != NO_LONGER_A_ZOMBIE]
+    since = {e: t for e, t in expected["zombie_since"].items() if e != NO_LONGER_A_ZOMBIE}
+    if extra:  # the list was capped: the next extra zombie (same time as the others) moves up
+        assert len(expected["zombie_entities"]) == ZOMBIE_LIST_CAP
+        moved_up = f"light.segment_{ZOMBIE_LIST_CAP - 8:03d}"
+        assert moved_up not in entities
+        since[moved_up] = since[entities[-1]]
+        entities.append(moved_up)
+    expected["zombie_entities"] = entities
+    expected["zombie_since"] = since
     return expected
 
 
@@ -84,7 +135,7 @@ EXPECTED_REASONS = {
     "sensor.orphan": "config_entry_missing",
     "sensor.broken": "integration_not_loaded",
     "sensor.retrying": "integration_not_loaded",
-    "sensor.unloaded": "integration_not_loaded",
+    # sensor.unloaded is unknown: no zombie since variant B (Q1d), so it has no reason.
     "sensor.renamed": "not_provided",
     "sensor.offline": "unavailable",
     "sensor.yaml_restored": "not_provided",
@@ -182,6 +233,13 @@ async def test_score_and_existing_attributes_are_unchanged(
     assert {key: value for key, value in result.items() if key not in added} == _expected(extra)
     assert {key: result[key] for key in BACKUP_CONFIRMED_ELSEWHERE} == BACKUP_CONFIRMED_ELSEWHERE
     assert {key: result[key] for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
+    # recommendation_keys (Q9): one key per pinned recommendation line, in order.
+    assert result["recommendation_keys"] == [
+        "rec_zombies",
+        "rec_integration_health",
+        "rec_config_audit",
+        "rec_dead_devices",
+    ]
     # The SETUP_ERROR and SETUP_RETRY entries; NOT_LOADED and LOADED entries are not counted.
     assert result["integration_unhealthy_entries"] == ["brokenint: brokenint", "retryint: retryint"]
     assert (result["empty_device_count"], result["empty_devices"]) == (0, [])
@@ -194,7 +252,7 @@ async def test_score_and_existing_attributes_are_unchanged(
     assert list(result["zombie_since"]) == result["zombie_entities"]
     # 100 - 20 (zombie cap) - 10 (two unhealthy entries) = the pinned application score of 70.
     assert result["score_deductions"] == [
-        deduction("zombies", "application", -20, 8 + extra),
+        deduction("zombies", "application", -20, 7 + extra),
         deduction("integrations", "application", -10, 2),
     ]
 
@@ -207,7 +265,7 @@ async def test_every_reason_from_home_assistant_facts(
     assert set(result["zombie_reasons"]) == set(EXPECTED_REASONS)
     assert result["zombie_count_per_reason"] == {
         "config_entry_missing": 1,
-        "integration_not_loaded": 3,
+        "integration_not_loaded": 2,
         "not_provided": 2,
         "unavailable": 2,
     }
@@ -293,10 +351,10 @@ async def test_capped_with_the_entity_list_and_counts_stay_full(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, result = await _scenario_result(hass, monkeypatch, extra=105)
-    assert result["zombie_count"] == 113
+    assert result["zombie_count"] == 112
     assert list(result["zombie_reasons"]) == result["zombie_entities"]
     assert len(result["zombie_reasons"]) == ZOMBIE_LIST_CAP
-    assert sum(result["zombie_count_per_reason"].values()) == 113
+    assert sum(result["zombie_count_per_reason"].values()) == 112
     assert result["zombie_count_per_reason"]["unavailable"] == 2 + 105
 
 

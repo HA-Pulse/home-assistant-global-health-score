@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from custom_components.haghs import coordinator as coordinator_module
+from custom_components.haghs.const import REC_ALL_CLEAR
 from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import make_coordinator
@@ -50,7 +51,7 @@ async def test_application_failure_is_visible_without_invented_diagnosis(hass, m
     assert result["rec_config_audit"] is False
     assert "Application" in result["recommendations"]
     assert "Config-Audit" not in result["recommendations"]
-    assert "✅" not in result["recommendations"]
+    assert REC_ALL_CLEAR not in result["recommendations"]
 
 
 async def test_neutral_result_includes_empty_failure_attributes(hass):
@@ -103,7 +104,7 @@ async def test_failure_matrix_and_recovery(hass, monkeypatch, pillars, failure):
     assert result["pillar_fallbacks"] == list(pillars)
     assert result["pillar_fallback_count"] == len(pillars)
     assert result["rec_pillar_fallback"] is True
-    assert "✅" not in result["recommendations"]
+    assert REC_ALL_CLEAR not in result["recommendations"]
     for pillar in pillars:
         assert result["recommendations"].count(pillar.title()) == 1
     assert result["hardware_score"] == (100 if "hardware" in pillars else 60)

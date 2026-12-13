@@ -50,7 +50,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "zombie_count": (
         "int",
-        "Total number of zombie entities (unavailable/unknown past the grace period, with an entity-registry entry)",
+        "Total number of zombie entities (past the grace period, with an entity-registry entry): `unavailable` in every domain except helpers, automations, scripts, scenes, groups, HA-internal, Assist and update entities; `unknown` only in device domains such as lights, switches and device trackers (see the zombie rule in docs/scoring.md)",
     ),
     "zombie_entities": (
         "list",
@@ -78,7 +78,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "unregistered_count": (
         "int",
-        "Number of entities without an entity-registry entry that are `unavailable`/`unknown` past the grace period in the monitored domains (informational only, does not affect the score)",
+        "Number of entities without an entity-registry entry that are in a zombie state (same rule as `zombie_count`) past the grace period (informational only, does not affect the score)",
     ),
     "unregistered_entities": (
         "list",
@@ -87,7 +87,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     "unregistered_count_per_domain": ("dict", "Per-domain breakdown of unregistered entities"),
     "dead_device_count": (
         "int",
-        "Number of devices whose monitored entities in `ZOMBIE_DOMAINS` are all unavailable past their respective grace periods; unknown does not count as an outage (informational, does not affect the score)",
+        "Number of devices whose monitored entities in `DEAD_DEVICE_DOMAINS` are all unavailable past their respective grace periods; unknown does not count as an outage (informational, does not affect the score)",
     ),
     "dead_devices": (
         "list",
@@ -197,6 +197,10 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
         "string",
         "Advisor recommendations (CPU, RAM, I/O, disk, DB, power, updates, zombies, dead and empty devices, stale reporting, backup, core lag, integration health, config audit, repairs, calculation warnings)",
     ),
+    "recommendation_keys": (
+        "list",
+        'The template key of each line in `recommendations`, same order and same length (e.g. `["rec_updates_pending", "rec_zombies"]`); a counted line names its key without `_one`, the healthy line is `rec_all_clear`, calculation warnings are `rec_pillar_fallback` and `rec_update_failed`; empty only in the neutral first result. Lets cards and templates pick lines without parsing the translated text; $unrecorded',
+    ),
     "pillar_fallback_count": (
         "int",
         "Number of pillar calculations that failed or timed out during the current refresh attempt",
@@ -226,7 +230,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     "rec_zombie": ("bool", "At least one zombie entity is reported"),
     "rec_core_lag": (
         "bool",
-        "HA Core is ≥ 3 months behind the latest release and the Core update entity is not ignored",
+        "HA Core is ≥ 3 months behind the latest release, the Core update entity is not ignored and that release is not skipped in Home Assistant",
     ),
     "rec_integration_health": (
         "bool",
@@ -239,7 +243,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     "rec_repairs": ("bool", "At least one open repair issue from another integration is counted"),
     "rec_dead_devices": (
         "bool",
-        "At least one dead device (all monitored entities in `ZOMBIE_DOMAINS` unavailable past their respective grace periods) is reported; unknown does not count as an outage (informational, no score impact)",
+        "At least one dead device (all monitored entities in `DEAD_DEVICE_DOMAINS` unavailable past their respective grace periods) is reported; unknown does not count as an outage (informational, no score impact)",
     ),
     "rec_empty_devices": (
         "bool",
@@ -269,6 +273,10 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
         "bool",
         "HA Core is ≥ 3 months behind the latest release, but the Core update entity is ignored by an ignore label (on the entity, its device or parent device, or its area; a conditional label while it is active) or an ignore pattern: shown without points, `rec_core_lag` stays false",
     ),
+    "rec_core_lag_skipped": (
+        "bool",
+        "HA Core is ≥ 3 months behind the latest release, but that release is skipped in Home Assistant (the Core update entity's `skipped_version` equals its `latest_version`): shown without points, `rec_core_lag` stays false; a newer release counts again. An ignore label or pattern wins (`rec_core_lag_ignored`)",
+    ),
 }
 
 # Recommendation flag: the `common` keys of strings.json whose template the coordinator renders for it.
@@ -281,19 +289,20 @@ RECOMMENDATION_TEXTS: dict[str, tuple[str, ...]] = {
     "rec_db_over_limit": ("rec_db_over_limit",),
     "rec_power_unstable": ("rec_power_unstable",),
     "rec_backup_stale": ("rec_backup_stale",),
-    "rec_updates_pending": ("rec_updates_pending",),
-    "rec_zombie": ("rec_zombies",),
+    "rec_updates_pending": ("rec_updates_pending_one", "rec_updates_pending"),
+    "rec_zombie": ("rec_zombies_one", "rec_zombies"),
     "rec_core_lag": ("rec_core_lag",),
-    "rec_integration_health": ("rec_integration_health",),
+    "rec_integration_health": ("rec_integration_health_one", "rec_integration_health"),
     "rec_config_audit": ("rec_config_audit",),
-    "rec_repairs": ("rec_repairs",),
-    "rec_dead_devices": ("rec_dead_devices",),
-    "rec_empty_devices": ("rec_empty_devices",),
-    "rec_stale": ("rec_stale",),
+    "rec_repairs": ("rec_repairs_one", "rec_repairs"),
+    "rec_dead_devices": ("rec_dead_devices_one", "rec_dead_devices"),
+    "rec_empty_devices": ("rec_empty_devices_one", "rec_empty_devices"),
+    "rec_stale": ("rec_stale_one", "rec_stale"),
     "rec_pillar_fallback": ("rec_pillar_fallback",),
     "rec_update_failed": ("rec_update_failed",),
     "rec_cpu_ram_unmeasured": ("rec_cpu_ram_unmeasured",),
     "rec_backup_unverified": ("rec_backup_no_schedule", "rec_backup_unknown", "rec_backup_missing"),
     "rec_core_lag_ignored": ("rec_core_lag_ignored",),
+    "rec_core_lag_skipped": ("rec_core_lag_skipped",),
 }
 ALL_CLEAR_TEXT = "rec_all_clear"

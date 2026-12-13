@@ -28,7 +28,8 @@ INFORMATIONAL = {
     "dead": {"dead_device_count", "dead_devices", "dead_device_ids", "rec_dead_devices"},
     "reasons": {"zombie_count_per_reason", "zombie_reasons"},
 }
-PREFIX = {"empty": "🗂️", "dead": "🔌"}
+# Recommendation lines of the informational checks, by their key (the texts carry no emoji to tell them apart).
+KEY = {"empty": "rec_empty_devices", "dead": "rec_dead_devices"}
 
 
 @pytest.fixture(autouse=True)
@@ -83,11 +84,12 @@ async def _update(coord):
 
 def _without(result: dict, kinds: tuple[str, ...]) -> dict:
     keys = set().union(*(INFORMATIONAL[kind] for kind in kinds))
-    prefixes = tuple(PREFIX[kind] for kind in kinds if kind in PREFIX)
+    drop = {KEY[kind] for kind in kinds if kind in KEY}
     kept = {key: value for key, value in result.items() if key not in keys}
-    kept["recommendations"] = "\n".join(
-        line for line in result["recommendations"].split("\n") if not line.startswith(prefixes)
-    )
+    lines = zip(result["recommendations"].split("\n"), result["recommendation_keys"], strict=True)
+    pairs = [(line, key) for line, key in lines if key not in drop]
+    kept["recommendations"] = "\n".join(line for line, _ in pairs)
+    kept["recommendation_keys"] = [key for _, key in pairs]
     return kept
 
 

@@ -1,4 +1,4 @@
-"""Both dashboard cards show the purge tip whenever the recorder keeps more than 10 days, also with a filter."""
+"""The dashboard card shows the purge tip whenever the recorder keeps more than 10 days, also with a filter."""
 
 from __future__ import annotations
 
@@ -37,6 +37,5 @@ async def test_purge_and_filter_tips(
     filter_tip,
 ) -> None:
     attrs = dict(await _base(hass), recorder_keep_days=keep, recorder_filter_active=filter_active)
-    for name in ("Lite", "Pro"):
-        rendered = _render(hass, cards[name], attrs)
-        assert (PURGE in rendered, FILTER in rendered) == (purge_tip, filter_tip), name
+    rendered = _render(hass, cards["Lite"], attrs)
+    assert (PURGE in rendered, FILTER in rendered) == (purge_tip, filter_tip)

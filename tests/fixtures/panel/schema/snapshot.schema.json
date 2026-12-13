@@ -530,6 +530,9 @@
       },
       "core_lag_ignored": {
        "type": "integer"
+      },
+      "core_lag_skipped": {
+       "type": "integer"
       }
      },
      "required": [],
@@ -549,7 +552,8 @@
          "disabled_device",
          "disabled_config_entry",
          "ignored_integration_entry",
-         "core_lag_ignored"
+         "core_lag_ignored",
+         "core_lag_skipped"
         ]
        },
        "via": {
@@ -624,7 +628,8 @@
            "link",
            "options",
            "enable_entity",
-           "none"
+           "none",
+           "more_info"
           ]
          },
          "label_id": {
@@ -638,18 +643,35 @@
          },
          "reason": {
           "type": "string"
+         },
+         "entity_id": {
+          "type": "string"
          }
         },
         "required": [
          "kind"
         ],
         "additionalProperties": false
+       },
+       "device_name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "integration": {
+        "type": [
+         "string",
+         "null"
+        ]
        }
       },
       "required": [
+       "device_name",
        "entity_id",
        "entity_ids",
        "helper",
+       "integration",
        "kind",
        "label_id",
        "label_name",
@@ -763,6 +785,9 @@
      "core": {
       "type": "boolean"
      },
+     "installable": {
+      "type": "boolean"
+     },
      "supports_backup": {
       "type": "boolean"
      },
@@ -784,6 +809,7 @@
      "counted",
      "entity_id",
      "has_release_notes",
+     "installable",
      "installed",
      "latest",
      "release_url",
@@ -793,6 +819,175 @@
     ],
     "additionalProperties": false
    }
+  },
+  "repairs": {
+   "type": "object",
+   "properties": {
+    "total": {
+     "type": "integer"
+    },
+    "items": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "domain": {
+        "type": "string"
+       },
+       "issue_id": {
+        "type": "string"
+       },
+       "translation_key": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "translation_placeholders": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "string"
+        }
+       },
+       "severity": {
+        "enum": [
+         null,
+         "critical",
+         "error",
+         "warning"
+        ]
+       }
+      },
+      "required": [
+       "domain",
+       "issue_id",
+       "severity",
+       "translation_key",
+       "translation_placeholders"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "truncated": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "items",
+    "total",
+    "truncated"
+   ],
+   "additionalProperties": false
+  },
+  "devices": {
+   "type": "object",
+   "properties": {
+    "dead": {
+     "type": "object",
+     "properties": {
+      "total": {
+       "type": "integer"
+      },
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "device_id": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "area_id": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "area_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "area_id",
+         "area_name",
+         "device_id",
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "truncated": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "items",
+      "total",
+      "truncated"
+     ],
+     "additionalProperties": false
+    },
+    "empty": {
+     "type": "object",
+     "properties": {
+      "total": {
+       "type": "integer"
+      },
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "device_id": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "area_id": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "area_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "area_id",
+         "area_name",
+         "device_id",
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "truncated": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "items",
+      "total",
+      "truncated"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "dead",
+    "empty"
+   ],
+   "additionalProperties": false
   },
   "backup": {
    "type": "object",
@@ -849,9 +1044,13 @@
     },
     "start_backup": {
      "type": "boolean"
+    },
+    "bulk": {
+     "type": "boolean"
     }
    },
    "required": [
+    "bulk",
     "delete_device",
     "delete_entity",
     "disable",
@@ -871,10 +1070,12 @@
   "complete",
   "computed_at",
   "coverage",
+  "devices",
   "exclusions",
   "format",
   "formula",
   "gains",
+  "repairs",
   "rev",
   "scores",
   "updates",

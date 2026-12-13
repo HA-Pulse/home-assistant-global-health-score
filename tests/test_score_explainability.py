@@ -121,7 +121,7 @@ async def test_exclusions_keep_count_score_recommendation_and_flag_consistent(
     assert result["application_score"] == app.app_score
     assert result["rec_integration_health"] is (remaining > 0)
     advice = coord._build_recommendations(_HardwareResult(), app)
-    template = coord._rec("rec_integration_health")
+    template = coord._rec_count("rec_integration_health", remaining)
     if remaining:
         assert template.format(count=remaining) in advice
         assert template.format(count=remaining) in result["recommendations"]

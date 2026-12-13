@@ -23,6 +23,40 @@ export function toError(error) {
   return { code, message };
 }
 
+// How long a dialog waits for the snapshot read after its action before it says so and can be closed.
+export const REFRESH_TIMEOUT_MS = 15_000;
+// What `awaitRefresh` resolves with when that time ran out (the read goes on and updates the page when it ends).
+export const REFRESH_TIMED_OUT = Object.freeze({ code: "timeout", message: null });
+
+// After an action: read the snapshot and wait for it, so a dialog or a row button never races the new result.
+// Resolves with null, or with the error (`{code, message}`) when the read failed: `ctx.refresh()` resolves with it
+// (SnapshotSource.refresh) or throws it. With `timeoutMs`, at most that long: then REFRESH_TIMED_OUT. Never rejects.
+export async function awaitRefresh(ctx, timeoutMs = null) {
+  const read = (async () => {
+    try {
+      const failed = await ctx?.refresh?.();
+      return typeof failed?.code === "string" ? failed : null;
+    } catch (error) {
+      return toError(error);
+    }
+  })();
+  if (timeoutMs === null) return read;
+  let timer = null;
+  const expired = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(REFRESH_TIMED_OUT), timeoutMs);
+  });
+  try {
+    return await Promise.race([read, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The limit a dialog uses: REFRESH_TIMEOUT_MS, or `ctx.refreshTimeoutMs` where the caller sets one (the tests).
+export function refreshTimeout(ctx) {
+  return typeof ctx?.refreshTimeoutMs === "number" ? ctx.refreshTimeoutMs : REFRESH_TIMEOUT_MS;
+}
+
 // An action's error banner (`{error, rev}`, rev = the snapshot's rev when it failed) holds only while the page
 // shows that snapshot: a newer result clears it.
 export function keepActionError(actionError, snapshot) {
@@ -71,6 +105,7 @@ export class SnapshotSource {
     this._eventRev = undefined; // the rev of the latest event; null while the entry reloads
     this._reading = false;
     this._again = false;
+    this._againWaiting = null; // {promise, resolve} of the callers waiting for that one more read
     this._offlineListeners = null;
     this.state = { status: "idle", snapshot: null, error: null, offline: false };
   }
@@ -131,6 +166,8 @@ export class SnapshotSource {
     this._eventRev = undefined;
     this._reading = false;
     this._again = false;
+    this._againWaiting?.resolve(null); // the page moved on: nobody waits for that read any more
+    this._againWaiting = null;
     this._stopNotLoaded();
   }
 
@@ -152,9 +189,12 @@ export class SnapshotSource {
     this._notLoadedTimer = null;
   }
 
-  // Read the snapshot now (after an action).
+  // Read the snapshot now (after an action). Resolves once a read that started after this call has ended: with null,
+  // or with the error (`{code, message}`) when that read failed (the page shows it as before; `not_loaded` while the
+  // entry reloads shows no error, but brought no snapshot either). Never rejects.
   refresh() {
-    if (this._entryId) void this._read(this._generation);
+    if (!this._entryId) return Promise.resolve(null);
+    return this._read(this._generation);
   }
 
   // The "try again" button: without an accepted subscription (it was refused or failed) subscribe again for the
@@ -162,7 +202,7 @@ export class SnapshotSource {
   retry() {
     if (!this._entryId) return;
     if (this._subscribed) {
-      this.refresh();
+      void this.refresh(); // never rejects (see refresh)
       return;
     }
     const hass = this._hass;
@@ -202,12 +242,22 @@ export class SnapshotSource {
     void this._read(generation);
   }
 
+  // Resolves with null, or with the error of a failed read. A call while a read runs waits for the one more read
+  // after it (a read that started before the call may answer from an older result).
   async _read(generation) {
     if (this._reading) {
       this._again = true; // one more read after the running one, never two at a time
-      return;
+      if (!this._againWaiting) {
+        let resolve;
+        const promise = new Promise((done) => {
+          resolve = done;
+        });
+        this._againWaiting = { promise, resolve };
+      }
+      return this._againWaiting.promise;
     }
     this._reading = true;
+    let failed = null;
     try {
       const snapshot = await this._hass.callWS({ type: SNAPSHOT, entry_id: this._entryId });
       // A read that started before a `{rev: null}` answers from the old result: the entry still reloads.
@@ -215,25 +265,31 @@ export class SnapshotSource {
         this._set({ status: this._eventRev === null ? "reloading" : "ok", snapshot, error: null });
       }
     } catch (error) {
-      if (generation !== this._generation) return;
+      if (generation !== this._generation) return null;
       const found = toError(error);
       // Read while the entry reloads (the latest event was `{rev: null}`): no error, the last snapshot (if any)
       // stays and the next rev brings the new one. Also on first open, before any snapshot.
       if (found.code === "not_loaded" && this._eventRev === null) {
         this._set({ status: "reloading", error: null });
         this._startNotLoaded(generation); // after Retry too: a lasting not-loaded state says so again
-        return;
+        // No error on the page, but no new snapshot either: a refresh that waits for this read did not get one.
+        return found;
       }
       this._set({ status: "error", error: found });
+      failed = found;
     } finally {
       if (generation === this._generation) {
         this._reading = false;
         if (this._again) {
           this._again = false;
-          void this._read(generation);
+          const waiting = this._againWaiting;
+          this._againWaiting = null;
+          const next = this._read(generation);
+          if (waiting) void next.then(waiting.resolve);
         }
       }
     }
+    return failed;
   }
 
   _set(changes) {

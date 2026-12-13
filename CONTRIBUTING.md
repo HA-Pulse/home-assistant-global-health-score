@@ -56,8 +56,10 @@ to every pull request (feature, fix or docs) and are checked by
   notice, one intro sentence, at most three images, a short list, a short
   safety note and the link to its docs page, within the length budget. Every
   other new feature keeps one to three sentences and a link. The current lead
-  feature section is "The HAGHS panel". This exception is checked in review,
-  not by the test.
+  feature section is "The HAGHS panel". The lead feature section shrinks to
+  one to three sentences plus a link as soon as a new lead feature takes its
+  place, at the latest with v3. This exception is checked in review, not by
+  the test.
 - **Attributes:** every attribute is documented in `docs/attributes.md`. The
   README table lists only the most used ones; adding one there means another
   one leaves.
@@ -71,8 +73,8 @@ to every pull request (feature, fix or docs) and are checked by
   (`https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/…`),
   never relative links in the README. The test checks that every repository
   link names a file (and heading) of the checkout.
-- The dashboard cards live in `docs/cards/lite.yaml` and `docs/cards/pro.yaml`;
-  their first line carries the card version.
+- The dashboard card lives in `docs/cards/lite.yaml`; its first line carries the
+  card version.
 - **Behaviour follows into the docs:** a change to the score, a penalty, a
   threshold, a default, an option, an attribute, a recommendation, a repair,
   the setup or a migration updates the README/docs places that describe it in
@@ -151,8 +153,9 @@ to every pull request (feature, fix or docs) and are checked by
   of `en.json`, with the same structure and the same format fields
   (`tests/test_de_translations.py`, `tests/test_pt_br_translations.py`).
 - Recommendation texts must be translated (not identical to English) and
-  keep the emoji prefix of the English text, because the dashboard cards
-  filter by it (checked for German in `tests/test_de_translations.py`).
+  start with a word, not an emoji; the dashboard card hides lines by the
+  `recommendation_keys` attribute, not by their text (checked for German in
+  `tests/test_de_translations.py`).
 - If you cannot translate a language, say so in the PR; the maintainer adds
   it before the merge.
 

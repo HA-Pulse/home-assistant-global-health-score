@@ -73,6 +73,41 @@ SCENARIOS: dict[str, tuple[dict, float, bool, dict[str, Any]]] = {
 }
 
 
+# recommendation_keys (Q9, added after the capture): the key of each pinned recommendation line, in order.
+RECOMMENDATION_KEYS = {
+    "all_sources": [
+        "rec_stale",
+        "rec_cpu_load_psi",
+        "rec_ram_pressure_psi",
+        "rec_io_pressure",
+        "rec_disk_ssd_low",
+        "rec_power_unstable",
+        "rec_backup_stale",
+        "rec_updates_pending",
+        "rec_zombies",
+        "rec_core_lag",
+        "rec_integration_health",
+        "rec_config_audit",
+        "rec_repairs",
+    ],
+    "floors": [
+        "rec_stale",
+        "rec_cpu_load_psi",
+        "rec_ram_pressure_psi",
+        "rec_disk_ssd_low",
+        "rec_power_unstable",
+        "rec_backup_stale",
+        "rec_updates_pending",
+        "rec_zombies",
+        "rec_integration_health",
+        "rec_config_audit",
+        "rec_repairs",
+    ],
+    "hard_cap_99": ["rec_cpu_load_psi", "rec_zombies", "rec_config_audit"],
+    "update_cap": ["rec_updates_pending", "rec_core_lag"],
+}
+
+
 async def scenario_result(hass: HomeAssistant, name: str) -> dict[str, Any]:
     """The complete coordinator result of one scenario, JSON-normalised like the pins."""
     psi, free_gb, power, app = SCENARIOS[name]
@@ -129,6 +164,8 @@ async def test_everything_but_the_new_key_equals_dev(
     assert {key: result.pop(key) for key in BACKUP_V26_UNSET} == BACKUP_V26_UNSET
     # rec_core_lag_ignored added later (#256): no Core update entity, so False.
     assert {key: result.pop(key) for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
+    # recommendation_keys added later (Q9): one key per pinned recommendation line.
+    assert result.pop("recommendation_keys") == RECOMMENDATION_KEYS[name]
     assert result == PINS[name]
 
     # The new key explains the pinned pillar scores: application exactly; hardware up to the truncation of the

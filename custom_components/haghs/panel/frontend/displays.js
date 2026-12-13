@@ -2,7 +2,12 @@
 // Excluded page show, from the snapshot (`haghs-snapshot/1`). Pure functions, no DOM, so `node --test` covers them.
 // Python decides, the panel draws: every gain, group, exclusion and coverage status comes from the snapshot; this
 // module only picks words, orders as sent and pages long lists.
+import { integrationName } from "./integration-names.js";
+import { filterRows, normalizeQuery } from "./list-filter.js";
 import { advisorRows, format, pointsLabel } from "./view-model.js";
+import {
+  GROUP_ORDERS, SORT_ORDERS, groupOrderLabelKey, orderGroups, sortLabelKey, sortZombies, validGroupOrder, validSort,
+} from "./zombie-sort.js";
 
 export const PAGE_SIZE = 100;
 const HARDWARE_CHECKS = ["cpu", "ram", "io", "disk"];
@@ -42,19 +47,43 @@ function sourceTag(source) {
   return `// ${source.replaceAll("_", " ")}`;
 }
 
-// The biggest integration group of the zombies (the groups come sorted by size from Python).
-function biggestGroup(snapshot, texts) {
-  const group = snapshot?.zombies?.groups?.integration?.[0];
+// The biggest integration group of the zombies (the first in the order the Zombies page shows).
+// The integration groups in the order the page shows them: Python's count (largest first), then the name shown
+// (HA's title, else the domain; Python sorts ties by domain, which no longer matches the headings), the group
+// without an integration last among its equals. Only the order of equal counts can change.
+export function integrationGroupOrder(groups, titles = {}, locale = undefined) {
+  const list = Array.isArray(groups) ? groups : [];
+  const shown = (group) => String(integrationName(titles, group.key) ?? "");
+  return list
+    .map((group, index) => ({ group, index }))
+    .sort((a, b) => {
+      const countA = typeof a.group.count === "number" ? a.group.count : 0;
+      const countB = typeof b.group.count === "number" ? b.group.count : 0;
+      if (countA !== countB) return countB - countA;
+      const noneA = !a.group.key;
+      const noneB = !b.group.key;
+      if (noneA !== noneB) return noneA ? 1 : -1;
+      const byName = shown(a.group).localeCompare(shown(b.group), locale, { sensitivity: "base" });
+      return byName || a.index - b.index;
+    })
+    .map((item) => item.group);
+}
+
+// `titles`: integration names by domain (integration-names.js); a domain without one shows as it is.
+// `locale`: the panel's language, so ties sort as on the Zombies page.
+function biggestGroup(snapshot, texts, titles = {}, locale = undefined) {
+  const group = integrationGroupOrder(snapshot?.zombies?.groups?.integration, titles, locale)[0];
   if (!group || typeof group.count !== "number" || group.count < 2) return null;
-  const name = group.name ?? format(texts, "panel_group_no_integration");
+  const name = group.key ? integrationName(titles, group.key) : group.name ?? format(texts, "panel_group_no_integration");
   const gain = typeof group.gain === "number" ? gainText(group.gain) : "";
   return format(texts, "panel_help_biggest_group", { name, count: group.count, gain }).trim();
 }
 
 // "What helps most" (SPEC item 1): the rows as Python sorted them (gain, then points), each with its text, its
 // points on its pillar, the way to fix, the gain chip or why it gains nothing; the "together" line; what the score
-// holds already (the bonus). `values`: placeholders per source (the dates of "backup_missing").
-export function helpModel(snapshot, texts, values = {}) {
+// holds already (the bonus). `values`: placeholders per source (the dates of "backup_missing"); `titles`: the
+// integration names for the biggest zombie group; `locale`: the panel's language, for ties as on the Zombies page.
+export function helpModel(snapshot, texts, values = {}, titles = {}, locale = undefined) {
   if (!snapshot || typeof snapshot !== "object") return { state: "none" };
   if (snapshot.complete !== true) return { state: "incomplete" };
   const gains = snapshot.gains ?? {};
@@ -75,7 +104,7 @@ export function helpModel(snapshot, texts, values = {}) {
       fix: row.source === "zombies"
         ? { page: "zombies", label: format(texts, "panel_help_open_zombies") }
         : row.fix ? { href: row.fix, label: fixLabel(texts, row.fix) } : null,
-      group: row.source === "zombies" ? biggestGroup(snapshot, texts) : null,
+      group: row.source === "zombies" ? biggestGroup(snapshot, texts, titles, locale) : null,
       gain: row.gain,
       chip: gainText(row.gain),
       zero,
@@ -218,6 +247,16 @@ export function groupModes(texts) {
   return GROUP_MODES.map((mode) => ({ mode, label: format(texts, MODE_LABEL[mode]) }));
 }
 
+// The sort orders of the Zombies page (#290), in the control's order.
+export function sortModes(texts) {
+  return SORT_ORDERS.map((sort) => ({ sort, label: format(texts, sortLabelKey(sort)) }));
+}
+
+// The group orders of the Zombies page (#290): by size (the default) or by name.
+export function groupOrderModes(texts) {
+  return GROUP_ORDERS.map((order) => ({ order, label: format(texts, groupOrderLabelKey(order)) }));
+}
+
 export function matches(item, query) {
   const text = String(query ?? "").trim().toLowerCase();
   if (!text) return true;
@@ -242,6 +281,13 @@ function plural(texts, base, count) {
   return format(texts, `${base}_${count === 1 ? "one" : "other"}`, { count });
 }
 
+// The name a group is headed by: in the integration mode the integration's name (`titles` by domain), else its
+// domain; Python's name in the other modes; "No device" and the like for the group without a key.
+function groupName(group, mode, texts, titles) {
+  const title = mode === "integration" && group.key ? integrationName(titles, group.key) : null;
+  return title ?? group.name ?? format(texts, `panel_group_no_${mode}`);
+}
+
 // The group chip: "+5 together", "+1" for a group of one; null without a complete calculation.
 export function groupChip(texts, group) {
   if (typeof group.gain !== "number") return null;
@@ -249,7 +295,11 @@ export function groupChip(texts, group) {
 }
 
 // The Zombies page: header, the groups of the chosen mode (Python's keys, names and gains; open/closed and paging
-// from `view`), or the flat list (mode none). view: {mode, query, open: {key: bool}, shown: {key: n}}.
+// from `view`), or the flat list (mode none). `matching` (Q8): every zombie the search matches, in display order,
+// before paging and whether its group is open or not (each group also has its own `matching`). view: {mode, query, open: {key: bool}, shown: {key: n}, titles}: in the
+// integration mode a group is headed by the integration's name (`titles` by domain), else its domain. `view.sort`
+// (#290, zombie-sort.js): the order of the zombies inside each group and in the flat list; `view.groupOrder`: the
+// groups by size (as sent) or by the name shown. `matching` follows both.
 export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone = undefined) {
   const zombies = snapshot?.zombies ?? {};
   const items = Array.isArray(zombies.items) ? zombies.items : [];
@@ -263,19 +313,28 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
     chip: format(texts, "panel_zombies_of", { count: zombies.total ?? items.length, total: zombies.denominator ?? "–" }),
     cap: deduction ? `// ${format(texts, "panel_help_points_application", { points: pointsLabel(deduction.points) })}` : null,
   };
-  const found = items.filter((item) => matches(item, query));
+  const sort = validSort(view.sort);
+  const groupOrder = validGroupOrder(view.groupOrder);
+  const found = sortZombies(items.filter((item) => matches(item, query)), sort);
   const page = (key, list) => {
     const limit = shown[key] ?? PAGE_SIZE;
     return { rows: list.slice(0, limit).map((item) => zombieRow(item, texts, locale, timeZone)), more: Math.max(0, list.length - limit) };
   };
-  const result = { mode, head, empty: items.length === 0, noMatch: items.length > 0 && found.length === 0, groups: [], flat: null };
+  const result = {
+    mode, sort, groupOrder, head, empty: items.length === 0, noMatch: items.length > 0 && found.length === 0,
+    groups: [], flat: null,
+    matching: [],
+  };
   if (mode === "none") {
     result.flat = page("none", found);
+    result.matching = found;
     return result;
   }
   const field = GROUP_FIELD[mode];
-  const groups = Array.isArray(zombies.groups?.[mode]) ? zombies.groups[mode] : [];
-  groups.forEach((group, index) => {
+  const sent = Array.isArray(zombies.groups?.[mode]) ? zombies.groups[mode] : [];
+  const bySize = mode === "integration" ? integrationGroupOrder(sent, view.titles, locale) : sent;
+  const groups = orderGroups(bySize, groupOrder, (group) => groupName(group, mode, texts, view.titles), locale);
+  groups.forEach((group) => {
     const members = found.filter((item) => (item[field] ?? null) === (group.key ?? null));
     if (members.length === 0) return;
     const all = items.filter((item) => (item[field] ?? null) === (group.key ?? null));
@@ -283,17 +342,20 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
     const parts = [plural(texts, "panel_entities", group.count)];
     if (mode !== "device" && devices > 0) parts.push(plural(texts, "panel_devices", devices));
     const id = `${mode}:${group.key ?? ""}`;
-    // A search opens every matching group, but a group closed during the search stays closed.
-    const isOpen = open[id] ?? (query ? true : index === 0);
+    // A search opens every matching group, but a group closed during the search stays closed. Without a search the
+    // first group shown is open (3-7): groups without a zombie in the list are skipped, so it is not always index 0.
+    const isOpen = open[id] ?? (query ? true : result.groups.length === 0);
+    result.matching.push(...members);
     result.groups.push({
       id,
-      name: group.name ?? format(texts, `panel_group_no_${mode}`),
+      name: groupName(group, mode, texts, view.titles),
       sub: parts.join(" · "),
       count: group.count,
       chip: groupChip(texts, group),
       zero: group.gain === 0,
       blocked: blockedText(texts, group),
       open: isOpen,
+      matching: members,
       ...(isOpen ? page(id, members) : { rows: [], more: 0 }),
     });
   });
@@ -308,7 +370,11 @@ export const SECTIONS = Object.freeze([
   { id: "pattern", kinds: ["pattern"], label: "panel_kind_pattern" },
   { id: "conditional_label", kinds: ["conditional_label"], label: "panel_kind_conditional_label" },
   { id: "disabled", kinds: ["disabled_entity", "disabled_device", "disabled_config_entry"], label: "panel_section_disabled" },
-  { id: "integrations", kinds: ["ignored_integration_entry", "core_lag_ignored"], label: "panel_section_integrations" },
+  {
+    id: "integrations",
+    kinds: ["ignored_integration_entry", "core_lag_ignored", "core_lag_skipped"],
+    label: "panel_section_integrations",
+  },
 ]);
 // Rows whose origin is one entity's own setting: they say where it was set (HAGHS's action log or HA).
 const SET_BY_KINDS = new Set(["disabled_entity"]);
@@ -333,6 +399,8 @@ function originText(row, texts) {
 // Settings page at that section when it ships, else the HAGHS integration in Home Assistant (its options flow).
 const OPTION_SECTIONS = { ignore_patterns: "ignore", ignored_integration_entries: "integrations" };
 export const INTEGRATION_PATH = "/config/integrations/integration/haghs";
+// Where a link that opens an update entity's dialog goes on a modified click (new tab): the updates page.
+export const UPDATES_PATH = "/config/updates";
 
 export function settingsLink(settingsPageHref, key, settingsAvailable) {
   if (!settingsAvailable || typeof settingsPageHref !== "string") return INTEGRATION_PATH;
@@ -356,14 +424,24 @@ export function undoOf(row, texts, settingsHref) {
   if (undo.kind === "options") {
     return { kind: "link", href: settingsHref(undo.key), label: format(texts, "panel_undo_edit_setting") };
   }
+  // C-2: a Core version skipped in Home Assistant has no undo in HAGHS; its entity's dialog shows the skip and
+  // clears it (the updates page hides skipped updates by default).
+  if (undo.kind === "more_info" && typeof undo.entity_id === "string") {
+    const label = format(texts, "panel_undo_open_entity");
+    return { kind: "more_info", entityId: undo.entity_id, href: UPDATES_PATH, label };
+  }
   return { kind: "none" };
 }
 
 // The row's second word next to the name: the entity ID, "n entities" for a row covering several, or the kind of
-// row for an integration entry.
+// row for an integration entry. A disabled device or entry without listed entities shows no count (3-13: never
+// "0 entities").
 function rowId(row, texts) {
   const ids = Array.isArray(row.entity_ids) ? row.entity_ids : [];
   if (row.kind === "ignored_integration_entry") return format(texts, "panel_excluded_integration_entry");
+  if ((row.kind === "disabled_device" || row.kind === "disabled_config_entry") && ids.length === 0) {
+    return row.entity_id ?? null;
+  }
   if (row.kind === "disabled_device" || row.kind === "disabled_config_entry" || ids.length > 1) {
     return plural(texts, "panel_entities", ids.length);
   }
@@ -371,8 +449,12 @@ function rowId(row, texts) {
 }
 
 // The Excluded page: filter chips with the complete counts, the rows of the chosen filter by section, paged by 100.
-// view: {filter: "all" | section id, shown: n}. `settingsHref(key)`: where an option is changed.
-export function excludedView(snapshot, texts, view = {}, settingsHref = () => null) {
+// view: {filter: "all" | section id, shown: n, query: text}. `settingsHref(key)`: where an option is changed. The
+// search (#290, list-filter.js) runs over every row of the snapshot, not only the page shown; the chips keep their
+// counts, the paging counts the hits. `integrationName(domain)`: HA's name of an integration, a list of its names, or
+// null (list-filter.js searchTexts). `matching` (Q8): every row of the chosen filter the search matches, in display
+// order (section by section), before paging.
+export function excludedView(snapshot, texts, view = {}, settingsHref = () => null, integrationName = () => null) {
   const exclusions = snapshot?.exclusions ?? {};
   const counts = exclusions.counts && typeof exclusions.counts === "object" ? exclusions.counts : {};
   const items = Array.isArray(exclusions.items) ? exclusions.items : [];
@@ -384,13 +466,21 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
   }
   const filter = filters.some((item) => item.id === view.filter) ? view.filter : "all";
   for (const item of filters) item.on = item.id === filter;
+  const searching = normalizeQuery(view.query) !== "";
+  const hits = filterRows(items, view.query, integrationName);
   const limit = view.shown ?? PAGE_SIZE;
   let left = limit;
   let rest = 0;
+  let listed = 0;
+  let found = 0;
+  const matching = [];
   const sections = [];
   for (const section of SECTIONS) {
     if (filter !== "all" && filter !== section.id) continue;
-    const rows = items.filter((row) => section.kinds.includes(row.kind));
+    listed += items.filter((row) => section.kinds.includes(row.kind)).length;
+    const rows = hits.filter((row) => section.kinds.includes(row.kind));
+    found += rows.length;
+    matching.push(...rows);
     if (rows.length === 0) continue;
     const visible = rows.slice(0, Math.max(0, left));
     left -= visible.length;
@@ -417,9 +507,9 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
       }),
     });
   }
-  // A filter with a count whose rows all lie beyond the snapshot's limit: say so instead of an empty card.
+  // A filter (or "All") with a count whose rows all lie beyond the snapshot's limit: say so instead of an empty card.
   const chosen = filters.find((item) => item.on);
-  const beyond = filter !== "all" && sections.length === 0 && chosen.count > 0
+  const beyond = listed === 0 && chosen.count > 0
     ? format(texts, "panel_excluded_filter_beyond", { count: chosen.count, shown: items.length })
     : null;
   return {
@@ -428,6 +518,14 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
     filter,
     sections,
     beyond,
+    // The search found nothing among the rows of this filter (a filter without listed rows says `beyond` instead).
+    noMatch: searching && listed > 0 && found === 0,
+    // With a capped list the search covers only the rows the snapshot sent: an empty result says so.
+    noMatchText: exclusions.truncated === true
+      ? format(texts, "panel_no_match_truncated", { shown: items.length })
+      : format(texts, "panel_no_match"),
+    found,
+    matching,
     more: Math.min(PAGE_SIZE, rest),
     // "Nothing is excluded" only when the counts say so too (items can be capped while counts are not).
     empty: total === 0 && items.length === 0,
