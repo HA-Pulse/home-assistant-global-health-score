@@ -18,6 +18,8 @@ export const STYLES = `
   --hg-accent-soft: rgba(16, 185, 129, .10);
   --hg-accent-line: rgba(5, 150, 105, .30);
   --hg-warn: var(--warning-color, #ffa600);
+  /* Text in the warning colour (the status word): HA's default #ffa600 is 2:1 on a light card, amber 700 is AA. */
+  --hg-warn-fg: #b45309;
   --hg-crit: var(--error-color, #db4437);
   --hg-glow: none;
   --hg-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -28,6 +30,7 @@ export const STYLES = `
   --hg-accent-soft: rgba(16, 185, 129, .12);
   --hg-accent-line: rgba(16, 185, 129, .32);
   --hg-glow: drop-shadow(0 0 8px #10b981);
+  --hg-warn-fg: var(--hg-warn);
 }
 * { box-sizing: border-box; }
 .toolbar {
@@ -115,6 +118,8 @@ main.above-bar { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 
 .of { color: var(--hg-fg-3); font-size: 18px; margin-left: 2px; font-variant-numeric: tabular-nums; }
 .status { margin-top: 6px; font-family: var(--hg-mono); font-size: 10px; text-transform: uppercase; letter-spacing: .14em;
           color: var(--band-text, var(--primary-text-color)); }
+/* "Needs attention": the warning colour as text (AA in light, the theme's warning colour in dark). */
+.status[data-band="attention"] { color: var(--hg-warn-fg); }
 .split { margin: 12px 24px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; }
 .tile { background: var(--hg-card); border: 1px solid var(--hg-line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px;
         align-content: start; }
@@ -229,7 +234,12 @@ a.vchip { padding: 3px 10px; }
 .switch:checked::after { left: 22px; background: #fff; }
 @media (prefers-reduced-motion: no-preference) { .switch::after { transition: left .15s; } }
 .settings.narrow { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.settings.narrow .settings-nav { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.settings.narrow .settings-nav { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+  /* Scroll hint: the chip row fades out at its right edge, so a cut chip shows that the row scrolls. The spacer
+     after the last chip lets it scroll clear of the fade. */
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.settings.narrow .settings-nav::after { content: ""; flex: none; width: 32px; }
 .settings.narrow .settings-nav .sec { flex: none; white-space: nowrap; border: 1px solid var(--hg-line); border-radius: 12px; }
 .settings.narrow .settings-nav .sec.on { border-color: var(--hg-accent-line); }
 .settings.narrow .field { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; }

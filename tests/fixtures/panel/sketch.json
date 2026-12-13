@@ -49,7 +49,7 @@
   "rec_update_failed": false,
   "rec_updates_pending": true,
   "rec_zombie": false,
-  "recommendations": "\ud83d\udce6 Maintenance: 1 update(s) pending.\n\ud83d\udd27 Config-Audit: 5 bonus point(s) not earned (recorder keeps more than 10 days / no entity filter).\n\ud83d\udee0\ufe0f Repairs: 1 open repair issue(s) detected.",
+  "recommendations": "\ud83d\udce6 Maintenance: 1 update pending.\n\ud83d\udd27 Config-Audit: 5 bonus points not earned (recorder keeps more than 10 days / no entity filter).\n\ud83d\udee0\ufe0f Repairs: 1 open repair issue detected.",
   "recorder_filter_active": false,
   "recorder_keep_days": null,
   "repair_count": 1,

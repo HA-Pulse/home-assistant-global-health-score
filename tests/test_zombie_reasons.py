@@ -66,7 +66,26 @@ DEV_RESULTS = {
 }
 # Reworded after the capture (plan HAGHS-20261025-001): the count is config entries, not integrations.
 OLD_INTEGRATION_LINE = "🧩 Integrations: 2 integration(s) failed to set up."
-NEW_INTEGRATION_LINE = "🧩 Integrations: 2 integration entry(ies) failed to set up."
+NEW_INTEGRATION_LINE = "🧩 Integrations: 2 integration entries failed to set up."
+# Reworded after the capture (Q9, v2.6.0b3): real singular and plural instead of "(s)".
+REWORDED_LINES = {
+    OLD_INTEGRATION_LINE: NEW_INTEGRATION_LINE,
+    "🔧 Config-Audit: 10 bonus point(s) not earned (recorder keeps more than 10 days / no entity filter).": (
+        "🔧 Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / no entity filter)."
+    ),
+    **{
+        f"🧟 Hygiene: {count} zombie(s) detected. Check before deleting: unavailable is not the same as unused.": (
+            f"🧟 Hygiene: {count - 1} zombies detected. Check before deleting: unavailable is not the same as unused."
+        )
+        for count in (8, 113)  # one zombie less since the zombie detection by state (NO_LONGER_A_ZOMBIE)
+    },
+    **{
+        f"🔌 Devices: {count} device(s) with all monitored entities unavailable past the grace period.": (
+            f"🔌 Devices: {count} devices with all monitored entities unavailable past the grace period."
+        )
+        for count in (5, 110)
+    },
+}
 
 
 # Zombie detection by state (Q1d, variant B): unknown no longer makes a sensor a
@@ -76,19 +95,13 @@ NO_LONGER_A_ZOMBIE = "sensor.unloaded"
 
 
 def _expected(extra: int) -> dict:
-    """The pinned dev result with exactly the reworded recommendation line replaced and
+    """The pinned dev result with exactly the reworded recommendation lines replaced and
     NO_LONGER_A_ZOMBIE taken out (score and every other value as pinned)."""
     expected = dict(DEV_RESULTS[extra])
     lines = expected["recommendations"].split("\n")
     assert lines.count(OLD_INTEGRATION_LINE) == 1
-    old_zombie_line = f"\N{ZOMBIE} Hygiene: {8 + extra} zombie(s) detected."
-    assert sum(line.startswith(old_zombie_line) for line in lines) == 1
-    expected["recommendations"] = "\n".join(
-        NEW_INTEGRATION_LINE
-        if line == OLD_INTEGRATION_LINE
-        else line.replace(old_zombie_line, f"\N{ZOMBIE} Hygiene: {7 + extra} zombie(s) detected.")
-        for line in lines
-    )
+    assert sum(line in REWORDED_LINES for line in lines) == len(lines)
+    expected["recommendations"] = "\n".join(REWORDED_LINES[line] for line in lines)
     assert NO_LONGER_A_ZOMBIE in expected["zombie_entities"]
     expected["zombie_count"] -= 1
     expected["zombie_count_per_domain"] = {

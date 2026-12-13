@@ -104,7 +104,8 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
   font-family: var(--hg-mono); letter-spacing: .02em; border-radius: 6px; }
 .days .mv { grid-template-columns: 52px 1fr auto; }
 :host(.narrow) .row.help { grid-template-columns: 28px 1fr; }
-:host(.narrow) .row.help > .gain { grid-column: 2; justify-self: start; }
+/* The gain chip and the "earned" chip go under the text, as wide as their text (not into the 28px badge column). */
+:host(.narrow) .row.help > .gain, :host(.narrow) .row.help > .chip { grid-column: 2; justify-self: start; }
 :host(.narrow) .zrow { grid-template-columns: 1fr; padding-left: 20px; }
 :host(.narrow) details.list { padding-left: 46px; padding-right: 8px; }
 :host(.narrow) .zrow .acts, :host(.narrow) .xrow .acts { justify-content: flex-start; }
@@ -135,7 +136,7 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 @media (max-width: 480px) {
   details.list { padding-left: 46px; padding-right: 8px; }
   .row.help { grid-template-columns: 28px 1fr; }
-  .row.help > .gain { grid-column: 2; justify-self: start; }
+  .row.help > .gain, .row.help > .chip { grid-column: 2; justify-self: start; }
   .zrow { grid-template-columns: 1fr; padding-left: 20px; }
   .xrow { grid-template-columns: 1fr; }
   .mv { grid-template-columns: 1fr auto; }

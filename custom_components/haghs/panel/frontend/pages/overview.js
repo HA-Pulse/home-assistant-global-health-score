@@ -165,7 +165,9 @@ function scoreCard(ctx, model) {
   const inner = el("div");
   inner.setAttribute("role", "img");
   inner.setAttribute("aria-label", `${model.score} / 100, ${model.statusWord}`);
-  inner.append(el("span", "num", String(model.score)), el("span", "of", "/100"), el("div", "status", model.statusWord));
+  const status = el("div", "status", model.statusWord);
+  status.dataset.band = model.band; // the attention word takes the AA warning text colour (styles.js)
+  inner.append(el("span", "num", String(model.score)), el("span", "of", "/100"), status);
   readout.append(inner);
   wrap.append(svg, readout);
   const gauge = el("div", "gauge");
@@ -302,6 +304,8 @@ function advisorCard(ctx, model, state, helped = false, lists = null) {
   }
   const conditional = conditionalNote(lists?.attributes, ctx.texts);
   const notes = conditional ? [...model.notes, { ...conditional, href: ctx.href("excluded") }] : model.notes;
+  // 3-8: with "What helps most" the card is titled "// notes without points"; without notes it says so.
+  if (helped && notes.length === 0) card.append(el("div", "clear", ctx.t("panel_no_notes")));
   if (notes.length) {
     if (!helped) card.append(el("div", "section-label", ctx.t("panel_cap_notes")));
     const list = el("ul", "rows");

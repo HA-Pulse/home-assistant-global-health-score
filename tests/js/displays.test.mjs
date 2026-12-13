@@ -52,7 +52,7 @@ test("help: one row has no 'together' line; the bonus is held already", () => {
   assert.equal(model.together, null);
   assert.deepEqual(model.held, [{
     source: "config_bonus", tag: "// config bonus", text: "Config audit bonus earned",
-    points: "+10 application points", chip: "kept",
+    points: "+10 application points", chip: "earned",
   }]);
 });
 

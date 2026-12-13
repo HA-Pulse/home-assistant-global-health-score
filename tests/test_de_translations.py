@@ -34,7 +34,7 @@ async def test_de_recommendation_resolves(hass) -> None:
     loaded = await coord._async_load_rec_translations()
     assert loaded["rec_all_clear"] == "✅ System optimiert"
     assert loaded["rec_integration_health"].format(count=2) == (
-        "🧩 Integrationen: 2 Integrationseintrag/-einträge konnten nicht eingerichtet werden."
+        "🧩 Integrationen: 2 Integrationseinträge konnten nicht eingerichtet werden."
     )
 
 

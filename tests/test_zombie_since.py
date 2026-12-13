@@ -84,9 +84,9 @@ DEV_RESULTS = {
         "rec_update_failed": False,
         "rec_updates_pending": False,
         "rec_zombie": True,
-        "recommendations": "🧟 Hygiene: 3 zombie(s) detected. Check before deleting: unavailable is "
+        "recommendations": "🧟 Hygiene: 3 zombies detected. Check before deleting: unavailable is "
         "not the same as unused.\n"
-        "🔧 Config-Audit: 10 bonus point(s) not earned (recorder keeps more than 10 days / "
+        "🔧 Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / "
         "no entity filter).",
         "recorder_filter_active": False,
         "recorder_keep_days": None,
@@ -137,11 +137,11 @@ DEV_RESULTS = {
         "rec_update_failed": False,
         "rec_updates_pending": False,
         "rec_zombie": True,
-        "recommendations": "🧟 Hygiene: 108 zombie(s) detected. Check before deleting: unavailable is "
+        "recommendations": "🧟 Hygiene: 108 zombies detected. Check before deleting: unavailable is "
         "not the same as unused.\n"
-        "🔧 Config-Audit: 10 bonus point(s) not earned (recorder keeps more than 10 days / "
+        "🔧 Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / "
         "no entity filter).\n"
-        "🔌 Devices: 1 device(s) with all monitored entities unavailable past the "
+        "🔌 Devices: 1 device with all monitored entities unavailable past the "
         "grace period.",
         "recorder_filter_active": False,
         "recorder_keep_days": None,

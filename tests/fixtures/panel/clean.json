@@ -49,7 +49,7 @@
   "rec_update_failed": false,
   "rec_updates_pending": false,
   "rec_zombie": false,
-  "recommendations": "\ud83d\udd27 Config-Audit: 10 bonus point(s) not earned (recorder keeps more than 10 days / no entity filter).",
+  "recommendations": "\ud83d\udd27 Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / no entity filter).",
   "recorder_filter_active": false,
   "recorder_keep_days": null,
   "repair_count": 0,

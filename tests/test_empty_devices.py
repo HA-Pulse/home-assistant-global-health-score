@@ -203,7 +203,7 @@ async def test_result_flag_and_recommendation_without_score_change(hass, empty: 
     assert result["empty_device_count"] == empty
     assert result["empty_devices"] == [f"leftover {index}" for index in range(empty)]
     assert result["rec_empty_devices"] is (empty > 0)
-    line = f"🗂️ Devices: {empty} device(s) without any entity."
+    line = f"🗂️ Devices: {empty} devices without any entity."
     assert (line in coord._build_recommendations(_HardwareResult(), app)) is (empty > 0)
     assert app.app_score == 100
 

@@ -1,6 +1,7 @@
 {
   "common": {
     "rec_stale": "未報告：監視対象のエンティティ {count} 件が {hours} 時間を超えて状態を報告していません。アプリケーションの減点は、設定ボーナス適用前で {penalty} ポイントです。",
+    "rec_stale_one": "未報告：監視対象のエンティティ {count} 件が {hours} 時間を超えて状態を報告していません。アプリケーションの減点は、設定ボーナス適用前で {penalty} ポイントです。",
     "pillar_hardware": "ハードウェア",
     "pillar_application": "アプリケーション",
     "rec_pillar_fallback": "⚠️ 計算：{pillars} の計算に失敗またはタイムアウトしました。代替の中立値は測定値ではありません。",
@@ -18,17 +19,23 @@
     "rec_cpu_load_psi": "⚡ 最適化：PSI の CPU ストール時間がスコアに影響しています（{cpu_pct:.1f}%）。",
     "rec_db_over_limit": "🗄️ データベース：DB（{db_gb:.1f} GB）が動的な上限（{limit_gb:.1f} GB）を超えています。",
     "rec_dead_devices": "🔌 デバイス：監視対象のエンティティがすべて猶予期間を過ぎても利用不可のデバイスが {count} 件あります。",
+    "rec_dead_devices_one": "🔌 デバイス：監視対象のエンティティがすべて猶予期間を過ぎても利用不可のデバイスが {count} 件あります。",
     "rec_empty_devices": "🗂️ デバイス：エンティティを持たないデバイスが {count} 件あります。",
+    "rec_empty_devices_one": "🗂️ デバイス：エンティティを持たないデバイスが {count} 件あります。",
     "rec_disk_sd_low": "⚠️ ディスク容量：{storage_type} の空きが {free_gb:.1f} GB しかありません！",
     "rec_disk_ssd_low": "⚠️ ディスク容量：空きが 10% 未満です（{free_gb:.1f} GB）！",
     "rec_integration_health": "🧩 インテグレーション：セットアップに失敗したインテグレーションエントリが {count} 件あります。",
+    "rec_integration_health_one": "🧩 インテグレーション：セットアップに失敗したインテグレーションエントリが {count} 件あります。",
     "rec_io_pressure": "⚡ 最適化：I/O の負荷がスコアに影響しています（{io_pct:.1f}%）。",
     "rec_power_unstable": "⚠️ 電源：低電圧を検出しました。電源供給が不安定です！",
     "rec_ram_pressure_classic": "⚡ 最適化：メモリ使用率がスコアに影響しています（{ram_pct:.1f}%）。",
     "rec_ram_pressure_psi": "⚡ 最適化：PSI のメモリストール時間がスコアに影響しています（{ram_pct:.1f}%）。",
     "rec_repairs": "🛠️ 修復：修復に関する未解決の問題が {count} 件検出されました。",
+    "rec_repairs_one": "🛠️ 修復：修復に関する未解決の問題が {count} 件検出されました。",
     "rec_updates_pending": "📦 メンテナンス：未適用のアップデートが {count} 件あります。",
+    "rec_updates_pending_one": "📦 メンテナンス：未適用のアップデートが {count} 件あります。",
     "rec_zombies": "🧟 整理：ゾンビが {count} 件検出されました。削除する前に確認してください。利用不可は未使用と同じではありません。",
+    "rec_zombies_one": "🧟 整理：ゾンビが {count} 件検出されました。削除する前に確認してください。利用不可は未使用と同じではありません。",
     "rec_cpu_ram_unmeasured": "📊 ハードウェア：CPU または RAM（あるいは両方）が測定されていません（PSI がなく、センサーも未選択です）。ハードウェアのスコアは他の要素で計算されます。",
     "panel_score_title": "Global health score",
     "panel_status_healthy": "Healthy",
@@ -40,10 +47,11 @@
     "panel_cap_notes": "// notes without points",
     "panel_no_deductions": "No deductions",
     "panel_all_clear": "Nothing costs points right now. Nicely kept.",
+    "panel_no_notes": "No notes without points right now.",
     "panel_more": "+{count} more",
     "panel_less": "Show less",
     "panel_points": "{points} pts",
-    "panel_sensor_text": "Sensor text",
+    "panel_sensor_text": "Recommendations",
     "panel_incomplete": "Calculation incomplete: some values are neutral fallbacks, not measurements.",
     "panel_no_sensor": "No HAGHS score sensor found.",
     "panel_open_integration": "Open the HAGHS integration",
@@ -165,8 +173,8 @@
     "panel_help_open_zombies": "Open the zombie list",
     "panel_help_biggest_group": "biggest group: {name} ({count}) {gain}",
     "panel_help_together": "Everything above together",
-    "panel_cap_held": "// held already",
-    "panel_help_kept": "kept",
+    "panel_cap_held": "// already earned",
+    "panel_help_kept": "earned",
     "panel_help_note": "Each gain is computed alone with the score formula (weights 40/60, cap 99, whole points). Gains of several rows do not always add up; \"together\" is the exact value.",
     "panel_help_note_short": "How the gains are computed",
     "panel_help_empty": "Nothing to gain right now: no deduction.",
@@ -403,7 +411,7 @@
     "panel_move_untitled": "Score changed",
     "panel_move_untitled_note": "every source shows the same points as before (the change is below their rounding)",
     "panel_settings_banner": "Changes are saved at once and recalculate the score.",
-    "panel_settings_saved": "saved ✓",
+    "panel_settings_saved": "saved",
     "panel_settings_section_ignore": "Ignore",
     "panel_settings_section_zombies_stale": "Zombies & stale",
     "panel_settings_section_backup": "Backup",
@@ -695,7 +703,7 @@
     "step": {
       "init": {
         "title": "HAGHS のオプション",
-        "description": "実行時の設定を調整します。変更は保存後すぐに適用されます。 [Open the HAGHS panel]({panel_url}) to see what moves the score.",
+        "description": "実行時の設定を調整します。変更は保存後すぐに適用されます。[HAGHS パネルを開く]({panel_url})と、スコアを動かしている要因を確認できます。",
         "data": {
           "cpu_sensor": "CPU 使用率センサー",
           "ram_sensor": "RAM 使用率センサー",
@@ -734,7 +742,7 @@
           "backup_external_sensor": "Home Assistant の外で行うバックアップ（例：Proxmox や NAS）用：最後に成功したバックアップの時刻を持つタイムスタンプのセンサー、または日時ヘルパー（input_datetime）。HAGHS は自分のバックアップソースと同じように確認します：下の最大経過日数より古いと、すべてのソースで一度だけアプリケーションから 30 ポイント差し引きます。利用できないセンサーは古いとは見なされません。応答がないままで、ほかのソースも正常なバックアップを報告しない場合、「バックアップが見つかりません」の 14 日間が進みます。HAGHS はローカルで読み取り、エンティティ名からバックアップを推測することはありません。",
           "backup_external_max_age_days": "外部センサーの最後のバックアップが許される経過日数。1 から 60 までの整数の日数。既定値：8。",
           "backup_outside_ha": "バックアップが Home Assistant の外で行われ、Home Assistant に何も報告されない場合にオンにします。どのソースも正常または古いと報告しない間、HAGHS はバックアップの状態をあなたが確認済みとして表示し、すでに発生している減点も含めて何も差し引きません。オフのままで正常なバックアップがない場合、HAGHS が最後に正常なバックアップを確認してから 14 日後に 30 ポイントが差し引かれます。5 分間バックアップが確認できないと修復が表示されます。Home Assistant や外部センサーが報告する古いバックアップは引き続き差し引かれます。",
-          "show_panel_in_sidebar": "Shows the HAGHS panel (score, what helps most, zombies, history and settings) as an item in the sidebar for administrators. Switched off, the panel stays reachable through the gear of the HAGHS entry under Settings > Devices & services, or at /haghs."
+          "show_panel_in_sidebar": "管理者向けに、HAGHS パネル（スコア、最も効果のある対策、ゾンビ、履歴、設定）をサイドバーの項目として表示します。オフにしても、設定 > デバイスとサービス にある HAGHS エントリの歯車アイコン、または /haghs からパネルを開けます。"
         }
       }
     }

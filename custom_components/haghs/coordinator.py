@@ -2860,6 +2860,13 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Return the template for *key*: translated if present, else English."""
         return self._rec_translations.get(key, REC_TEMPLATES[key])
 
+    def _rec_count(self, key: str, count: int) -> str:
+        """Return the template for *key* in the form for *count*: `<key>_one` for exactly 1, else `<key>`.
+
+        HA's translations are plain str.format() templates and cannot choose a plural form themselves.
+        """
+        return self._rec(f"{key}_one" if count == 1 else key)
+
     def _build_recommendations(
         self,
         hw: _HardwareResult,
@@ -2873,7 +2880,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         advice: list[str] = []
         if app.stale.watch_count > 0:
             advice.append(
-                self._rec("rec_stale").format(
+                self._rec_count("rec_stale", app.stale.watch_count).format(
                     count=app.stale.watch_count,
                     hours=self.stale_threshold_hours,
                     penalty=app.stale.penalty,
@@ -2926,9 +2933,15 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     )
                 )
         if app.update_count > 0:
-            advice.append(self._rec("rec_updates_pending").format(count=app.update_count))
+            advice.append(
+                self._rec_count("rec_updates_pending", app.update_count).format(
+                    count=app.update_count
+                )
+            )
         if app.p_zombie > 0:
-            advice.append(self._rec("rec_zombies").format(count=app.zombie_count))
+            advice.append(
+                self._rec_count("rec_zombies", app.zombie_count).format(count=app.zombie_count)
+            )
         if app.p_core_lag > 0:
             advice.append(self._rec("rec_core_lag"))
         if app.core_lag_ignored:
@@ -2937,17 +2950,29 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             advice.append(self._rec("rec_core_lag_skipped").format(version=app.core_lag_skipped))
         if app.integration_unhealthy_count > 0:
             advice.append(
-                self._rec("rec_integration_health").format(count=app.integration_unhealthy_count)
+                self._rec_count("rec_integration_health", app.integration_unhealthy_count).format(
+                    count=app.integration_unhealthy_count
+                )
             )
         missing_bonus = CONFIG_AUDIT_MAX_BONUS - app.config_bonus
         if missing_bonus > 0 and not self._pillar_failed("application"):
             advice.append(self._rec("rec_config_audit").format(missing=missing_bonus))
         if app.p_repairs > 0:
-            advice.append(self._rec("rec_repairs").format(count=app.repair_count))
+            advice.append(
+                self._rec_count("rec_repairs", app.repair_count).format(count=app.repair_count)
+            )
         if app.dead_device_count > 0:
-            advice.append(self._rec("rec_dead_devices").format(count=app.dead_device_count))
+            advice.append(
+                self._rec_count("rec_dead_devices", app.dead_device_count).format(
+                    count=app.dead_device_count
+                )
+            )
         if app.empty_device_count > 0:
-            advice.append(self._rec("rec_empty_devices").format(count=app.empty_device_count))
+            advice.append(
+                self._rec_count("rec_empty_devices", app.empty_device_count).format(
+                    count=app.empty_device_count
+                )
+            )
         return advice + self._failure_recommendations()
 
     def _is_disk_low_sd(self, hw: _HardwareResult) -> bool:

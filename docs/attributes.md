@@ -103,15 +103,15 @@ Each `rec_*` flag adds one line to `recommendations` while it is set; with no fl
 | `rec_db_over_limit` | `🗄️ Database: DB ({db_gb:.1f} GB) exceeds dynamic limit ({limit_gb:.1f} GB).` |
 | `rec_power_unstable` | `⚠️ Power: Under-voltage detected: unstable power supply!` |
 | `rec_backup_stale` | `🚨 Security: Stale backup detected!` |
-| `rec_updates_pending` | `📦 Maintenance: {count} update(s) pending.` |
-| `rec_zombie` | `🧟 Hygiene: {count} zombie(s) detected. Check before deleting: unavailable is not the same as unused.` |
+| `rec_updates_pending` | `📦 Maintenance: {count} update pending.`<br>`📦 Maintenance: {count} updates pending.` |
+| `rec_zombie` | `🧟 Hygiene: {count} zombie detected. Check before deleting: unavailable is not the same as unused.`<br>`🧟 Hygiene: {count} zombies detected. Check before deleting: unavailable is not the same as unused.` |
 | `rec_core_lag` | `👴 Legacy: Core version is ≥3 months old.` |
-| `rec_integration_health` | `🧩 Integrations: {count} integration entry(ies) failed to set up.` |
-| `rec_config_audit` | `🔧 Config-Audit: {missing} bonus point(s) not earned (recorder keeps more than 10 days / no entity filter).` |
-| `rec_repairs` | `🛠️ Repairs: {count} open repair issue(s) detected.` |
-| `rec_dead_devices` | `🔌 Devices: {count} device(s) with all monitored entities unavailable past the grace period.` |
-| `rec_empty_devices` | `🗂️ Devices: {count} device(s) without any entity.` |
-| `rec_stale` | `Stale reporting: {count} watched entity/entities have not reported for more than {hours} hour(s); application penalty {penalty} point(s) before the configuration bonus.` |
+| `rec_integration_health` | `🧩 Integrations: {count} integration entry failed to set up.`<br>`🧩 Integrations: {count} integration entries failed to set up.` |
+| `rec_config_audit` | `🔧 Config-Audit: {missing} bonus points not earned (recorder keeps more than 10 days / no entity filter).` |
+| `rec_repairs` | `🛠️ Repairs: {count} open repair issue detected.`<br>`🛠️ Repairs: {count} open repair issues detected.` |
+| `rec_dead_devices` | `🔌 Devices: {count} device with all monitored entities unavailable past the grace period.`<br>`🔌 Devices: {count} devices with all monitored entities unavailable past the grace period.` |
+| `rec_empty_devices` | `🗂️ Devices: {count} device without any entity.`<br>`🗂️ Devices: {count} devices without any entity.` |
+| `rec_stale` | `Stale reporting: {count} watched entity has not reported for more than {hours} h; application penalty {penalty} points before the configuration bonus.`<br>`Stale reporting: {count} watched entities have not reported for more than {hours} h; application penalty {penalty} points before the configuration bonus.` |
 | `rec_pillar_fallback` | `⚠️ Calculation: {pillars} failed or timed out; neutral fallback values are not measurements.` |
 | `rec_update_failed` | `⚠️ Calculation: The update cycle failed; previous results or neutral initial values are shown.` |
 | `rec_cpu_ram_unmeasured` | `📊 Hardware: CPU and/or RAM are not measured (no PSI, no sensor selected); the hardware score uses the other components.` |

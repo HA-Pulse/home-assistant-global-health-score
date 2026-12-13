@@ -240,7 +240,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: #059669; margin:
 button { font: inherit; font-size: 15px; border-radius: 999px; padding: 9px 22px; cursor: pointer;
   border: 1px solid var(--divider-color, rgba(0,0,0,.2)); background: transparent; color: inherit; }
 button.chip { padding: 4px 14px; font-size: 14px; }
-button.primary { background: #059669; border-color: #059669; color: #fff; }
+button.primary { background: #047857; border-color: #047857; color: #fff; } /* white on emerald 700: WCAG AA */
 button.danger { background: var(--error-color, #db4437); border-color: var(--error-color, #db4437); color: #fff; }
 button:disabled { opacity: .45; cursor: default; }
 a { color: var(--primary-color, #047857); }

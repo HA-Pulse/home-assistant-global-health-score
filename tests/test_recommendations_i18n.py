@@ -189,11 +189,11 @@ async def test_failure_translation_lookup_and_placeholders(hass, language):
 
 
 ZOMBIE_EN = (
-    "\U0001f9df Hygiene: {count} zombie(s) detected. "
+    "\U0001f9df Hygiene: {count} zombies detected. "
     "Check before deleting: unavailable is not the same as unused."
 )
 ZOMBIE_PT_BR = (
-    "\U0001f9df Higiene: {count} zumbi(s) detectado(s). "
+    "\U0001f9df Higiene: {count} zumbis detectados. "
     "Verifique antes de excluir: indisponível não significa sem uso."
 )
 

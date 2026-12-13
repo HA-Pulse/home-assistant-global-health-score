@@ -138,6 +138,12 @@ UPDATE_GRACE_DAYS = 7
 # Templates use str.format() placeholders so translations can reorder them.
 # Keys must stay in sync with REC_TEMPLATES and the "common" section of
 # strings.json / translations/en.json.
+#
+# Counts: HA's "common" translations are plain strings that the coordinator
+# fills with str.format(), so a translation cannot pick a plural form itself.
+# A template with a count therefore has two keys: `<key>` is the plural form,
+# `<key>_one` the singular form; the coordinator picks `<key>_one` when the
+# count is exactly 1 (Japanese uses the same text for both).
 # ---------------------------------------------------------------------------
 REC_CPU_LOAD_PSI = "\u26a1 Optimization: PSI CPU stall time is impacting score ({cpu_pct:.1f}%)."
 REC_CPU_LOAD_CLASSIC = "\u26a1 Optimization: CPU utilization is impacting score ({cpu_pct:.1f}%)."
@@ -166,9 +172,14 @@ REC_BACKUP_MISSING = (
     "automatic backups in Home Assistant, or confirm backups made elsewhere in the HAGHS options "
     "(external backup sensor, or the switch for backups outside Home Assistant)."
 )
-REC_UPDATES_PENDING = "\U0001f4e6 Maintenance: {count} update(s) pending."
+REC_UPDATES_PENDING = "\U0001f4e6 Maintenance: {count} updates pending."
+REC_UPDATES_PENDING_ONE = "\U0001f4e6 Maintenance: {count} update pending."
 REC_ZOMBIES = (
-    "\U0001f9df Hygiene: {count} zombie(s) detected. "
+    "\U0001f9df Hygiene: {count} zombies detected. "
+    "Check before deleting: unavailable is not the same as unused."
+)
+REC_ZOMBIES_ONE = (
+    "\U0001f9df Hygiene: {count} zombie detected. "
     "Check before deleting: unavailable is not the same as unused."
 )
 REC_CORE_LAG = "\U0001f474 Legacy: Core version is ≥3 months old."
@@ -179,20 +190,28 @@ REC_CORE_LAG_IGNORED = "\U0001f474 Legacy: Core version is ≥3 months old; Core
 REC_CORE_LAG_SKIPPED = "Legacy: Core version is ≥3 months old; the update to {version} is skipped (no points until a newer version is offered)."
 REC_POWER_UNSTABLE = "\u26a0\ufe0f Power: Under-voltage detected: unstable power supply!"
 REC_ALL_CLEAR = "\u2705 System optimized"
-REC_INTEGRATION_HEALTH = "\U0001f9e9 Integrations: {count} integration entry(ies) failed to set up."
+REC_INTEGRATION_HEALTH = "\U0001f9e9 Integrations: {count} integration entries failed to set up."
+REC_INTEGRATION_HEALTH_ONE = "\U0001f9e9 Integrations: {count} integration entry failed to set up."
 # Config-Audit purge bonus (doc audit v2.4.0b4): a recorder retention of at most Home Assistant's default.
 # HA always sets purge_keep_days (default 10), so "configured" alone was true on every installation.
 RECORDER_GOOD_KEEP_DAYS = 10
+# {missing} is 5 or 10 (two bonuses of 5 points), so the text has only the plural form.
 REC_CONFIG_AUDIT = (
-    "\U0001f527 Config-Audit: {missing} bonus point(s) not earned "
+    "\U0001f527 Config-Audit: {missing} bonus points not earned "
     "(recorder keeps more than 10 days / no entity filter)."
 )
-REC_REPAIRS = "\U0001f6e0\ufe0f Repairs: {count} open repair issue(s) detected."
+REC_REPAIRS = "\U0001f6e0\ufe0f Repairs: {count} open repair issues detected."
+REC_REPAIRS_ONE = "\U0001f6e0\ufe0f Repairs: {count} open repair issue detected."
 REC_DEAD_DEVICES = (
-    "\U0001f50c Devices: {count} device(s) with all monitored entities "
+    "\U0001f50c Devices: {count} devices with all monitored entities "
     "unavailable past the grace period."
 )
-REC_EMPTY_DEVICES = "\U0001f5c2\ufe0f Devices: {count} device(s) without any entity."
+REC_DEAD_DEVICES_ONE = (
+    "\U0001f50c Devices: {count} device with all monitored entities "
+    "unavailable past the grace period."
+)
+REC_EMPTY_DEVICES = "\U0001f5c2\ufe0f Devices: {count} devices without any entity."
+REC_EMPTY_DEVICES_ONE = "\U0001f5c2\ufe0f Devices: {count} device without any entity."
 REC_CPU_RAM_UNMEASURED = (
     "\U0001f4ca Hardware: CPU and/or RAM are not measured (no PSI, no sensor selected); "
     "the hardware score uses the other components."
@@ -229,21 +248,32 @@ REC_TEMPLATES: dict[str, str] = {
     "rec_cpu_ram_unmeasured": REC_CPU_RAM_UNMEASURED,
     "rec_db_over_limit": REC_DB_OVER_LIMIT,
     "rec_dead_devices": REC_DEAD_DEVICES,
+    "rec_dead_devices_one": REC_DEAD_DEVICES_ONE,
     "rec_empty_devices": REC_EMPTY_DEVICES,
+    "rec_empty_devices_one": REC_EMPTY_DEVICES_ONE,
+    # The penalty is 5 points per watched entity, so it is never 1 point; the threshold in hours is shown as "h".
     "rec_stale": (
-        "Stale reporting: {count} watched entity/entities have not reported for more than "
-        "{hours} hour(s); application penalty {penalty} point(s) before the configuration bonus."
+        "Stale reporting: {count} watched entities have not reported for more than "
+        "{hours} h; application penalty {penalty} points before the configuration bonus."
+    ),
+    "rec_stale_one": (
+        "Stale reporting: {count} watched entity has not reported for more than "
+        "{hours} h; application penalty {penalty} points before the configuration bonus."
     ),
     "rec_disk_sd_low": REC_DISK_SD_LOW,
     "rec_disk_ssd_low": REC_DISK_SSD_LOW,
     "rec_integration_health": REC_INTEGRATION_HEALTH,
+    "rec_integration_health_one": REC_INTEGRATION_HEALTH_ONE,
     "rec_io_pressure": REC_IO_PRESSURE,
     "rec_power_unstable": REC_POWER_UNSTABLE,
     "rec_ram_pressure_classic": REC_RAM_PRESSURE_CLASSIC,
     "rec_ram_pressure_psi": REC_RAM_PRESSURE_PSI,
     "rec_repairs": REC_REPAIRS,
+    "rec_repairs_one": REC_REPAIRS_ONE,
     "rec_updates_pending": REC_UPDATES_PENDING,
+    "rec_updates_pending_one": REC_UPDATES_PENDING_ONE,
     "rec_zombies": REC_ZOMBIES,
+    "rec_zombies_one": REC_ZOMBIES_ONE,
 }
 
 # Maximum config-audit bonus. Kept next to the templates so the "missing

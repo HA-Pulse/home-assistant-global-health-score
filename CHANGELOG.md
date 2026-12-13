@@ -818,6 +818,45 @@ Files changed: `custom_components/haghs/panel/snapshot.py`,
 `tests/js/panel-q4c-overview.test.mjs` (new),
 `tests/js/panel-q4c-errors.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
 
+### Texts and look: singular and plural, "already earned", contrast
+
+The recommendations (the `recommendations` attribute your dashboards show) say
+"1 update pending" and "2 updates pending" instead of "update(s)", in English,
+German and Brazilian Portuguese, for updates, zombies, integration entries,
+repairs, dead and empty devices and stale reporting; the stale threshold reads
+"24 h". Each counted text has a second key `<key>_one` that HAGHS picks for
+exactly 1 (Japanese uses one text). The panel: "// already earned" with the
+chip "earned" (German "// bereits erreicht", "erreicht"), the chip fits its
+text on phones, "Recommendations" instead of "Sensor text", "saved" without
+the check mark, the advisor card says when it has no notes, German dialog
+titles quote names with „…“. The status word "Needs attention" and white text
+on the primary dialog buttons reach WCAG AA (amber 700 #b45309 for the word in
+the light theme, emerald 700 #047857 for the buttons). On phones the settings
+section chips fade out at the right edge while more follow. The options form
+description and the help of "Show HAGHS in the sidebar" are translated into
+Japanese and Brazilian Portuguese. Scores, counted entities, `rec_*` flags and
+the other attributes stay as they are.
+Files changed: `custom_components/haghs/const.py`,
+`custom_components/haghs/coordinator.py`,
+`custom_components/haghs/panel/frontend/dialogs.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
+`custom_components/haghs/panel/frontend/styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`script/docs_attributes.py`, `docs/attributes.md` (generated), `docs/panel.md`,
+`docs/faq.md`, `tests/test_q9_texts.py` (new), `tests/js/panel-q9.test.mjs` (new),
+existing tests and pinned data with the new wording (`tests/js/displays.test.mjs`,
+`tests/test_config_audit_keep_days.py`, `tests/test_de_translations.py`,
+`tests/test_dead_devices.py`, `tests/test_empty_devices.py`,
+`tests/test_integration_entries_wording.py`, `tests/test_recommendations_i18n.py`,
+`tests/test_score_explainability.py`, `tests/test_stale_entities.py`,
+`tests/test_zombie_reasons.py`, `tests/test_zombie_since.py`,
+`tests/data/cpu_ram_source_dev.json`, `tests/data/recorder_attribute_size_dev.json`,
+`tests/data/score_deductions_dev.json`, `tests/data/update_grace_dev.json`,
+`tests/fixtures/panel/{clean,critical,mixed,sketch}.json`), `CHANGELOG.md`.
+
 ### Release v2.6.0b2
 
 Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with
