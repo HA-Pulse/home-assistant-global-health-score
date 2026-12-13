@@ -741,14 +741,14 @@ selects or numbers are no longer needed. The Excluded list therefore also
 shows what you disabled or ignored in the newly counted domains (for example
 buttons or event entities). On the measured instance the result stayed the
 same (2 zombies, 2 points). Dead devices keep their 22 domains
-(`DEAD_DEVICE_DOMAINS`). The panel's "Delete device" is still offered for a dead
-device that also has an `unknown` sensor or button: such an uncounted
-`unknown` neither keeps the device nor makes it deletable on its own. The
-export note and the grace-period help in the options name the new rule.
+(`DEAD_DEVICE_DOMAINS`). The panel's "Delete device" still needs every enabled
+entity of the device to be a zombie, so a dead device that also has an
+`unknown` sensor (no zombie any more) is no longer offered there; delete it on
+Home Assistant's device page. The export note and the grace-period help in
+the options name the new rule.
 Files changed: `custom_components/haghs/coordinator.py`,
 `custom_components/haghs/panel/snapshot.py`,
 `custom_components/haghs/panel/actions_api.py`,
-`custom_components/haghs/panel/removal.py`,
 `custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
 `script/docs_attributes.py`,
 `README.md` (two sentences), `docs/attributes.md`, `docs/scoring.md`, `docs/configuration.md`,

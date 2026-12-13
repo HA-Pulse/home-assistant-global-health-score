@@ -1,9 +1,8 @@
 """Zombie detection by state (Q1d, variant B): "Delete device" and the uncounted `unknown`.
 
-Since variant B an `unknown` sensor, button or select is no zombie: `unknown` is a normal value there. It must not
-keep a dead device from being deleted (before v2.6.0 such a sensor was a zombie, so the device was offered), but it
-must not make a device deletable on its own either, and anything that works, or that HAGHS counts but is not a
-zombie of the last cycle, still keeps the device.
+Since variant B an `unknown` sensor, button or event is no zombie: `unknown` is a normal value there, also on a
+device that still runs. Delete device keeps its rule (every enabled entity is a zombie of the last cycle and still
+does not work), so such an entity keeps its device; a device of zombies only is still offered.
 """
 
 from __future__ import annotations
@@ -56,13 +55,13 @@ def _dead_plug(hass: HomeAssistant) -> dr.DeviceEntry:
     return plug
 
 
-async def test_an_uncounted_unknown_sensor_no_longer_keeps_a_dead_device(
+async def test_an_unknown_sensor_keeps_a_dead_device(
     hass: HomeAssistant,
     hass_ws_client,
     measured,  # noqa: F811
 ) -> None:
-    """The switch is a zombie, the power sensor is `unknown` (no zombie since variant B): the device is offered and
-    the delete runs. RED on the r1 head (working_entities), GREEN with the change."""
+    """The switch is a zombie, the power sensor is `unknown` (no zombie since variant B): Delete device needs every
+    enabled entity to be a zombie, so it is not offered and the command refuses."""
     client, entry = await setup(hass, hass_ws_client)
     _config_entry, remove = removable_integration(hass)
     plug = _dead_plug(hass)
@@ -71,8 +70,57 @@ async def test_an_uncounted_unknown_sensor_no_longer_keeps_a_dead_device(
     zombies = entry.runtime_data.cycle_zombies
     assert "switch.old_plug" in zombies
     assert "sensor.old_plug_power" not in zombies
-    assert removal.device_removable(hass, plug.id, zombies) is True
+    assert removal.device_removable(hass, plug.id, zombies) is False
+    response = await ask(
+        client, entry, "delete_device", device_id=plug.id, confirm="delete", expected="x"
+    )
+    assert response["error"] == {"code": "not_removable", "message": "working_entities"}
+    remove.assert_not_awaited()
+    assert dr.async_get(hass).async_get(plug.id) is not None
 
+
+async def test_a_never_pressed_button_and_a_quiet_event_keep_a_working_device(
+    hass: HomeAssistant,
+    hass_ws_client,
+    measured,  # noqa: F811
+) -> None:
+    """A device that still runs: one sensor is a zombie (its probe is unplugged), the restart button was never
+    pressed and the input event has had no event since the start, both `unknown`. Delete device is not offered.
+    RED on the r2 head e691f09 (it was offered), GREEN with r3."""
+    client, entry = await setup(hass, hass_ws_client)
+    _config_entry, remove = removable_integration(hass)
+    node = _dead_plug_with(hass, "garden node", "sensor.garden_node_temperature")
+    _entity(hass, "button.garden_node_restart", STATE_UNKNOWN, node.id)
+    _entity(hass, "event.garden_node_input", STATE_UNKNOWN, node.id)
+    await cycle(entry)
+    zombies = entry.runtime_data.cycle_zombies
+    assert "sensor.garden_node_temperature" in zombies
+    assert removal.device_removable(hass, node.id, zombies) is False
+    response = await ask(
+        client, entry, "delete_device", device_id=node.id, confirm="delete", expected="x"
+    )
+    assert response["error"] == {"code": "not_removable", "message": "working_entities"}
+    remove.assert_not_awaited()
+
+
+async def test_a_device_of_zombies_only_is_still_offered_and_deleted(
+    hass: HomeAssistant,
+    hass_ws_client,
+    measured,  # noqa: F811
+) -> None:
+    """Switch and power sensor both unavailable past grace (both zombies under the new rule): offered and deleted."""
+    client, entry = await setup(hass, hass_ws_client)
+    _config_entry, remove = removable_integration(hass)
+    plug = _dead_plug(hass)
+    zombie(
+        hass,
+        "sensor.old_plug_power",
+        device_id=plug.id,
+        config_entry_id=REMOVABLE,
+        platform="removable_platform",
+    )
+    await cycle(entry)
+    assert removal.device_removable(hass, plug.id, entry.runtime_data.cycle_zombies) is True
     shown = (await ask(client, entry, "delete_device", device_id=plug.id))["result"]["preview"]
     response = await ask(
         client,
