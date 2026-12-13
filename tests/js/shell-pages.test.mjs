@@ -75,7 +75,7 @@ test("the keys of the later pages are in place (SPEC: P2 lays out every shared t
 
 test("the status word: warning colour in the attention band (SPEC r3), the #270 helper unchanged", () => {
   assert.equal(statusWordColor("healthy"), "var(--hg-accent-fg)");
-  assert.equal(statusWordColor("attention"), "var(--hg-warn)");
+  assert.equal(statusWordColor("attention"), "var(--hg-warn-fg)");
   assert.equal(statusWordColor("critical"), "var(--primary-text-color)");
   assert.equal(statusWordColor(undefined), "var(--primary-text-color)");
   assert.equal(statusColor("attention"), "var(--primary-text-color)");

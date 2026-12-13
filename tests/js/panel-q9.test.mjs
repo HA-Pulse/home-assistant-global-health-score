@@ -12,7 +12,7 @@ import { helpModel } from "../../custom_components/haghs/panel/frontend/displays
 import { render } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
 import { STYLES } from "../../custom_components/haghs/panel/frontend/styles.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
+import { format, statusWordColor } from "../../custom_components/haghs/panel/frontend/view-model.js";
 
 const IRREVERSIBLE = readFileSync(
   new URL("../../custom_components/haghs/panel/frontend/row-actions-irreversible.js", import.meta.url), "utf8");
@@ -196,7 +196,8 @@ test("S3: the status word names its band, so 'Needs attention' takes the AA warn
     assert.equal(status.length, 1);
     assert.equal(status[0].dataset.band, band);
   }
-  assert.match(STYLES, /\.status\[data-band="attention"\] \{ color: var\(--hg-warn-fg\); \}/);
+  assert.equal(statusWordColor("attention"), "var(--hg-warn-fg)");
+  assert.doesNotMatch(STYLES, /\.status\[data-band/);
   const light = variable(STYLES, ":host", "--hg-warn-fg");
   assert.ok(contrast(light, LIGHT_CARD) >= 4.5, `${light} on white: ${contrast(light, LIGHT_CARD).toFixed(2)}`);
   // Dark: the theme's own warning colour (#ffa600 on #1c1c1c is about 9:1).

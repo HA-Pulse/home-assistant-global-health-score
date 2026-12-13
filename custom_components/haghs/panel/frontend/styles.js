@@ -119,7 +119,6 @@ main.above-bar { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 
 .status { margin-top: 6px; font-family: var(--hg-mono); font-size: 10px; text-transform: uppercase; letter-spacing: .14em;
           color: var(--band-text, var(--primary-text-color)); }
 /* "Needs attention": the warning colour as text (AA in light, the theme's warning colour in dark). */
-.status[data-band="attention"] { color: var(--hg-warn-fg); }
 .split { margin: 12px 24px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; }
 .tile { background: var(--hg-card); border: 1px solid var(--hg-line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px;
         align-content: start; }
