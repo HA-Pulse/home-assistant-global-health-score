@@ -12,7 +12,7 @@ Every change per release, newest first. A short summary per release with upgrade
 application × 0.6)`. The weights stay 40/60 and the score is still rounded
 down, but 0.4 and 0.6 have no exact binary value, so a few pairs came out one
 point too low (hardware 3 and application 48 gave 29 instead of 30). All of
-them have a hardware score below 20; every other pair keeps its score.
+them have a hardware score of 16 or below; every other pair keeps its score.
 Files changed: `custom_components/haghs/scoring.py` (new),
 `custom_components/haghs/coordinator.py`, `docs/scoring.md`, `CHANGELOG.md`,
 `tests/test_global_score_rounding.py` (new).
@@ -218,8 +218,9 @@ for the global score (from the score formula) and the way back, and runs only
 after it is confirmed. HAGHS changes the entity's labels or its disabled state
 through Home Assistant's entity registry, the same change Home Assistant's own
 entity settings make; Ignore and Disable only for an entity of the current
-zombie list, Undo and Enable only for a row of the Excluded list; Enable is
-refused while the device is disabled and says that Home Assistant reloads the
+zombie list, Undo and Enable only for a row of the Excluded list (the buttons
+show on the Zombies and Excluded pages of "Panel overview and lists"); Enable is
+refused while the device or the integration entry is disabled and says that Home Assistant reloads the
 integration about 30 seconds later; it is offered only for entities the user
 disabled. Undo names another label that still excludes the entity. Without
 any ignore label, Ignore creates the label `haghs_ignore` (or reuses an
@@ -305,12 +306,14 @@ Files changed: `custom_components/haghs/panel/__init__.py`,
 `custom_components/haghs/panel/frontend/pages/history.js`,
 `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/*.json`, `docs/cards.md`,
-`tests/panel_fixtures.py`, `tests/fixtures/panel/history/*.json`,
+`tests/panel_fixtures.py`, `tests/test_panel_export.py`,
+`tests/test_panel_shell.py`, `tests/js/shell-pages.test.mjs`, the new tests
+`tests/fixtures/panel/history/*.json`,
 `tests/fixtures/panel/schema/history/history.schema.json`,
 `tests/test_panel_history.py`, `tests/test_panel_history_api.py`,
 `tests/test_panel_history_fixtures.py`, `tests/test_panel_displays.py`,
-`tests/js/displays.test.mjs`, `tests/js/displays-history.test.mjs`,
-`tests/js/displays-shell.test.mjs` (all new), `CHANGELOG.md`.
+`tests/js/displays.test.mjs`, `tests/js/displays-history.test.mjs` and
+`tests/js/displays-shell.test.mjs`, `CHANGELOG.md`.
 
 ### Panel: delete, install, back up
 
