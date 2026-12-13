@@ -107,19 +107,19 @@ pending-update count left a skipped update out. So the points do not vanish
 silently, a Core 3 or more months behind such a version is shown without points
 like an ignored one (#256): the new flag `rec_core_lag_skipped`, the
 recommendation "Core version is ≥3 months old; the update to {version} is
-skipped (no points until a newer version is offered)" in both cards' Advisor, a
-note in the HAGHS panel that opens the Core update's dialog (where the skip
-shows and can be cleared; the updates page hides skipped updates by default),
-and a row "Skipped in Home Assistant" under "Integrations and Core" on the
-Excluded page and in the AI report, listed first like the other special rows,
-without an undo in HAGHS. `score_deductions` has no `core_lag` entry then and
-`rec_core_lag` stays false. Once a newer version than the skipped one is
-offered, Core lag counts again. Each skipped version stays without points until
-a newer one is offered, so skipping every release keeps Core lag off for good;
-the note stays visible. An ignore label or pattern wins: then only
-`rec_core_lag_ignored` and its row are set. Upgrade note: the application score
-rises by up to 20 points (the total by up to 12) while the offered Core version
-is skipped and Core is 3 or more months behind.
+skipped (no points until a newer version is offered)" in the dashboard card's
+advisor lines, a note in the HAGHS panel that opens the Core update's dialog
+(where the skip shows and can be cleared; the updates page hides skipped
+updates by default), and a row "Skipped in Home Assistant" under "Integrations
+and Core" on the Excluded page and in the AI report, listed first like the
+other special rows, without an undo in HAGHS. `score_deductions` has no
+`core_lag` entry then and `rec_core_lag` stays false. Once a newer version than
+the skipped one is offered, Core lag counts again. Each skipped version stays
+without points until a newer one is offered, so skipping every release keeps
+Core lag off for good; the note stays visible. An ignore label or pattern wins:
+then only `rec_core_lag_ignored` and its row are set. Upgrade note: the
+application score rises by up to 20 points (the total by up to 12) while the
+offered Core version is skipped and Core is 3 or more months behind.
 Files changed: `custom_components/haghs/coordinator.py`,
 `custom_components/haghs/const.py`, `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/*.json`,
@@ -231,22 +231,20 @@ Files changed: `custom_components/haghs/panel/frontend/pages/export.js`,
 
 ### Panel: lists in the overview, integration names
 
-Display only; scores, counts, attributes and rights stay as they are. Rows
-and notes of the overview with a list behind them open it in place, as the
-Pro card does: failed integration entries with their state, Home
-Assistant's reason (read again after each sensor update) and a link to the
-entry (never to an entry you ignored), repairs, counted updates with
-their versions, overdue sensors, dead and empty devices and entities without
-a unique ID. The advisor card adds a note while conditional ignore labels are
-active and one line with database size, recorder days, entity filter and the
-Config-Audit bonus; the banner of an incomplete calculation names the pillar.
-Integration groups on the Zombies page (and the biggest group on the overview)
-show the integration's name instead of its domain, groups of equal size
-ordered by that name; an unmeasured database size reads "Database size not
-measured"; without a search the first
-group shown is always open; a disabled device row never says "0 entities";
-the search on the Excluded page also finds a row by the integration name the
-Zombies page shows.
+Display only; scores, counts, attributes and rights stay as they are. Rows and
+notes of the overview with a list behind them open it in place: failed
+integration entries with their state, Home Assistant's reason (read again after
+each sensor update) and a link to the entry (never to an entry you ignored),
+repairs, counted updates with their versions, overdue sensors, dead and empty
+devices and entities without a unique ID. The advisor card adds a note while
+conditional ignore labels are active and one line with database size, recorder
+days, entity filter and the Config-Audit bonus; the banner of an incomplete
+calculation names the pillar. Integration groups on the Zombies page (and the
+biggest group on the overview) show the integration's name instead of its
+domain, groups of equal size ordered by that name; an unmeasured database size
+reads "Database size not measured"; without a search the first group shown is
+always open; a disabled device row never says "0 entities"; the search on the
+Excluded page also finds a row by the integration name the Zombies page shows.
 Files changed: `custom_components/haghs/panel/frontend/displays.js`,
 `custom_components/haghs/panel/frontend/displays-styles.js`,
 `custom_components/haghs/panel/frontend/integration-names.js` (new),
@@ -594,12 +592,13 @@ not the pickers that add a chip) draw their own arrow 13 px from the border,
 and a long value stops 13 px before the arrow, with an ellipsis where the
 browser supports one for a select, instead of being cut mid-word at the arrow;
 with forced colours the browser's own select stays. The search placeholder in
-Excluded ends in an ellipsis instead of being cut through a letter. On phones the Excluded card
-head puts its caption on its own line like the other list pages, and the
-floating buttons in select mode keep 12 px from the bar's border (they had 8).
-In select mode the rows and the group heads keep 20 px from the card edge
-(they had 10 in Zombies and 18 in Excluded), and a long entity ID in the
-delete dialog wraps inside its box instead of running past the border. Only
+Excluded ends in an ellipsis instead of being cut through a letter. On phones
+the Excluded card head puts its caption on its own line like the other list
+pages, and the floating buttons in select mode keep 12 px from the bar's border
+(they had 8).
+In select mode the rows keep 20 px from the card edge (they had 10 in Zombies
+and 18 in Excluded), and so do the group heads in Zombies; a long entity ID in
+the delete dialog wraps inside its box instead of running past the border. Only
 spacing and edge fixes: colours, texts, scores and attributes stay as they
 are.
 Files changed: `custom_components/haghs/panel/frontend/styles.js`,
@@ -608,6 +607,34 @@ Files changed: `custom_components/haghs/panel/frontend/styles.js`,
 `custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
 `custom_components/haghs/panel/frontend/pages/excluded.js`,
 `tests/js/panel-spacing.test.mjs` (new), `CHANGELOG.md`.
+
+### Documentation follows v2.6.0b3 (doc audit before the beta)
+
+The doc audit before the beta found eight places that no longer matched the
+code. The devices page now says what it counts: a dead device has every
+monitored entity unavailable (only the domains HAGHS watches for dead devices),
+in the card note `// every monitored entity unavailable` in English and German
+(Japanese and Brazilian Portuguese keep the English text, like the other panel
+texts). `docs/panel.md`: the status word of the attention band is amber
+(#b45309) in a light theme and the theme's warning colour in a dark theme; the
+updates list comes from the panel's snapshot, without a limit; the busy error
+is quoted as the panel shows it; an `unknown` entity outside the device domains
+keeps a device from Delete device: since v2.6.0 also a sensor, binary sensor,
+camera, number, select or text, while a button or an event entity never was a
+zombie. `CONTRIBUTING.md`: recommendation texts start with a word, the
+dashboard card hides lines by `recommendation_keys`. This file: two entries no
+longer mention the removed Pro card, and the spacing entry names the group
+heads for Zombies only. The three panel pictures in the README (overview,
+zombies, phone) are taken again from one gallery run on the test instance, with
+the spacing of v2.6.0b3.
+Files changed: `custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/en.json`,
+`custom_components/haghs/translations/de.json`,
+`custom_components/haghs/translations/ja.json`,
+`custom_components/haghs/translations/pt-BR.json`,
+`custom_components/haghs/panel/frontend/texts.js`, `docs/panel.md`,
+`CONTRIBUTING.md`, `docs/images/panel-overview-dark.png`,
+`docs/images/panel-zombies.png`, `docs/images/panel-phone.png`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2
 
