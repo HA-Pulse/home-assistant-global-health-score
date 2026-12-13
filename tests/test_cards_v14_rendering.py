@@ -1,8 +1,7 @@
-"""Dashboard cards v1.4 rendered from docs/cards/ with real coordinator results.
+"""Dashboard card rendered from docs/cards/lite.yaml with real coordinator results.
 
-Zombie reason and "for" per entity, the zombie hint, device links through the device ids,
-stale lists, status lines, the backup link, and older attribute sets without the v2.4 keys.
-Every link a card renders belongs to a fixed set of Home Assistant routes.
+Zombies by reason, status lines, the backup line, and older attribute sets without the
+v2.4 keys. Every link the card renders belongs to a fixed set of routes.
 """
 
 from __future__ import annotations
@@ -27,18 +26,10 @@ from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import make_coordinator
 
 SENSOR = "sensor.system_ha_global_health_score"
-HINT = "A zombie is an availability signal, not a deletion list."
-# Route families of card links (the browser check of the tools repo clicks the same set).
+# Link targets of the card: the HAGHS panel and the recorder docs.
 ROUTES = (
-    r"/config/entities",
-    r"/config/entities\?more-info-entity-id=[a-z_]+\.[a-z0-9_]+",
-    r"/config/devices/dashboard",
-    r"/config/devices/device/[0-9a-f]{32}",
-    r"/config/integrations",
-    r"/config/integrations/integration/[a-z0-9_]+",
-    r"/config/repairs",
-    r"/config/updates",
-    r"/config/backup",
+    r"/haghs",
+    r"/haghs/zombies",
     r"https://www\.home-assistant\.io/integrations/recorder/",
 )
 V24_KEYS = {
@@ -79,12 +70,9 @@ def _reset_states(hass):
 
 @pytest.fixture
 def cards():
-    """Both card configurations (docs/cards/), read outside the event loop."""
+    """The card configuration (docs/cards/lite.yaml), read outside the event loop."""
     cards = Path(__file__).resolve().parents[1] / "docs" / "cards"
-    return {
-        name: yaml.safe_load((cards / f"{name.lower()}.yaml").read_text())
-        for name in ("Lite", "Pro")
-    }
+    return {"Lite": yaml.safe_load((cards / "lite.yaml").read_text())}
 
 
 def _device(hass: HomeAssistant, key: str):
@@ -132,27 +120,13 @@ def _links(rendered: str) -> list[str]:
     return re.findall(r'href="([^"]+)"', rendered) + re.findall(r"\]\(([^)\s]+)\)", rendered)
 
 
-async def test_pro_shows_reason_since_hint_and_device_links(hass: HomeAssistant, cards) -> None:
-    attrs, ids = await _attributes(hass)
-    reason = attrs["zombie_reasons"][ids["zombie"]]
-    rendered = _render(hass, cards["Pro"], attrs)
-    assert HINT in rendered
-    assert "By reason:" in rendered
-    line = next(line for line in rendered.splitlines() if ids["zombie"] in line)
-    assert " · for " in line
-    assert reason.replace("_", " ") in line or "reported unavailable" in line
-    assert f'href="/config/devices/device/{ids["dead"]}">kitchen plug</a>' in rendered
-    assert f'href="/config/devices/device/{ids["empty"]}">leftover bridge</a>' in rendered
-
-
 async def test_lite_shows_zombies_by_reason(hass: HomeAssistant, cards) -> None:
     attrs, _ = await _attributes(hass)
     rendered = _render(hass, cards["Lite"], attrs)
-    assert re.search(r"1 zombie \([a-z ]+: 1\), \[Check Entities\]", rendered)
+    assert re.search(r"1 zombie \([a-z ]+: 1\), \[Open zombies\]\(/haghs/zombies\)", rendered)
 
 
-@pytest.mark.parametrize("name", ["Lite", "Pro"])
-async def test_every_link_belongs_to_a_route_family(hass: HomeAssistant, cards, name) -> None:
+async def test_every_link_belongs_to_a_route_family(hass: HomeAssistant, cards) -> None:
     attrs, ids = await _attributes(hass)
     attrs.update(
         rec_backup_stale=True,
@@ -167,7 +141,7 @@ async def test_every_link_belongs_to_a_route_family(hass: HomeAssistant, cards, 
         pending_updates=["ESPHome 2026.10"],
         recorder_keep_days=None,
     )
-    links = _links(_render(hass, cards[name], attrs))
+    links = _links(_render(hass, cards["Lite"], attrs))
     assert links
     for link in links:
         assert any(re.fullmatch(route, link) for route in ROUTES), link
@@ -183,54 +157,23 @@ async def test_status_lines_and_backup(hass: HomeAssistant, cards) -> None:
         recommendations="Security: Stale backup detected!",
         recommendation_keys=["rec_backup_stale"],
     )
-    pro = _render(hass, cards["Pro"], attrs)
     lite = _render(hass, cards["Lite"], attrs)
-    assert "Conditional ignore labels are active" in pro
-    for rendered in (pro, lite):
-        assert "Calculation incomplete: Hardware" in rendered
-        assert "The last update cycle failed" in rendered
-        assert "/config/backup" in rendered
-        assert "Stale backup detected" not in rendered  # shown once, as the linked line
+    assert "Calculation incomplete: Hardware" in lite
+    assert "The last update cycle failed" in lite
+    assert "Backup is stale, [Open in HAGHS](/haghs)" in lite
+    assert "Stale backup detected" not in lite  # shown once, as the linked line
     assert "Conditional ignore labels" not in lite
 
 
-async def test_stale_lists_link_each_entity(hass: HomeAssistant, cards) -> None:
-    attrs, ids = await _attributes(hass)
-    attrs.update(
-        stale_watch_count=101,
-        stale_watch_entities=[ids["zombie"]],
-        stale_candidate_count=1,
-        stale_candidates=["sensor.outdoor_temp"],
-        stale_threshold_hours=12,
-    )
-    rendered = _render(hass, cards["Pro"], attrs)
-    assert "101 watched entities not reporting for more than 12 h" in rendered
-    assert f'href="/config/entities?more-info-entity-id={ids["zombie"]}"' in rendered
-    assert 'href="/config/entities?more-info-entity-id=sensor.outdoor_temp"' in rendered
-    assert "showing first 1, 100 more hidden" in rendered
-
-
-@pytest.mark.parametrize("name", ["Lite", "Pro"])
 async def test_older_attribute_sets_render_without_the_new_parts(
-    hass: HomeAssistant, cards, name
+    hass: HomeAssistant, cards
 ) -> None:
     attrs, ids = await _attributes(hass)
     old = {key: value for key, value in attrs.items() if key not in V24_KEYS}
-    rendered = _render(hass, cards[name], old)
-    assert "kitchen plug" in rendered or name == "Lite"
+    rendered = _render(hass, cards["Lite"], old)
     assert f"/config/devices/device/{ids['dead']}" not in rendered
     assert "By reason:" not in rendered
     assert "Calculation incomplete" not in rendered
     assert " · for " not in rendered
     # No all-clear for checks the older version does not run.
     assert "No watched entity is overdue" not in rendered
-    if name == "Pro":
-        assert "Stale reporting needs HAGHS v2.4.0 or newer." in rendered
-
-
-async def test_stale_all_clear_only_with_the_stale_attributes(hass: HomeAssistant, cards) -> None:
-    attrs, _ = await _attributes(hass)
-    rendered = _render(hass, cards["Pro"], attrs)
-    assert attrs["stale_watch_count"] == 0
-    assert "No watched entity is overdue (threshold 24 h)." in rendered
-    assert "Stale reporting needs" not in rendered

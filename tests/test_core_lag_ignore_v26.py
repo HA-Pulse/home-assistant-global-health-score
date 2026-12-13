@@ -180,8 +180,8 @@ async def test_the_recommendation_is_translated(hass: HomeAssistant) -> None:
     )
 
 
-async def test_both_cards_show_the_ignored_lag_line(hass: HomeAssistant, cards) -> None:  # noqa: F811
-    """The cards render the recommendation line in their Advisor (no card change needed)."""
+async def test_lite_card_shows_the_ignored_lag_line(hass: HomeAssistant, cards) -> None:  # noqa: F811
+    """The card renders the recommendation line in its advisor list (no card change needed)."""
     options = _labelled(hass)
     _core_state(hass, LAGGING)
     coord = make_coordinator(hass, options={**BACKUP_CONFIRMED_OPTIONS, **options})
@@ -191,7 +191,6 @@ async def test_both_cards_show_the_ignored_lag_line(hass: HomeAssistant, cards) 
         HaghsSensor(coord, hass.config_entries.async_entries(DOMAIN)[0]).extra_state_attributes
     )
     assert attrs["rec_core_lag_ignored"] is True
-    for name in ("Lite", "Pro"):
-        rendered = _render(hass, cards[name], attrs)
-        assert rendered.count(REC_CORE_LAG_IGNORED) == 1, name
-        assert REC_CORE_LAG not in rendered.replace(REC_CORE_LAG_IGNORED, ""), name
+    rendered = _render(hass, cards["Lite"], attrs)
+    assert rendered.count(REC_CORE_LAG_IGNORED) == 1
+    assert REC_CORE_LAG not in rendered.replace(REC_CORE_LAG_IGNORED, "")

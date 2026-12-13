@@ -844,11 +844,11 @@ update pending." is now "Maintenance: 1 update pending."). A new attribute
 (for example `["rec_updates_pending", "rec_zombies"]`; a counted line names its
 key without `_one`, the healthy line is `rec_all_clear`, the calculation notices
 `rec_pillar_fallback` and `rec_update_failed`); it is not recorded in the
-history. The Lite and Pro dashboard cards hide the lines they already show as a
-linked status line by this key instead of by the emoji, find the healthy case by
-`rec_all_clear`, show no emoji of their own and say "1 update" / "2 updates"
-instead of "update(s)"; with an older HAGHS without the attribute they show
-every line. **Copy both cards again:** a card copied from v2.5 or older shows
+history. The Lite dashboard card hides the lines it already shows as a
+linked status line by this key instead of by the emoji, finds the healthy case by
+`rec_all_clear`, shows no emoji of its own and says "1 update" / "2 updates"
+instead of "update(s)"; with an older HAGHS without the attribute it shows
+every line. **Copy the card again:** a card copied from v2.5 or older shows
 the linked lines twice and no longer says "System healthy".
 Files changed: `custom_components/haghs/const.py`,
 `custom_components/haghs/coordinator.py`, `custom_components/haghs/sensor.py`,
@@ -860,7 +860,7 @@ Files changed: `custom_components/haghs/const.py`,
 `custom_components/haghs/panel/frontend/texts.js`,
 `custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
 `script/docs_attributes.py`, `docs/attributes.md` (generated), `docs/panel.md`,
-`docs/faq.md`, `docs/cards.md`, `docs/cards/lite.yaml`, `docs/cards/pro.yaml`,
+`docs/faq.md`, `docs/cards.md`, `docs/cards/lite.yaml`,
 `README.md` (one example), `tests/test_q9_texts.py` (new),
 `tests/test_q9_recommendation_keys.py` (new), `tests/js/panel-q9.test.mjs` (new),
 existing tests and pinned data with the new wording, the new attribute and the
@@ -882,6 +882,35 @@ key filter of the cards (`tests/js/displays.test.mjs`, `tests/js/shell-pages.tes
 `tests/data/cpu_ram_source_dev.json`, `tests/data/recorder_attribute_size_dev.json`,
 `tests/data/score_deductions_dev.json`, `tests/data/update_grace_dev.json`,
 `tests/fixtures/panel/{clean,critical,mixed,sketch}.json`), `CHANGELOG.md`.
+
+### One dashboard card: the Lite card links into the HAGHS panel
+
+The Pro card is removed: `docs/cards/pro.yaml` and its screenshot are gone, and
+the README and the docs describe only the Lite card. Upgrade note: if you copied
+the Pro card into a dashboard, it keeps working as it is, but it is no longer
+maintained. The Lite card (now v1.5) still shows little, and its links lead into
+the HAGHS panel instead of Home Assistant's settings pages: a fixed "Open HAGHS"
+link above the scores, shown also when everything is healthy, the zombie line to
+the panel's zombie list (`/haghs/zombies`) and every other status line (updates,
+dead and empty devices, repairs, integration entries, backup) to the panel
+overview (`/haghs`); the recorder tips keep their link to the recorder docs.
+**Copy the card again** to get the new links. The panel is for administrators
+only: on a dashboard for other users, show the card only to administrators with
+Home Assistant's "User" condition (see `docs/cards.md`). Scores and attributes
+stay as they are.
+Files changed: `docs/cards/lite.yaml`, `docs/cards/pro.yaml` (deleted),
+`docs/images/dashboard-pro.png` (deleted), `docs/cards.md`, `docs/panel.md`,
+`docs/faq.md`, `docs/attributes.md` (prose), `README.md`, `CONTRIBUTING.md`,
+`tests/test_q9_lite_panel_links.py` (new), `tests/test_pro_card_titles.py` and
+`tests/test_cards_recorder_line.py` (deleted, Pro card only), the card tests
+without their Pro cases and with the panel links (`tests/test_backup_health_cards.py`,
+`tests/test_backup_health_v26_cards.py`, `tests/test_cards_psi_components.py`,
+`tests/test_cards_readable_lists.py`, `tests/test_cards_v14_rendering.py`,
+`tests/test_config_audit_keep_days_cards.py`, `tests/test_core_lag_ignore_v26.py`,
+`tests/test_core_lag_skipped.py`, `tests/test_cpu_ram_source_cards.py`,
+`tests/test_cpu_ram_source_cards_line.py`, `tests/test_docs_layout.py`,
+`tests/test_lite_card_no_duplicate_notices.py`, `tests/test_pillar_fallback_cards.py`,
+`tests/test_q9_recommendation_keys.py`), `CHANGELOG.md`.
 
 ### Release v2.6.0b2
 

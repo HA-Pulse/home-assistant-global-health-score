@@ -88,7 +88,7 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `rec_core_lag_skipped` | bool | HA Core is ≥ 3 months behind the latest release, but that release is skipped in Home Assistant (the Core update entity's `skipped_version` equals its `latest_version`): shown without points, `rec_core_lag` stays false; a newer release counts again. An ignore label or pattern wins (`rec_core_lag_ignored`) |
 <!-- END GENERATED: attributes -->
 
-**Calculation failures:** Neutral fallback values are not successful measurements. If a pillar fails or times out, `pillar_fallbacks` names the affected pillar and `recommendations` includes a warning instead of an all-clear message. Both dashboard cards show the failure as a status line; the Pro card also shows the recommendation in its Advisor section. If the outer update cycle fails, `update_cycle_failed` is set and the existing numeric result is retained, or neutral values are returned on the first update. A successful refresh clears the failure indicators. Failure indicators do not change the score.
+**Calculation failures:** Neutral fallback values are not successful measurements. If a pillar fails or times out, `pillar_fallbacks` names the affected pillar and `recommendations` includes a warning instead of an all-clear message. The dashboard card shows the failure as a status line. If the outer update cycle fails, `update_cycle_failed` is set and the existing numeric result is retained, or neutral values are returned on the first update. A successful refresh clears the failure indicators. Failure indicators do not change the score.
 
 ## Recommendation texts
 

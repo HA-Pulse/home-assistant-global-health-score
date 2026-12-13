@@ -1,11 +1,6 @@
-"""Every list on both dashboard cards is a real list: one item per entry, nothing run together (plan HAGHS-20261102-007).
-
-Markdown lines inside <details> used to be joined into one paragraph; the cards now render <ul><li> lists.
-"""
+"""The dashboard card's tips are a real list, nothing run together (plan HAGHS-20261102-007)."""
 
 from __future__ import annotations
-
-import re
 
 from homeassistant.core import HomeAssistant
 
@@ -53,45 +48,6 @@ async def _many(hass: HomeAssistant) -> dict:
     )
 
 
-def _items(rendered: str) -> list[str]:
-    return re.findall(r"<li>(.*?)</li>", rendered, re.S)
-
-
-async def test_pro_card_lists_every_entry_as_its_own_item(hass, cards) -> None:  # noqa: F811
-    rendered = _render(hass, cards["Pro"], await _many(hass))
-    items = _items(rendered)
-    for expected in (
-        *ZOMBIES,
-        *UNREGISTERED,
-        *WATCHED,
-        *PASSIVE,
-        "Plug A",
-        "Plug B",
-        "Plug C",
-        "Bridge A",
-        "Bridge B",
-        "Bridge C",
-        "mqtt/one",
-        "zha/two",
-        "hue/three",
-        "mqtt: Broker",
-        "zha: Coordinator",
-        "ESPHome 2026.10",
-        "Core 2026.11",
-    ):
-        assert sum(expected in item for item in items) == 1, expected
-    assert len(items) == 8 + 3 + 4 + 4 + 3 + 3 + 3 + 2 + 4
-    assert "&nbsp;" not in rendered
-
-
-async def test_zombie_item_has_name_line_and_detail_line(hass, cards) -> None:  # noqa: F811
-    rendered = _render(hass, cards["Pro"], await _many(hass))
-    item = next(i for i in _items(rendered) if "sensor.zz_0" in i)
-    first, second = item.split("<br>")
-    assert "zz_0</a>" in first
-    assert second.startswith("<code>sensor.zz_0</code> · unavailable · config entry missing")
-
-
 async def test_lite_card_has_no_space_padded_bullets(hass, cards) -> None:  # noqa: F811
     rendered = _render(
         hass,
@@ -103,12 +59,3 @@ async def test_lite_card_has_no_space_padded_bullets(hass, cards) -> None:  # no
     assert "- Configure an `include` / `exclude` entity filter" in rendered
     # a blank line ends the tips list, so the metric line is not glued to the last tip
     assert "\n\n**Metric source**" in rendered
-
-
-async def test_open_devices_on_its_own_line_when_empty_devices_are_capped(
-    hass,
-    cards,  # noqa: F811 - fixture
-) -> None:
-    attrs = dict(await _many(hass), empty_device_count=105)
-    rendered = _render(hass, cards["Pro"], attrs)
-    assert "(showing first 3, 102 more hidden)</i><br>" in rendered

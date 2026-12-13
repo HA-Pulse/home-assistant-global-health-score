@@ -1,4 +1,4 @@
-"""Lite and Pro cards show "no successful automatic backup known" once, with a link to the backup settings (#218)."""
+"""The card shows "no successful automatic backup known" once, with a link into the HAGHS panel (#218)."""
 
 from __future__ import annotations
 
@@ -20,12 +20,9 @@ LINES = {
 
 @pytest.fixture
 def cards():
-    """Both card configurations (docs/cards/), read outside the event loop."""
+    """The card configuration (docs/cards/lite.yaml), read outside the event loop."""
     folder = Path(__file__).resolve().parents[1] / "docs" / "cards"
-    return {
-        name: yaml.safe_load((folder / f"{name.lower()}.yaml").read_text())
-        for name in ("Lite", "Pro")
-    }
+    return {"Lite": yaml.safe_load((folder / "lite.yaml").read_text())}
 
 
 @pytest.fixture(autouse=True)
@@ -38,9 +35,8 @@ def _reset_states(hass):
 
 
 @pytest.mark.parametrize("status", ["not_configured", "unknown"])
-@pytest.mark.parametrize("name", ["Lite", "Pro"])
-async def test_unverified_line_names_the_case_and_links_the_backups_once(
-    hass: HomeAssistant, cards, name, status
+async def test_unverified_line_names_the_case_and_links_the_panel_once(
+    hass: HomeAssistant, cards, status
 ) -> None:
     attrs, _ = await _attributes(hass)
     text = REC_BACKUP_NO_SCHEDULE if status == "not_configured" else REC_BACKUP_UNKNOWN
@@ -51,23 +47,22 @@ async def test_unverified_line_names_the_case_and_links_the_backups_once(
         recommendations=text,
         recommendation_keys=[key],
     )
-    rendered = _render(hass, cards[name], attrs)
+    rendered = _render(hass, cards["Lite"], attrs)
     assert rendered.count(LINES[status]) == 1
     other = LINES["unknown" if status == "not_configured" else "not_configured"]
     assert other not in rendered
     line = next(line for line in rendered.splitlines() if LINES[status] in line)
-    assert "/config/backup" in line
+    assert ", [Open in HAGHS](/haghs)" in line
     assert text not in rendered  # the advisor line is hidden, shown once as the linked line
 
 
-@pytest.mark.parametrize("name", ["Lite", "Pro"])
 async def test_no_line_without_the_flag_or_on_an_older_attribute_set(
-    hass: HomeAssistant, cards, name
+    hass: HomeAssistant, cards
 ) -> None:
     attrs, _ = await _attributes(hass)
     attrs["rec_backup_unverified"] = False
-    rendered = _render(hass, cards[name], attrs)
+    rendered = _render(hass, cards["Lite"], attrs)
     assert not any(line in rendered for line in LINES.values())
     attrs.pop("rec_backup_unverified")
-    rendered = _render(hass, cards[name], attrs)
+    rendered = _render(hass, cards["Lite"], attrs)
     assert not any(line in rendered for line in LINES.values())

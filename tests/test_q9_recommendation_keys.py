@@ -2,8 +2,8 @@
 
 The `recommendations` text carries no emoji in any language. `recommendation_keys` names the template key of
 each line, in the same order and with the same length (a counted line names its key without `_one`, the
-healthy line is `rec_all_clear`), so the dashboard cards hide the lines they already show as a linked status
-line by key instead of by a leading emoji. Cards still render on an older HAGHS without the attribute.
+healthy line is `rec_all_clear`), so the dashboard card hides the lines it already shows as a linked status
+line by key instead of by a leading emoji. The card still renders on an older HAGHS without the attribute.
 """
 
 from __future__ import annotations
@@ -61,11 +61,8 @@ def _emoji(text: str) -> list[str]:
 
 @pytest.fixture
 def cards():
-    """Both card configurations (docs/cards/), read outside the event loop."""
-    return {
-        name: yaml.safe_load((CARDS / f"{name.lower()}.yaml").read_text(encoding="utf-8"))
-        for name in ("Lite", "Pro")
-    }
+    """The card configuration (docs/cards/lite.yaml), read outside the event loop."""
+    return {"Lite": yaml.safe_load((CARDS / "lite.yaml").read_text(encoding="utf-8"))}
 
 
 @pytest.fixture(autouse=True)
@@ -212,20 +209,18 @@ def test_no_emoji_in_any_recommendation_text() -> None:
     assert {where: _emoji(text) for where, text in texts.items() if _emoji(text)} == {}
 
 
-@pytest.mark.parametrize("name", ["lite", "pro"])
-def test_no_emoji_and_no_bracket_plural_in_the_cards(name: str) -> None:
-    card = (CARDS / f"{name}.yaml").read_text(encoding="utf-8")
+def test_no_emoji_and_no_bracket_plural_in_the_cards() -> None:
+    card = (CARDS / "lite.yaml").read_text(encoding="utf-8")
     assert _emoji(card) == []
     plurals = ("(s)", "(ies)", "(es)")
     assert [plural for plural in plurals if plural in card] == []
 
 
-# --- the cards -----------------------------------------------------------------------------------
+# --- the card ------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["Lite", "Pro"])
 async def test_cards_hide_linked_lines_by_key_and_show_the_rest_once(
-    hass: HomeAssistant, cards, name
+    hass: HomeAssistant, cards
 ) -> None:
     attrs, _ = await _attributes(hass)
     attrs.update(
@@ -233,7 +228,7 @@ async def test_cards_hide_linked_lines_by_key_and_show_the_rest_once(
         recommendations="\n".join([POWER, UPDATES_1, ZOMBIES_1]),
         recommendation_keys=["rec_power_unstable", "rec_updates_pending", "rec_zombies"],
     )
-    rendered = _render(hass, cards[name], attrs)
+    rendered = _render(hass, cards["Lite"], attrs)
     assert (rendered.count(POWER), rendered.count(UPDATES_1), rendered.count(ZOMBIES_1)) == (
         1,
         0,
@@ -244,20 +239,18 @@ async def test_cards_hide_linked_lines_by_key_and_show_the_rest_once(
     assert _emoji(rendered) == []
 
 
-@pytest.mark.parametrize("name", ["Lite", "Pro"])
-async def test_cards_find_the_healthy_case_by_its_key(hass: HomeAssistant, cards, name) -> None:
+async def test_cards_find_the_healthy_case_by_its_key(hass: HomeAssistant, cards) -> None:
     attrs, _ = await _attributes(hass)
     attrs.update(recommendations=HEALTHY, recommendation_keys=["rec_all_clear"])
-    rendered = _render(hass, cards[name], attrs)
+    rendered = _render(hass, cards["Lite"], attrs)
     assert rendered.count("System healthy. No recommendations.") == 1
     assert HEALTHY not in rendered
     assert _emoji(rendered) == []
 
 
-@pytest.mark.parametrize("name", ["Lite", "Pro"])
 @pytest.mark.parametrize("keys", ["missing", "other_length"])
 async def test_cards_show_every_line_without_matching_keys(
-    hass: HomeAssistant, cards, name, keys
+    hass: HomeAssistant, cards, keys
 ) -> None:
     """An older HAGHS (emoji lines, no recommendation_keys): the card renders and shows every line.
 
@@ -270,11 +263,11 @@ async def test_cards_show_every_line_without_matching_keys(
     attrs.pop("recommendation_keys", None)
     if keys == "other_length":
         attrs["recommendation_keys"] = ["rec_updates_pending"]
-    rendered = _render(hass, cards[name], attrs)
+    rendered = _render(hass, cards["Lite"], attrs)
     assert (rendered.count(old_update), rendered.count(POWER)) == (1, 1)
     attrs.update(recommendations=old_healthy)
     if keys == "other_length":
         attrs["recommendation_keys"] = ["rec_all_clear", "rec_zombies"]
-    rendered = _render(hass, cards[name], attrs)
+    rendered = _render(hass, cards["Lite"], attrs)
     assert rendered.count(old_healthy) == 1
     assert "System healthy" not in rendered

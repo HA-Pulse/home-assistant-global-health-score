@@ -1,6 +1,6 @@
-# HAGHS Lite v1.4 (Quick Check)
+# HAGHS Lite v1.5 (Quick Check)
 # Back to the README: https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/README.md
-# Installation, entity ID and Lite vs. Pro: https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md
+# Installation and entity ID: https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md
 type: vertical-stack
 cards:
   - type: gauge
@@ -14,10 +14,10 @@ cards:
       red: 0
   - type: markdown
     content: >
-      {% set e = 'sensor.system_ha_global_health_score' %} {% set _upd =
-      '/config/updates' %} {% set _ent = '/config/entities' %} {% set _rep =
-      '/config/repairs' %} {% set _int = '/config/integrations' %} {% set _dev
-      = '/config/devices/dashboard' %} {% set _bak = '/config/backup' %}
+      {% set e = 'sensor.system_ha_global_health_score' %} {% set _haghs =
+      '/haghs' %} {% set _zombies = '/haghs/zombies' %}
+
+      [Open HAGHS]({{ _haghs }})
 
       {% if states(e) in ['unavailable', 'unknown'] %} Health Advisor sensor
       is offline ({{ states(e) }}). {% else %} {% set hw =
@@ -49,21 +49,21 @@ cards:
 
       {% if cycle_failed %} The last update cycle failed; previous results or neutral initial values are shown. {% endif %}
 
-      {% if updates | length > 0 %} {{ updates | length }} {{ 'update' if updates | length == 1 else 'updates' }} pending, [Open Updates]({{ _upd }}) {% endif %}
+      {% if updates | length > 0 %} {{ updates | length }} {{ 'update' if updates | length == 1 else 'updates' }} pending, [Open in HAGHS]({{ _haghs }}) {% endif %}
 
-      {% if zombies > 0 %} {{ zombies }} {{ 'zombie' if zombies == 1 else 'zombies' }}{% if per_reason %} ({% for reason, count in per_reason.items() %}{{ reason_labels.get(reason, reason) }}: {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}, [Check Entities]({{ _ent }}) {% endif %}
+      {% if zombies > 0 %} {{ zombies }} {{ 'zombie' if zombies == 1 else 'zombies' }}{% if per_reason %} ({% for reason, count in per_reason.items() %}{{ reason_labels.get(reason, reason) }}: {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}, [Open zombies]({{ _zombies }}) {% endif %}
 
-      {% if dead > 0 %} {{ dead }} dead {{ 'device' if dead == 1 else 'devices' }} (informational, no score impact), [Open Devices]({{ _dev }}) {% endif %}
+      {% if dead > 0 %} {{ dead }} dead {{ 'device' if dead == 1 else 'devices' }} (informational, no score impact), [Open in HAGHS]({{ _haghs }}) {% endif %}
 
-      {% if empty > 0 %} {{ empty }} empty {{ 'device' if empty == 1 else 'devices' }} without any entity (informational, no score impact), [Open Devices]({{ _dev }}) {% endif %}
+      {% if empty > 0 %} {{ empty }} empty {{ 'device' if empty == 1 else 'devices' }} without any entity (informational, no score impact), [Open in HAGHS]({{ _haghs }}) {% endif %}
 
-      {% if repairs > 0 %} {{ repairs }} {{ 'repair' if repairs == 1 else 'repairs' }} open, [Open Repairs]({{ _rep }}) {% endif %}
+      {% if repairs > 0 %} {{ repairs }} {{ 'repair' if repairs == 1 else 'repairs' }} open, [Open in HAGHS]({{ _haghs }}) {% endif %}
 
-      {% if integrations > 0 %} {{ integrations }} integration {{ 'entry' if integrations == 1 else 'entries' }} in error, [Open Integrations]({{ _int }}) {% endif %}
+      {% if integrations > 0 %} {{ integrations }} integration {{ 'entry' if integrations == 1 else 'entries' }} in error, [Open in HAGHS]({{ _haghs }}) {% endif %}
 
-      {% if backup_stale %} Backup is stale, [Open Backups]({{ _bak }}) {% endif %}
+      {% if backup_stale %} Backup is stale, [Open in HAGHS]({{ _haghs }}) {% endif %}
 
-      {% if backup_unset %} {% set _ext = state_attr(e, 'backup_status') == 'unknown' and state_attr(e, 'backup_source') == 'external' %}{% set _bak_name = 'HAGHS options' if _ext else 'Backups' %}{% set _bak_link = '/config/integrations/integration/haghs' if _ext else _bak %}{{ 'External backup sensor silent' if _ext else {'not_configured': 'No automatic backup schedule', 'no_source': 'No backup detected'}.get(state_attr(e, 'backup_status'), 'No successful automatic backup reported') }}, [Open {{ _bak_name }}]({{ _bak_link }}) {% endif %}
+      {% if backup_unset %} {% set _ext = state_attr(e, 'backup_status') == 'unknown' and state_attr(e, 'backup_source') == 'external' %}{{ 'External backup sensor silent' if _ext else {'not_configured': 'No automatic backup schedule', 'no_source': 'No backup detected'}.get(state_attr(e, 'backup_status'), 'No successful automatic backup reported') }}, [Open in HAGHS]({{ _haghs }}) {% endif %}
 
       {# Hide recommendation lines already shown as a status line above, by their key in recommendation_keys (HAGHS v2.6+): the linked lines, CPU/RAM not measured and the calculation notices. Without the keys (older HAGHS) every line is shown. #}
       {% set rec_lines = rec.splitlines() if rec is string else [] %}{% set keys = state_attr(e, 'recommendation_keys') %}{% set keyed = keys is iterable and keys is not string and keys | length == rec_lines | length %}

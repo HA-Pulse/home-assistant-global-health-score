@@ -26,7 +26,7 @@ Only when an administrator asks for it in the HAGHS panel, after a preview and a
 
 ## How do I find and remove empty devices?
 
-An empty device has no entity at all, often a leftover after removing or re-pairing a device. HAGHS lists them in `empty_devices` and `empty_device_ids` (first 100, same order; `empty_device_count` has the full number). The Pro card shows the list with a link to each device. In **Developer tools > Template** you get the same list:
+An empty device has no entity at all, often a leftover after removing or re-pairing a device. HAGHS lists them in `empty_devices` and `empty_device_ids` (first 100, same order; `empty_device_count` has the full number). The HAGHS panel shows the list behind its note ("Show the list") with a link to each device. In **Developer tools > Template** you get the same list:
 
 ```jinja
 {% set e = 'sensor.system_ha_global_health_score' %}

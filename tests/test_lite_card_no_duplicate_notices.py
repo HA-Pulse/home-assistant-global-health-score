@@ -82,10 +82,7 @@ async def test_cpu_ram_notice_once_on_lite(
         recommendation_keys=["rec_cpu_ram_unmeasured", "rec_disk_ssd_low"],
     )
     lite = _render(hass, cards["Lite"], attrs)
-    pro = _render(hass, cards["Pro"], attrs)
     assert (lite.count(status), lite.count(REC_CPU_RAM_UNMEASURED), lite.count(DISK)) == (1, 0, 1)
-    # Pro unchanged: status line in the score card, recommendation in its advisor card.
-    assert (pro.count(status), pro.count(REC_CPU_RAM_UNMEASURED)) == (1, 1)
 
 
 async def test_cpu_ram_recommendation_shown_without_its_status_line(

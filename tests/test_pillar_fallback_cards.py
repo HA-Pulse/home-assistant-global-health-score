@@ -16,18 +16,14 @@ from tests.factories import make_coordinator
 
 @pytest.fixture
 def readme_text():
-    """Read both card configurations (docs/cards/) outside the asynchronous template evaluation."""
-    cards = Path(__file__).resolve().parents[1] / "docs" / "cards"
-    return {name: (cards / f"{name.lower()}.yaml").read_text() for name in ("Lite", "Pro")}
+    """Read the card configuration (docs/cards/lite.yaml) outside the asynchronous template evaluation."""
+    return (Path(__file__).resolve().parents[1] / "docs" / "cards" / "lite.yaml").read_text()
 
 
-@pytest.mark.parametrize("card_name", ["Lite", "Pro"])
 @pytest.mark.parametrize("scenario", ["healthy", "old", "hardware", "application", "both", "outer"])
-async def test_existing_dashboard_failure_visibility(
-    hass, monkeypatch, card_name, scenario, readme_text
-):
-    """Both original advisors show the current warning, never a general all-clear."""
-    card = yaml.safe_load(readme_text[card_name])
+async def test_existing_dashboard_failure_visibility(hass, monkeypatch, scenario, readme_text):
+    """The card shows the current warning, never a general all-clear."""
+    card = yaml.safe_load(readme_text)
     coord = make_coordinator(hass)
     monkeypatch.setattr(coord, "_async_calc_hardware", AsyncMock(return_value=_HardwareResult()))
     monkeypatch.setattr(
@@ -72,11 +68,9 @@ async def test_existing_dashboard_failure_visibility(
         assert "System healthy. No recommendations." in rendered
         assert "Calculation:" not in rendered
     else:
-        # The calculation recommendation ("Calculation: …"): Pro in its advisor card; Lite (since v2.5)
-        # hides it because the status line below already shows the same notice.
-        assert rendered.count("Calculation:") == (
-            coord.data["recommendations"].count("Calculation:") if card_name == "Pro" else 0
-        )
+        # The calculation recommendation ("Calculation: …") is hidden (since v2.5) because the
+        # status line below already shows the same notice.
+        assert rendered.count("Calculation:") == 0
         assert "Calculation:" in coord.data["recommendations"]
         assert "System healthy" not in rendered
         assert "Nothing beyond the cards below" not in rendered
