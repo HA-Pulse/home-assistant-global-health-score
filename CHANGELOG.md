@@ -5,6 +5,13 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14)
 
+### Panel: the "try again" read is marked as not awaited
+
+The panel's "try again" button starts a new snapshot read without waiting for it;
+the call is now marked with `void` (the read never rejects). No visible change;
+SonarCloud rule S9383 flagged the unmarked promise in the release PR of v2.6.0b3.
+Files changed: `custom_components/haghs/panel/frontend/ws.js`, `CHANGELOG.md`.
+
 ### One README section for a lead feature
 
 `CONTRIBUTING.md` "Where things go" allows one exception at a time: on the
