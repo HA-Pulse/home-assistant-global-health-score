@@ -114,7 +114,8 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 :host(.narrow) .days .mv { grid-template-columns: 44px 1fr auto; }
 :host(.narrow) .days .mv .when { grid-column: auto; padding-top: 2px; }
 :host(.narrow) .cov { grid-template-columns: 1fr 1fr; }
-:host(.narrow) .filters .seg { display: grid; grid-template-columns: 1fr 1fr; border-radius: 12px; width: 100%; }
+:host(.narrow) .filters .seg { display: grid; grid-auto-flow: row; grid-template-columns: 1fr 1fr; border-radius: 12px;
+                              width: 100%; }
 :host(.narrow) .filters .seg button { text-align: center; }
 /* The Zombies filter row (#290): grouping, group order, row sort, search and Select. Where the card is too narrow for
    them on one line but HA does not report narrow (tablets, split views), each choice takes the full width in columns

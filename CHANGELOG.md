@@ -777,6 +777,7 @@ Files changed: `custom_components/haghs/panel/frontend/zombie-sort.js` (new),
 `custom_components/haghs/panel/frontend/texts.js`,
 `custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
 `tests/js/panel-q4b-sort.test.mjs` (new), `tests/js/panel-q4b-group-order.test.mjs` (new),
+`tests/js/panel-q4b-fixtures.mjs` (new), `tests/js/panel-q4b-layout.test.mjs` (new),
 `docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2

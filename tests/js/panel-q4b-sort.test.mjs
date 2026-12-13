@@ -53,8 +53,7 @@ const FLAT = [
 
 const ids = (rows) => rows.map((row) => row.entityId);
 
-// localStorage as the browser gives it, replaced per test; `null` removes it again.
-
+// localStorage whose getter throws, as some browsers do in private mode.
 function installThrowingStorageGetter() {
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,

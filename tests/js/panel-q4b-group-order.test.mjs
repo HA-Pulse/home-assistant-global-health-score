@@ -20,7 +20,7 @@ const SORT_KEY = "haghs-zombies-sort";
 const LABELS = ["Groups by size", "Groups by name"];
 
 
-// Nine zombies over four integrations, four devices (two named "Hallway" and "hallway") and two areas; in the
+// Eight zombies over four integrations, four devices (two named "Hallway" and "hallway") and two areas; in the
 // snapshot's name order, as Python sends them.
 const ITEMS = [
   zombie("sensor.z1", "Alpha", "2026-12-05T08:00:00+00:00", { device_id: "d1", area_id: "kitchen" }),
