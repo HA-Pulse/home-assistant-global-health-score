@@ -165,6 +165,11 @@ test("B7: selecting rows keep the card's 20 px on desktop and phones (Zombies ro
   assert.doesNotMatch(BULK_PAGE_STYLES, /\.sel \{[^}]*padding-left: 10px/);
 });
 
+test("B9: a group head in select mode puts its checkbox in the rows' 20 px column", () => {
+  assert.equal(px(rule(BULK_PAGE_STYLES, ".ghead-sel"), "padding-left"), "20px");
+  assert.equal(px(rule(BULK_PAGE_STYLES, ".ghead-sel .ghead"), "padding-left"), "0");
+});
+
 test("B8: an entity ID in the delete dialog wraps inside its box instead of running past the border", () => {
   const source = readFileSync(new URL("../../custom_components/haghs/panel/frontend/row-actions-irreversible.js", import.meta.url), "utf8");
   assert.match(rule(source, "code"), /overflow-wrap: anywhere;/);

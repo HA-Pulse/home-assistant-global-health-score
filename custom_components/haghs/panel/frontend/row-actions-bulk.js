@@ -244,7 +244,7 @@ export const BULK_PAGE_STYLES = `
 .zrow.sel { padding-left: 20px; }
 .xrow.sel { padding-left: 12px; }
 .zrow.sel.on, .xrow.sel.on { background: var(--hg-accent-soft); }
-.ghead-sel { display: flex; align-items: center; padding-left: 10px; }
+.ghead-sel { display: flex; align-items: center; padding-left: 20px; }
 .ghead-sel .ghead { padding-left: 0; flex: 1; width: auto; }
 .ghead-sel .of { font-size: 12px; color: var(--hg-fg-2); white-space: nowrap; }
 .bulk-hidden { padding: 10px 20px 12px; font-size: 12.5px; color: var(--hg-fg-2); }
