@@ -202,7 +202,7 @@ export class SnapshotSource {
   retry() {
     if (!this._entryId) return;
     if (this._subscribed) {
-      this.refresh();
+      void this.refresh(); // never rejects (see refresh)
       return;
     }
     const hass = this._hass;
