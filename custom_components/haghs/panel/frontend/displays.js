@@ -5,6 +5,9 @@
 import { integrationName } from "./integration-names.js";
 import { filterRows, normalizeQuery } from "./list-filter.js";
 import { advisorRows, format, pointsLabel } from "./view-model.js";
+import {
+  GROUP_ORDERS, SORT_ORDERS, groupOrderLabelKey, orderGroups, sortLabelKey, sortZombies, validGroupOrder, validSort,
+} from "./zombie-sort.js";
 
 export const PAGE_SIZE = 100;
 const HARDWARE_CHECKS = ["cpu", "ram", "io", "disk"];
@@ -244,6 +247,16 @@ export function groupModes(texts) {
   return GROUP_MODES.map((mode) => ({ mode, label: format(texts, MODE_LABEL[mode]) }));
 }
 
+// The sort orders of the Zombies page (#290), in the control's order.
+export function sortModes(texts) {
+  return SORT_ORDERS.map((sort) => ({ sort, label: format(texts, sortLabelKey(sort)) }));
+}
+
+// The group orders of the Zombies page (#290): by size (the default) or by name.
+export function groupOrderModes(texts) {
+  return GROUP_ORDERS.map((order) => ({ order, label: format(texts, groupOrderLabelKey(order)) }));
+}
+
 export function matches(item, query) {
   const text = String(query ?? "").trim().toLowerCase();
   if (!text) return true;
@@ -268,6 +281,13 @@ function plural(texts, base, count) {
   return format(texts, `${base}_${count === 1 ? "one" : "other"}`, { count });
 }
 
+// The name a group is headed by: in the integration mode the integration's name (`titles` by domain), else its
+// domain; Python's name in the other modes; "No device" and the like for the group without a key.
+function groupName(group, mode, texts, titles) {
+  const title = mode === "integration" && group.key ? integrationName(titles, group.key) : null;
+  return title ?? group.name ?? format(texts, `panel_group_no_${mode}`);
+}
+
 // The group chip: "+5 together", "+1" for a group of one; null without a complete calculation.
 export function groupChip(texts, group) {
   if (typeof group.gain !== "number") return null;
@@ -277,7 +297,9 @@ export function groupChip(texts, group) {
 // The Zombies page: header, the groups of the chosen mode (Python's keys, names and gains; open/closed and paging
 // from `view`), or the flat list (mode none). `matching` (Q8): every zombie the search matches, in display order,
 // before paging and whether its group is open or not (each group also has its own `matching`). view: {mode, query, open: {key: bool}, shown: {key: n}, titles}: in the
-// integration mode a group is headed by the integration's name (`titles` by domain), else its domain.
+// integration mode a group is headed by the integration's name (`titles` by domain), else its domain. `view.sort`
+// (#290, zombie-sort.js): the order of the zombies inside each group and in the flat list; `view.groupOrder`: the
+// groups by size (as sent) or by the name shown. `matching` follows both.
 export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone = undefined) {
   const zombies = snapshot?.zombies ?? {};
   const items = Array.isArray(zombies.items) ? zombies.items : [];
@@ -291,13 +313,16 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
     chip: format(texts, "panel_zombies_of", { count: zombies.total ?? items.length, total: zombies.denominator ?? "–" }),
     cap: deduction ? `// ${format(texts, "panel_help_points_application", { points: pointsLabel(deduction.points) })}` : null,
   };
-  const found = items.filter((item) => matches(item, query));
+  const sort = validSort(view.sort);
+  const groupOrder = validGroupOrder(view.groupOrder);
+  const found = sortZombies(items.filter((item) => matches(item, query)), sort);
   const page = (key, list) => {
     const limit = shown[key] ?? PAGE_SIZE;
     return { rows: list.slice(0, limit).map((item) => zombieRow(item, texts, locale, timeZone)), more: Math.max(0, list.length - limit) };
   };
   const result = {
-    mode, head, empty: items.length === 0, noMatch: items.length > 0 && found.length === 0, groups: [], flat: null,
+    mode, sort, groupOrder, head, empty: items.length === 0, noMatch: items.length > 0 && found.length === 0,
+    groups: [], flat: null,
     matching: [],
   };
   if (mode === "none") {
@@ -307,7 +332,8 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
   }
   const field = GROUP_FIELD[mode];
   const sent = Array.isArray(zombies.groups?.[mode]) ? zombies.groups[mode] : [];
-  const groups = mode === "integration" ? integrationGroupOrder(sent, view.titles, locale) : sent;
+  const bySize = mode === "integration" ? integrationGroupOrder(sent, view.titles, locale) : sent;
+  const groups = orderGroups(bySize, groupOrder, (group) => groupName(group, mode, texts, view.titles), locale);
   groups.forEach((group) => {
     const members = found.filter((item) => (item[field] ?? null) === (group.key ?? null));
     if (members.length === 0) return;
@@ -319,11 +345,10 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
     // A search opens every matching group, but a group closed during the search stays closed. Without a search the
     // first group shown is open (3-7): groups without a zombie in the list are skipped, so it is not always index 0.
     const isOpen = open[id] ?? (query ? true : result.groups.length === 0);
-    const title = mode === "integration" && group.key ? integrationName(view.titles, group.key) : null;
     result.matching.push(...members);
     result.groups.push({
       id,
-      name: title ?? group.name ?? format(texts, `panel_group_no_${mode}`),
+      name: groupName(group, mode, texts, view.titles),
       sub: parts.join(" · "),
       count: group.count,
       chip: groupChip(texts, group),
