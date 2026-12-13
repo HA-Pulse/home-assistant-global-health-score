@@ -762,19 +762,22 @@ Files changed: `custom_components/haghs/coordinator.py`,
 
 ### Panel: sort the zombies (#290)
 
-The Zombies page gets a sort choice next to the grouping: Name A to Z (the
-default and the order so far), Since, newest first, or Since, oldest first,
-inside each group and in the list without groups (zombies without a since time
-last, equal times by name; the groups stay ordered by size); the browser
-remembers it, and "select all" takes the first 100 in that order. Panel only;
-scoring, counting and sensor attributes stay as they are.
+The Zombies page gets two choices next to the grouping: the group order, by
+size (the default, as before) or by name (the name shown, case-insensitive),
+for the integration, device and area groupings, and the row sort, Name A to Z
+(the default and the order so far), Since, newest first, or Since, oldest
+first, inside each group and in the list without groups (zombies without a
+since time last, equal times by name); the browser remembers both, and "select
+all" takes the first 100 in the order shown. Panel only; scoring, counting and
+sensor attributes stay as they are.
 Files changed: `custom_components/haghs/panel/frontend/zombie-sort.js` (new),
 `custom_components/haghs/panel/frontend/displays.js`,
 `custom_components/haghs/panel/frontend/displays-styles.js`,
 `custom_components/haghs/panel/frontend/pages/zombies.js`,
 `custom_components/haghs/panel/frontend/texts.js`,
 `custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
-`tests/js/panel-q4b-sort.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
+`tests/js/panel-q4b-sort.test.mjs` (new), `tests/js/panel-q4b-group-order.test.mjs` (new),
+`docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2
 

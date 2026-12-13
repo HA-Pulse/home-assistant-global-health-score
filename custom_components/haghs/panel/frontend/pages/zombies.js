@@ -3,21 +3,22 @@
 // neutral "can be deleted" chip. The buttons come from the optional hooks: Ignore and Disable from P4
 // (`row-actions.js`, zombieActions), "More" with Delete from P7 (`row-actions-irreversible.js`, zombieMoreMenu); a
 // module that is not shipped means no buttons. Q8: "Select" picks several zombies for one bulk action (bulk-page.js).
-// #290 (Q4b): the sort order (name, since newest or oldest first) inside the groups, kept per browser (zombie-sort.js).
+// #290 (Q4b): the order of the groups (by size or by name) and of the zombies inside them (name, since newest or
+// oldest first), both kept per browser (zombie-sort.js).
 import { bulkPage } from "../bulk-page.js";
 import { el } from "../dom.js";
-import { PAGE_SIZE, groupModes, sortModes, zombieView } from "../displays.js";
+import { PAGE_SIZE, groupModes, groupOrderModes, sortModes, zombieView } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
 
 import { integrationTitles } from "../integration-names.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
-import { readSortOrder, writeSortOrder } from "../zombie-sort.js";
+import { readGroupOrder, readSortOrder, writeGroupOrder, writeSortOrder } from "../zombie-sort.js";
 
 export const available = true;
 
-// ctx.state: the grouping, the search, which groups are open and how many rows each shows, per entry; the sort
-// order is the browser's (localStorage), the same for every entry.
+// ctx.state: the grouping, the search, which groups are open and how many rows each shows, per entry; the group
+// and row orders are the browser's (localStorage), the same for every entry.
 export function pageState(ctx) {
   const state = ctx.state;
   if (state.entryId !== ctx.entry?.entry_id) {
@@ -28,6 +29,7 @@ export function pageState(ctx) {
   }
   state.mode ??= "integration";
   state.sort ??= readSortOrder();
+  state.groupOrder ??= readGroupOrder();
   return state;
 }
 
@@ -59,7 +61,7 @@ export function render(ctx) {
     return page;
   }
 
-  const filters = el("div", "filters");
+  const filters = el("div", "filters zombie-filters");
   const seg = el("div", "seg");
   seg.setAttribute("role", "group");
   seg.setAttribute("aria-label", ctx.t("panel_group_by"));
@@ -73,6 +75,24 @@ export function render(ctx) {
       ctx.redraw();
     });
     seg.append(button);
+  }
+  // The group order only where there are groups; without them the control is not drawn.
+  const order = model.mode === "none" ? null : el("div", "seg group-order");
+  if (order) {
+    order.setAttribute("role", "group");
+    order.setAttribute("aria-label", ctx.t("panel_group_order_by"));
+    for (const option of groupOrderModes(ctx.texts)) {
+      const button = el("button", null, option.label);
+      button.type = "button";
+      button.dataset.focusKey = `group-order-${option.order}`;
+      button.setAttribute("aria-pressed", String(option.order === model.groupOrder));
+      button.addEventListener("click", () => {
+        state.groupOrder = option.order;
+        writeGroupOrder(option.order);
+        ctx.redraw();
+      });
+      order.append(button);
+    }
   }
   const sort = el("div", "seg sort");
   sort.setAttribute("role", "group");
@@ -97,7 +117,7 @@ export function render(ctx) {
   search.dataset.focusKey = "zombie-search";
   // Focus comes back after every redraw: put the caret after the text, not before it.
   search.addEventListener("focus", () => search.setSelectionRange(search.value.length, search.value.length));
-  filters.append(seg, sort, search);
+  filters.append(...[seg, order, sort, search].filter(Boolean));
   if (bulk) filters.append(bulk.selectButton());
   card.append(filters);
 

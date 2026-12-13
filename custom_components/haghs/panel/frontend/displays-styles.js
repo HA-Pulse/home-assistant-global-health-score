@@ -116,13 +116,18 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 :host(.narrow) .cov { grid-template-columns: 1fr 1fr; }
 :host(.narrow) .filters .seg { display: grid; grid-template-columns: 1fr 1fr; border-radius: 12px; width: 100%; }
 :host(.narrow) .filters .seg button { text-align: center; }
-/* The sort order (#290): where the card is too narrow for its labels but HA does not report narrow (tablets,
-   split views), it takes the phone layout instead of being cut off. */
+/* The Zombies filter row (#290): grouping, group order, row sort, search and Select. Where the card is too narrow for
+   them on one line but HA does not report narrow (tablets, split views), each choice takes the full width in columns
+   of equal width and the search shares its line with Select; narrower still, the phone layout. */
 .filters { container-type: inline-size; }
+@container (max-width: 600px) {
+  .zombie-filters .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
+  .zombie-filters .seg button { text-align: center; }
+  .zombie-filters .search { flex-basis: 60%; }
+}
 @container (max-width: 440px) {
-  .filters .seg.sort { display: grid; grid-template-columns: 1fr 1fr; border-radius: 12px; width: 100%; }
-  .filters .seg.sort button { text-align: center; }
-  .filters .seg.sort button:first-child { grid-column: 1 / -1; }
+  .zombie-filters .seg { grid-auto-flow: row; grid-template-columns: 1fr 1fr; border-radius: 12px; }
+  .zombie-filters .seg.sort button:first-child { grid-column: 1 / -1; }
 }
 /* The sort order (#290) on a phone: the name order across, the two "since" orders side by side under it. */
 :host(.narrow) .filters .seg.sort button:first-child { grid-column: 1 / -1; }

@@ -11,7 +11,9 @@ import { render as renderZombies } from "../../custom_components/haghs/panel/fro
 import {
   BULK_LIMIT, createSelection, matchingKeys, setMode, toggleAll,
 } from "../../custom_components/haghs/panel/frontend/selection.js";
+import { bulkHooks } from "../../custom_components/haghs/panel/frontend/row-hooks.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+import { settle } from "./actions-support.mjs";
 import { byClass, byFocus, loadBulk, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
 
 const KEY = "haghs-zombies-sort";
@@ -91,6 +93,14 @@ function memoryStorage(initial = {}) {
       data.set(key, String(value));
     },
   };
+}
+
+// The bulk module, loaded and settled: its first import can take longer than one settle when an earlier draw already
+// started it.
+async function bulkReady() {
+  await loadBulk();
+  for (let round = 0; round < 50 && !bulkHooks(null); round += 1) await settle();
+  assert.ok(bulkHooks(null), "the bulk module is loaded");
 }
 
 afterEach(() => {
@@ -201,7 +211,7 @@ test("a stored order is read on a fresh visit; each valid value maps to its butt
     installStorage(storage);
     const { page } = await draw(snapshotWith(FLAT), { mode: "none" });
     assert.deepEqual(pressed(page), [label]);
-    assert.deepEqual(storage.calls, [["get", KEY]]);
+    assert.deepEqual(storage.calls.filter((call) => call[1] === KEY), [["get", KEY]]);
     if (value === "oldest") assert.deepEqual(rowIds(page).slice(0, 2), ["sensor.old", "sensor.tie_a"]);
   }
 });
@@ -303,7 +313,7 @@ test("select all filtered takes the first 100 in the chosen order (more than 100
 });
 
 test("on the page, the bar's select all takes the first 100 group by group in the chosen order", async () => {
-  await loadBulk();
+  await bulkReady();
   const items = many(true);
   const zha = items.filter((item) => item.integration === "zha");
   const hue = items.filter((item) => item.integration === "hue");
