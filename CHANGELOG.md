@@ -5,6 +5,554 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11)
 
+### One README section for a lead feature
+
+`CONTRIBUTING.md` "Where things go" allows one exception at a time: on the
+maintainer's explicit request, one lead feature may have its own README
+section with, besides the short-section notice, one intro sentence, at most
+three images, a short list, a short safety note and the link to its docs page,
+within the length budget; every other new feature keeps one to three sentences
+and a link. The current one is "The HAGHS panel"; the exception is checked in
+review. No change to code, score or `docs/` pages.
+Files changed: `CONTRIBUTING.md`, `CHANGELOG.md`.
+
+### Panel: a zombie icon and the HAGHS logo in the sidebar
+
+Looks only; scores, attributes and rights stay as they are. The ghost on the
+Zombies tab and on the zombie row of "What helps most" was too close to
+Spook's; it is now a zombie head of its own (stitched forehead, drooping lid,
+round eye, a row of teeth), filled like the other tab icons and drawn with the
+even-odd rule for its cut-outs. The sidebar item shows the HAGHS logo (the
+squircle with the ECG line, in one colour) instead of `mdi:heart-pulse`: like
+HACS, HAGHS ships its own icon set `haghs` (`iconset.js`), which Home
+Assistant loads on every page once the panel is set up; the module only adds
+`haghs:logo` to `window.customIcons` and does nothing else. Without the
+frontend's module list (a stripped setup) the sidebar keeps
+`mdi:heart-pulse`. The three panel images of the README and the panel gallery
+are taken again.
+Files changed: `custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/frontend/iconset.js` (new),
+`custom_components/haghs/panel/frontend/dom.js`,
+`custom_components/haghs/panel/frontend/router.js`,
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`tests/js/shell-router.test.mjs`, `tests/js/panel-icons.test.mjs` (new),
+`tests/test_panel_iconset.py` (new), `docs/panel.md`,
+`docs/images/panel-overview-dark.png`, `docs/images/panel-zombies.png`,
+`docs/images/panel-phone.png`, `CHANGELOG.md`.
+
+### Panel: the "More" menu on the last rows, search in Excluded (#290)
+
+Panel only; scores, counts, attributes and options stay as they are. The
+"More" menu of a zombie row was cut off at the bottom edge of the card on the
+last rows. It now sits in front of the card next to its button and opens
+upward when there is not enough room below (on a phone: above the bottom tab
+bar); scrolling (also inside Home Assistant's own scroll area, by keys or the
+scrollbar) or resizing closes it. The Excluded page gets a search field
+like the Zombies page: it finds rows by name, entity ID, device or
+integration among all rows of the snapshot, not only the 100 shown, together
+with the chosen filter; the filter counts stay complete, "Show more" pages
+through the hits, and an empty result says so (above the snapshot's limit:
+that the search covers only the rows listed). A click into the field keeps
+the caret where it lands. For the search every
+exclusion row of the snapshot (`haghs/panel/snapshot`) now carries
+`device_name` and `integration` (the domain), the fields the zombie rows
+already have; the row of a disabled device names every integration of its
+entities, separated by spaces.
+Files changed: `custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/frontend/list-filter.js` (new),
+`custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/fixtures/panel/schema/snapshot.schema.json`,
+`tests/fixtures/panel/exclusions-all-kinds.json`,
+`tests/js/panel-290-search.test.mjs` (new), `tests/js/panel-290-menu.test.mjs` (new),
+`tests/js/panel-290-review-search.test.mjs` (new),
+`tests/js/panel-290-review-menu.test.mjs` (new),
+`tests/test_panel_290_search_fields.py` (new),
+`tests/test_panel_290_device_integrations.py` (new), `docs/panel.md`, `CHANGELOG.md`.
+
+### Panel actions: rollback, undo matching, delete guards, awaited refresh
+
+Scores and what counts stay as they are. A failed Ignore takes back what it
+wrote (the label on the entity, and `haghs_ignore` if it created it and
+nothing else, no entity, device, area or HAGHS option, uses it; a failed
+rollback logs a WARNING, the action log keeps the original failure); an Undo is linked only to the Ignore of the same
+label; Delete refuses a zombie ignored since the calculation (`not_a_zombie`)
+and an incomplete calculation (`incomplete`); after an action the dialog
+waits for the new snapshot (at most 15 seconds) and says when it could not
+be read, also when the entry was reloading. The Excluded
+list's "set in HAGHS" mark ends only with the Undo of the same label.
+Files changed: `custom_components/haghs/panel/actions.py`,
+`custom_components/haghs/panel/actions_api.py`,
+`custom_components/haghs/panel/actions_irreversible.py`,
+`custom_components/haghs/panel/frontend/ws.js`,
+`custom_components/haghs/panel/frontend/row-actions.js`,
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/test_panel_q3.py` (new), `tests/test_panel_q3_review.py` (new),
+`tests/test_panel_q3_round2.py` (new), `tests/js/panel-q3.test.mjs` (new),
+`tests/js/panel-q3-review.test.mjs` (new), `tests/js/panel-q3-round2.test.mjs` (new),
+`docs/panel.md`, `CHANGELOG.md`.
+
+### Core lag ignores a skipped Core version
+
+**Behaviour change:** a Core version you skip in Home Assistant (**Skip** on
+the Core update, which sets the update entity's `skipped_version` to its
+`latest_version`) no longer costs the 20 Core lag points; until now only the
+pending-update count left a skipped update out. So the points do not vanish
+silently, a Core 3 or more months behind such a version is shown without points
+like an ignored one (#256): the new flag `rec_core_lag_skipped`, the
+recommendation "Core version is ≥3 months old; the update to {version} is
+skipped (no points until a newer version is offered)" in both cards' Advisor, a
+note in the HAGHS panel that opens the Core update's dialog (where the skip
+shows and can be cleared; the updates page hides skipped updates by default),
+and a row "Skipped in Home Assistant" under "Integrations and Core" on the
+Excluded page and in the AI report, listed first like the other special rows,
+without an undo in HAGHS. `score_deductions` has no `core_lag` entry then and
+`rec_core_lag` stays false. Once a newer version than the skipped one is
+offered, Core lag counts again. Each skipped version stays without points until
+a newer one is offered, so skipping every release keeps Core lag off for good;
+the note stays visible. An ignore label or pattern wins: then only
+`rec_core_lag_ignored` and its row are set. Upgrade note: the application score
+rises by up to 20 points (the total by up to 12) while the offered Core version
+is skipped and Core is 3 or more months behind.
+Files changed: `custom_components/haghs/coordinator.py`,
+`custom_components/haghs/const.py`, `custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/export.py`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/panel/frontend/view-model.js`,
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
+`script/docs_attributes.py`, `docs/attributes.md`, `docs/scoring.md`,
+`docs/configuration.md`, `docs/panel.md`, `tests/factories.py`,
+`tests/fixtures/panel/{clean,critical,mixed,sketch}.json`,
+`tests/fixtures/panel/schema/snapshot.schema.json`,
+`tests/fixtures/panel/schema/export/report.schema.json`,
+`tests/js/displays.test.mjs`, `tests/test_core_lag_skipped.py` (new),
+`tests/test_core_lag_skipped_panel.py` (new),
+`tests/js/core-lag-skipped.test.mjs` (new), `CHANGELOG.md`.
+
+### Panel settings: typing, errors and the gear note
+
+Text typed while a save is running stays in its field when the save ends
+(without "saved" until it is saved itself); an error of a save that did not go through (a failed command, a failure on the
+page) goes away with the next successful save; `haghs/options/set` names the
+field when only one item of a list is refused instead of `base`; the note at
+the top names the gear only for a loaded entry; the extra "Current value: …
+(not in the list)" entry of a choice cannot be picked and is never sent.
+Saved values, scores and the options form stay as they are.
+Files changed: `custom_components/haghs/panel/options_api.py`,
+`custom_components/haghs/panel/frontend/pages/settings.js`, `docs/panel.md`,
+`tests/test_panel_q6_options.py` (new),
+`tests/js/panel-q6-settings.test.mjs` (new),
+`tests/js/panel-q6-settings-review.test.mjs` (new),
+`tests/js/panel-q6-settings-settle.test.mjs` (new),
+`tests/js/panel-q6-settings-settle-table.test.mjs` (new), `CHANGELOG.md`.
+
+### Panel: menus, dialogs and the (i) notes
+
+Panel only; scores, attributes, counted entities and rights stay as they
+are, and no command is added. The zombie row's **More ▾** menu no longer
+repeats Disable, which is a button on the row; a row with nothing to delete
+has no "More". **Disable instead** in the delete dialog opens the panel's own
+Disable dialog (preview with the gain, confirmation, action-log entry)
+instead of Home Assistant's entity settings. While the panel does not offer
+Disable (no button on the row), "More" keeps Disable, and both open Home
+Assistant's entity settings as before; when the panel's Disable has no
+preview to confirm, an error dialog says why instead of nothing. A Core update gets its own tick,
+"I understand that Home Assistant restarts", as a delete has one: Install
+stays off until it is ticked (the server still asks for the Core token). The
+install progress counts from the server's answer (Home Assistant started the
+install), so a very fast update no longer stays on "Installing…"; after
+"Installed" the dialog refreshes once and stops following, and an install
+that ended shows "Result unknown" only when the new version did not show
+within a minute. New building block (i): a short line with a button that
+opens the long explanation (on hover with a mouse, by tap on a phone or
+tablet, by click everywhere, by keyboard focus; Escape, a second click
+or a tap beside it closes it, scrolling the page does not; an opened note stays open while the page updates, not after
+leaving the page), used for
+how the gains of "What helps most" are computed and for the hint on the
+Zombies page. A tab change starts the new page at the top (top tabs, the
+bottom bar on a phone, Export and the browser's back and forward), while an
+update of the same page keeps the place.
+Files changed: `custom_components/haghs/panel/frontend/info.js` (new),
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/pages/zombies.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`,
+`tests/js/panel-q2-menus-dialogs.test.mjs` (new),
+`tests/js/panel-q2-info.test.mjs` (new),
+`tests/js/panel-q2-review.test.mjs` (new),
+`tests/js/panel-q2-round2.test.mjs` (new),
+`tests/js/panel-q2-round3.test.mjs` (new),
+`tests/js/panel-q2-scroll.test.mjs` (new),
+`tests/js/panel-q2-fallback.test.mjs` (new),
+`tests/js/panel-q2-touch-scroll.test.mjs` (new),
+`tests/js/panel-q2-fixtures.mjs` (new, shared test scaffolding),
+`docs/panel.md`, `CHANGELOG.md`.
+
+### Panel export: Copy on iPhone and in the companion app, Back, CSV rows
+
+Scores, attributes, the report format and rights stay as they are. Without
+the clipboard API (Home Assistant over plain HTTP, the companion app's web
+view) Copy now focuses a hidden read-only field (16px, so iOS does not zoom),
+selects its whole text with `setSelectionRange` and copies, then tries a
+Range selection if the browser refuses; focus and scroll position come back.
+If both fail, the card shows the whole file in a text field with
+**Select all** to copy it by hand; redraws leave that field in place, so its
+scroll position and selection stay. **Back** on the export page leads to the
+page it was opened from, the same step as the browser's or the app's back
+button. The CSV preview hint says "rows" and counts rows (a name with a line
+break is one row, as in a spreadsheet); the report's still says "lines". The
+docs say that the fixed English words of the report body are machine format.
+Files changed: `custom_components/haghs/panel/frontend/pages/export.js`,
+`custom_components/haghs/panel/frontend/pages/export-model.js`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/router.js`,
+`custom_components/haghs/panel/frontend/dom.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/*.json`,
+`tests/js/panel-q7-copy.test.mjs` (new), `tests/js/panel-q7-page.test.mjs`
+(new), `tests/js/panel-q7-keep.test.mjs` (new),
+`tests/js/panel-q2-fixtures.mjs`, `tests/js/panel-q2-round2.test.mjs`, `docs/panel.md`,
+`CHANGELOG.md`.
+
+### Panel: lists in the overview, integration names
+
+Display only; scores, counts, attributes and rights stay as they are. Rows
+and notes of the overview with a list behind them open it in place, as the
+Pro card does: failed integration entries with their state, Home
+Assistant's reason (read again after each sensor update) and a link to the
+entry (never to an entry you ignored), repairs, counted updates with
+their versions, overdue sensors, dead and empty devices and entities without
+a unique ID. The advisor card adds a note while conditional ignore labels are
+active and one line with database size, recorder days, entity filter and the
+Config-Audit bonus; the banner of an incomplete calculation names the pillar.
+Integration groups on the Zombies page (and the biggest group on the overview)
+show the integration's name instead of its domain, groups of equal size
+ordered by that name; an unmeasured database size reads "Database size not
+measured"; without a search the first
+group shown is always open; a disabled device row never says "0 entities";
+the search on the Excluded page also finds a row by the integration name the
+Zombies page shows.
+Files changed: `custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/integration-names.js` (new),
+`custom_components/haghs/panel/frontend/list-filter.js`,
+`custom_components/haghs/panel/frontend/overview-lists.js` (new),
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/pages/zombies.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/js/panel-q4*.test.mjs` (new, among them `tests/js/panel-q4-rebase.test.mjs`),
+`docs/panel.md`, `CHANGELOG.md`.
+
+### Panel history: load debounced, a chart per range, moves by day
+
+Scores, attributes and the history format stay as they are; only what the
+history records and how the History page draws it change. A move caused only by
+CPU, RAM or I/O is recorded once the same value held for longer than 10 minutes
+(a new value starts the wait again, a flip back records nothing, a restart drops
+a waiting one; a load score that keeps changing is recorded after one hour away
+from the last point; a move no source explains while only the hardware pillar
+moved, a load flicker below the shown rounding, waits the same), so a busy host no longer fills
+the 500 moves in hours; everything else is recorded at once. An Ignore or Disable
+counts from when its result was written (one written while a calculation is
+running can already mark that calculation's move; the coordinator now notes when
+its cycle started, the action log when it wrote a result, in memory only), marks
+only the move it explains and marks nothing more once a complete calculation
+that started after it has ended, and a rise because Home
+Assistant or an integration disabled a device is a normal move instead of "rise
+by excluding". The page has 24 h, 7 d, 30 d and 1 y (daily band and end-of-day
+line for 30 d and 1 y), starts a short history at its first point ("History
+since", under the point when the history is younger than an hour), keeps at
+least three lines on the score axis, marks only panel actions and restarts,
+always draws the 100 line, shows
+the year across a year boundary, has no glow, jumps from a point to its list
+entry (also by keyboard), groups the moves by day (#290) and titles a move
+without reasons "Score changed".
+Files changed: `custom_components/haghs/panel/history.py`,
+`custom_components/haghs/coordinator.py`,
+`custom_components/haghs/panel/actions.py`,
+`custom_components/haghs/panel/frontend/history-chart.js` (new),
+`custom_components/haghs/panel/frontend/history-model.js`,
+`custom_components/haghs/panel/frontend/pages/history.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`docs/panel.md`, `CHANGELOG.md`, `tests/test_panel_q5_history.py` (new),
+`tests/test_panel_q5_history_r1.py` (new), `tests/js/panel-q5-history.test.mjs` (new),
+`tests/js/panel-q5-history-r1.test.mjs` (new),
+`tests/test_panel_q5_history_r2.py` (new), `tests/js/panel-q5-history-r2.test.mjs` (new),
+`tests/test_panel_q5_history_r3.py` (new), `tests/test_panel_q5_history_r4.py` (new).
+
+### Panel: select several zombies or exclusions
+
+The Zombies and Excluded lists get a Select mode: checkboxes, a bar with the
+count and the bulk actions, "select all" for exactly the rows the search and
+filter match (also in closed groups), at most 100 per run and 25 for Delete.
+Zombies: Ignore, Disable and Delete entities; Excluded: Undo for rows of one
+entity. One dialog per run lists what changes and what is skipped; Ignore and
+Disable show the gain of the whole selection from the score formula, Undo the
+integrations Home Assistant reloads, the bulk delete the single delete's
+message without a gain. The run checks each entity again right before it
+changes it, shows its progress, can stop after the entity in hand and ends
+with the new score and "Undo these" for Ignore and Disable. Each entity gets
+its own action-log entry with the run's `bulk_id`, HAGHS calculates once per
+run, and the action log keeps the last 2000 entries instead of 500. Devices
+are still deleted one at a time. New admin-only WebSocket commands
+`haghs/action/bulk_preview` and `haghs/action/bulk` (a subscription, with a
+`run_id` per confirmed run: the same run never starts twice);
+snapshot `actions_enabled.bulk`. The History chart draws one tick per bulk
+run ("Disabled 4 zombies · Dec 12, 14:02") instead of one per entity.
+Scoring, counting and sensor attributes stay as they are.
+Files changed: `custom_components/haghs/panel/actions.py`,
+`custom_components/haghs/panel/actions_api.py`,
+`custom_components/haghs/panel/actions_bulk.py` (new),
+`custom_components/haghs/panel/api.py`,
+`custom_components/haghs/panel/history.py`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/frontend/bulk-dialog.js` (new),
+`custom_components/haghs/panel/frontend/bulk-page.js` (new),
+`custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/history-chart.js`,
+`custom_components/haghs/panel/frontend/history-model.js`,
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
+`custom_components/haghs/panel/frontend/pages/zombies.js`,
+`custom_components/haghs/panel/frontend/row-actions-bulk.js` (new),
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
+`custom_components/haghs/panel/frontend/row-hooks.js`,
+`custom_components/haghs/panel/frontend/selection.js` (new),
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/fixtures/panel/` (schemas and regenerated snapshots),
+`tests/test_panel_actions.py`, `tests/test_panel_actions_api.py`,
+`tests/test_panel_api.py`, `tests/test_panel_shell.py`,
+`tests/test_panel_q8_bulk.py` (new), `tests/test_panel_q8_support.py` (new),
+`tests/js/panel-q8-bulk.test.mjs` (new), `tests/js/panel-q8-fixtures.mjs` (new),
+`tests/js/panel-q8-history.test.mjs` (new), `tests/test_panel_q8_review.py` (new),
+`tests/js/panel-q8-review.test.mjs` (new),
+`docs/panel.md`, `CHANGELOG.md`.
+
+### Zombie detection by state
+
+**Score change:** which states make a zombie now depends on the domain instead
+of a fixed list of 22 domains. `unavailable` counts in every domain except
+automations, scripts, scenes, `person`, `zone`, `sun`, the helpers
+(`input_*`, `counter`, `timer`, `schedule`), groups, the Assist services
+(`conversation`, `ai_task`, `stt`, `tts`, `wake_word`) and `update`;
+`unknown` counts only in device domains that always report a state once
+connected (`alarm_control_panel`, `climate`, `cover`, `device_tracker`, `fan`,
+`humidifier`, `lawn_mower`, `light`, `lock`, `media_player`, `remote`, `siren`,
+`switch`, `vacuum`, `valve`, `water_heater`). Example: an unknown sensor no
+longer counts; an unavailable event entity now counts. The zombie share is
+taken of every entity outside the excluded domains, so `zombie_count`, the
+zombie points, `zombie_entities` and the other zombie attributes, the
+unregistered list, the panel's zombie and Excluded lists and the actions'
+"would count" follow the new rule; ignore labels set only for unknown sensors,
+selects or numbers are no longer needed. The Excluded list therefore also
+shows what you disabled or ignored in the newly counted domains (for example
+buttons or event entities). On the measured instance the result stayed the
+same (2 zombies, 2 points). Dead devices keep their 22 domains
+(`DEAD_DEVICE_DOMAINS`). The panel's "Delete device" still needs every enabled
+entity of the device to be a zombie, so a dead device that also has an
+`unknown` sensor (no zombie any more) is no longer offered there; delete it on
+Home Assistant's device page. The export note and the grace-period help in
+the options name the new rule.
+Files changed: `custom_components/haghs/coordinator.py`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/actions_api.py`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`script/docs_attributes.py`,
+`README.md` (two sentences), `docs/attributes.md`, `docs/scoring.md`, `docs/configuration.md`,
+`docs/faq.md`, `tests/test_zombie_by_state.py` (new),
+`tests/test_zombie_by_state_panel.py` (new),
+`tests/test_zombie_by_state_measurement.py` (new),
+`tests/test_zombie_by_state_removal.py` (new),
+`tests/fixtures/panel/report-sample*.md` (regenerated), `tests/test_zombies.py`,
+`tests/test_zombie_reasons.py`, `tests/test_zombie_reasons_recorder.py`,
+`tests/test_panel_actions_api.py`, `CHANGELOG.md`.
+
+### Panel: sort the zombies (#290)
+
+The Zombies page gets two choices next to the grouping: the group order, by
+size (the default, as before) or by name (the name shown, case-insensitive),
+for the integration, device and area groupings, and the row sort, Name A to Z
+(the default and the order so far), Since, newest first, or Since, oldest
+first, inside each group and in the list without groups (zombies without a
+since time last, equal times by name); the browser remembers both, and "select
+all" takes the first 100 in the order shown. Panel only; scoring, counting and
+sensor attributes stay as they are.
+Files changed: `custom_components/haghs/panel/frontend/zombie-sort.js` (new),
+`custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/pages/zombies.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/js/panel-q4b-sort.test.mjs` (new), `tests/js/panel-q4b-group-order.test.mjs` (new),
+`tests/js/panel-q4b-fixtures.mjs` (new), `tests/js/panel-q4b-layout.test.mjs` (new),
+`docs/panel.md`, `CHANGELOG.md`.
+
+### Panel: lists of repairs, updates and dead or empty devices
+
+Three panel pages without a tab, reached from the overview and at their own
+address (`/haghs/repairs`, `/haghs/updates`, `/haghs/devices`), each with
+**Back** like the export page. **Repairs:** every counted repair with its
+title and integration as Home Assistant's repairs page shows them and its
+severity; Home Assistant has no address for a single repair, so each row
+opens the repairs page. **Updates:** the counted pending updates with their
+versions; with more than one, each row has **Install…**, the same dialog and
+command as the single Install on the overview (preview, backup choice,
+progress), and only one install at a time: while the dialog is open or Home
+Assistant reports an install running, the other buttons wait and say why.
+**Devices:** dead devices and devices without entities, each name linked to
+the device in Home Assistant, with its area. "What helps most" links to the
+repairs and updates lists next to Home Assistant's page; the advisor's
+repairs and updates rows and the notes on dead and empty devices open the
+lists while a snapshot is there. The snapshot gains `repairs`, `devices` and
+`installable` per update (lists capped as the sensor caps them, with full
+counts). Read-only apart from the existing install; no new command or right;
+scoring, counting and sensor attributes stay as they are.
+Files changed: `custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/issue-titles.js` (new),
+`custom_components/haghs/panel/frontend/list-pages.js` (new),
+`custom_components/haghs/panel/frontend/pages/devices.js` (new),
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/pages/repairs.js` (new),
+`custom_components/haghs/panel/frontend/pages/updates.js` (new),
+`custom_components/haghs/panel/frontend/router.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/fixtures/panel/` (snapshot schema and regenerated snapshots),
+`tests/js/shell-pages.test.mjs`, `tests/js/shell-router.test.mjs` (the route lists),
+`tests/test_panel_q4c_snapshot.py` (new), `tests/js/panel-q4c-fixtures.mjs` (new),
+`tests/js/panel-q4c-pages.test.mjs` (new), `tests/js/panel-q4c-install.test.mjs` (new),
+`tests/js/panel-q4c-overview.test.mjs` (new),
+`tests/js/panel-q4c-errors.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
+
+### Texts and look: singular and plural, "already earned", contrast
+
+The recommendations (the `recommendations` attribute your dashboards show) say
+"1 update pending" and "2 updates pending" instead of "update(s)", in English,
+German and Brazilian Portuguese, for updates, zombies, integration entries,
+repairs, dead and empty devices and stale reporting; the stale threshold reads
+"24 h". Each counted text has a second key `<key>_one` that HAGHS picks for
+exactly 1 (Japanese uses one text). The panel: "// already earned" with the
+chip "earned" (German "// bereits erreicht", "erreicht"), the chip fits its
+text on phones, "Recommendations" instead of "Sensor text", "saved" without
+the check mark, the advisor card says when it has no notes, German dialog
+titles quote names with „…“. The status word "Needs attention" and white text
+on the primary dialog buttons reach WCAG AA (amber 700 #b45309 for the word in
+the light theme, emerald 700 #047857 for the buttons). On phones the settings
+section chips fade out at the right edge while more follow. The options form
+description and the help of "Show HAGHS in the sidebar" are translated into
+Japanese and Brazilian Portuguese. Scores, counted entities, `rec_*` flags and
+the other attributes stay as they are.
+
+**Breaking for templates that match a recommendation by its emoji:** the
+recommendations carry no emoji any more, in every language ("📦 Maintenance: 1
+update pending." is now "Maintenance: 1 update pending."). A new attribute
+`recommendation_keys` lists the template key of each line, in the same order
+(for example `["rec_updates_pending", "rec_zombies"]`; a counted line names its
+key without `_one`, the healthy line is `rec_all_clear`, the calculation notices
+`rec_pillar_fallback` and `rec_update_failed`); it is not recorded in the
+history. The Lite dashboard card hides the lines it already shows as a
+linked status line by this key instead of by the emoji, finds the healthy case by
+`rec_all_clear`, shows no emoji of its own and says "1 update" / "2 updates"
+instead of "update(s)"; with an older HAGHS without the attribute it shows
+every line. **Copy the card again:** a card copied from v2.5 or older shows
+the linked lines twice and no longer says "System healthy".
+Files changed: `custom_components/haghs/const.py`,
+`custom_components/haghs/coordinator.py`, `custom_components/haghs/sensor.py`,
+`custom_components/haghs/panel/frontend/dialogs.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
+`custom_components/haghs/panel/frontend/styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`script/docs_attributes.py`, `docs/attributes.md` (generated), `docs/panel.md`,
+`docs/faq.md`, `docs/cards.md`, `docs/cards/lite.yaml`,
+`README.md` (one example), `tests/test_q9_texts.py` (new),
+`tests/test_q9_recommendation_keys.py` (new), `tests/js/panel-q9.test.mjs` (new),
+`tests/js/panel-q9-fixtures.mjs` (new, the overview's test document and context, shared
+with `tests/js/panel-q4-lists.test.mjs`),
+existing tests and pinned data with the new wording, the new attribute and the
+key filter of the cards (`tests/js/displays.test.mjs`, `tests/js/shell-pages.test.mjs`,
+`tests/test_backup_health_cards.py`, `tests/test_backup_health_v26.py`,
+`tests/test_backup_health_v26_cards.py`, `tests/test_cards_v14_rendering.py`,
+`tests/test_config_audit_keep_days.py`, `tests/test_coordinator_resilience.py`,
+`tests/test_core_lag_ignore_v26.py`, `tests/test_core_lag_skipped.py`,
+`tests/test_cpu_ram_source_cards.py`, `tests/test_cpu_ram_source_cards_line.py`,
+`tests/test_cpu_ram_source_unchanged.py`, `tests/test_de_translations.py`,
+`tests/test_dead_devices.py`, `tests/test_empty_devices.py`,
+`tests/test_informational_isolation.py`, `tests/test_integration_entries_wording.py`,
+`tests/test_lite_card_no_duplicate_notices.py`, `tests/test_pillar_fallback_cards.py`,
+`tests/test_pillar_fallback_visibility.py`, `tests/test_recommendations_i18n.py`,
+`tests/test_recorder_attribute_size.py`, `tests/test_score_deductions_unchanged.py`,
+`tests/test_score_explainability.py`, `tests/test_score_state_class.py`,
+`tests/test_stale_entities.py`, `tests/test_update_grace_restart_pins.py`,
+`tests/test_zombie_reasons.py`, `tests/test_zombie_since.py`,
+`tests/data/cpu_ram_source_dev.json`, `tests/data/recorder_attribute_size_dev.json`,
+`tests/data/score_deductions_dev.json`, `tests/data/update_grace_dev.json`,
+`tests/fixtures/panel/{clean,critical,mixed,sketch}.json`), `CHANGELOG.md`.
+
+### One dashboard card: the Lite card links into the HAGHS panel
+
+The Pro card is removed: `docs/cards/pro.yaml` and its screenshot are gone, and
+the README and the docs describe only the Lite card. Upgrade note: if you copied
+the Pro card into a dashboard, it keeps working as it is, but it is no longer
+maintained. The Lite card (now v1.5) still shows little, and its links lead into
+the HAGHS panel instead of Home Assistant's settings pages: a fixed "Open HAGHS"
+link above the scores, shown also when everything is healthy, and each status
+line to its panel page: zombies to `/haghs/zombies`, updates to
+`/haghs/updates`, repairs to `/haghs/repairs`, dead and empty devices to
+`/haghs/devices`, integration entries and backup to the overview (`/haghs`);
+the recorder tips keep their link to the recorder docs.
+**Copy the card again** to get the new links; the v1.5 card needs HAGHS v2.6.0
+or newer (with an older HAGHS it shows every recommendation line and no "System
+healthy"). The panel is for administrators
+only: on a dashboard for other users, show the card only to administrators with
+Home Assistant's "User" condition (see `docs/cards.md`). Scores and attributes
+stay as they are.
+Files changed: `docs/cards/lite.yaml`, `docs/cards/pro.yaml` (deleted),
+`docs/images/dashboard-pro.png` (deleted), `docs/images/dashboard-lite.png` (new
+screenshot of v1.5), `docs/cards.md`, `docs/panel.md`,
+`docs/faq.md`, `docs/attributes.md` (prose), `README.md`, `CONTRIBUTING.md`,
+`custom_components/haghs/panel/frontend/overview-lists.js` and
+`custom_components/haghs/panel/frontend/pages/overview.js` (comments only),
+`tests/test_q9_lite_panel_links.py` (new), `tests/test_pro_card_titles.py` and
+`tests/test_cards_recorder_line.py` (deleted, Pro card only), the card tests
+without their Pro cases and with the panel links (`tests/test_backup_health_cards.py`,
+`tests/test_backup_health_v26_cards.py`, `tests/test_cards_psi_components.py`,
+`tests/test_cards_readable_lists.py`, `tests/test_cards_v14_rendering.py`,
+`tests/test_config_audit_keep_days_cards.py`, `tests/test_core_lag_ignore_v26.py`,
+`tests/test_core_lag_skipped.py`, `tests/test_cpu_ram_source_cards.py`,
+`tests/test_cpu_ram_source_cards_line.py`, `tests/test_docs_layout.py`,
+`tests/test_lite_card_no_duplicate_notices.py`, `tests/test_pillar_fallback_cards.py`,
+`tests/test_q9_recommendation_keys.py`), `CHANGELOG.md`.
+
+### Release v2.6.0b2
+
+Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with
+upgrade notes in `docs/changelog.md`; the heading of this section names both
+betas.
+Files changed: `docs/changelog.md`, `CHANGELOG.md`.
+
 ### Global score without a lost point
 
 **Behaviour change:** the global score is now computed as
@@ -421,515 +969,6 @@ Files changed: `custom_components/haghs/strings.json`,
 `custom_components/haghs/translations/pt-BR.json`, `docs/panel.md`,
 `docs/configuration.md`, `CHANGELOG.md`.
 
-### One README section for a lead feature
-
-`CONTRIBUTING.md` "Where things go" allows one exception at a time: on the
-maintainer's explicit request, one lead feature may have its own README
-section with, besides the short-section notice, one intro sentence, at most
-three images, a short list, a short safety note and the link to its docs page,
-within the length budget; every other new feature keeps one to three sentences
-and a link. The current one is "The HAGHS panel"; the exception is checked in
-review. No change to code, score or `docs/` pages.
-Files changed: `CONTRIBUTING.md`, `CHANGELOG.md`.
-
-### Panel: a zombie icon and the HAGHS logo in the sidebar
-
-Looks only; scores, attributes and rights stay as they are. The ghost on the
-Zombies tab and on the zombie row of "What helps most" was too close to
-Spook's; it is now a zombie head of its own (stitched forehead, drooping lid,
-round eye, a row of teeth), filled like the other tab icons and drawn with the
-even-odd rule for its cut-outs. The sidebar item shows the HAGHS logo (the
-squircle with the ECG line, in one colour) instead of `mdi:heart-pulse`: like
-HACS, HAGHS ships its own icon set `haghs` (`iconset.js`), which Home
-Assistant loads on every page once the panel is set up; the module only adds
-`haghs:logo` to `window.customIcons` and does nothing else. Without the
-frontend's module list (a stripped setup) the sidebar keeps
-`mdi:heart-pulse`. The three panel images of the README and the panel gallery
-are taken again.
-Files changed: `custom_components/haghs/panel/__init__.py`,
-`custom_components/haghs/panel/frontend/iconset.js` (new),
-`custom_components/haghs/panel/frontend/dom.js`,
-`custom_components/haghs/panel/frontend/router.js`,
-`custom_components/haghs/panel/frontend/pages/overview.js`,
-`tests/js/shell-router.test.mjs`, `tests/js/panel-icons.test.mjs` (new),
-`tests/test_panel_iconset.py` (new), `docs/panel.md`,
-`docs/images/panel-overview-dark.png`, `docs/images/panel-zombies.png`,
-`docs/images/panel-phone.png`, `CHANGELOG.md`.
-
-### Panel: the "More" menu on the last rows, search in Excluded (#290)
-
-Panel only; scores, counts, attributes and options stay as they are. The
-"More" menu of a zombie row was cut off at the bottom edge of the card on the
-last rows. It now sits in front of the card next to its button and opens
-upward when there is not enough room below (on a phone: above the bottom tab
-bar); scrolling (also inside Home Assistant's own scroll area, by keys or the
-scrollbar) or resizing closes it. The Excluded page gets a search field
-like the Zombies page: it finds rows by name, entity ID, device or
-integration among all rows of the snapshot, not only the 100 shown, together
-with the chosen filter; the filter counts stay complete, "Show more" pages
-through the hits, and an empty result says so (above the snapshot's limit:
-that the search covers only the rows listed). A click into the field keeps
-the caret where it lands. For the search every
-exclusion row of the snapshot (`haghs/panel/snapshot`) now carries
-`device_name` and `integration` (the domain), the fields the zombie rows
-already have; the row of a disabled device names every integration of its
-entities, separated by spaces.
-Files changed: `custom_components/haghs/panel/snapshot.py`,
-`custom_components/haghs/panel/frontend/list-filter.js` (new),
-`custom_components/haghs/panel/frontend/displays.js`,
-`custom_components/haghs/panel/frontend/displays-styles.js`,
-`custom_components/haghs/panel/frontend/pages/excluded.js`,
-`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
-`custom_components/haghs/panel/frontend/texts.js`,
-`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
-`tests/fixtures/panel/schema/snapshot.schema.json`,
-`tests/fixtures/panel/exclusions-all-kinds.json`,
-`tests/js/panel-290-search.test.mjs` (new), `tests/js/panel-290-menu.test.mjs` (new),
-`tests/js/panel-290-review-search.test.mjs` (new),
-`tests/js/panel-290-review-menu.test.mjs` (new),
-`tests/test_panel_290_search_fields.py` (new),
-`tests/test_panel_290_device_integrations.py` (new), `docs/panel.md`, `CHANGELOG.md`.
-
-### Panel actions: rollback, undo matching, delete guards, awaited refresh
-
-Scores and what counts stay as they are. A failed Ignore takes back what it
-wrote (the label on the entity, and `haghs_ignore` if it created it and
-nothing else, no entity, device, area or HAGHS option, uses it; a failed
-rollback logs a WARNING, the action log keeps the original failure); an Undo is linked only to the Ignore of the same
-label; Delete refuses a zombie ignored since the calculation (`not_a_zombie`)
-and an incomplete calculation (`incomplete`); after an action the dialog
-waits for the new snapshot (at most 15 seconds) and says when it could not
-be read, also when the entry was reloading. The Excluded
-list's "set in HAGHS" mark ends only with the Undo of the same label.
-Files changed: `custom_components/haghs/panel/actions.py`,
-`custom_components/haghs/panel/actions_api.py`,
-`custom_components/haghs/panel/actions_irreversible.py`,
-`custom_components/haghs/panel/frontend/ws.js`,
-`custom_components/haghs/panel/frontend/row-actions.js`,
-`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
-`custom_components/haghs/panel/frontend/texts.js`,
-`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
-`tests/test_panel_q3.py` (new), `tests/test_panel_q3_review.py` (new),
-`tests/test_panel_q3_round2.py` (new), `tests/js/panel-q3.test.mjs` (new),
-`tests/js/panel-q3-review.test.mjs` (new), `tests/js/panel-q3-round2.test.mjs` (new),
-`docs/panel.md`, `CHANGELOG.md`.
-
-### Core lag ignores a skipped Core version
-
-**Behaviour change:** a Core version you skip in Home Assistant (**Skip** on
-the Core update, which sets the update entity's `skipped_version` to its
-`latest_version`) no longer costs the 20 Core lag points; until now only the
-pending-update count left a skipped update out. So the points do not vanish
-silently, a Core 3 or more months behind such a version is shown without points
-like an ignored one (#256): the new flag `rec_core_lag_skipped`, the
-recommendation "Core version is ≥3 months old; the update to {version} is
-skipped (no points until a newer version is offered)" in both cards' Advisor, a
-note in the HAGHS panel that opens the Core update's dialog (where the skip
-shows and can be cleared; the updates page hides skipped updates by default),
-and a row "Skipped in Home Assistant" under "Integrations and Core" on the
-Excluded page and in the AI report, listed first like the other special rows,
-without an undo in HAGHS. `score_deductions` has no `core_lag` entry then and
-`rec_core_lag` stays false. Once a newer version than the skipped one is
-offered, Core lag counts again. Each skipped version stays without points until
-a newer one is offered, so skipping every release keeps Core lag off for good;
-the note stays visible. An ignore label or pattern wins: then only
-`rec_core_lag_ignored` and its row are set. Upgrade note: the application score
-rises by up to 20 points (the total by up to 12) while the offered Core version
-is skipped and Core is 3 or more months behind.
-Files changed: `custom_components/haghs/coordinator.py`,
-`custom_components/haghs/const.py`, `custom_components/haghs/strings.json`,
-`custom_components/haghs/translations/*.json`,
-`custom_components/haghs/panel/snapshot.py`,
-`custom_components/haghs/panel/export.py`,
-`custom_components/haghs/panel/frontend/haghs-panel.js`,
-`custom_components/haghs/panel/frontend/displays.js`,
-`custom_components/haghs/panel/frontend/texts.js`,
-`custom_components/haghs/panel/frontend/view-model.js`,
-`custom_components/haghs/panel/frontend/pages/overview.js`,
-`custom_components/haghs/panel/frontend/pages/excluded.js`,
-`script/docs_attributes.py`, `docs/attributes.md`, `docs/scoring.md`,
-`docs/configuration.md`, `docs/panel.md`, `tests/factories.py`,
-`tests/fixtures/panel/{clean,critical,mixed,sketch}.json`,
-`tests/fixtures/panel/schema/snapshot.schema.json`,
-`tests/fixtures/panel/schema/export/report.schema.json`,
-`tests/js/displays.test.mjs`, `tests/test_core_lag_skipped.py` (new),
-`tests/test_core_lag_skipped_panel.py` (new),
-`tests/js/core-lag-skipped.test.mjs` (new), `CHANGELOG.md`.
-
-### Panel settings: typing, errors and the gear note
-
-Text typed while a save is running stays in its field when the save ends
-(without "saved" until it is saved itself); an error of a save that did not go through (a failed command, a failure on the
-page) goes away with the next successful save; `haghs/options/set` names the
-field when only one item of a list is refused instead of `base`; the note at
-the top names the gear only for a loaded entry; the extra "Current value: …
-(not in the list)" entry of a choice cannot be picked and is never sent.
-Saved values, scores and the options form stay as they are.
-Files changed: `custom_components/haghs/panel/options_api.py`,
-`custom_components/haghs/panel/frontend/pages/settings.js`, `docs/panel.md`,
-`tests/test_panel_q6_options.py` (new),
-`tests/js/panel-q6-settings.test.mjs` (new),
-`tests/js/panel-q6-settings-review.test.mjs` (new),
-`tests/js/panel-q6-settings-settle.test.mjs` (new),
-`tests/js/panel-q6-settings-settle-table.test.mjs` (new), `CHANGELOG.md`.
-
-### Panel: menus, dialogs and the (i) notes
-
-Panel only; scores, attributes, counted entities and rights stay as they
-are, and no command is added. The zombie row's **More ▾** menu no longer
-repeats Disable, which is a button on the row; a row with nothing to delete
-has no "More". **Disable instead** in the delete dialog opens the panel's own
-Disable dialog (preview with the gain, confirmation, action-log entry)
-instead of Home Assistant's entity settings. While the panel does not offer
-Disable (no button on the row), "More" keeps Disable, and both open Home
-Assistant's entity settings as before; when the panel's Disable has no
-preview to confirm, an error dialog says why instead of nothing. A Core update gets its own tick,
-"I understand that Home Assistant restarts", as a delete has one: Install
-stays off until it is ticked (the server still asks for the Core token). The
-install progress counts from the server's answer (Home Assistant started the
-install), so a very fast update no longer stays on "Installing…"; after
-"Installed" the dialog refreshes once and stops following, and an install
-that ended shows "Result unknown" only when the new version did not show
-within a minute. New building block (i): a short line with a button that
-opens the long explanation (on hover with a mouse, by tap on a phone or
-tablet, by click everywhere, by keyboard focus; Escape, a second click
-or a tap beside it closes it, scrolling the page does not; an opened note stays open while the page updates, not after
-leaving the page), used for
-how the gains of "What helps most" are computed and for the hint on the
-Zombies page. A tab change starts the new page at the top (top tabs, the
-bottom bar on a phone, Export and the browser's back and forward), while an
-update of the same page keeps the place.
-Files changed: `custom_components/haghs/panel/frontend/info.js` (new),
-`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
-`custom_components/haghs/panel/frontend/haghs-panel.js`,
-`custom_components/haghs/panel/frontend/pages/overview.js`,
-`custom_components/haghs/panel/frontend/pages/zombies.js`,
-`custom_components/haghs/panel/frontend/texts.js`,
-`custom_components/haghs/strings.json`,
-`custom_components/haghs/translations/*.json`,
-`tests/js/panel-q2-menus-dialogs.test.mjs` (new),
-`tests/js/panel-q2-info.test.mjs` (new),
-`tests/js/panel-q2-review.test.mjs` (new),
-`tests/js/panel-q2-round2.test.mjs` (new),
-`tests/js/panel-q2-round3.test.mjs` (new),
-`tests/js/panel-q2-scroll.test.mjs` (new),
-`tests/js/panel-q2-fallback.test.mjs` (new),
-`tests/js/panel-q2-touch-scroll.test.mjs` (new),
-`tests/js/panel-q2-fixtures.mjs` (new, shared test scaffolding),
-`docs/panel.md`, `CHANGELOG.md`.
-
-### Panel export: Copy on iPhone and in the companion app, Back, CSV rows
-
-Scores, attributes, the report format and rights stay as they are. Without
-the clipboard API (Home Assistant over plain HTTP, the companion app's web
-view) Copy now focuses a hidden read-only field (16px, so iOS does not zoom),
-selects its whole text with `setSelectionRange` and copies, then tries a
-Range selection if the browser refuses; focus and scroll position come back.
-If both fail, the card shows the whole file in a text field with
-**Select all** to copy it by hand; redraws leave that field in place, so its
-scroll position and selection stay. **Back** on the export page leads to the
-page it was opened from, the same step as the browser's or the app's back
-button. The CSV preview hint says "rows" and counts rows (a name with a line
-break is one row, as in a spreadsheet); the report's still says "lines". The
-docs say that the fixed English words of the report body are machine format.
-Files changed: `custom_components/haghs/panel/frontend/pages/export.js`,
-`custom_components/haghs/panel/frontend/pages/export-model.js`,
-`custom_components/haghs/panel/frontend/haghs-panel.js`,
-`custom_components/haghs/panel/frontend/router.js`,
-`custom_components/haghs/panel/frontend/dom.js`,
-`custom_components/haghs/panel/frontend/texts.js`,
-`custom_components/haghs/strings.json`,
-`custom_components/haghs/translations/*.json`,
-`tests/js/panel-q7-copy.test.mjs` (new), `tests/js/panel-q7-page.test.mjs`
-(new), `tests/js/panel-q7-keep.test.mjs` (new),
-`tests/js/panel-q2-fixtures.mjs`, `tests/js/panel-q2-round2.test.mjs`, `docs/panel.md`,
-`CHANGELOG.md`.
-
-### Panel: lists in the overview, integration names
-
-Display only; scores, counts, attributes and rights stay as they are. Rows
-and notes of the overview with a list behind them open it in place, as the
-Pro card does: failed integration entries with their state, Home
-Assistant's reason (read again after each sensor update) and a link to the
-entry (never to an entry you ignored), repairs, counted updates with
-their versions, overdue sensors, dead and empty devices and entities without
-a unique ID. The advisor card adds a note while conditional ignore labels are
-active and one line with database size, recorder days, entity filter and the
-Config-Audit bonus; the banner of an incomplete calculation names the pillar.
-Integration groups on the Zombies page (and the biggest group on the overview)
-show the integration's name instead of its domain, groups of equal size
-ordered by that name; an unmeasured database size reads "Database size not
-measured"; without a search the first
-group shown is always open; a disabled device row never says "0 entities";
-the search on the Excluded page also finds a row by the integration name the
-Zombies page shows.
-Files changed: `custom_components/haghs/panel/frontend/displays.js`,
-`custom_components/haghs/panel/frontend/displays-styles.js`,
-`custom_components/haghs/panel/frontend/integration-names.js` (new),
-`custom_components/haghs/panel/frontend/list-filter.js`,
-`custom_components/haghs/panel/frontend/overview-lists.js` (new),
-`custom_components/haghs/panel/frontend/pages/excluded.js`,
-`custom_components/haghs/panel/frontend/pages/overview.js`,
-`custom_components/haghs/panel/frontend/pages/zombies.js`,
-`custom_components/haghs/panel/frontend/texts.js`,
-`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
-`tests/js/panel-q4*.test.mjs` (new, among them `tests/js/panel-q4-rebase.test.mjs`),
-`docs/panel.md`, `CHANGELOG.md`.
-
-### Panel: select several zombies or exclusions
-
-The Zombies and Excluded lists get a Select mode: checkboxes, a bar with the
-count and the bulk actions, "select all" for exactly the rows the search and
-filter match (also in closed groups), at most 100 per run and 25 for Delete.
-Zombies: Ignore, Disable and Delete entities; Excluded: Undo for rows of one
-entity. One dialog per run lists what changes and what is skipped; Ignore and
-Disable show the gain of the whole selection from the score formula, Undo the
-integrations Home Assistant reloads, the bulk delete the single delete's
-message without a gain. The run checks each entity again right before it
-changes it, shows its progress, can stop after the entity in hand and ends
-with the new score and "Undo these" for Ignore and Disable. Each entity gets
-its own action-log entry with the run's `bulk_id`, HAGHS calculates once per
-run, and the action log keeps the last 2000 entries instead of 500. Devices
-are still deleted one at a time. New admin-only WebSocket commands
-`haghs/action/bulk_preview` and `haghs/action/bulk` (a subscription, with a
-`run_id` per confirmed run: the same run never starts twice);
-snapshot `actions_enabled.bulk`. The History chart draws one tick per bulk
-run ("Disabled 4 zombies · Dec 12, 14:02") instead of one per entity.
-Scoring, counting and sensor attributes stay as they are.
-Files changed: `custom_components/haghs/panel/actions.py`,
-`custom_components/haghs/panel/actions_api.py`,
-`custom_components/haghs/panel/actions_bulk.py` (new),
-`custom_components/haghs/panel/api.py`,
-`custom_components/haghs/panel/history.py`,
-`custom_components/haghs/panel/snapshot.py`,
-`custom_components/haghs/panel/frontend/bulk-dialog.js` (new),
-`custom_components/haghs/panel/frontend/bulk-page.js` (new),
-`custom_components/haghs/panel/frontend/displays.js`,
-`custom_components/haghs/panel/frontend/history-chart.js`,
-`custom_components/haghs/panel/frontend/history-model.js`,
-`custom_components/haghs/panel/frontend/pages/excluded.js`,
-`custom_components/haghs/panel/frontend/pages/zombies.js`,
-`custom_components/haghs/panel/frontend/row-actions-bulk.js` (new),
-`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
-`custom_components/haghs/panel/frontend/row-hooks.js`,
-`custom_components/haghs/panel/frontend/selection.js` (new),
-`custom_components/haghs/panel/frontend/texts.js`,
-`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
-`tests/fixtures/panel/` (schemas and regenerated snapshots),
-`tests/test_panel_actions.py`, `tests/test_panel_actions_api.py`,
-`tests/test_panel_api.py`, `tests/test_panel_shell.py`,
-`tests/test_panel_q8_bulk.py` (new), `tests/test_panel_q8_support.py` (new),
-`tests/js/panel-q8-bulk.test.mjs` (new), `tests/js/panel-q8-fixtures.mjs` (new),
-`tests/js/panel-q8-history.test.mjs` (new), `tests/test_panel_q8_review.py` (new),
-`tests/js/panel-q8-review.test.mjs` (new),
-`docs/panel.md`, `CHANGELOG.md`.
-
-### Zombie detection by state
-
-**Score change:** which states make a zombie now depends on the domain instead
-of a fixed list of 22 domains. `unavailable` counts in every domain except
-automations, scripts, scenes, `person`, `zone`, `sun`, the helpers
-(`input_*`, `counter`, `timer`, `schedule`), groups, the Assist services
-(`conversation`, `ai_task`, `stt`, `tts`, `wake_word`) and `update`;
-`unknown` counts only in device domains that always report a state once
-connected (`alarm_control_panel`, `climate`, `cover`, `device_tracker`, `fan`,
-`humidifier`, `lawn_mower`, `light`, `lock`, `media_player`, `remote`, `siren`,
-`switch`, `vacuum`, `valve`, `water_heater`). Example: an unknown sensor no
-longer counts; an unavailable event entity now counts. The zombie share is
-taken of every entity outside the excluded domains, so `zombie_count`, the
-zombie points, `zombie_entities` and the other zombie attributes, the
-unregistered list, the panel's zombie and Excluded lists and the actions'
-"would count" follow the new rule; ignore labels set only for unknown sensors,
-selects or numbers are no longer needed. The Excluded list therefore also
-shows what you disabled or ignored in the newly counted domains (for example
-buttons or event entities). On the measured instance the result stayed the
-same (2 zombies, 2 points). Dead devices keep their 22 domains
-(`DEAD_DEVICE_DOMAINS`). The panel's "Delete device" still needs every enabled
-entity of the device to be a zombie, so a dead device that also has an
-`unknown` sensor (no zombie any more) is no longer offered there; delete it on
-Home Assistant's device page. The export note and the grace-period help in
-the options name the new rule.
-Files changed: `custom_components/haghs/coordinator.py`,
-`custom_components/haghs/panel/snapshot.py`,
-`custom_components/haghs/panel/actions_api.py`,
-`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
-`script/docs_attributes.py`,
-`README.md` (two sentences), `docs/attributes.md`, `docs/scoring.md`, `docs/configuration.md`,
-`docs/faq.md`, `tests/test_zombie_by_state.py` (new),
-`tests/test_zombie_by_state_panel.py` (new),
-`tests/test_zombie_by_state_measurement.py` (new),
-`tests/test_zombie_by_state_removal.py` (new),
-`tests/fixtures/panel/report-sample*.md` (regenerated), `tests/test_zombies.py`,
-`tests/test_zombie_reasons.py`, `tests/test_zombie_reasons_recorder.py`,
-`tests/test_panel_actions_api.py`, `CHANGELOG.md`.
-
-### Panel: sort the zombies (#290)
-
-The Zombies page gets two choices next to the grouping: the group order, by
-size (the default, as before) or by name (the name shown, case-insensitive),
-for the integration, device and area groupings, and the row sort, Name A to Z
-(the default and the order so far), Since, newest first, or Since, oldest
-first, inside each group and in the list without groups (zombies without a
-since time last, equal times by name); the browser remembers both, and "select
-all" takes the first 100 in the order shown. Panel only; scoring, counting and
-sensor attributes stay as they are.
-Files changed: `custom_components/haghs/panel/frontend/zombie-sort.js` (new),
-`custom_components/haghs/panel/frontend/displays.js`,
-`custom_components/haghs/panel/frontend/displays-styles.js`,
-`custom_components/haghs/panel/frontend/pages/zombies.js`,
-`custom_components/haghs/panel/frontend/texts.js`,
-`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
-`tests/js/panel-q4b-sort.test.mjs` (new), `tests/js/panel-q4b-group-order.test.mjs` (new),
-`tests/js/panel-q4b-fixtures.mjs` (new), `tests/js/panel-q4b-layout.test.mjs` (new),
-`docs/panel.md`, `CHANGELOG.md`.
-
-### Panel: lists of repairs, updates and dead or empty devices
-
-Three panel pages without a tab, reached from the overview and at their own
-address (`/haghs/repairs`, `/haghs/updates`, `/haghs/devices`), each with
-**Back** like the export page. **Repairs:** every counted repair with its
-title and integration as Home Assistant's repairs page shows them and its
-severity; Home Assistant has no address for a single repair, so each row
-opens the repairs page. **Updates:** the counted pending updates with their
-versions; with more than one, each row has **Install…**, the same dialog and
-command as the single Install on the overview (preview, backup choice,
-progress), and only one install at a time: while the dialog is open or Home
-Assistant reports an install running, the other buttons wait and say why.
-**Devices:** dead devices and devices without entities, each name linked to
-the device in Home Assistant, with its area. "What helps most" links to the
-repairs and updates lists next to Home Assistant's page; the advisor's
-repairs and updates rows and the notes on dead and empty devices open the
-lists while a snapshot is there. The snapshot gains `repairs`, `devices` and
-`installable` per update (lists capped as the sensor caps them, with full
-counts). Read-only apart from the existing install; no new command or right;
-scoring, counting and sensor attributes stay as they are.
-Files changed: `custom_components/haghs/panel/snapshot.py`,
-`custom_components/haghs/panel/frontend/haghs-panel.js`,
-`custom_components/haghs/panel/frontend/issue-titles.js` (new),
-`custom_components/haghs/panel/frontend/list-pages.js` (new),
-`custom_components/haghs/panel/frontend/pages/devices.js` (new),
-`custom_components/haghs/panel/frontend/pages/overview.js`,
-`custom_components/haghs/panel/frontend/pages/repairs.js` (new),
-`custom_components/haghs/panel/frontend/pages/updates.js` (new),
-`custom_components/haghs/panel/frontend/router.js`,
-`custom_components/haghs/panel/frontend/texts.js`,
-`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
-`tests/fixtures/panel/` (snapshot schema and regenerated snapshots),
-`tests/js/shell-pages.test.mjs`, `tests/js/shell-router.test.mjs` (the route lists),
-`tests/test_panel_q4c_snapshot.py` (new), `tests/js/panel-q4c-fixtures.mjs` (new),
-`tests/js/panel-q4c-pages.test.mjs` (new), `tests/js/panel-q4c-install.test.mjs` (new),
-`tests/js/panel-q4c-overview.test.mjs` (new),
-`tests/js/panel-q4c-errors.test.mjs` (new), `docs/panel.md`, `CHANGELOG.md`.
-
-### Texts and look: singular and plural, "already earned", contrast
-
-The recommendations (the `recommendations` attribute your dashboards show) say
-"1 update pending" and "2 updates pending" instead of "update(s)", in English,
-German and Brazilian Portuguese, for updates, zombies, integration entries,
-repairs, dead and empty devices and stale reporting; the stale threshold reads
-"24 h". Each counted text has a second key `<key>_one` that HAGHS picks for
-exactly 1 (Japanese uses one text). The panel: "// already earned" with the
-chip "earned" (German "// bereits erreicht", "erreicht"), the chip fits its
-text on phones, "Recommendations" instead of "Sensor text", "saved" without
-the check mark, the advisor card says when it has no notes, German dialog
-titles quote names with „…“. The status word "Needs attention" and white text
-on the primary dialog buttons reach WCAG AA (amber 700 #b45309 for the word in
-the light theme, emerald 700 #047857 for the buttons). On phones the settings
-section chips fade out at the right edge while more follow. The options form
-description and the help of "Show HAGHS in the sidebar" are translated into
-Japanese and Brazilian Portuguese. Scores, counted entities, `rec_*` flags and
-the other attributes stay as they are.
-
-**Breaking for templates that match a recommendation by its emoji:** the
-recommendations carry no emoji any more, in every language ("📦 Maintenance: 1
-update pending." is now "Maintenance: 1 update pending."). A new attribute
-`recommendation_keys` lists the template key of each line, in the same order
-(for example `["rec_updates_pending", "rec_zombies"]`; a counted line names its
-key without `_one`, the healthy line is `rec_all_clear`, the calculation notices
-`rec_pillar_fallback` and `rec_update_failed`); it is not recorded in the
-history. The Lite dashboard card hides the lines it already shows as a
-linked status line by this key instead of by the emoji, finds the healthy case by
-`rec_all_clear`, shows no emoji of its own and says "1 update" / "2 updates"
-instead of "update(s)"; with an older HAGHS without the attribute it shows
-every line. **Copy the card again:** a card copied from v2.5 or older shows
-the linked lines twice and no longer says "System healthy".
-Files changed: `custom_components/haghs/const.py`,
-`custom_components/haghs/coordinator.py`, `custom_components/haghs/sensor.py`,
-`custom_components/haghs/panel/frontend/dialogs.js`,
-`custom_components/haghs/panel/frontend/displays-styles.js`,
-`custom_components/haghs/panel/frontend/pages/overview.js`,
-`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
-`custom_components/haghs/panel/frontend/styles.js`,
-`custom_components/haghs/panel/frontend/texts.js`,
-`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
-`script/docs_attributes.py`, `docs/attributes.md` (generated), `docs/panel.md`,
-`docs/faq.md`, `docs/cards.md`, `docs/cards/lite.yaml`,
-`README.md` (one example), `tests/test_q9_texts.py` (new),
-`tests/test_q9_recommendation_keys.py` (new), `tests/js/panel-q9.test.mjs` (new),
-`tests/js/panel-q9-fixtures.mjs` (new, the overview's test document and context, shared
-with `tests/js/panel-q4-lists.test.mjs`),
-existing tests and pinned data with the new wording, the new attribute and the
-key filter of the cards (`tests/js/displays.test.mjs`, `tests/js/shell-pages.test.mjs`,
-`tests/test_backup_health_cards.py`, `tests/test_backup_health_v26.py`,
-`tests/test_backup_health_v26_cards.py`, `tests/test_cards_v14_rendering.py`,
-`tests/test_config_audit_keep_days.py`, `tests/test_coordinator_resilience.py`,
-`tests/test_core_lag_ignore_v26.py`, `tests/test_core_lag_skipped.py`,
-`tests/test_cpu_ram_source_cards.py`, `tests/test_cpu_ram_source_cards_line.py`,
-`tests/test_cpu_ram_source_unchanged.py`, `tests/test_de_translations.py`,
-`tests/test_dead_devices.py`, `tests/test_empty_devices.py`,
-`tests/test_informational_isolation.py`, `tests/test_integration_entries_wording.py`,
-`tests/test_lite_card_no_duplicate_notices.py`, `tests/test_pillar_fallback_cards.py`,
-`tests/test_pillar_fallback_visibility.py`, `tests/test_recommendations_i18n.py`,
-`tests/test_recorder_attribute_size.py`, `tests/test_score_deductions_unchanged.py`,
-`tests/test_score_explainability.py`, `tests/test_score_state_class.py`,
-`tests/test_stale_entities.py`, `tests/test_update_grace_restart_pins.py`,
-`tests/test_zombie_reasons.py`, `tests/test_zombie_since.py`,
-`tests/data/cpu_ram_source_dev.json`, `tests/data/recorder_attribute_size_dev.json`,
-`tests/data/score_deductions_dev.json`, `tests/data/update_grace_dev.json`,
-`tests/fixtures/panel/{clean,critical,mixed,sketch}.json`), `CHANGELOG.md`.
-
-### One dashboard card: the Lite card links into the HAGHS panel
-
-The Pro card is removed: `docs/cards/pro.yaml` and its screenshot are gone, and
-the README and the docs describe only the Lite card. Upgrade note: if you copied
-the Pro card into a dashboard, it keeps working as it is, but it is no longer
-maintained. The Lite card (now v1.5) still shows little, and its links lead into
-the HAGHS panel instead of Home Assistant's settings pages: a fixed "Open HAGHS"
-link above the scores, shown also when everything is healthy, and each status
-line to its panel page: zombies to `/haghs/zombies`, updates to
-`/haghs/updates`, repairs to `/haghs/repairs`, dead and empty devices to
-`/haghs/devices`, integration entries and backup to the overview (`/haghs`);
-the recorder tips keep their link to the recorder docs.
-**Copy the card again** to get the new links; the v1.5 card needs HAGHS v2.6.0
-or newer (with an older HAGHS it shows every recommendation line and no "System
-healthy"). The panel is for administrators
-only: on a dashboard for other users, show the card only to administrators with
-Home Assistant's "User" condition (see `docs/cards.md`). Scores and attributes
-stay as they are.
-Files changed: `docs/cards/lite.yaml`, `docs/cards/pro.yaml` (deleted),
-`docs/images/dashboard-pro.png` (deleted), `docs/images/dashboard-lite.png` (new
-screenshot of v1.5), `docs/cards.md`, `docs/panel.md`,
-`docs/faq.md`, `docs/attributes.md` (prose), `README.md`, `CONTRIBUTING.md`,
-`custom_components/haghs/panel/frontend/overview-lists.js` and
-`custom_components/haghs/panel/frontend/pages/overview.js` (comments only),
-`tests/test_q9_lite_panel_links.py` (new), `tests/test_pro_card_titles.py` and
-`tests/test_cards_recorder_line.py` (deleted, Pro card only), the card tests
-without their Pro cases and with the panel links (`tests/test_backup_health_cards.py`,
-`tests/test_backup_health_v26_cards.py`, `tests/test_cards_psi_components.py`,
-`tests/test_cards_readable_lists.py`, `tests/test_cards_v14_rendering.py`,
-`tests/test_config_audit_keep_days_cards.py`, `tests/test_core_lag_ignore_v26.py`,
-`tests/test_core_lag_skipped.py`, `tests/test_cpu_ram_source_cards.py`,
-`tests/test_cpu_ram_source_cards_line.py`, `tests/test_docs_layout.py`,
-`tests/test_lite_card_no_duplicate_notices.py`, `tests/test_pillar_fallback_cards.py`,
-`tests/test_q9_recommendation_keys.py`), `CHANGELOG.md`.
-
-### Release v2.6.0b2
-
-Beta tag `v2.6.0b2`, the manifest stays at 2.6.0; the release summary with
-upgrade notes in `docs/changelog.md`; the heading of this section names both
-betas.
-Files changed: `docs/changelog.md`, `CHANGELOG.md`.
-
 ### Release v2.6.0b1
 
 Version 2.6.0 in the manifest (beta tag `v2.6.0b1`); the release summary with
@@ -1130,45 +1169,6 @@ attributes and recommendations stay the same. Files changed:
 
 The release notes workflow no longer runs when a release is edited (#262).
 Files changed: `.github/workflows/release-notes.yml`.
-
-### Panel history: load debounced, a chart per range, moves by day
-
-Scores, attributes and the history format stay as they are; only what the
-history records and how the History page draws it change. A move caused only by
-CPU, RAM or I/O is recorded once the same value held for longer than 10 minutes
-(a new value starts the wait again, a flip back records nothing, a restart drops
-a waiting one; a load score that keeps changing is recorded after one hour away
-from the last point; a move no source explains while only the hardware pillar
-moved, a load flicker below the shown rounding, waits the same), so a busy host no longer fills
-the 500 moves in hours; everything else is recorded at once. An Ignore or Disable
-counts from when its result was written (one written while a calculation is
-running can already mark that calculation's move; the coordinator now notes when
-its cycle started, the action log when it wrote a result, in memory only), marks
-only the move it explains and marks nothing more once a complete calculation
-that started after it has ended, and a rise because Home
-Assistant or an integration disabled a device is a normal move instead of "rise
-by excluding". The page has 24 h, 7 d, 30 d and 1 y (daily band and end-of-day
-line for 30 d and 1 y), starts a short history at its first point ("History
-since", under the point when the history is younger than an hour), keeps at
-least three lines on the score axis, marks only panel actions and restarts,
-always draws the 100 line, shows
-the year across a year boundary, has no glow, jumps from a point to its list
-entry (also by keyboard), groups the moves by day (#290) and titles a move
-without reasons "Score changed".
-Files changed: `custom_components/haghs/panel/history.py`,
-`custom_components/haghs/coordinator.py`,
-`custom_components/haghs/panel/actions.py`,
-`custom_components/haghs/panel/frontend/history-chart.js` (new),
-`custom_components/haghs/panel/frontend/history-model.js`,
-`custom_components/haghs/panel/frontend/pages/history.js`,
-`custom_components/haghs/panel/frontend/displays-styles.js`,
-`custom_components/haghs/panel/frontend/texts.js`,
-`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
-`docs/panel.md`, `CHANGELOG.md`, `tests/test_panel_q5_history.py` (new),
-`tests/test_panel_q5_history_r1.py` (new), `tests/js/panel-q5-history.test.mjs` (new),
-`tests/js/panel-q5-history-r1.test.mjs` (new),
-`tests/test_panel_q5_history_r2.py` (new), `tests/js/panel-q5-history-r2.test.mjs` (new),
-`tests/test_panel_q5_history_r3.py` (new), `tests/test_panel_q5_history_r4.py` (new).
 
 ## v2.5.0 - 2026-12-03
 
