@@ -240,7 +240,9 @@ export const BULK_PAGE_STYLES = `
 .bulk-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--hg-accent); cursor: pointer; }
 .select-toggle[aria-pressed="true"] { background: var(--hg-accent-soft); color: var(--hg-accent-fg);
   border-color: var(--hg-accent-line); }
-.zrow.sel, .xrow.sel { grid-template-columns: auto 1fr; padding-left: 10px; }
+.zrow.sel, .xrow.sel { grid-template-columns: auto 1fr; }
+.zrow.sel { padding-left: 20px; }
+.xrow.sel { padding-left: 12px; }
 .zrow.sel.on, .xrow.sel.on { background: var(--hg-accent-soft); }
 .ghead-sel { display: flex; align-items: center; padding-left: 10px; }
 .ghead-sel .ghead { padding-left: 0; flex: 1; width: auto; }
@@ -252,7 +254,10 @@ export const BULK_PAGE_STYLES = `
   bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 8px); padding: 8px 12px; border-radius: 16px;
   background: var(--hg-card); border: 1px solid var(--hg-line); box-shadow: 0 4px 18px rgba(0, 0, 0, .18); }
 :host(.narrow) .card.selecting { margin-bottom: 72px; }
-:host(.narrow) .zrow.sel, :host(.narrow) .xrow.sel { grid-template-columns: auto 1fr; padding-left: 10px; }
+/* Selecting rows keep the card's 20 px: Zombies rows sit at the card edge, Excluded rows inside the 8 px list gutter. */
+:host(.narrow) .zrow.sel, :host(.narrow) .xrow.sel { grid-template-columns: auto 1fr; }
+:host(.narrow) .zrow.sel { padding-left: 20px; }
+:host(.narrow) .xrow.sel { padding-left: 12px; }
 `;
 
 function checkbox(label, state, onClick) {

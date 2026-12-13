@@ -233,7 +233,7 @@ p { margin: 0 0 12px; line-height: 1.45; }
 .warn { background: rgba(255, 166, 0, .10); border: 1px solid rgba(255, 166, 0, .55); }
 .plain { border: 1px solid var(--divider-color, rgba(0,0,0,.12)); }
 .error { color: var(--error-color, #db4437); }
-code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .95em; }
+code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .95em; overflow-wrap: anywhere; }
 label.ack { display: flex; gap: 10px; align-items: center; margin: 12px 0; cursor: pointer; }
 input[type=checkbox] { width: 20px; height: 20px; accent-color: #059669; margin: 0; }
 .buttons { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }

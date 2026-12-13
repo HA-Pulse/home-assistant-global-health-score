@@ -597,11 +597,14 @@ browser's own select stays. The search placeholder in Excluded ends in an
 ellipsis instead of being cut through a letter. On phones the Excluded card
 head puts its caption on its own line like the other list pages, and the
 floating buttons in select mode keep 12 px from the bar's border (they had 8).
-Only spacing and edge fixes: colours, texts, scores and attributes stay as they
+In select mode the rows keep 20 px from the card edge (they had 10 in
+Zombies and 18 in Excluded), and a long entity ID in the delete dialog wraps
+inside its box instead of running past the border. Only spacing and edge fixes: colours, texts, scores and attributes stay as they
 are.
 Files changed: `custom_components/haghs/panel/frontend/styles.js`,
 `custom_components/haghs/panel/frontend/displays-styles.js`,
 `custom_components/haghs/panel/frontend/row-actions-bulk.js`,
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
 `custom_components/haghs/panel/frontend/pages/excluded.js`,
 `tests/js/panel-spacing.test.mjs` (new), `CHANGELOG.md`.
 

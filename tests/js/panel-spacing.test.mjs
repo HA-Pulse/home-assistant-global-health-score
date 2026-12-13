@@ -3,6 +3,7 @@
 // fields with an arrow of their own and an ellipsis instead of a value cut mid-word, the search placeholder with an
 // ellipsis, the Excluded card head wrapping like the other list heads, and the floating bulk buttons on phones.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
@@ -153,4 +154,18 @@ test("B4: the floating bulk buttons on a phone keep 12 px from the bar's border 
   assert.equal(padding.left, 12);
   assert.equal(padding.right, 12);
   assert.equal(padding.top, 8);
+});
+
+test("B7: selecting rows keep the card's 20 px on desktop and phones (Zombies rows at the card edge, Excluded rows in the 8 px gutter)", () => {
+  const listGutter = sides(px(rule(STYLES, "ul.rows"), "padding")).left;
+  for (const host of ["", ":host(.narrow) "]) {
+    assert.equal(px(rule(BULK_PAGE_STYLES, `${host}.zrow.sel`), "padding-left"), "20px");
+    assert.equal(listGutter + Number.parseFloat(px(rule(BULK_PAGE_STYLES, `${host}.xrow.sel`), "padding-left")), 20);
+  }
+  assert.doesNotMatch(BULK_PAGE_STYLES, /\.sel \{[^}]*padding-left: 10px/);
+});
+
+test("B8: an entity ID in the delete dialog wraps inside its box instead of running past the border", () => {
+  const source = readFileSync(new URL("../../custom_components/haghs/panel/frontend/row-actions-irreversible.js", import.meta.url), "utf8");
+  assert.match(rule(source, "code"), /overflow-wrap: anywhere;/);
 });
