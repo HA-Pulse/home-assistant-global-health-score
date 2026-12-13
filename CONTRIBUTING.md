@@ -56,8 +56,10 @@ to every pull request (feature, fix or docs) and are checked by
   notice, one intro sentence, at most three images, a short list, a short
   safety note and the link to its docs page, within the length budget. Every
   other new feature keeps one to three sentences and a link. The current lead
-  feature section is "The HAGHS panel". This exception is checked in review,
-  not by the test.
+  feature section is "The HAGHS panel". The lead feature section shrinks to
+  one to three sentences plus a link as soon as a new lead feature takes its
+  place, at the latest with v3. This exception is checked in review, not by
+  the test.
 - **Attributes:** every attribute is documented in `docs/attributes.md`. The
   README table lists only the most used ones; adding one there means another
   one leaves.

@@ -79,7 +79,7 @@ The [release summaries](https://github.com/HA-Pulse/home-assistant-global-health
 Because of the 7-day update grace period. The list is informational and shows every pending update that is not ignored or disabled; the **score** only deducts after HAGHS has seen that version pending for at least 7 days, also across restarts. If HAGHS cannot read its stored times, pending updates count from that moment and a HAGHS repair names the copy it kept of the unreadable file (if no copy could be kept, the repair says so and HAGHS does not overwrite the file).
 
 ## Can I change the update interval?
-Yes. Go to **Settings > Devices & Services > Integrations > HAGHS > Configure** and adjust the update interval (10–3600 seconds). Lower values give faster updates, higher values save resources.
+Yes. Open the HAGHS settings with the gear of the HAGHS entry under **Settings > Devices & Services > Integrations > HAGHS** (since v2.6.0 it opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings), section Measurement; for an entry with a setup problem, or when the panel could not be registered, the options dialog) and adjust the update interval (10–3600 seconds). Lower values give faster updates, higher values save resources.
 
 ## What happens if a sub-calculation fails?
 HAGHS wraps the whole update cycle in a safety net: a pillar that fails or times out (time limit 10 seconds) falls back to a neutral score (100 / no penalty) for that refresh and the failure is logged, so the sensor keeps updating. If a failure happens outside the two guarded pillars, the **last valid result is kept** instead, and only before the first successful update is a fully neutral result returned.

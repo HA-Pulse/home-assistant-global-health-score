@@ -44,6 +44,10 @@ EXCLUSION_ITEMS_CAP = 2000
 _FORMULA_SOURCES = frozenset({"cap_100", "cap_99", "floor_0"})
 # A deduction source -> the gain engine source it is removed by.
 _GAIN_SOURCE = {"backup_missing": "backup"}
+# The rows that change with load (the label "changes with load"): CPU, RAM and I/O, the sources the history debounces
+# as load (`history.VOLATILE_SOURCES`; history imports this module through `api`, so the set is written out here and
+# a test keeps both equal). Disk and power do not change with load (86-4).
+_LOAD_SOURCES = frozenset({"cpu", "ram", "io"})
 # Where the user can act on a source (spec 12-09 §5.4); the panel adds its own actions from P4/P7.
 FIX_LINKS: dict[str, str] = {
     "updates": "/config/updates",
@@ -106,7 +110,7 @@ def gains(inputs: ScoreInputs, deductions: Iterable[dict[str, Any]]) -> dict[str
                 "pillar": entry["pillar"],
                 "points": entry["points"],
                 "count": entry["count"],
-                "volatile": entry["pillar"] == "hardware" and source != "power",
+                "volatile": source in _LOAD_SOURCES,
                 "fix": FIX_LINKS.get(source),
                 **_gain_dict(gain(inputs, Change.source(engine_source))),
             }
