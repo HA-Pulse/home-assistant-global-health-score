@@ -161,7 +161,8 @@ selection. The selection is never kept (not per page change, not per entry).
 - **Each one checked again.** The run checks every entity again right before it changes it, with the same checks as
   a single action; one that changed since the dialog is skipped, the others run. The dialog shows the progress
   ("2 of 5 done"); **Stop after this one** finishes the entity in hand and changes nothing more; the result
-  shows how that entity ended as the action log has it ("unknown" when the panel cannot read it within 15 seconds).
+  shows how that entity ended as the action log has it ("unknown" when the panel cannot read it within 15 seconds,
+  and for the first entity when Stop comes before the run reported its start).
   A lost connection (a closed browser tab, for example) stops the run the same way. A run stops by itself when the
   calculation becomes incomplete, the entry is no longer loaded or the action log cannot be read. A run that ended
   never starts again as the same run (also not after a reconnect): every run needs its own dialog.

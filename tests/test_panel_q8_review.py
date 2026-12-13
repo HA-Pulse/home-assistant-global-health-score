@@ -259,3 +259,43 @@ async def test_bulk_without_valid_run_id_is_invalid_format(
     assert execute.call_count == 0
     assert log_of(hass, entry) == []
     assert [er.async_get(hass).async_get(eid).disabled_by for eid in ZOMBIES] == [None, None, None]
+
+
+async def test_bulk_ignore_with_the_chosen_label_runs_on_the_preview_of_that_label(
+    hass: HomeAssistant, client: Any
+) -> None:
+    """The panel asks for a fresh preview with the label picked in the dialog: the run with that label and the
+    hashes of that preview changes every element."""
+    entry = await setup_entry(hass, labels=("haghs_ignore", "second"))
+    found = await preview(client, entry, "ignore", ZOMBIES[:2], label_id="second")
+    assert found["label"]["label_id"] == "second"
+    done, events = await run(client, entry, "ignore", None, found=found, label_id="second")
+    assert [(e["result"], e["code"]) for e in events if e["type"] == "item"] == [
+        ("ok", None),
+        ("ok", None),
+    ]
+    assert done["ok"] == 2
+    assert all("second" in er.async_get(hass).async_get(eid).labels for eid in ZOMBIES[:2])
+
+
+async def test_bulk_error_before_the_run_still_ends_the_subscription(
+    hass: HomeAssistant, client: Any
+) -> None:
+    entry = await setup_entry(hass)
+    found = await preview(client, entry, "disable", ZOMBIES)
+    message = {
+        "type": "haghs/action/bulk",
+        "entry_id": entry.entry_id,
+        "action": "disable",
+        "items": _items(found),
+        "confirm": True,
+        "run_id": new_run_id(),
+    }
+    with patch.object(actions_bulk, "_bulk_for", Mock(side_effect=RuntimeError("odd log record"))):
+        await client.send_json_auto_id(message)
+        response = await client.receive_json()
+    assert response["success"] is False
+    # The subscription went with the error: nothing is left to unsubscribe.
+    await client.send_json_auto_id({"type": "unsubscribe_events", "subscription": message["id"]})
+    assert (await client.receive_json())["error"]["code"] == "not_found"
+    assert log_of(hass, entry) == []

@@ -91,8 +91,8 @@ _EXCLUDING_ACTIONS = frozenset({"ignore", "disable"})
 _SETTING_ACTIONS = frozenset({"options"})
 # What the history list passes on of an action log entry (no user, no before/after lists).
 _ACTION_FIELDS = ("id", "ts", "action", "target", "result")
-# An entry of a bulk run (Q8) also passes on its run's ID, so the list draws one line per run; a single action's entry
-# has no `bulk_id` (an older entry neither) and stays as it was.
+# An entry of a bulk run (Q8) also passes on its run's ID, so the History chart draws one mark per run; a single
+# action's entry has no `bulk_id` (an older entry neither) and stays as it was.
 _BULK_FIELD = "bulk_id"
 
 DATA_HISTORY: HassKey[dict[str, EntryHistory]] = HassKey(f"{DOMAIN}_panel_history")

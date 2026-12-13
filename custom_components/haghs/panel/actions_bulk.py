@@ -468,79 +468,81 @@ async def ws_bulk(
     """
     stop = asyncio.Event()
     connection.subscriptions[msg["id"]] = stop.set
-    accepted = False
-
-    def refuse(code: str, message: str) -> None:
-        connection.subscriptions.pop(msg["id"], None)
-        connection.send_error(msg["id"], code, message)
-
-    if "undo_of_bulk" in msg and msg["action"] != "undo":
-        refuse(websocket_api.ERR_INVALID_FORMAT, "undo_of_bulk only with undo")
-        return
-    found = await api.async_entry_context(hass, connection, msg)
-    if found is None:
-        connection.subscriptions.pop(msg["id"], None)
-        return
-    expected = {}
-    for item in msg["items"]:
-        expected.setdefault(item["target"], item["expected"])
-    if len(expected) > limit_of(msg["action"]):
-        refuse(websocket_api.ERR_INVALID_FORMAT, f"At most {limit_of(msg['action'])} elements")
-        return
-    wanted = CONFIRM_DELETE if msg["action"] == "delete_entity" else True
-    if msg["confirm"] != wanted:
-        refuse("confirm_required", "confirm_required")
-        return
-    runs_started = hass.data.setdefault(DATA_RUNS_STARTED, {}).setdefault(
-        found.entry.entry_id, deque(maxlen=_RUNS_KEPT)
-    )
-    if msg["run_id"] in runs_started:
-        refuse("changed", "This run already ran; ask for a new preview")
-        return
-    bulk = _bulk_for(hass, connection, msg, found)
-    if (refusal := _no_label_refusal(bulk)) is not None:
-        refuse(refusal.code, refusal.code)
-        return
-
-    async def step(context: ActionContext) -> None:
-        if await bulk.check(context) != expected[str(context.target)]:
-            raise ActionError("changed")
-        await bulk.execute(context)
-
-    async def refresh() -> int | None:
-        await bulk.coord.async_refresh()
-        return bulk.coord.result_rev
-
-    def accept() -> None:
-        nonlocal accepted
-        accepted = True
-        runs_started.append(msg["run_id"])  # past the gate: this run never starts again
-        connection.send_result(msg["id"])
-
-    def send(event: dict[str, Any]) -> None:
-        connection.send_message(websocket_api.event_message(msg["id"], event))
-
     try:
-        await actions.async_run_items(
-            hass,
-            entry_id=found.entry.entry_id,
-            log=found.log,
-            targets=list(expected),
-            prepare=bulk.prepare,
-            step=step,
-            loaded=lambda: api._loaded_coordinator(found.entry) is bulk.coord,
-            refresh=refresh,
-            accept=accept,
-            send=send,
-            cancelled=stop.is_set,
+        accepted = False
+
+        def refuse(code: str, message: str) -> None:
+            connection.subscriptions.pop(msg["id"], None)
+            connection.send_error(msg["id"], code, message)
+
+        if "undo_of_bulk" in msg and msg["action"] != "undo":
+            refuse(websocket_api.ERR_INVALID_FORMAT, "undo_of_bulk only with undo")
+            return
+        found = await api.async_entry_context(hass, connection, msg)
+        if found is None:
+            connection.subscriptions.pop(msg["id"], None)
+            return
+        expected = {}
+        for item in msg["items"]:
+            expected.setdefault(item["target"], item["expected"])
+        if len(expected) > limit_of(msg["action"]):
+            refuse(websocket_api.ERR_INVALID_FORMAT, f"At most {limit_of(msg['action'])} elements")
+            return
+        wanted = CONFIRM_DELETE if msg["action"] == "delete_entity" else True
+        if msg["confirm"] != wanted:
+            refuse("confirm_required", "confirm_required")
+            return
+        runs_started = hass.data.setdefault(DATA_RUNS_STARTED, {}).setdefault(
+            found.entry.entry_id, deque(maxlen=_RUNS_KEPT)
         )
-    except ActionError as err:
-        if accepted:  # never after the start: the runner reports through its events
-            raise
-        refuse(err.code, err.message or err.code)
+        if msg["run_id"] in runs_started:
+            refuse("changed", "This run already ran; ask for a new preview")
+            return
+        bulk = _bulk_for(hass, connection, msg, found)
+        if (refusal := _no_label_refusal(bulk)) is not None:
+            refuse(refusal.code, refusal.code)
+            return
+
+        async def step(context: ActionContext) -> None:
+            if await bulk.check(context) != expected[str(context.target)]:
+                raise ActionError("changed")
+            await bulk.execute(context)
+
+        async def refresh() -> int | None:
+            await bulk.coord.async_refresh()
+            return bulk.coord.result_rev
+
+        def accept() -> None:
+            nonlocal accepted
+            accepted = True
+            runs_started.append(msg["run_id"])  # past the gate: this run never starts again
+            connection.send_result(msg["id"])
+
+        def send(event: dict[str, Any]) -> None:
+            connection.send_message(websocket_api.event_message(msg["id"], event))
+
+        try:
+            await actions.async_run_items(
+                hass,
+                entry_id=found.entry.entry_id,
+                log=found.log,
+                targets=list(expected),
+                prepare=bulk.prepare,
+                step=step,
+                loaded=lambda: api._loaded_coordinator(found.entry) is bulk.coord,
+                refresh=refresh,
+                accept=accept,
+                send=send,
+                cancelled=stop.is_set,
+            )
+        except ActionError as err:
+            if accepted:  # never after the start: the runner reports through its events
+                raise
+            refuse(err.code, err.message or err.code)
     finally:
-        # The run is over: the subscription ends with it, so a message sent again (a client that subscribes anew
-        # after a reconnect) is a new command that needs its own confirmation, never this run going on.
+        # The run is over (or never started, also by an unexpected error before it): the subscription ends with it,
+        # so a message sent again (a client that subscribes anew after a reconnect) is a new command that needs its
+        # own confirmation, never this run going on.
         connection.subscriptions.pop(msg["id"], None)
 
 

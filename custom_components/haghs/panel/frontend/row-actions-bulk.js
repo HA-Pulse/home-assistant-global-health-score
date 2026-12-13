@@ -424,49 +424,85 @@ export async function runBulk(ctx, { action, targets = null, undoOfBulk = null, 
   }
   const confirmed = action === "delete_entity"
     ? await confirmDelete(ctx, handle, preview, targets, onFinished)
-    : await confirmPreview(ctx, handle, preview);
+    : await confirmPreview(ctx, handle, preview, targets);
   if (!confirmed) return null;
-  const state = await follow(ctx, handle, preview, confirmed);
+  const state = await follow(ctx, handle, confirmed.preview, confirmed.extra);
   onFinished(state);
   await showResult(ctx, handle, action, state, before);
   return state;
 }
 
-// The preview of Ignore, Disable or Undo; resolves with the run's extra parameters, or null (cancelled).
-function confirmPreview(ctx, handle, preview) {
+// The preview of Ignore, Disable or Undo; resolves with {preview, extra} (the preview the run follows and its extra
+// parameters), or null (cancelled). Another ignore label asks for a fresh preview with that label: the elements'
+// hashes include it, so the run always sends the label and the hashes of one preview.
+function confirmPreview(ctx, handle, preview, targets) {
   const t = textOf(ctx);
-  const content = previewContent(preview, t);
-  handle.heading.textContent = content.title;
-  const nodes = content.lines.map((line) => handle.node("p", null, line));
-  const box = handle.node("div", "box");
-  if (content.main) box.append(handle.node("p", "main", content.main));
-  nodes.push(box, listNode(handle, content.rows));
+  let current = preview;
+  let asked = 0;
   let select = null;
-  if (content.choice) {
-    const label = handle.node("label", null, content.choice.label);
-    select = handle.node("select");
-    for (const option of content.choice.options) {
-      const item = handle.node("option", null, option.label);
-      item.value = option.value;
-      item.selected = option.value === content.choice.value;
-      select.append(item);
+  let error = null;
+  const go = dialogButton(handle, "", "primary", () => {});
+  const draw = () => {
+    const content = previewContent(current, t);
+    handle.heading.textContent = content.title;
+    const nodes = content.lines.map((line) => handle.node("p", null, line));
+    if (content.main) {
+      const box = handle.node("div", "box");
+      box.append(handle.node("p", "main", content.main));
+      nodes.push(box);
     }
-    label.append(select);
-    nodes.push(label);
-  }
-  const skipped = skippedNode(handle, content);
-  if (skipped) nodes.push(skipped);
-  for (const note of content.notes) nodes.push(handle.node("p", "note", note));
-  if (!content.main) box.remove();
-  handle.body.replaceChildren(...nodes);
+    nodes.push(listNode(handle, content.rows));
+    if (content.choice) {
+      if (!select) {
+        select = handle.node("select");
+        for (const option of content.choice.options) {
+          const item = handle.node("option", null, option.label);
+          item.value = option.value;
+          item.selected = option.value === content.choice.value;
+          select.append(item);
+        }
+        select.addEventListener("change", () => void choose(select.value));
+      }
+      const label = handle.node("label", null, content.choice.label);
+      label.append(select);
+      nodes.push(label);
+    }
+    if (error) nodes.push(handle.node("p", "note", error));
+    const skipped = skippedNode(handle, content);
+    if (skipped) nodes.push(skipped);
+    for (const note of content.notes) nodes.push(handle.node("p", "note", note));
+    handle.body.replaceChildren(...nodes);
+    go.textContent = content.confirm;
+  };
+  const choose = async (labelId) => {
+    if (labelId === current.label?.label_id && !error) return;
+    asked += 1;
+    const mine = asked;
+    go.disabled = true; // never a run with the hashes of another label
+    let fresh = null;
+    try {
+      fresh = await ctx.call(COMMANDS.preview, { action: current.action, targets, label_id: labelId });
+    } catch (failure) {
+      if (mine !== asked) return;
+      error = errorOf(failure, t);
+      draw();
+      return;
+    }
+    if (mine !== asked || handle.closed) return;
+    current = fresh;
+    error = null;
+    draw();
+    go.disabled = current.eligible.length === 0;
+  };
+  draw();
   return new Promise((resolve) => {
     handle.done.then(() => resolve(null));
-    handle.buttons.replaceChildren(
-      dialogButton(handle, t("panel_cancel"), null, () => handle.close()),
-      // Ignore always names the label the preview showed: the run never takes another one.
-      dialogButton(handle, content.confirm, "primary", () => resolve(select ? { label_id: select.value }
-        : preview.label?.label_id ? { label_id: preview.label.label_id } : {})),
-    );
+    go.addEventListener("click", () => {
+      if (go.disabled) return;
+      // Ignore always names the label of the preview it shows: the run never takes another one.
+      resolve({ preview: current, extra: current.label?.label_id ? { label_id: current.label.label_id } : {} });
+    });
+    handle.buttons.replaceChildren(dialogButton(handle, t("panel_cancel"), null, () => handle.close()), go);
   });
 }
 
@@ -494,7 +530,7 @@ function confirmDelete(ctx, handle, preview, targets, onFinished) {
     .filter(Boolean));
   return new Promise((resolve) => {
     handle.done.then(() => resolve(null));
-    const go = dialogButton(handle, content.button, "danger", () => resolve({}));
+    const go = dialogButton(handle, content.button, "danger", () => resolve({ preview, extra: {} }));
     go.disabled = true; // only after the tick; never the first focus
     tick.addEventListener("change", () => {
       go.disabled = !tick.checked;
@@ -598,6 +634,13 @@ function follow(ctx, handle, preview, extra) {
         // a closed connection ends the run on the server the same way
       }
       if (ended) return;
+      if (state.bulkId === null) {
+        // Accepted, but its `started` never reached the panel: the first element may have run. It is "unknown" (and
+        // stays selected); the others did not run.
+        state = { ...state, rows: state.rows.map((row, index) => (index === 0 ? { ...row, status: "working" } : row)) };
+        end({ type: "cancelled", settled: {}, final: false });
+        return;
+      }
       // The server finishes the element in hand; its events after the unsubscribe do not reach the panel, so the
       // action log says how it ended.
       const inHand = state.rows.filter((row) => row.status === "working").map((row) => row.target);
@@ -625,8 +668,10 @@ function follow(ctx, handle, preview, extra) {
       state = reduceProgress(state, event);
       draw();
     })).catch((failure) => {
-      // Refused before it started (busy, a changed log, the limit): nothing ran; the result says why.
-      end({ type: "done", stopped: typeof failure?.code === "string" ? failure.code : "error" });
+      // Refused before it started (busy, a changed log, the limit): nothing ran; the result says why. A code
+      // without a text of its own (Home Assistant's unknown_error, for example) reads as the general error.
+      const code = typeof failure?.code === "string" ? failure.code : "error";
+      end({ type: "done", stopped: Object.hasOwn(EN, `panel_error_${code}`) ? code : "error" });
       return null;
     });
   });
@@ -636,12 +681,13 @@ function follow(ctx, handle, preview, extra) {
 // "Undo these" (Ignore and Disable) and Close.
 async function showResult(ctx, handle, action, state, before) {
   const t = textOf(ctx);
-  let after = null;
+  let fresh = null; // the snapshot after the run: its score for the result, its rev and score for "Undo these"
   try {
-    after = (await ctx.call(SNAPSHOT))?.scores ?? null;
+    fresh = (await ctx.call(SNAPSHOT)) ?? null;
   } catch {
-    after = null; // the score line is left out; the page reads the snapshot itself
+    fresh = null; // the score line is left out; the page reads the snapshot itself
   }
+  const after = fresh?.scores ?? null;
   handle.busy = false;
   if (handle.closed) return;
   const content = resultContent(action, state, t, before, after);
@@ -657,9 +703,18 @@ async function showResult(ctx, handle, action, state, before) {
   handle.body.replaceChildren(...nodes);
   const buttons = [];
   if (content.undo) {
-    buttons.push(dialogButton(handle, content.undo, null, () => {
+    buttons.push(dialogButton(handle, content.undo, null, async () => {
       handle.close();
-      void runBulk(ctx, { action: "undo", undoOfBulk: state.bulkId });
+      // The undo starts from now, never from the snapshot before the first run (its score line, its Stop).
+      let snapshot = fresh;
+      if (!snapshot) {
+        try {
+          snapshot = (await ctx.call(SNAPSHOT)) ?? null;
+        } catch {
+          snapshot = null;
+        }
+      }
+      void runBulk({ ...ctx, snapshot }, { action: "undo", undoOfBulk: state.bulkId });
     }));
   }
   const close = dialogButton(handle, t("panel_close"), "primary", () => handle.close());
