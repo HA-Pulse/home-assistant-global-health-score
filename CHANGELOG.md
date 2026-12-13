@@ -3,7 +3,7 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11)
+## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14)
 
 ### One README section for a lead feature
 
@@ -635,6 +635,13 @@ Files changed: `custom_components/haghs/strings.json`,
 `custom_components/haghs/panel/frontend/texts.js`, `docs/panel.md`,
 `CONTRIBUTING.md`, `docs/images/panel-overview-dark.png`,
 `docs/images/panel-zombies.png`, `docs/images/panel-phone.png`, `CHANGELOG.md`.
+
+### Release v2.6.0b3
+
+Beta tag `v2.6.0b3`, the manifest stays at 2.6.0; the release summary with
+upgrade notes in `docs/changelog.md`; the heading of this section names all
+three betas.
+Files changed: `docs/changelog.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b2
 
