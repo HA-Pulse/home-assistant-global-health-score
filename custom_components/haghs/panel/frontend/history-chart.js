@@ -8,9 +8,10 @@
 // - The score axis runs from the lowest to the highest value shown, padded and rounded outwards to steps of 5, at
 //   least 10 points high, within 0-100; 100 is a line only when the range reaches it.
 // - A history shorter than the view starts the axis at its first point, with the hint "History since <date>".
-// - Markers only for the panel's actions and for restarts; every move (24 h, 7 d) or every day with moves (30 d, 1 y)
-//   is a point that jumps to its entry in the list (the fluctuation entry when the move is part of one); the year is
-//   in the labels when the axis crosses a year boundary.
+// - Markers only for the panel's actions and for restarts. Points: every move (24 h) jumps to its entry in the list
+//   (the fluctuation entry when the move is part of one), every hour (7 d) to its first move (or its day header
+//   without one), every day with moves (30 d, 1 y) to its day header; the year is in the labels when the axis crosses a
+//   year boundary.
 import { format } from "./view-model.js";
 import { actionMarks as runMarks, entryKeys, moveKey, moveTitle } from "./history-model.js";
 
@@ -311,8 +312,8 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
     path += ` H${f(xTime(now))}`;
   }
 
-  // Points that jump to the list: every move (24 h, 7 d), every day with moves (30 d, 1 y); oldest first, so the
-  // arrow keys walk in time. In the hourly view a point sits on its hour's value.
+  // Points that jump to the list: every move (24 h), every hour (7 d), every day with moves (30 d, 1 y); oldest first,
+  // so the arrow keys walk in time.
   const points = [];
   if (daily) {
     // Each move's day once (not once per day slot): a year of 500 moves stays linear.
@@ -338,18 +339,44 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
         }),
       });
     }
+  } else if (hourly) {
+    // One point per hour from the first point on; it jumps to the first move of its hour (or the fluctuation that move
+    // is part of), or to the day header when the hour has no move.
+    const byHour = new Map();
+    for (const move of moves) {
+      const start = hourStart(Math.min(move.at, now), timeZone);
+      if (!byHour.has(start)) byHour.set(start, []);
+      byHour.get(start).push(move);
+    }
+    for (const hour of bucketed) {
+      const inHour = byHour.get(hour.start) ?? [];
+      const first = inHour[0];
+      const key = first ? moveKey(first) : null;
+      points.push({
+        key: `hour:${hour.start}`,
+        target: first ? "move" : "day",
+        entry: first ? entries.get(key) ?? key : undefined,
+        day: dayOf(hour.start, timeZone).key,
+        x: xTime((hour.from + hour.to) / 2),
+        y: y(hour.value),
+        restart: false,
+        label: format(texts, "panel_history_point_day", {
+          date: dateLabel(hour.start, locale, timeZone, { clock: true, year: crossesYear }),
+          // Restarts are no moves (as in the summary).
+          value: hour.value, low: hour.low, high: hour.high, moves: inHour.filter((move) => move.kind !== "restart").length,
+        }),
+      });
+    }
   } else {
-    const hours = new Map((bucketed ?? []).map((bucket) => [bucket.start, bucket.value]));
     for (const move of moves) {
       const restart = move.kind === "restart";
       const key = moveKey(move);
-      const hour = hourly ? hours.get(hourStart(Math.min(move.at, now), timeZone)) : undefined;
       points.push({
         key,
         entry: entries.get(key) ?? key,
         target: "move",
         x: xTime(move.at),
-        y: y(hour ?? move.to),
+        y: y(move.to),
         restart,
         label: format(texts, "panel_history_point_move", {
           when: dateLabel(move.at, locale, timeZone, { clock: true, year: crossesYear }),

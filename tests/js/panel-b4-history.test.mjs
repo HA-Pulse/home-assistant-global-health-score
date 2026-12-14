@@ -53,10 +53,39 @@ test("7 days: one value per clock hour, the time-weighted mean with one decimal,
   );
   // 09:00: 90 for 15 minutes, 80 for 30, 90 for 15: 85.
   assert.deepEqual((({ value, low, high }) => ({ value, low, high }))(bucketAt(chart, nine)), { value: 85, low: 80, high: 90 });
-  // The two moves inside 09:00 sit on that hour's value; the summary gives the true lowest and highest.
-  const [, , inNineA, inNineB] = chart.points;
-  assert.equal(inNineA.y, inNineB.y);
+  // The summary gives the true lowest and highest.
   assert.match(chart.summary, /\(lowest 80, highest 90\)/);
+});
+
+test("7 days: one point per hour on its value, with the hour's lowest and highest; it jumps to the hour's first move", () => {
+  const nine = NOW - 3 * HOUR;
+  const moves = [move(nine + 15 * MINUTE, 90, 80), move(nine + 45 * MINUTE, 80, 90, { sources: ["zombies"] }),
+    move(NOW - HOUR, 90, 90, { kind: "restart" })];
+  const data = history([point(NOW - 10 * DAY, 90), point(nine + 15 * MINUTE, 80), point(nine + 45 * MINUTE, 90)], moves);
+  const chart = chartView(data, 7, NOW, EN, { width: 700, timeZone: "UTC" });
+  // Every hour of the range from the first point on, oldest first, one per bucket.
+  assert.equal(chart.points.length, chart.buckets.length);
+  assert.equal(chart.points.length, 169);
+  assert.deepEqual(chart.points.map((p) => p.key), chart.buckets.map((bucket) => `hour:${bucket.start}`));
+  const at9 = chart.points.find((p) => p.key === `hour:${nine}`);
+  assert.equal(at9.label, "Dec 10, 09:00: average 85 (low 80, high 90), moves: 2");
+  assert.deepEqual([at9.target, at9.entry, at9.day], ["move", moveKey(moves[0]), "2026-12-10"]);
+  // On the line: in the middle of its hour, at its value (the same height as the hour of 85 drawn by the path).
+  assert.ok(Math.abs(at9.x - (30 + ((nine + 30 * MINUTE - (NOW - 7 * DAY)) / (7 * DAY)) * 650)) < 1e-9);
+  const quiet = chart.points.find((p) => p.key === `hour:${nine - HOUR}`);
+  assert.equal(quiet.label, "Dec 10, 08:00: average 90 (low 90, high 90), moves: 0");
+  assert.deepEqual([quiet.target, quiet.entry, quiet.day], ["day", undefined, "2026-12-10"]);
+  assert.ok(at9.y > quiet.y); // 85 lies below 90
+  // An hour with only a restart: it jumps to the restart's entry and counts no move.
+  const eleven = chart.points.find((p) => p.key === `hour:${NOW - HOUR}`);
+  assert.deepEqual([eleven.target, eleven.entry, eleven.label], ["move", moveKey(moves[2]),
+    "Dec 10, 11:00: average 90 (low 90, high 90), moves: 0"]);
+  // An hour whose first move is part of a fluctuation jumps to the fluctuation.
+  const flapping = [move(nine + 50 * MINUTE, 90, 85), move(nine + 55 * MINUTE, 85, 90), move(nine + 65 * MINUTE, 90, 85)];
+  const flap = chartView(history([point(NOW - 10 * DAY, 90), ...flapping.map((m) => point(Date.parse(m.t), m.to))], flapping),
+    7, NOW, EN, { timeZone: "UTC" });
+  const group = `fluct:${moveKey(flapping[0])}`;
+  assert.deepEqual(flap.points.filter((p) => p.target === "move").map((p) => p.entry), [group, group]);
 });
 
 test("30 days and a year: the day in Home Assistant's time zone, a 25-hour and a 23-hour day weighted by their length", () => {
@@ -337,16 +366,24 @@ async function renderPage(days, payload) {
   return root;
 }
 
-// Relative to the moment the tests run: the page reads Date.now().
-function livePayload() {
-  const now = Date.now();
-  const base = now - 3 * HOUR;
-  const flapping = [move(base, 88, 85), move(base + 5 * MINUTE, 85, 88), move(base + 9 * MINUTE, 88, 85)];
-  const later = move(now - HOUR, 85, 90, { sources: ["zombies"] });
+// The page reads Date.now(): fixed at NOW while it draws.
+async function atNow(run) {
+  const real = Date.now;
+  Date.now = () => NOW;
+  try {
+    return await run();
+  } finally {
+    Date.now = real;
+  }
+}
+
+function fixedPayload() {
+  const flapping = [move(at("09:29"), 88, 85), move(at("09:35"), 85, 88), move(at("09:44"), 88, 85)];
+  const later = move(at("11:00"), 85, 90, { sources: ["zombies"] });
   return {
     payload: {
       format: "haghs-history/1", days: 7, actions: [],
-      points: [point(now - 3 * DAY, 88), ...[...flapping, later].map((m) => point(Date.parse(m.t), m.to))],
+      points: [point(NOW - 3 * DAY, 88), ...[...flapping, later].map((m) => point(Date.parse(m.t), m.to))],
       moves: [...flapping, later],
     },
     flapping,
@@ -355,38 +392,53 @@ function livePayload() {
 }
 
 test("a click on a point inside a fluctuation jumps to the fluctuation entry; another point to its own", async () => {
-  const { payload, flapping, later } = livePayload();
-  const now = Date.now();
-  const chart = chartView(payload, 1, now, EN, { timeZone: "UTC" });
+  const { payload, flapping, later } = fixedPayload();
+  const chart = chartView(payload, 1, NOW, EN, { timeZone: "UTC" });
   const group = `fluct:${moveKey(flapping[0])}`;
   assert.deepEqual(chart.points.map((p) => p.entry), [group, group, group, moveKey(later)]);
   assert.deepEqual(chart.points.map((p) => p.key), [...flapping, later].map(moveKey)); // keys stay per move
-  assert.deepEqual([...entryKeys(viewPayload(payload, 1, now).moves).values()], [group, group, group]);
-  for (const days of [1, 7]) {
-    const root = await renderPage(days, payload);
-    const items = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey);
-    assert.deepEqual(items.map((item) => item.dataset.moveKey), [moveKey(later), group], String(days));
-    assert.match(items[1].textContent, /Integrations fluctuating, 3× between \d\d:\d\d and \d\d:\d\d88 → 85$/);
-    const points = all(root, (node) => node.attributes.role === "button");
-    assert.equal(points.length, 4);
-    points[1].fire("click");
-    assert.equal(items[1].focused, 1, String(days));
-    assert.ok(items[1].classList.contains("hl"));
-    points[3].fire("keydown", { key: "Enter" });
-    assert.equal(items[0].focused, 1, String(days));
-  }
+  assert.deepEqual([...entryKeys(viewPayload(payload, 1, NOW).moves).values()], [group, group, group]);
+  const root = await atNow(() => renderPage(1, payload));
+  const items = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey);
+  assert.deepEqual(items.map((item) => item.dataset.moveKey), [moveKey(later), group]);
+  assert.match(items[1].textContent, /Integrations fluctuating, 3× between 09:29 and 09:4488 → 85$/);
+  const points = all(root, (node) => node.attributes.role === "button");
+  assert.equal(points.length, 4);
+  points[1].fire("click");
+  assert.equal(items[1].focused, 1);
+  assert.ok(items[1].classList.contains("hl"));
+  points[3].fire("keydown", { key: "Enter" });
+  assert.equal(items[0].focused, 1);
+});
+
+test("7 days: an hourly point jumps to its hour's first move (the fluctuation), an hour without a move to its day", async () => {
+  const { payload, later } = fixedPayload();
+  const root = await atNow(() => renderPage(7, payload));
+  const items = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey);
+  const [today] = all(root, (node) => node.tagName === "H3" && node.dataset.dayKey === "2026-12-10");
+  const points = all(root, (node) => node.attributes.role === "button");
+  assert.equal(points.length, 73); // every hour from the first point (three days ago) on
+  const hour = (hhmm) => points.find((node) => node.dataset.focusKey === `pt-hour:${at(hhmm)}`);
+  assert.match(hour("09:00").attributes["aria-label"], /^Dec 10, 09:00: average [\d.]+ \(low 85, high 88\), moves: 3$/);
+  hour("09:00").fire("click");
+  assert.equal(items[1].focused, 1); // the fluctuation entry
+  hour("11:00").fire("keydown", { key: "Enter" });
+  assert.equal(items[0].dataset.moveKey, moveKey(later));
+  assert.equal(items[0].focused, 1);
+  hour("10:00").fire("click"); // no move in that hour: the day header
+  assert.equal(today.focused, 1);
+  assert.ok(today.classList.contains("hl"));
 });
 
 test("the page draws one line without fill or band, the 100 line only when the range reaches it", async () => {
-  const { payload } = livePayload();
+  const { payload } = fixedPayload();
   for (const days of [1, 7, 30, 365]) {
-    const root = await renderPage(days, payload);
+    const root = await atNow(() => renderPage(days, payload));
     const paths = all(root, (node) => node.tagName === "PATH").map((node) => node.getAttribute("class"));
     assert.deepEqual(paths, ["line"], String(days));
     assert.equal(all(root, (node) => node.tagName === "LINE" && node.getAttribute("class") === "grid top").length, 0, String(days));
     assert.doesNotMatch(all(root, (node) => node.className === "legend").map((node) => node.textContent).join(""), /daily low/);
   }
-  const now = Date.now();
-  const full = await renderPage(1, history([point(now - 3 * DAY, 97), point(now - HOUR, 99)], [move(now - HOUR, 97, 99)]));
+  const full = await atNow(() => renderPage(1, history([point(NOW - 3 * DAY, 97), point(NOW - HOUR, 99)], [move(NOW - HOUR, 97, 99)])));
   assert.equal(all(full, (node) => node.tagName === "LINE" && node.getAttribute("class") === "grid top").length, 1);
 });

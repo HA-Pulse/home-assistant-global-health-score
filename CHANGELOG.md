@@ -98,7 +98,8 @@ only when the range reaches 100. In the moves list, at least three moves in a
 row with the same sources, each within 15 minutes of the next, become one entry
 "Integrations fluctuating, 24× between 00:29 and 00:44" with the score before
 the first and after the last; a point of the chart inside it jumps to that
-entry. Older histories are grouped the same way. The history now also waits
+entry. In the 7-day view every hour is a point: it jumps to the hour's first
+move, or to its day when the hour has no move. Older histories are grouped the same way. The history now also waits
 for a move caused only by failed integrations (alone or with CPU, RAM or I/O),
 like a load move: it is recorded once it held for longer than 10 minutes (at
 most one hour away), so an integration that fails for a few minutes leaves no
