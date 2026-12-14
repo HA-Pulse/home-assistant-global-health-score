@@ -42,7 +42,7 @@ export function render(ctx) {
   head.append(el("span", "cap", ctx.t("panel_cap_history")));
   card.append(head);
   // b5 (Z-20261214-14): the range stands in the lists' toolbar above the card (displays-styles.js, .list-toolbar).
-  const toolbar = el("div", "filters list-toolbar");
+  const toolbar = el("div", "filters list-toolbar range-bar");
   toolbar.append(seg);
   page.append(toolbar);
 

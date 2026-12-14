@@ -3,7 +3,7 @@
 // (relative, the exact time as tooltip), the neutral "can be deleted" chip and its entity ID. The buttons come from
 // the optional hooks: the one main action Ignore from P4 (`row-actions.js`, zombieActions), the ⋯ menu with Disable,
 // Delete and Open in Home Assistant from P7 (`row-actions-irreversible.js`, zombieMoreMenu); a module that is not
-// shipped means no buttons. Q8: "Select" picks several zombies for one bulk action (bulk-page.js).
+// shipped means no buttons (b5: without P7 a ⋯ menu with only "Copy entity ID"). Q8: "Select" picks several zombies for one bulk action (bulk-page.js).
 // #290 (Q4b): the order of the groups (by size or by name) and of the zombies inside them (name, since newest or
 // oldest first), both kept per browser (zombie-sort.js). b4 (U2): the three choices sit in one View menu
 // (view-menu.js); a group of one entry is a plain row with its gain chip, without a header. b5 (Z-20261214-14): the
@@ -11,7 +11,7 @@
 // and no reason why), the gain of all zombies in the page header; the entity ID sits in the row's ⋯ menu; grouped by
 // device, a row no longer repeats the device its group is headed by.
 import { bulkPage } from "../bulk-page.js";
-import { el } from "../dom.js";
+import { el, entityIdItem } from "../dom.js";
 import { PAGE_SIZE, relativeTime, zombieView } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
@@ -19,7 +19,7 @@ import { infoNote } from "../info.js";
 import { integrationTitles } from "../integration-names.js";
 import { listRow, listToolbar } from "../list-pages.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
-import { viewMenu } from "../view-menu.js";
+import { rowMenu, viewMenu } from "../view-menu.js";
 import { readGroupOrder, readSortOrder } from "../zombie-sort.js";
 
 export const available = true;
@@ -203,10 +203,12 @@ function zombieRowNode(ctx, row, hooks, bulk = null, single = null, mode = null)
   let actions = [];
   if (!bulk) {
     const hookCtx = hookContext(ctx);
-    actions = [
-      ...hookNodes(hooks?.reversible, "zombieActions", item, hookCtx),
-      ...hookNodes(hooks?.irreversible, "zombieMoreMenu", item, hookCtx),
-    ];
+    const more = hookNodes(hooks?.irreversible, "zombieMoreMenu", item, hookCtx);
+    // Without P7 (not shipped, or not loaded yet) the entity ID keeps a ⋯ menu of its own (b5).
+    if (more.length === 0 && row.entityId) {
+      more.push(...rowMenu(ctx, [entityIdItem(ctx.t("panel_action_copy_id"), row.entityId)], `more-${row.entityId}`));
+    }
+    actions = [...hookNodes(hooks?.reversible, "zombieActions", item, hookCtx), ...more];
   }
   const node = listRow(ctx, {
     className: classes.join(" "),

@@ -91,12 +91,17 @@ test("History: the range stands in the toolbar above the card; the card head kee
   await withDom(() => renderHistory(ctx));
   await settle();
   const page = await withDom(() => renderHistory(ctx));
-  assert.deepEqual(classes(page).slice(0, 2), ["filters list-toolbar", "card"]);
+  assert.deepEqual(classes(page).slice(0, 2), ["filters list-toolbar range-bar", "card"]);
   const [toolbar, card] = shown(page);
   assert.equal(byClass(toolbar, "seg").length, 1);
   assert.equal(byClass(card, "seg").length, 0);
   const head = byClass(card, "card-head")[0];
   assert.deepEqual(head.children.map((node) => node.className), ["t", "cap"]);
+  // On a phone the four ranges keep their one row (the filters' two-column grid is for Excluded and Zombies).
+  assert.match(DISPLAY_STYLES,
+    /:host\(\.narrow\) \.filters\.range-bar \.seg \{ display: inline-flex; width: auto; border-radius: 999px; \}/);
+  assert.ok(DISPLAY_STYLES.indexOf(".filters.range-bar .seg") > DISPLAY_STYLES.indexOf(":host(.narrow) .filters .seg {"),
+    "the range rule comes after the grid rule it overrides");
 });
 
 test("Updates, repairs and devices: no toolbar (nothing to search or filter); rows of two lines, one main action", async () => {

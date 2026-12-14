@@ -45,7 +45,8 @@ function choiceRow(t, { className, label, options, current, focus, choose }) {
 
 // The View line and its menu. `state`: the page's state (mode, groupOrder, sort, viewOpen); `model`: zombieView's
 // result (the valid choices); `scope`: the node a click outside the menu closes it in (the page); `host`: the node
-// that carries the class `view-open` while the menu is open (the card), taken off when a click outside closes it.
+// that carries the class `view-open` while the menu is open (b5: the list's toolbar; the card before), taken off when
+// a click outside closes it.
 export function viewMenu(ctx, state, model, scope = null, host = null) {
   const t = (key, values) => ctx.t(key, values);
   const open = state.viewOpen === true;

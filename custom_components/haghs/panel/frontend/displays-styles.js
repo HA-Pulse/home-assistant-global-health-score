@@ -216,6 +216,8 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 :host(.narrow) .filters .seg { display: grid; grid-auto-flow: row; grid-template-columns: 1fr 1fr; border-radius: 12px;
                               width: 100%; }
 :host(.narrow) .filters .seg button { text-align: center; }
+/* b5: the History range (four short choices) keeps its one row in the toolbar on a phone. */
+:host(.narrow) .filters.range-bar .seg { display: inline-flex; width: auto; border-radius: 999px; }
 /* The Zombies filter row (#290): grouping, group order, row sort, search and Select. Where the card is too narrow for
    them on one line but HA does not report narrow (tablets, split views), each choice takes the full width in columns
    of equal width and the search shares its line with Select; narrower still, the phone layout. */

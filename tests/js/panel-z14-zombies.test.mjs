@@ -138,3 +138,22 @@ test("grouped by device a row leaves its device to the heading; other groupings 
   });
   resetRowHooks();
 });
+
+test("without P7 (not shipped or not loaded yet) the entity ID keeps a ⋯ menu of its own", async () => {
+  resetRowHooks();
+  rowHooks(null, { reversible: async () => P4, irreversible: async () => { throw new TypeError("not shipped"); } });
+  await settle();
+  await withDom(async () => {
+    const page = renderZombies(pageCtx(snapshot(), { mode: "integration" }));
+    const [row] = byClass(page, "zrow");
+    const acts = byClass(row, "acts")[0];
+    assert.deepEqual(acts.children.map((node) => node.className), ["btn small", "row-menu"]);
+    assert.equal(acts.children[0].textContent, EN.panel_action_ignore);
+    const [menu] = byClass(row, "row-menu");
+    assert.equal(byClass(menu, "dots")[0].getAttribute("aria-label"), EN.panel_action_more);
+    const [entry] = byClass(menu, "row-menu-list")[0].children;
+    assert.equal(entry.className, "eid-item");
+    assert.equal(textOf(entry, "eid"), row.dataset.entityId);
+  });
+  resetRowHooks();
+});
