@@ -133,7 +133,7 @@ test("B1: the empty-state line aligns with the card head and the note below it (
   assert.equal(sides(px(rule(DISPLAY_STYLES, ".note"), "padding")).left, CARD_PADDING);
 });
 
-test("B2: the Excluded card head wraps like the Zombies and list page heads (cap on its own line on phones)", () =>
+test("B2 (b5, owner design): the Excluded page head stands outside any card, title and one line, no card head", () =>
   withDocument(async () => {
     const { render } = await import("../../custom_components/haghs/panel/frontend/pages/excluded.js");
     const item = {
@@ -143,9 +143,13 @@ test("B2: the Excluded card head wraps like the Zombies and list page heads (cap
     };
     for (const items of [[item], []]) {
       const snapshot = { exclusions: { counts: { label: items.length }, items, truncated: false } };
-      const [head] = walk(render(pageContext(snapshot, {})), (node) => node.className?.split(" ").includes("card-head"));
-      assert.equal(head.className, "card-head wrap");
+      const page = render(pageContext(snapshot, {}));
+      assert.equal(walk(page, (node) => node.className?.split(" ").includes("card-head")).length, 0);
+      const [head] = walk(page, (node) => node.className === "page-head");
+      assert.ok(head && head.parent === page, "the page head is a child of the page, not of a card");
+      assert.deepEqual(head.children.map((node) => node.className), ["page-title", "page-sub"]);
     }
+    // History keeps its card head (its own page); the wrap rule stays for it.
     assert.match(rule(DISPLAY_STYLES, ":host(.narrow) .card-head.wrap .cap"), /flex-basis: 100%; margin-left: 0;/);
   }));
 

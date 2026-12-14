@@ -19,9 +19,13 @@ export const VIEW_PANEL_ID = "haghs-zombie-view";
 
 // The line on the button: the grouping and the row sort as the choices name them.
 export function viewSummary(texts, model) {
+  return format(texts, "panel_view_summary", viewParts(texts, model));
+}
+
+function viewParts(texts, model) {
   const group = groupModes(texts).find((option) => option.mode === model.mode)?.label ?? "";
   const sort = sortModes(texts).find((option) => option.sort === model.sort)?.label ?? "";
-  return format(texts, "panel_view_summary", { group, sort });
+  return { group, sort };
 }
 
 // One labelled row of toggle buttons (the old seg controls, now inside the menu).
@@ -56,7 +60,10 @@ export function viewMenu(ctx, state, model, scope = null, host = null) {
   toggle.dataset.focusKey = "view-menu";
   toggle.setAttribute("aria-expanded", String(open));
   toggle.setAttribute("aria-controls", VIEW_PANEL_ID);
-  toggle.append(el("span", null, viewSummary(ctx.texts, model)), icon("chevron_down"));
+  // b5 (owner design): the pill shows "By device · Name A to Z"; its name for screen readers keeps "View: …".
+  const { group, sort } = viewParts(ctx.texts, model);
+  toggle.setAttribute("aria-label", viewSummary(ctx.texts, model));
+  toggle.append(el("span", null, `${group} · ${sort}`), icon("chevron_down"));
   // Escape, Close, the button itself: the page is drawn again and the focus goes back to the button.
   const close = () => {
     state.viewOpen = false;

@@ -12,7 +12,7 @@
 import { el, entityIdItem } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import {
-  LIST_STYLES, UPDATES_PATH, backLink, cardHead, installKey, listBody, listRow, updatesModel,
+  LIST_STYLES, UPDATES_PATH, backLink, installKey, listBody, listHead, listRow, updatesModel,
 } from "../list-pages.js";
 import { hookContext, rowHooks } from "../row-hooks.js";
 import { rowMenu } from "../view-menu.js";
@@ -87,7 +87,7 @@ export function render(ctx) {
   page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES), backLink(ctx));
   const card = el("section", "card");
   card.dataset.list = "updates";
-  card.append(cardHead(ctx, "panel_updates_title", model.total, "panel_cap_updates"));
+  page.append(listHead(ctx, "panel_updates_title", model.total, "panel_cap_updates"));
   let buttons = 0;
   const rows = (row) => {
     const install = offers && row.installable && irreversible.offersInstall(row.update, ctx.snapshot);

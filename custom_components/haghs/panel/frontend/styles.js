@@ -30,6 +30,8 @@ export const STYLES = `
      buttons sit on the card colour (white in HA's light theme). */
   --hg-toolbar-bg: rgba(5, 150, 105, .07);
   --hg-toolbar-line: rgba(5, 150, 105, .35);
+  /* b5 (owner design): Coverage's tiles, a light grey on the white card (HA's secondary text stays 4.5:1 on it). */
+  --hg-tile: rgba(0, 0, 0, .025);
   --hg-glow: none;
   --hg-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
@@ -40,8 +42,11 @@ export const STYLES = `
   --hg-accent-line: rgba(16, 185, 129, .32);
   --hg-glow: drop-shadow(0 0 8px #10b981);
   --hg-warn-fg: var(--hg-warn);
-  --hg-toolbar-bg: rgba(16, 185, 129, .08);
-  --hg-toolbar-line: rgba(16, 185, 129, .30);
+  /* b5 (owner design): in dark a slightly lighter, neutral surface with a subtle border; its fields on the card
+     colour sit darker in it. */
+  --hg-toolbar-bg: rgba(255, 255, 255, .07);
+  --hg-toolbar-line: rgba(255, 255, 255, .14);
+  --hg-tile: rgba(0, 0, 0, .25);
 }
 * { box-sizing: border-box; }
 .toolbar {

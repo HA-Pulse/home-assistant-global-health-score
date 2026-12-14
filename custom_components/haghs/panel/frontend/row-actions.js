@@ -213,9 +213,10 @@ const running = new Map();
 
 // b5 (Z-20261214-14): the Excluded row's Undo and Enable as an icon button (44 px, the label as aria-label, tooltip
 // and hidden text, so screen readers and the text of the button stay "Undo" or "Enable").
-function iconContent(item, label, doc) {
+function iconContent(item, label, doc, entityId = null) {
   item.className = "icon-act";
-  item.setAttribute("aria-label", label);
+  // b5 (owner design): the Excluded rows have no ⋯; the entity ID is named with the action for screen readers.
+  item.setAttribute("aria-label", entityId ? `${label}: ${entityId}` : label);
   item.title = label;
   const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -234,7 +235,7 @@ function button(ctx, label, action, params, doc, iconOnly = false) {
   const item = doc.createElement("button");
   item.type = "button";
   if (iconOnly) {
-    iconContent(item, label, doc);
+    iconContent(item, label, doc, params.entity_id);
   } else {
     item.className = "btn small";
     item.textContent = label;

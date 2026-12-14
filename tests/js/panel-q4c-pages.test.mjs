@@ -95,7 +95,8 @@ test("the repairs page draws title, integration and severity per counted repair 
       await back.dispatch("click", { button: 0 });
       assert.equal(ctx.back.follow.mock.callCount(), 1);
       assert.ok(page.textContent.includes(EN.panel_repairs_note));
-      assert.equal(byClass(page, "chip")[0].textContent, "3");
+      // b5 (owner design): the count in the page head's line, outside the card ("3 · …", no "// …" caption).
+      assert.equal(byClass(page, "page-sub")[0].textContent, `3 · ${EN.panel_cap_repairs.replace(/^\/\/\s*/, "")}`);
     });
     resetIntegrationTitles();
     resetIssueTexts();
@@ -133,7 +134,9 @@ test("devices: dead and empty devices in two cards, each with its area and a lin
       [EN.panel_fix_open, "/config/devices/device/dev_bridge"],
     ]);
     assert.deepEqual(byClass(cards[1], "name").map((node) => node.textContent), ["Old Bridge"]);
-    assert.ok(cards[0].textContent.includes(EN.panel_devices_dead) && cards[1].textContent.includes(EN.panel_devices_empty));
+    // b5 (owner design): each list's heading stands above its card, outside it.
+    const headings = byClass(page, "list-heading").map((node) => node.children[0].textContent);
+    assert.ok(headings[0].startsWith(EN.panel_devices_dead) && headings[1].startsWith(EN.panel_devices_empty));
     assert.ok(page.textContent.includes(EN.panel_devices_note));
     assert.equal(byClass(page, "page-back").length, 1);
   });

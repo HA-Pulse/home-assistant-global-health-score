@@ -79,7 +79,7 @@ test("the list card below a toolbar: the card colour with a 1 px divider border,
   assert.match(card, /border: 1px solid var\(--hg-line\);/);
 });
 
-test("the toolbar: a light green tint with a greenish border in light, a darker one in dark; fields on the card colour", () => {
+test("the toolbar: a light green tint with a greenish border in light, a lighter neutral one in dark; fields on the card colour", () => {
   const toolbar = rule(DISPLAY_STYLES, ".filters.list-toolbar");
   assert.match(toolbar, /background: var\(--hg-toolbar-bg\);/);
   assert.match(toolbar, /border: 1px solid var\(--hg-toolbar-line\);/);
@@ -87,16 +87,25 @@ test("the toolbar: a light green tint with a greenish border in light, a darker 
     const [r, g, b, a] = /^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([.\d]+)\)$/.exec(value).slice(1).map(Number);
     return g > r && g > b && a > 0 && a < 1;
   };
-  for (const theme of [light, dark]) {
-    assert.ok(greenish(theme("--hg-toolbar-bg")), theme("--hg-toolbar-bg"));
-    assert.ok(greenish(theme("--hg-toolbar-line")), theme("--hg-toolbar-line"));
-  }
+  assert.ok(greenish(light("--hg-toolbar-bg")), light("--hg-toolbar-bg"));
+  assert.ok(greenish(light("--hg-toolbar-line")), light("--hg-toolbar-line"));
+  // b5 (owner design): dark, a neutral surface a little lighter than the card, so the search field (card colour)
+  // sits darker in it; a subtle light border.
+  const darkTint = over(dark("--hg-toolbar-bg"), DARK.page);
+  const [r, g, b] = hexRgb(darkTint);
+  assert.ok(r === g && g === b, darkTint);
+  assert.ok(luminance(darkTint) > luminance(DARK.card), darkTint);
+  assert.match(dark("--hg-toolbar-line"), /^rgba\(255, 255, 255, \.1\d\)$/);
   // A light tint: the area stays close to the page (no darker than #e5e5e5's luminance), the border clearly visible.
   const tint = over(light("--hg-toolbar-bg"), LIGHT.page);
   assert.ok(luminance(tint) > luminance("#e5e5e5"), tint);
   assert.notEqual(tint, LIGHT.page);
   assert.match(DISPLAY_STYLES, /\.list-toolbar \.search, \.list-toolbar \.btn, \.list-toolbar \.seg \{ background: var\(--hg-card\); \}/);
-  assert.match(DISPLAY_STYLES, /\.list-toolbar \.search \{ border-color: var\(--hg-toolbar-line\); \}/);
+  // b5 (owner design): the search field is a box with the magnifier; the box carries the greenish border.
+  const box = rule(DISPLAY_STYLES, ".list-toolbar .search-box");
+  assert.match(box, /background: var\(--hg-card\);/);
+  assert.match(box, /border: 1px solid var\(--hg-toolbar-line\);/);
+  assert.match(rule(DISPLAY_STYLES, ".list-toolbar .search-box .search"), /border: 0;/);
 });
 
 // --- Text colours -------------------------------------------------------------------------------------------------
@@ -122,8 +131,8 @@ test("light: the amber text (points, 'counts as a zombie otherwise') reaches 4.5
   assert.match(chip, /color: var\(--hg-warn-fg\);/);
   assert.match(chip, /background: var\(--hg-card\);/);
   assert.match(rule(STYLES, ".ic.warn"), /color: var\(--hg-warn-fg\)/);
-  // b5 follow-up: on the rows the label is inline text on the card, in the same amber.
-  assert.match(rule(DISPLAY_STYLES, ".txt.item .meta .hint.warn"), /color: var\(--hg-warn-fg\);/);
+  // b5 (owner design): the row's chip keeps these colours (its own rule sets font and size only).
+  assert.doesNotMatch(rule(DISPLAY_STYLES, ".badges .chip.warn"), /color|background/);
 });
 
 test("dark: the green and the theme's warning colour reach 4.5:1 on the card, page, toolbar and tints", () => {
@@ -137,4 +146,17 @@ test("dark: the green and the theme's warning colour reach 4.5:1 on the card, pa
   assert.equal(dark("--hg-warn-fg"), "var(--hg-warn)");
   assert.equal(light("--hg-warn"), `var(--warning-color, ${HA_WARNING})`);
   atLeastAA(HA_WARNING, { card: DARK.card, page: DARK.page });
+});
+
+test("Coverage's tiles: light grey on the white card in light, darker than the card in dark; muted text 4.5:1", () => {
+  assert.match(rule(DISPLAY_STYLES, ".cov .tile-c"), /background: var\(--hg-tile\);/);
+  const lightTile = over(light("--hg-tile"), LIGHT.card);
+  const darkTile = over(dark("--hg-tile"), DARK.card);
+  assert.ok(luminance(lightTile) < luminance(LIGHT.card), lightTile);
+  assert.ok(luminance(darkTile) < luminance(DARK.card), darkTile);
+  // HA's secondary text (#727272 light, #9b9b9b dark) and the panel's fallback on the tile.
+  atLeastAA("#727272", { "light tile": lightTile });
+  atLeastAA("#5f6368", { "light tile": lightTile });
+  atLeastAA("#9b9b9b", { "dark tile": darkTile });
+  assert.match(rule(DISPLAY_STYLES, ".cov em"), /color: var\(--hg-fg-2\);/);
 });

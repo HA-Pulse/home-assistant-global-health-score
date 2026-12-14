@@ -43,9 +43,11 @@ test("listToolbar: one framed area for a list's search, filters and buttons; emp
 test("Zombies: search, View and Select in the toolbar, before and outside the list card", async () => {
   await bulkReady();
   const page = await withDom(() => renderZombies(pageCtx(snapshotOf("snapshot-sample"), {})));
-  assert.deepEqual(classes(page), ["filters list-toolbar zombie-filters", "card"]);
-  const [toolbar, card] = shown(page);
+  // b5 (owner design): the page head first, outside the card; the search in its box with the magnifier.
+  assert.deepEqual(classes(page), ["page-head", "filters list-toolbar zombie-filters", "card"]);
+  const [, toolbar, card] = shown(page);
   assert.equal(byClass(toolbar, "search").length, 1);
+  assert.equal(byClass(toolbar, "search-box").length, 1);
   assert.equal(byClass(toolbar, "view-toggle").length, 1);
   assert.ok(byFocus(toolbar, "bulk-select"), "Select stands in the toolbar");
   assert.equal(byClass(card, "search").length + byClass(card, "view-toggle").length, 0);
@@ -55,20 +57,21 @@ test("Zombies: search, View and Select in the toolbar, before and outside the li
 test("Zombies: the open View panel marks the toolbar (it rises above the card), not the card", async () => {
   await bulkReady();
   const page = await withDom(() => renderZombies(pageCtx(snapshotOf("snapshot-sample"), { entryId: "e1", viewOpen: true })));
-  const [toolbar, card] = shown(page);
+  const [, toolbar, card] = shown(page); // b5 (owner design): after the page head
   assert.ok(toolbar.classList.contains("view-open"));
   assert.equal(card.classList.contains("view-open"), false);
 });
 
-test("Excluded: filter chips, search and Select in the toolbar, before and outside the list card", async () => {
+test("Excluded: filter, search and Select in the toolbar, before and outside the list cards", async () => {
   await bulkReady();
   const page = await withDom(() => renderExcluded(pageCtx(excludedSnapshot(), {})));
-  assert.deepEqual(classes(page), ["filters list-toolbar", "card"]);
-  const [toolbar, card] = shown(page);
+  // b5 (owner design): the page head, the toolbar, then the lists (a heading and a card per reason).
+  assert.deepEqual(classes(page), ["page-head", "filters list-toolbar", "xlist"]);
+  const [, toolbar, list] = shown(page);
   assert.equal(byClass(toolbar, "seg").length, 1);
   assert.equal(byClass(toolbar, "search").length, 1);
   assert.ok(byFocus(toolbar, "bulk-select"));
-  assert.equal(byClass(card, "seg").length + byClass(card, "search").length, 0);
+  assert.equal(byClass(list, "seg").length + byClass(list, "search").length, 0);
 });
 
 test("Escape in the toolbar leaves the selection mode on Zombies and Excluded, as in the list", async () => {
@@ -79,8 +82,8 @@ test("Escape in the toolbar leaves the selection mode on Zombies and Excluded, a
     await withDom(() => render(ctx));
     state.selection.on = true;
     const page = await withDom(() => render(ctx));
-    const [toolbar, card] = shown(page);
-    assert.ok(card.classList.contains("selecting"));
+    const [, toolbar, list] = shown(page); // b5 (owner design): after the page head; Excluded's lists in .xlist
+    assert.ok(list.classList.contains("selecting"));
     await toolbar.dispatch("keydown", { key: "Escape" });
     assert.equal(state.selection.on, false);
   }

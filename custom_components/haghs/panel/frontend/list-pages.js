@@ -161,11 +161,37 @@ export function backLink(ctx) {
   return link;
 }
 
-// "Repairs [3] // repairs that count".
-export function cardHead(ctx, title, total, cap) {
-  const head = el("div", "card-head wrap");
-  head.append(el("span", "t", ctx.t(title)), el("span", "chip", String(total)), el("span", "cap", ctx.t(cap)));
+// b5 (owner design 2026-12-14): a page's head above its toolbar and cards, outside any card: the title, large, and
+// one muted line below it. No monospace "// …" lines: a caption's lead "// " is dropped (plain).
+export function pageHead(title, subtitle = null) {
+  const head = el("header", "page-head");
+  head.append(el("h1", "page-title", title));
+  if (subtitle) head.append(el("p", "page-sub", subtitle));
   return head;
+}
+
+export function plain(text) {
+  return String(text ?? "").replace(/^\/\/\s*/, "");
+}
+
+// "Repairs" with "3 · repairs that count" below it: the head of a list page (updates, repairs).
+export function listHead(ctx, title, total, cap) {
+  return pageHead(ctx.t(title), `${total} · ${plain(ctx.t(cap))}`);
+}
+
+// The heading of one list outside its card ("DEAD DEVICES · 2", small and uppercase), with a muted note.
+export function listHeading(text, note = null) {
+  const head = el("div", "list-heading");
+  head.append(el("h2", null, text));
+  if (note) head.append(el("span", "sub", note));
+  return head;
+}
+
+// The toolbar's search field with its magnifier (b5): the field keeps its class `search`, the box takes the width.
+export function searchBox(input) {
+  const box = el("label", "search-box");
+  box.append(icon("magnify"), input);
+  return box;
 }
 
 // One row of a list (b4, U2; the same on Zombies, Excluded, repairs, updates and devices): the name with its chips,
@@ -174,9 +200,11 @@ export function cardHead(ctx, title, total, cap) {
 // `.hint`, behind a " · "), and on the right the row's one main action and its ⋯ menu (`actions`). b5: at most these
 // two lines; the lists put the entity ID into the ⋯ menu (dom.js, entityIdItem) and pass no `entityId` (a third
 // line, kept for a caller that needs it). `lead`: a node before the text (a checkbox while several are selected).
-// `className`: the row's class (the Zombies and Excluded rows keep theirs).
+// `className`: the row's class (the Zombies and Excluded rows keep theirs). `badges`: chips on a line of their own
+// under the details, only where a row has one (the Excluded row's "counts as a zombie otherwise", owner design).
 export function listRow(ctx, {
   name, details = [], actions = [], key, entityId = null, chips = [], tags = [], lead = null, className = "lrow",
+  badges = [],
 }) {
   const row = el("div", className);
   if (key) row.dataset.key = key;
@@ -208,6 +236,12 @@ export function listRow(ctx, {
       meta.append(tag);
     });
     text.append(meta);
+  }
+  const shownBadges = badges.filter(Boolean);
+  if (shownBadges.length) {
+    const line = el("div", "badges");
+    line.append(...shownBadges);
+    text.append(line);
   }
   if (entityId && entityId !== name) text.append(el("span", "eid", entityId));
   row.append(text);

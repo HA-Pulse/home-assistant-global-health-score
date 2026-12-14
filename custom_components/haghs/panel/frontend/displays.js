@@ -272,7 +272,8 @@ export function groupOrderModes(texts) {
 export function matches(item, query) {
   const text = String(query ?? "").trim().toLowerCase();
   if (!text) return true;
-  return String(item.name ?? "").toLowerCase().includes(text) || String(item.entity_id ?? "").toLowerCase().includes(text);
+  // b5 (owner design, "Search name or device"): the device's name too.
+  return [item.name, item.entity_id, item.device_name].some((value) => String(value ?? "").toLowerCase().includes(text));
 }
 
 export function zombieRow(item, texts, locale, timeZone) {
@@ -325,10 +326,11 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
   const head = {
     total: typeof zombies.total === "number" ? zombies.total : items.length,
     chip: format(texts, "panel_zombies_of", { count: zombies.total ?? items.length, total: zombies.denominator ?? "–" }),
-    cap: deduction ? `// ${format(texts, "panel_help_points_application", { points: pointsLabel(deduction.points) })}` : null,
-    // b5: the gain of fixing every zombie, Python's gain of the zombies row, in the page header; from one point on.
-    gain: typeof deduction?.gain === "number" && deduction.gain >= 1
-      ? format(texts, "panel_group_together", { gain: gainText(deduction.gain) }) : null,
+    // b5: what the zombies cost the global score (Python's gain of the zombies row: what fixing all of them brings),
+    // in the page's subtitle ("4 of 64 entities · cost 12 points"); from one point on.
+    cost: typeof deduction?.gain === "number" && deduction.gain >= 1
+      ? format(texts, deduction.gain === 1 ? "panel_zombies_cost_one" : "panel_zombies_cost", { points: deduction.gain })
+      : null,
   };
   const sort = validSort(view.sort);
   const groupOrder = validGroupOrder(view.groupOrder);
@@ -522,11 +524,8 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
     listed += items.filter((row) => section.kinds.includes(row.kind)).length;
     // b5: the rows of one reason together (in the order the first of each comes), so the page, the paging and the
     // selection's display order (Shift+click ranges) all follow the reason headings.
-    const reasons = originGroups(hits.filter((row) => section.kinds.includes(row.kind))
-      .map((row) => ({ origin: rowOrigin(row, texts), row })));
-    const rows = reasons.flatMap((group) => group.rows.map((item) => item.row));
-    // A heading counts every matching row of its reason, also those beyond the page shown.
-    const totals = new Map(reasons.map((group) => [group.origin, group.rows.length]));
+    const rows = originGroups(hits.filter((row) => section.kinds.includes(row.kind))
+      .map((row) => ({ origin: rowOrigin(row, texts), row }))).flatMap((group) => group.rows.map((item) => item.row));
     found += rows.length;
     matching.push(...rows);
     if (rows.length === 0) continue;
@@ -557,7 +556,7 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
       id: section.id,
       tag: `// ${format(texts, section.label).toLowerCase()}`,
       rows: shownRows,
-      groups: originGroups(shownRows).map((group) => ({ ...group, total: totals.get(group.origin) })),
+      groups: originGroups(shownRows),
     });
   }
   // A filter (or "All") with a count whose rows all lie beyond the snapshot's limit: say so instead of an empty card.

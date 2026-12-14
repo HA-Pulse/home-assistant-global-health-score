@@ -9,7 +9,7 @@
 // onEvent)` may stand in for Home Assistant's connection (the tests).
 import { dialogButton, openBulkDialog } from "./bulk-dialog.js";
 import { openErrorDialog } from "./dialogs.js";
-import { el } from "./dom.js";
+import { el, icon } from "./dom.js";
 import { errorText as irreversibleError, removedList, whyLines } from "./row-actions-irreversible.js";
 import { gainLine } from "./row-actions.js";
 import {
@@ -274,7 +274,9 @@ function checkbox(label, state, onClick) {
 
 // The Select toggle of the filter row (as Home Assistant's own data tables).
 export function selectButton(ctx, selection, onToggle) {
-  const button = el("button", "btn select-toggle", textOf(ctx)("panel_bulk_select"));
+  // b5 (owner design): a pill with a checkbox icon in the toolbar.
+  const button = el("button", "btn select-toggle");
+  button.append(icon("checkbox"), document.createTextNode(textOf(ctx)("panel_bulk_select")));
   button.type = "button";
   button.dataset.focusKey = "bulk-select";
   button.setAttribute("aria-pressed", String(selection.on));

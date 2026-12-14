@@ -13,26 +13,45 @@ Every change per release, newest first. A short summary per release with upgrade
   Coverage, and the score sensor's entity ID on the Settings page ("Score sensor").
   The line "No notes without points right now." is gone; without a complete
   calculation the advisor card stays as before, without the sensor ID.
-- **Toolbar:** on Zombies, Excluded and History the search, filters, View and Select
-  stand in their own tinted, framed area above the list card. Rows have at most two
-  lines and one main action; the entity ID moved from the row into the ⋯ menu as
-  "Copy entity ID" (copies in the browser, changes nothing; on every Updates row too;
-  where the browser refuses, the entry says so and the ID stays shown).
+- **Page heads and toolbar** (owner design 2026-12-14): Zombies, Excluded, Updates,
+  Repairs and Devices start with a large title and one line below it, outside any card
+  (no monospace "// …" captions on the lists and the overview); list headings stand
+  above their cards in small capitals. On Zombies, Excluded and History the search,
+  filters, View and Select stand in their own framed area above the list cards: the
+  search across the full width with a magnifier ("Search name or device"), below it the
+  filter or View pill on the left and Select with a checkbox icon on the right. Rows
+  have at most two lines and one main action; the entity ID moved from the row into
+  the ⋯ menu as "Copy entity ID" on Zombies and on every Updates row (copies in the
+  browser, changes nothing; where the browser refuses, the entry says so and the ID
+  stays shown).
 - **Zombies:** no "+0" chip and no "less than one point after rounding" text; a gain
-  chip only from one point on, the gain of all zombies in the page header. Grouped by
-  device, a row leaves its device to the heading.
-- **Excluded:** where an exclusion was set is a heading with its full count instead of a
-  line on every row; Undo and Enable are icon buttons (44 px, named for screen
-  readers); "would count as zombie" reads "counts as a zombie otherwise" (and "counts
-  as a pending update otherwise"), an amber label at the end of the second line
-  instead of a chip; on a phone that line stays one line, the details taking at most
-  half of it (also on Zombies, where "can be deleted" is an inline label too).
-- **Light theme:** the list card is the card colour with a divider border, the
-  toolbar a light green tint with white fields; green text is #046c4e and amber text
-  #9a4507 in a light theme (at least 4.5:1). The ⋯ buttons are 44 px targets.
+  chip only from one point on. The line under the title reads "4 of 64 entities · cost
+  12 points" (the gain of fixing all of them, from one point on). Each row starts with
+  an amber dot (the checkbox while selecting); its second line names the device, or
+  without one its integration (grouped by area or as one list). The search also finds
+  a zombie by its device's name. The View pill shows "By integration · Name A to Z".
+  Grouped by device, a row leaves its device to the heading.
+- **Excluded:** titled "Excluded" with "Not counted in the score · grouped by reason";
+  the filters sit in the pill "All reasons", which opens them with their counts. Where
+  an exclusion was set is a heading above one card per reason instead of a line on
+  every row. Rows show name and device; Undo and Enable are icon buttons (44 px, named
+  with the entity ID for screen readers, for example "Undo: sensor.x"); no ⋯ menu, the
+  entity ID is the row's tooltip. "Would count as zombie" reads "counts as a zombie
+  otherwise" (or "counts as a pending update otherwise"), an amber outlined chip on a
+  line of its own, only on rows that would count.
+- **Overview:** "Tips without points" under the best next step after a divider;
+  Coverage under the heading "What HAGHS measures" above its card, each tile a status
+  dot, its name and one line, the database tile first and across the row with the
+  database facts and a chevron to the scoring docs.
+- **Light and dark:** the list cards are the card colour with a divider border; the
+  toolbar is a light green tint with white fields in a light theme and a slightly
+  lighter neutral surface in a dark one; Coverage's tiles are light grey on the white
+  card (HA's secondary text 4.57:1 on them) and darker than the card in dark. Green
+  text is #046c4e and amber text #9a4507 in a light theme (at least 4.5:1). The ⋯
+  buttons are 44 px targets.
 
-Files: `panel/frontend/pages/{overview,settings,zombies,excluded,updates,history}.js`,
-`panel/frontend/{displays,displays-styles,styles,dom,list-pages,row-actions,row-actions-irreversible,texts}.js`,
+Files: `panel/frontend/pages/{overview,settings,zombies,excluded,updates,repairs,devices,history}.js`,
+`panel/frontend/{displays,displays-styles,styles,dom,list-pages,row-actions,row-actions-bulk,row-actions-irreversible,view-menu,texts}.js`,
 `strings.json`, `translations/*.json`, `docs/panel.md`. No change to the score, the
 sensor, its attributes, the snapshot or any WebSocket command.
 

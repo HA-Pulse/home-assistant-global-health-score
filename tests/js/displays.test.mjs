@@ -144,7 +144,8 @@ test("zombies: grouped by integration by default, the first group open, the head
   const view = zombieView(sample, EN, {}, "en", "UTC");
   assert.equal(view.mode, "integration");
   // b5 (Z-20261214-14): the gain of all zombies (the zombies row's gain) in the page header.
-  assert.deepEqual(view.head, { total: 4, chip: "4 of 64 entities", cap: "// −20 application points", gain: "+12 together" });
+  // b5 (owner design): the page head reads "4 of 64 entities · cost 12 points" (no "// …" caption, no "+12 together").
+  assert.deepEqual(view.head, { total: 4, chip: "4 of 64 entities", cost: "cost 12 points" });
   assert.equal(view.groups.length, 1);
   const [group] = view.groups;
   assert.equal(group.name, "test_platform");

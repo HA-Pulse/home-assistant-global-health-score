@@ -11,6 +11,8 @@ import { recorderLine } from "../../custom_components/haghs/panel/frontend/overv
 import { render } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
 import * as settings from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+import { ICONS } from "../../custom_components/haghs/panel/frontend/dom.js";
+import { LINKS } from "../../custom_components/haghs/panel/frontend/view-model.js";
 import { overviewContext, withDocument } from "./panel-q9-fixtures.mjs";
 import { context as settingsContext, server, tick } from "./settings-support.mjs";
 
@@ -38,6 +40,8 @@ function overview(snapshot, attributes = ATTRIBUTES, narrow = false) {
 const titleOf = (card) => card.find((child) => child.className === "t")[0]?.textContent;
 const cards = (page) => page.find((node) => node.tag === "section" || node.className === "card pillars");
 const cardTitled = (page, title) => cards(page).find((card) => titleOf(card) === title);
+// b5 (owner design): Coverage's card has no head; "What HAGHS measures" stands above it.
+const coverageOf = (page) => page.find((node) => node.className === "card cov-card")[0];
 
 test("with a complete snapshot there is no advisor card, on a desktop and on a phone, and no empty card", () => {
   for (const narrow of [false, true]) {
@@ -50,13 +54,16 @@ test("with a complete snapshot there is no advisor card, on a desktop and on a p
   }
 });
 
-test("the database facts are one line at Coverage's database tile, which takes a full row at the end", () => {
+test("the database facts are one line at Coverage's database tile, which comes first and takes a full row", () => {
   const page = overview(structuredClone(sample));
-  const coverage = cardTitled(page, EN.panel_coverage_title);
+  const coverage = coverageOf(page);
   const tiles = coverage.find((node) => node.className?.startsWith("tile-c"));
   const database = tiles.find((tile) => tile.dataset.check === "database");
   assert.equal(database.className, "tile-c wide");
-  assert.equal(tiles.at(-1), database, "the wide tile comes last");
+  // b5 (owner design): the database tile first, a link (chevron) to the scoring docs in a new tab.
+  assert.equal(tiles[0], database, "the wide tile comes first");
+  assert.deepEqual([database.tag, database.href, database.target, database.rel], ["a", LINKS.database, "_blank", "noopener"]);
+  assert.equal(database.children.at(-1).find((node) => node.tag === "path")[0].attributes.d, ICONS.chevron_right);
   const facts = database.find((node) => node.className === "db-facts");
   assert.equal(facts.length, 1);
   assert.equal(facts[0].textContent, DB_LINE);
@@ -74,21 +81,26 @@ test("the database facts are one line at Coverage's database tile, which takes a
 test("without a database tile the line follows the tiles; without the sensor's values there is no line", () => {
   const noTile = structuredClone(sample);
   noTile.coverage = noTile.coverage.filter((tile) => tile.check !== "database");
-  const coverage = cardTitled(overview(noTile), EN.panel_coverage_title);
+  const coverage = coverageOf(overview(noTile));
   const notes = coverage.find((node) => node.className === "note db-facts");
   assert.deepEqual(notes.map((node) => node.textContent), [DB_LINE]);
   const bare = { ...ATTRIBUTES };
   for (const key of ["db_size_mb", "recorder_keep_days", "recorder_filter_active", "config_audit_bonus"]) delete bare[key];
   const page = overview(structuredClone(sample), bare);
   assert.equal(page.find((node) => String(node.className).includes("db-facts")).length, 0);
-  assert.ok(!page.find((node) => node.className === "tile-c wide").length);
+  // b5 (owner design): the database tile stays first and wide, with its source as its line.
+  const [database] = page.find((node) => node.className === "tile-c wide");
+  assert.equal(database.dataset.check, "database");
+  assert.equal(database.find((node) => node.tag === "em")[0].className, "");
 });
 
 test("notes without points and 'Recommendations' follow the best next step; no 'no notes' line", () => {
   const page = overview(structuredClone(sample));
   const help = cardTitled(page, EN.panel_help_title);
-  const labels = help.find((node) => node.className === "section-label").map((node) => node.textContent);
-  assert.deepEqual(labels, [EN.panel_cap_notes]);
+  // b5 (owner design): "Tips without points" after a divider, no monospace "// …" caption.
+  const labels = help.find((node) => node.className === "tips-label").map((node) => node.textContent);
+  assert.deepEqual(labels, [EN.panel_tips_title]);
+  assert.equal(help.find((node) => node.className === "section-label").length, 0);
   // The conditional-ignore note (it links to Excluded) and no chip on a note.
   const notes = help.find((node) => node.className === "row note");
   assert.equal(notes.length, 1);
@@ -103,7 +115,7 @@ test("notes without points and 'Recommendations' follow the best next step; no '
   // Without notes: no label, no "No notes without points right now.".
   const quiet = overview(structuredClone(sample), { ...ATTRIBUTES, conditional_ignore_active: false });
   const quietHelp = cardTitled(quiet, EN.panel_help_title);
-  assert.equal(quietHelp.find((node) => node.className === "section-label").length, 0);
+  assert.equal(quietHelp.find((node) => node.className === "tips-label").length, 0);
   assert.ok(!quiet.textContent.includes("No notes without points"));
   for (const [language, texts] of Object.entries(LANGUAGES)) {
     assert.equal("panel_no_notes" in texts, false, language);
@@ -155,7 +167,7 @@ test("without a complete snapshot the advisor card stays: deductions, notes, dat
   const advisor = cardTitled(page, EN.panel_advisor);
   assert.ok(advisor, "advisor card");
   assert.ok(advisor.find((node) => node.className === "row").length >= 1);
-  assert.ok(advisor.textContent.includes(EN.panel_cap_notes));
+  assert.ok(advisor.textContent.includes(EN.panel_tips_title)); // b5: the label without "// "
   assert.ok(advisor.textContent.includes(DB_LINE));
   assert.equal(advisor.find((node) => node.tag === "summary").at(-1).textContent, EN.panel_sensor_text);
   assert.equal(advisor.find((node) => node.className === "foot").length, 0, "no sensor foot");

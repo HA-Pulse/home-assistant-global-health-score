@@ -65,11 +65,15 @@ test("one View line instead of three toggle rows: a closed disclosure next to th
   const { page } = await draw(snapshot(), {});
   const filters = byClass(page, "filters")[0];
   // The filter bar holds the search and the View menu only (no seg row of its own any more).
-  assert.deepEqual(filters.children.map((node) => node.className), ["search", "view-menu"]);
+  // b5 (owner design): the search sits in its box with the magnifier.
+  assert.deepEqual(filters.children.map((node) => node.className), ["search-box", "view-menu"]);
+  assert.equal(byClass(filters, "search-box")[0].children[1].className, "search");
   const { toggle, panel } = parts(page);
   assert.equal(toggle.tagName, "BUTTON");
   assert.equal(toggle.type, "button");
-  assert.equal(toggle.textContent, "View: By integration · Name A to Z");
+  // b5 (owner design): the pill shows the choices; its accessible name keeps "View: …".
+  assert.equal(toggle.textContent, "By integration · Name A to Z");
+  assert.equal(toggle.getAttribute("aria-label"), "View: By integration · Name A to Z");
   assert.equal(toggle.getAttribute("aria-expanded"), "false");
   assert.equal(toggle.getAttribute("aria-controls"), panel.id);
   assert.ok(panel.id);
@@ -130,11 +134,12 @@ test("each choice sets and stores what it did before; the menu stays open for th
     .filter((node) => node.getAttribute("aria-pressed") === "true").map((node) => node.textContent);
   assert.deepEqual(pressed("sort"), [EN.panel_sort_oldest]);
   assert.deepEqual(pressed("group-order"), [EN.panel_group_order_name]);
-  assert.equal(parts(drawn.page).toggle.textContent, "View: By area · Since, oldest first");
+  assert.equal(parts(drawn.page).toggle.getAttribute("aria-label"), "View: By area · Since, oldest first");
+  assert.equal(parts(drawn.page).toggle.textContent, "By area · Since, oldest first");
   assert.equal(parts(drawn.page).panel.hidden, false);
   // A fresh visit reads both back.
   const fresh = await draw(snapshot(), {});
-  assert.equal(parts(fresh.page).toggle.textContent, "View: By integration · Since, oldest first");
+  assert.equal(parts(fresh.page).toggle.getAttribute("aria-label"), "View: By integration · Since, oldest first");
 });
 
 test("the menu leaves out the group order for No grouping and shows it again with a grouping", async () => {
@@ -144,7 +149,8 @@ test("the menu leaves out the group order for No grouping and shows it again wit
   assert.equal(byClass(drawn.page, "group-order").length, 0);
   assert.equal(byFocus(drawn.page, "group-order-size"), null);
   assert.deepEqual(byClass(drawn.page, "view-label").map((node) => node.textContent), [EN.panel_group_by, EN.panel_sort_by]);
-  assert.equal(parts(drawn.page).toggle.textContent, "View: No grouping · Name A to Z");
+  assert.equal(parts(drawn.page).toggle.getAttribute("aria-label"), "View: No grouping · Name A to Z");
+  assert.equal(parts(drawn.page).toggle.textContent, "No grouping · Name A to Z");
   await byFocus(drawn.page, "group-device").click();
   drawn = await draw(snapshot(), state);
   assert.equal(byClass(drawn.page, "group-order").length, 1);

@@ -27,9 +27,15 @@ export const ICONS = {
   chevron_down: "M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z",
   // b5: the Excluded row's Undo and Enable as an icon button (mdi-undo).
   undo: "M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62A7.9 7.9 0 0 1 12.5 9.5c3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z",
+  // b5 (owner design 2026-12-14): the toolbar's search field (mdi-magnify), its Select pill
+  // (mdi-checkbox-marked-outline) and the database tile's chevron (mdi-chevron-right).
+  magnify: "M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5z",
+  checkbox: "M19 19H5V5h10V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8h-2zM7.91 10.08 6.5 11.5 11 16 21 6l-1.41-1.42L11 13.17z",
+  chevron_right: "M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z",
 };
 export const FILLED = new Set([
-  "menu", "home", "zombie", "eye_off", "history", "cog", "download", "recalculate", "back", "dots", "chevron_down", "undo",
+  "menu", "home", "zombie", "eye_off", "history", "cog", "download", "recalculate", "back", "magnify", "checkbox",
+  "chevron_right", "dots", "chevron_down", "undo",
 ]);
 // Filled icons whose cut-outs are drawn with the even-odd rule (the others wind their holes for nonzero).
 export const EVENODD = new Set(["zombie"]);

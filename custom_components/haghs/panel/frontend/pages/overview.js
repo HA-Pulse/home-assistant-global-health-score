@@ -22,7 +22,7 @@ import { conditionalNote, incompleteText, listDomains, listFor, recorderLine, st
 import { backState } from "../router.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import {
-  TILE_ROWS, backupDates, buildModel, pointsLabel, rowKind, skippedCoreEntity, statusWordColor, visibleRows,
+  LINKS, TILE_ROWS, backupDates, buildModel, pointsLabel, rowKind, skippedCoreEntity, statusWordColor, visibleRows,
 } from "../view-model.js";
 
 export const available = true;
@@ -157,7 +157,7 @@ export function render(ctx) {
       // Z-20261214-14 (b5): no advisor card next to the best next step any more. Its notes without points and the
       // "Recommendations" sit under the best next step (helpCard), the database facts at the database tile of
       // Coverage, the sensor's ID on the Settings page.
-      page.append(top, coverageCard(ctx, lists));
+      page.append(top, ...coverageCard(ctx, lists));
     } else {
       // Without a complete snapshot the advisor still lists the deductions (no best next step to take them over).
       page.append(scoreCard(ctx, model, own), advisorCard(ctx, model, state, lists));
@@ -185,7 +185,7 @@ function scoreCard(ctx, model, helped = false, part = "all") {
 // The score card's head and the gauge with "reachable: N", appended to `card`.
 function gaugePart(ctx, model, helped, card) {
   const head = el("div", "card-head");
-  head.append(el("span", "t", ctx.t("panel_score_title")), el("span", "cap", ctx.t("panel_cap_score")));
+  head.append(el("span", "t", ctx.t("panel_score_title"))); // b5: no monospace "// …" caption
   card.append(head);
 
   const wrap = el("div", "gauge-wrap");
@@ -319,9 +319,10 @@ function advisorRow(ctx, row, kind, note = false, lists = null) {
   const badge = el("span", `ic ${kind}`);
   badge.append(icon(KIND_ICON[kind] ?? SOURCE_ICON[row.source] ?? "alert"));
   const text = el("span", "txt");
-  text.append(el("span", "tag", row.tag), document.createTextNode(row.text));
+  text.append(document.createTextNode(row.text)); // b5 (owner design): no "// source" line above the text
   if (row.subtitle) text.append(el("small", null, row.subtitle));
   node.append(badge, text);
+  node.dataset.source = row.source;
   // R6: notes without points carry no chip.
   if (!note) node.append(el("span", row.bonus ? "chip bonus" : "chip", row.chip));
   const item = el("li");
@@ -335,7 +336,7 @@ function advisorRow(ctx, row, kind, note = false, lists = null) {
 function advisorCard(ctx, model, state, lists = null) {
   const card = el("section", "card");
   const head = el("div", "card-head");
-  head.append(el("span", "t", ctx.t("panel_advisor")), el("span", "cap", ctx.t("panel_cap_advisor")));
+  head.append(el("span", "t", ctx.t("panel_advisor")));
   card.append(head);
   if (model.allClear) {
     card.append(el("div", "clear", ctx.t("panel_all_clear")));
@@ -347,7 +348,8 @@ function advisorCard(ctx, model, state, lists = null) {
   appendNotes(ctx, card, model, lists);
   const recorder = recorderLine(lists?.attributes, ctx.texts);
   if (recorder) {
-    card.append(el("div", "section-label", ctx.t("panel_cap_recorder")));
+    // b5 (owner design): no monospace "// …" line; the caption's words as the card's label.
+    card.append(el("div", "tips-label", ctx.t("panel_cap_recorder").replace(/^\/\/\s*/, "")));
     card.append(el("div", "note recorder", recorder));
   }
   if (model.sensorText.length) card.append(sensorTextDetails(ctx, model, state));
@@ -360,7 +362,8 @@ function appendNotes(ctx, card, model, lists) {
   const conditional = conditionalNote(lists?.attributes, ctx.texts);
   const notes = conditional ? [...model.notes, { ...conditional, href: ctx.href("excluded") }] : model.notes;
   if (notes.length === 0) return;
-  card.append(el("div", "section-label", ctx.t("panel_cap_notes")));
+  // b5 (owner design): after a divider, "Tips without points" in the card's own type (no "// …" caption).
+  card.append(el("div", "tips-label", ctx.t("panel_tips_title")));
   const list = el("ul", "rows");
   for (const row of notes) list.append(advisorRow(ctx, row, "info", true, lists));
   card.append(list);
@@ -388,7 +391,7 @@ function sensorTextDetails(ctx, model, state) {
 function helpCard(ctx, help, model, state, lists = null) {
   const card = el("section", "card");
   const head = el("div", "card-head");
-  head.append(el("span", "t", ctx.t("panel_help_title")), el("span", "cap", ctx.t("panel_cap_help")));
+  head.append(el("span", "t", ctx.t("panel_help_title")));
   card.append(head);
   if (help.state === "empty") {
     card.append(el("div", "clear", ctx.t("panel_help_empty")));
@@ -447,7 +450,7 @@ function helpRow(ctx, row, kind, hooks, lists = null, best = false) {
   const badge = el("span", `ic ${kind}`);
   badge.append(icon(HELP_ICON[row.source] ?? "alert"));
   const text = el("span", "txt");
-  text.append(el("span", "tag", row.tag), document.createTextNode(row.text));
+  text.append(document.createTextNode(row.text));
   const parts = [document.createTextNode(row.points)];
   if (row.volatile) parts.push(document.createTextNode(ctx.t("panel_help_volatile")));
   parts.push(...actionNodes(ctx, row, hooks));
@@ -514,27 +517,36 @@ function actionNodes(ctx, row, hooks) {
 function coverageCard(ctx, lists = null) {
   const model = coverageModel(ctx.snapshot, ctx.texts);
   const recorder = recorderLine(lists?.attributes, ctx.texts);
-  const card = el("section", "card");
-  const head = el("div", "card-head");
-  head.append(el("span", "t", ctx.t("panel_coverage_title")), el("span", "cap", ctx.t("panel_cap_coverage")));
-  card.append(head);
+  // b5 (owner design): "WHAT HAGHS MEASURES" above the card, outside it; the card holds the tiles only.
+  const heading = el("h2", "section-heading", ctx.t("panel_coverage_heading"));
+  const card = el("section", "card cov-card");
+  card.setAttribute("aria-label", ctx.t("panel_coverage_heading"));
   const grid = el("div", "cov");
-  // The database tile with its line takes a full row: it goes last, so no row is left half empty before it.
-  const wide = (tile) => recorder !== null && tile.check === "database";
-  for (const tile of [...model.tiles.filter((tile) => !wide(tile)), ...model.tiles.filter(wide)]) {
-    const box = el("div", wide(tile) ? "tile-c wide" : "tile-c");
+  // The database tile comes first and spans the row: its line holds the database facts (size, recorder days,
+  // filter, Config-Audit bonus) and its chevron opens the scoring docs; the other tiles follow in columns.
+  const isDb = (tile) => tile.check === "database";
+  for (const tile of [...model.tiles.filter(isDb), ...model.tiles.filter((tile) => !isDb(tile))]) {
+    const box = isDb(tile) ? el("a", "tile-c wide") : el("div", "tile-c");
     box.dataset.check = tile.check;
     box.title = `${tile.label}: ${tile.detail}`;
-    box.append(el("span", `d ${tile.dot}`), el("span", "lb", tile.label), el("em", null, tile.detail));
-    if (wide(tile)) box.append(el("small", "db-facts", recorder));
+    // Each tile: its dot, its name and one muted line (the database's facts in place of its source when known).
+    const facts = isDb(tile) && recorder;
+    box.append(el("span", `d ${tile.dot}`), el("span", "lb", tile.label),
+      el("em", facts ? "db-facts" : null, facts ? recorder : tile.detail));
+    if (isDb(tile)) {
+      box.href = LINKS.database;
+      box.target = "_blank";
+      box.rel = "noopener";
+      box.append(icon("chevron_right"));
+    }
     grid.append(box);
   }
   card.append(grid);
-  if (recorder && !model.tiles.some((tile) => tile.check === "database")) card.append(el("div", "note db-facts", recorder));
+  if (recorder && !model.tiles.some(isDb)) card.append(el("div", "note db-facts", recorder));
   if (model.lines.length) {
     const note = el("div", "note");
     for (const line of model.lines) note.append(el("p", null, line));
     card.append(note);
   }
-  return card;
+  return [heading, card];
 }

@@ -171,7 +171,7 @@ test("the zombie ⋯ menu: Disable, Delete…, Open in Home Assistant; keyboard 
   });
 });
 
-test("Excluded rows (b5): name and device, the reason as group heading, Undo as icon button, the entity ID in ⋯", async () => {
+test("Excluded rows (b5): name and device, the reason as group heading, Undo as icon button, the entity ID as tooltip", async () => {
   await loadHooks();
   const row = (entityId, fields) => ({
     kind: "label", via: "entity", entity_id: entityId, entity_ids: [entityId], name: "Freezer", label_id: "ignore",
@@ -185,17 +185,23 @@ test("Excluded rows (b5): name and device, the reason as group heading, Undo as 
     const [freezer, lost] = byClass(page, "xrow");
     assert.equal(textOf(freezer, "name"), "Freezer");
     assert.equal(byClass(byClass(freezer, "txt")[0], "eid").length, 0);
-    assert.equal(textOf(freezer, "meta"), `Freezer plug · ${EN.panel_chip_would_count}`); // b5: inline, after " · "
+    // b5 (owner design 2026-12-14): the device on the second line, "counts as a zombie otherwise" as a chip on a line
+    // of its own, only on the row that would count.
+    assert.equal(textOf(freezer, "meta"), "Freezer plug");
+    assert.deepEqual(byClass(freezer, "badges")[0].children.map((node) => [node.className, node.textContent]),
+      [["chip warn", EN.panel_chip_would_count]]);
     assert.equal(textOf(lost, "meta"), EN.panel_group_no_device);
+    assert.equal(byClass(lost, "badges").length, 0);
     // Where it was set heads both rows once.
-    assert.deepEqual(byClass(page, "xreason").map((node) => node.textContent),
+    assert.deepEqual(byClass(page, "xgroup").map((node) => node.textContent),
       ["label Ignore on the entity · in Home Assistant"]);
     const acts = byClass(freezer, "acts")[0];
-    assert.deepEqual(acts.children.map((node) => node.className), ["icon-act", "row-menu"]);
+    // b5 (owner design): Undo alone, no ⋯; the entity ID in Undo's name and as the row's tooltip.
+    assert.deepEqual(acts.children.map((node) => node.className), ["icon-act"]);
     assert.equal(acts.children[0].textContent, EN.panel_action_undo);
-    assert.equal(acts.children[0].getAttribute("aria-label"), EN.panel_action_undo);
-    assert.equal(textOf(acts.children[1], "eid"), "sensor.freezer");
-    assert.equal(byClass(page, "dots").length, 2);
+    assert.equal(acts.children[0].getAttribute("aria-label"), `${EN.panel_action_undo}: sensor.freezer`);
+    assert.equal(freezer.title, "sensor.freezer");
+    assert.equal(byClass(page, "dots").length, 0);
     assert.equal(byClass(page, "hg-irr-more").length, 0);
   });
   resetRowHooks();
@@ -233,7 +239,7 @@ test("Excluded: a disabled device or integration entry with one entity shows no 
       assert.equal(textOf(entry, "name"), "Disabled hub");
       assert.equal(textOf(entry, "meta"), EN.panel_entities_one);
       assert.equal(textOf(entry, "eid"), null);
-      assert.deepEqual(byClass(page, "xreason").map((node) => node.textContent),
+      assert.deepEqual(byClass(page, "xgroup").map((node) => node.textContent),
         [EN.panel_origin_disabled_device, EN.panel_origin_disabled_config_entry]);
       assert.deepEqual(byClass(entry, "acts")[0].children.map((node) => [node.textContent, node.href]),
         [[EN.panel_undo_open_integration, "/config/integrations/integration/test_platform"]]);
@@ -489,13 +495,15 @@ test("Excluded: a device detail only where the row's kind has one; \"No device\"
       const rows = byClass(page, "xrow");
       const byKind = Object.fromEntries(rows.map((node) => [node.dataset.kind, node]));
       assert.deepEqual(Object.keys(byKind).sort(), ["core_lag_ignored", "core_lag_skipped"]);
-      // b5 (Z-20261214-14): where it was set heads the rows; the entity ID sits in the row's ⋯ menu.
-      assert.equal(textOf(byKind.core_lag_skipped, "meta"), EN.panel_chip_would_count_update);
+      // b5 (Z-20261214-14, owner design): where it was set heads the rows; the entity ID is the row's tooltip; the
+      // would-count chip on a line of its own.
+      assert.equal(textOf(byKind.core_lag_skipped, "meta"), null);
+      assert.equal(textOf(byKind.core_lag_skipped, "badges"), EN.panel_chip_would_count_update);
       assert.equal(byClass(byClass(byKind.core_lag_skipped, "txt")[0], "eid").length, 0);
-      assert.equal(textOf(byClass(byKind.core_lag_skipped, "row-menu")[0], "eid"), "update.home_assistant_core_update");
-      assert.equal(textOf(byKind.core_lag_ignored, "meta"),
-        `${EN.panel_group_no_device} · ${EN.panel_chip_would_count_update}`);
-      assert.deepEqual(byClass(page, "xreason").map((node) => node.textContent),
+      assert.equal(byKind.core_lag_skipped.title, "update.home_assistant_core_update");
+      assert.equal(textOf(byKind.core_lag_ignored, "meta"), EN.panel_group_no_device);
+      assert.equal(textOf(byKind.core_lag_ignored, "badges"), EN.panel_chip_would_count_update);
+      assert.deepEqual(byClass(page, "xgroup").map((node) => node.textContent),
         [EN.panel_origin_core_lag_skipped, EN.panel_origin_core_lag_ignored]);
     });
     resetRowHooks();

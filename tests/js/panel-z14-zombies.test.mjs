@@ -52,16 +52,18 @@ test("groupChip: from one point on; +0 (whatever holds it) and a missing gain gi
   for (const gain of [0, 0.4, null, undefined]) assert.equal(groupChip(EN, { count: 2, gain }), null, String(gain));
 });
 
-test("zombieView: no +0 chip and no reason on a group; the header carries the sum from one point on", () => {
+test("zombieView: no +0 chip and no reason on a group; the head says what they cost from one point on", () => {
   const view = zombieView(snapshot(), EN, { mode: "integration" }, "en", "UTC");
   assert.deepEqual(view.groups.map((item) => [item.name, item.chip, item.blocked]), [
     ["zha", "+2 together", null], ["hue", null, null],
   ]);
-  assert.equal(view.head.gain, "+2 together");
-  assert.equal(zombieView(snapshot({ gain: 0 }), EN, {}, "en", "UTC").head.gain, null);
+  // b5 (owner design): "cost 2 points" in the page's subtitle (one point: "cost 1 point").
+  assert.equal(view.head.cost, "cost 2 points");
+  assert.equal(zombieView(snapshot({ gain: 1 }), EN, {}, "en", "UTC").head.cost, "cost 1 point");
+  assert.equal(zombieView(snapshot({ gain: 0 }), EN, {}, "en", "UTC").head.cost, null);
   const none = snapshotOf("snapshot-sample");
   none.gains.rows = none.gains.rows.filter((row) => row.source !== "zombies");
-  assert.equal(zombieView(none, EN, {}, "en", "UTC").head.gain, null);
+  assert.equal(zombieView(none, EN, {}, "en", "UTC").head.cost, null);
 });
 
 test("the page: no '+0' and no rounding text anywhere; the sum in the page header and the group header", async () => {
@@ -71,8 +73,11 @@ test("the page: no '+0' and no rounding text anywhere; the sum in the page heade
     assert.ok(!page.textContent.includes("+0"));
     assert.ok(!page.textContent.includes(EN.panel_blocked_rounding.replace("+0: ", "")));
     assert.equal(byClass(page, "why-zero").length, 0);
-    const head = byClass(page, "card-head")[0];
-    assert.equal(textOf(head, "gain"), "+2 together");
+    // b5 (owner design): the page head outside the card, "3 of … entities · cost 2 points".
+    assert.equal(byClass(page, "card-head").length, 0);
+    const head = byClass(page, "page-head")[0];
+    assert.equal(textOf(head, "page-title"), EN.panel_zombies_title);
+    assert.ok(textOf(head, "page-sub").endsWith(" · cost 2 points"), textOf(head, "page-sub"));
     const [zha] = byClass(page, "ghead");
     assert.equal(textOf(zha, "gain"), "+2 together");
     // The group of one (hue, +0) is a plain row without a chip.

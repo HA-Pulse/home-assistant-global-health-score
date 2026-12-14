@@ -1,5 +1,5 @@
 // Zombies page (/haghs/zombies, SPEC item 6): the zombies grouped by device, integration or area with the gain per
-// group from the snapshot, or as one list; search by name or entity ID; per zombie its device, reason, since when
+// group from the snapshot, or as one list; search by name, device or entity ID; per zombie its device, reason, since when
 // (relative, the exact time as tooltip), the neutral "can be deleted" chip and its entity ID. The buttons come from
 // the optional hooks: the one main action Ignore from P4 (`row-actions.js`, zombieActions), the ⋯ menu with Disable,
 // Delete and Open in Home Assistant from P7 (`row-actions-irreversible.js`, zombieMoreMenu); a module that is not
@@ -9,15 +9,17 @@
 // (view-menu.js); a group of one entry is a plain row with its gain chip, without a header. b5 (Z-20261214-14): the
 // search, View and Select stand in their own toolbar above the list card; a gain chip only from one point on (no "+0"
 // and no reason why), the gain of all zombies in the page header; the entity ID sits in the row's ⋯ menu; grouped by
-// device, a row no longer repeats the device its group is headed by.
+// device, a row no longer repeats the device its group is headed by. Owner design (2026-12-14): the title with
+// "4 of 64 entities · cost 12 points" above the toolbar, outside the card; an amber dot before each row; its second
+// line starts with the device, else the integration.
 import { bulkPage } from "../bulk-page.js";
 import { el, entityIdItem } from "../dom.js";
 import { PAGE_SIZE, relativeTime, zombieView } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
 
-import { integrationTitles } from "../integration-names.js";
-import { listRow, listToolbar } from "../list-pages.js";
+import { integrationName, integrationTitles } from "../integration-names.js";
+import { listRow, listToolbar, pageHead, searchBox } from "../list-pages.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import { rowMenu, viewMenu } from "../view-menu.js";
 import { readGroupOrder, readSortOrder } from "../zombie-sort.js";
@@ -55,15 +57,13 @@ export function render(ctx) {
   // Integration groups are headed by the integration's name; HA's titles come in after the first draw.
   const domains = (ctx.snapshot?.zombies?.groups?.integration ?? []).map((group) => group?.key);
   const titles = integrationTitles(ctx.hass, locale(ctx), domains, ctx.redraw);
-  const view = () => zombieView(ctx.snapshot, ctx.texts, { ...state, titles }, locale(ctx), timeZone);
+  const view = () => ({ ...zombieView(ctx.snapshot, ctx.texts, { ...state, titles }, locale(ctx), timeZone), titles });
   const model = view();
   const bulk = bulkPage(ctx, "zombies", state);
 
-  const head = el("div", "card-head wrap");
-  head.append(el("span", "t", ctx.t("panel_zombies_title")), el("span", "chip", model.head.chip));
-  if (model.head.gain) head.append(el("span", "gain", model.head.gain));
-  if (model.head.cap) head.append(el("span", "cap", model.head.cap));
-  card.append(head);
+  // b5 (owner design): the title and "4 of 64 entities · cost 12 points" above the toolbar, outside the card.
+  page.append(pageHead(ctx.t("panel_zombies_title"),
+    [model.head.chip, model.head.cost].filter(Boolean).join(" · ")));
   if (model.empty) {
     card.append(el("div", "clear", ctx.t("panel_zombies_empty")));
     page.append(card);
@@ -83,7 +83,7 @@ export function render(ctx) {
   const filters = listToolbar();
   filters.className = "filters list-toolbar zombie-filters";
   if (state.viewOpen) filters.classList.add("view-open");
-  filters.append(search, viewMenu(ctx, state, model, page, filters));
+  filters.append(searchBox(search), viewMenu(ctx, state, model, page, filters));
   if (bulk) filters.append(bulk.selectButton());
   page.append(filters);
 
@@ -121,7 +121,7 @@ function listNodes(ctx, model, state, hooks, bulk = null) {
   if (model.noMatch) return [el("div", "clear", ctx.t("panel_no_match"))];
   if (model.flat) {
     return [
-      ...model.flat.rows.map((row) => zombieRowNode(ctx, row, hooks, bulk)),
+      ...model.flat.rows.map((row) => zombieRowNode(ctx, row, hooks, bulk, null, model.mode, model.titles)),
       ...moreButton(ctx, state, "none", model.flat.more),
     ];
   }
@@ -130,7 +130,8 @@ function listNodes(ctx, model, state, hooks, bulk = null) {
     if (group.single) {
       // A group of one: its zombie as a plain row (no header, nothing to open), the group's gain chip on the row.
       const box = el("div", "group single");
-      box.append(...group.rows.map((row) => zombieRowNode(ctx, row, hooks, bulk, { group, mode: model.mode }, model.mode)));
+      box.append(...group.rows.map((row) => zombieRowNode(ctx, row, hooks, bulk, { group, mode: model.mode }, model.mode,
+        model.titles)));
       nodes.push(box);
       continue;
     }
@@ -159,7 +160,7 @@ function listNodes(ctx, model, state, hooks, bulk = null) {
       box.append(toggle);
     }
     if (group.open) {
-      for (const row of group.rows) box.append(zombieRowNode(ctx, row, hooks, bulk, null, model.mode));
+      for (const row of group.rows) box.append(zombieRowNode(ctx, row, hooks, bulk, null, model.mode, model.titles));
       box.append(...moreButton(ctx, state, group.id, group.more));
     }
     nodes.push(box);
@@ -183,7 +184,22 @@ function moreButton(ctx, state, key, more) {
 // group heading), why and since when (relative; the exact time as tooltip), Ignore and the ⋯ menu (with the entity
 // ID) on the right. `single`: the group of one this row stands for ({group, mode}): its gain chip (from one point on)
 // on the row, its name where the row does not show it. `mode`: the page's grouping.
-function zombieRowNode(ctx, row, hooks, bulk = null, single = null, mode = null) {
+// The row's first detail (owner design: "<device or integration> · …"): its device, else its integration's name;
+// grouped by integration (the heading names it) or by device (its group is "No device") "No device" as before, and
+// where neither is known.
+function origin(ctx, item, mode, titles) {
+  if (item.device_name) return item.device_name;
+  if ((mode === "area" || mode === "none") && item.integration) return integrationName(titles, item.integration);
+  return ctx.t("panel_group_no_device");
+}
+
+function statusDot() {
+  const dot = el("span", "zdot");
+  dot.setAttribute("aria-hidden", "true");
+  return dot;
+}
+
+function zombieRowNode(ctx, row, hooks, bulk = null, single = null, mode = null, titles = {}) {
   const item = row.item ?? {};
   const classes = ["zrow"];
   if (bulk) {
@@ -207,7 +223,7 @@ function zombieRowNode(ctx, row, hooks, bulk = null, single = null, mode = null)
     // Without P7 (not shipped, or not loaded yet) the entity ID keeps a ⋯ menu of its own (b5).
     if (more.length === 0 && row.entityId) {
       const copy = entityIdItem(ctx.t("panel_action_copy_id"), row.entityId, { failed: ctx.t("panel_copy_failed") });
-      more.push(...rowMenu(ctx, [copy], `more-${row.entityId}`));
+      more.push(...rowMenu(ctx, [copy], `menu-${row.entityId}`)); // not "more-": that is Show more
     }
     actions = [...hookNodes(hooks?.reversible, "zombieActions", item, hookCtx), ...more];
   }
@@ -216,12 +232,13 @@ function zombieRowNode(ctx, row, hooks, bulk = null, single = null, mode = null)
     name: row.name,
     chips,
     details: [
-      underDevice ? null : item.device_name || ctx.t("panel_group_no_device"),
+      underDevice ? null : origin(ctx, item, mode, titles),
       row.why,
       ago ? { text: ago, title: row.since } : null,
     ],
     tags: [row.removable ? el("span", "hint", row.removable) : null],
-    lead: bulk ? bulk.rowCheck(row.entityId, row.name) : null,
+    // b5 (owner design): an amber status dot before the row; the checkbox takes its place while selecting.
+    lead: bulk ? bulk.rowCheck(row.entityId, row.name) : statusDot(),
     actions,
   });
   node.dataset.entityId = row.entityId;
