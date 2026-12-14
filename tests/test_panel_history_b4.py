@@ -4,53 +4,23 @@ the score, the sensor and every attribute stay as they are (the history only rea
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.panel import history
-from custom_components.haghs.panel.history import Cycle, EntryHistory, Settling
+from custom_components.haghs.panel.history import Settling
 from tests.test_panel_actions_api import _setup, measured  # noqa: F401 (measured: the PSI/disk fixture)
 
-ENTRY = "b4_entry"
-T0 = datetime(2026, 12, 1, 12, 0, tzinfo=dt_util.UTC)
-BOOT = T0 - timedelta(days=1)
-SETTLED = Settling(boot=BOOT, window=timedelta(minutes=60))
+# The Q5 debounce tests' clock, cycles and history helpers (same start, same settled window).
+from tests.test_panel_q5_history import SETTLED, T0, at, cycle, fresh, summary
+
 CALM: dict[str, tuple[float, int | None]] = {}
 FAILED = {"integrations": (-5.0, 1)}
-
-
-def cycle(minutes: float, score: int, deductions: dict[str, tuple[float, int | None]]) -> Cycle:
-    return Cycle(
-        t=T0 + timedelta(minutes=minutes),
-        score=score,
-        hardware=100.0,
-        application=score,
-        deductions=deductions,
-    )
-
-
-async def fresh(hass: HomeAssistant, *, boot: datetime = BOOT) -> EntryHistory:
-    found = EntryHistory(hass, ENTRY)
-    await found.async_load()
-    found.start(boot=boot, options="o1")
-    return found
-
-
-def summary(found: EntryHistory) -> list[tuple[str, str, int, int, list[str]]]:
-    return [
-        (m["kind"], m["t"], m["from"], m["to"], [r["source"] for r in m["reasons"]])
-        for m in found.moves
-    ]
-
-
-def at(minutes: float) -> str:
-    return (T0 + timedelta(minutes=minutes)).isoformat()
 
 
 def test_integrations_join_the_debounced_sources_and_load_stays_load() -> None:

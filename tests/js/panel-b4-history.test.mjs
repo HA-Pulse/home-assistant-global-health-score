@@ -10,6 +10,8 @@ import { test } from "node:test";
 import { chartView, viewPayload, yAxis } from "../../custom_components/haghs/panel/frontend/history-chart.js";
 import { entryKeys, moveKey, moveRows } from "../../custom_components/haghs/panel/frontend/history-model.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+import { all, fakeDocument } from "./actions-support.mjs";
+import { pageCtx } from "./panel-q8-fixtures.mjs";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -276,46 +278,15 @@ test("the fluctuation words in every language file, and the old band legend gone
 
 // --- The page: a point inside a fluctuation jumps to its entry --------------------------------------------------------
 
-class Node {
+// The action tests' tiny DOM, plus what the History page and these tests use: a focus count, events with
+// preventDefault, the root and the data-attribute lookup of the jump.
+const BaseNode = fakeDocument().createElement("div").constructor;
+
+class Node extends BaseNode {
   constructor(tag) {
-    this.tagName = tag.toUpperCase();
-    this.children = [];
-    this.parent = null;
-    this.attributes = {};
-    this.dataset = {};
-    this.listeners = {};
-    this.className = "";
-    this._text = "";
+    super(tag);
     this.focused = 0;
-    const node = this;
-    this.classList = {
-      add: (name) => { node.className = `${node.className} ${name}`.trim(); },
-      remove: (name) => { node.className = node.className.split(" ").filter((item) => item !== name).join(" "); },
-      contains: (name) => node.className.split(" ").includes(name),
-    };
   }
-
-  get textContent() { return this._text + this.children.map((child) => child.textContent).join(""); }
-
-  set textContent(value) { this.children = []; this._text = String(value); }
-
-  append(...nodes) {
-    for (const child of nodes) {
-      child.parent = this;
-      this.children.push(child);
-    }
-  }
-
-  setAttribute(name, value) {
-    this.attributes[name] = String(value);
-    if (name === "class") this.className = String(value);
-  }
-
-  getAttribute(name) { return name === "class" ? this.className : this.attributes[name] ?? null; }
-
-  set tabIndex(value) { this.attributes.tabindex = String(value); }
-
-  addEventListener(type, listener) { (this.listeners[type] ??= []).push(listener); }
 
   fire(type, event = {}) {
     for (const listener of this.listeners[type] ?? []) listener({ type, preventDefault() {}, ...event });
@@ -337,31 +308,17 @@ class Node {
   }
 }
 
-function all(root, wanted) {
-  const found = [];
-  const walk = (node) => {
-    if (wanted(node)) found.push(node);
-    node.children.forEach(walk);
-  };
-  walk(root);
-  return found;
-}
-
+// The History page drawn from an answer already read for its view (the shell's page context of the Q8 tests).
 async function renderPage(days, payload) {
+  const make = (tag) => new Node(tag);
   global.document = {
-    createElement: (tag) => new Node(tag),
-    createElementNS: (_ns, tag) => new Node(tag),
-    createTextNode: (text) => Object.assign(new Node("#text"), { _text: text }),
+    createElement: make, createElementNS: (_ns, tag) => make(tag), createTextNode: (text) => Object.assign(make("#text"), { _text: text }),
   };
   const page = await import("../../custom_components/haghs/panel/frontend/pages/history.js");
-  const state = { entryId: "e1", days, data: { [days === 1 ? 7 : days]: { payload, rev: "1@x", loading: false, error: null } } };
-  const ctx = {
-    state, entry: { entry_id: "e1" }, status: "ok", error: null, snapshot: { rev: 1, computed_at: "x" },
-    hass: { config: { time_zone: "UTC" }, locale: { language: "en" } }, narrow: false, texts: EN,
-    t: (key, vars) => Object.entries(vars ?? {}).reduce((text, [name, value]) => text.replace(`{${name}}`, value), EN[key] ?? key),
-    call: () => new Promise(() => {}), redraw: () => {}, refresh: () => {},
-  };
-  const root = new Node("#root");
+  const slot = { payload, rev: "1@x", loading: false, error: null };
+  const ctx = Object.assign(pageCtx({ rev: 1, computed_at: "x" }, { entryId: "e1", days, data: { [days === 1 ? 7 : days]: slot } }),
+    { status: "ok", error: null, narrow: false });
+  const root = make("#root");
   root.append(page.render(ctx));
   return root;
 }

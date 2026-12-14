@@ -107,7 +107,8 @@ function sourcesOf(move) {
   if (move?.kind !== "move") return null;
   const reasons = Array.isArray(move.reasons) ? move.reasons : [];
   const named = reasons.filter((reason) => !FORMULA.has(reason.source));
-  const sources = [...new Set((named.length ? named : reasons).map((reason) => reason.source))].sort();
+  const sources = [...new Set((named.length ? named : reasons).map((reason) => reason.source))]
+    .sort((a, b) => a.localeCompare(b));
   return sources.length ? sources.join("|") : null;
 }
 
@@ -164,6 +165,13 @@ function clock(value, locale, timeZone) {
   return "";
 }
 
+// Which way the score went from `from` to `to`.
+function direction(from, to) {
+  if (to > from) return "up";
+  if (to < from) return "down";
+  return "equal";
+}
+
 // One entry for a fluctuation: "Integrations fluctuating, 24× between 00:29 and 00:44", from the first move's score to
 // the last one's, listed at its first move.
 function fluctuationRow(group, texts, locale, timeZone) {
@@ -183,7 +191,7 @@ function fluctuationRow(group, texts, locale, timeZone) {
     }),
     detail: "",
     delta: `${oldest.from} → ${newest.to}`,
-    dir: newest.to > oldest.from ? "up" : newest.to < oldest.from ? "down" : "equal",
+    dir: direction(oldest.from, newest.to),
     faded: false,
     count: group.length,
   };

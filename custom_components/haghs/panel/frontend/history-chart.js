@@ -181,7 +181,9 @@ function buckets(pts, from, now, slots) {
     let low = held;
     let high = held;
     // A point at the bucket's end belongs to the next bucket, except at `now` (the last bucket takes it).
-    while (index < pts.length && (pts[index].t < end || (end === now && pts[index].t <= now))) {
+    const takesNow = end === now;
+    const inBucket = (t) => t < end || (takesNow && t <= now);
+    while (index < pts.length && inBucket(pts[index].t)) {
       sum += held * (pts[index].t - at);
       at = pts[index].t;
       held = pts[index++].v;
@@ -230,7 +232,9 @@ export function yAxis(values) {
     else low -= AXIS_STEP;
   }
   const span = high - low;
-  const step = span <= 20 ? 5 : span <= 50 ? 10 : 20;
+  let step = 20;
+  if (span <= 20) step = 5;
+  else if (span <= 50) step = 10;
   const ticks = [];
   for (let v = Math.ceil(low / step) * step; v <= high; v += step) ticks.push(v);
   return { low, high, step, ticks };
