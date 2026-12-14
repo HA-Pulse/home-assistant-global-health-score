@@ -98,7 +98,8 @@ test("every list page: its head outside any card, a large title and one muted li
     assert.ok(!leaves(page).some((text) => text.trim().startsWith("//")), `${title}: ${leaves(page).join(" | ")}`);
   }
   const sub = (index) => textOf(pages[index][0], "page-sub");
-  assert.equal(sub(1), EN.panel_excluded_sub);
+  // Excluded: the total of the snapshot's counts first (code review of 9c779a3, point 4).
+  assert.equal(sub(1), `11 entries · ${EN.panel_excluded_sub}`);
   assert.equal(sub(2), `3 · ${EN.panel_cap_repairs.replace(/^\/\/\s*/, "")}`);
   // Devices: one heading per list above its card, small and uppercase (CSS), its explanation beside it.
   const devices = pages[4][0];

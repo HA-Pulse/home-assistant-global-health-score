@@ -25,7 +25,9 @@ export const ICONS = {
   // The list rows' menus (b4): mdi-dots-horizontal for a row's other actions, mdi-chevron-down for the View menu.
   dots: "M4 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0zm6 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0zm6 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0z",
   chevron_down: "M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z",
-  // b5: the Excluded row's Undo and Enable as an icon button (mdi-undo).
+  // b5: the Excluded row's Undo (mdi-undo) and Enable (mdi-eye: the entity is shown and counted again) as icon
+  // buttons.
+  eye: "M12 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0 8a5 5 0 0 1-5-5 5 5 0 0 1 5-5 5 5 0 0 1 5 5 5 5 0 0 1-5 5m0-12.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5z",
   undo: "M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62A7.9 7.9 0 0 1 12.5 9.5c3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z",
   // b5 (owner design 2026-12-14): the toolbar's search field (mdi-magnify), its Select pill
   // (mdi-checkbox-marked-outline) and the database tile's chevron (mdi-chevron-right).
@@ -35,7 +37,7 @@ export const ICONS = {
 };
 export const FILLED = new Set([
   "menu", "home", "zombie", "eye_off", "history", "cog", "download", "recalculate", "back", "magnify", "checkbox",
-  "chevron_right", "dots", "chevron_down", "undo",
+  "chevron_right", "dots", "chevron_down", "undo", "eye",
 ]);
 // Filled icons whose cut-outs are drawn with the even-odd rule (the others wind their holes for nonzero).
 export const EVENODD = new Set(["zombie"]);

@@ -212,10 +212,11 @@ export async function runAction(ctx, action, params, { doc = globalThis.document
 const running = new Map();
 
 // b5 (Z-20261214-14): the Excluded row's Undo and Enable as an icon button (44 px, the label as aria-label, tooltip
-// and hidden text, so screen readers and the text of the button stay "Undo" or "Enable").
-function iconContent(item, label, doc, entityId = null) {
+// and hidden text, so screen readers and the text of the button stay "Undo" or "Enable"). Undo draws the arrow back,
+// Enable an eye (`iconName`, a key of ICONS), so the two look different.
+function iconContent(item, label, doc, entityId = null, iconName = "undo") {
   item.className = "icon-act";
-  // b5 (owner design): the Excluded rows have no ⋯; the entity ID is named with the action for screen readers.
+  // b5 (owner design): the entity ID is named with the action for screen readers (and in the row's ⋯ menu).
   item.setAttribute("aria-label", entityId ? `${label}: ${entityId}` : label);
   item.title = label;
   const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -223,7 +224,7 @@ function iconContent(item, label, doc, entityId = null) {
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("fill", "currentColor");
   const path = doc.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", ICONS.undo);
+  path.setAttribute("d", ICONS[iconName] ?? ICONS.undo);
   svg.append(path);
   const text = doc.createElement("span");
   text.className = "sr-only";
@@ -231,11 +232,11 @@ function iconContent(item, label, doc, entityId = null) {
   item.append(svg, text);
 }
 
-function button(ctx, label, action, params, doc, iconOnly = false) {
+function button(ctx, label, action, params, doc, iconOnly = false, iconName = "undo") {
   const item = doc.createElement("button");
   item.type = "button";
   if (iconOnly) {
-    iconContent(item, label, doc, params.entity_id);
+    iconContent(item, label, doc, params.entity_id, iconName);
   } else {
     item.className = "btn small";
     item.textContent = label;
@@ -282,7 +283,7 @@ export function exclusionActions(row, ctx, { doc = globalThis.document } = {}) {
     return [button(ctx, t("panel_action_undo"), "unignore", { entity_id: entityId, label_id: undo.label_id }, doc, true)];
   }
   if (undo.kind === "enable_entity" && enabled(ctx, "enable")) {
-    return [button(ctx, t("panel_action_enable"), "enable", { entity_id: entityId }, doc, true)];
+    return [button(ctx, t("panel_action_enable"), "enable", { entity_id: entityId }, doc, true, "eye")];
   }
   return [];
 }

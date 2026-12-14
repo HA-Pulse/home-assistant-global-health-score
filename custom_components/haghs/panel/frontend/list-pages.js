@@ -218,18 +218,18 @@ export function listRow(ctx, {
   if (shown.length || shownTags.length) {
     const meta = el("small", shownTags.length ? "meta tagged" : "meta");
     // b5: with labels the details sit in their own span, which gives way first on a phone (displays-styles.js).
-    const details = shownTags.length ? el("span", "det") : meta;
+    const detailNode = shownTags.length ? el("span", "det") : meta;
     shown.forEach((detail, index) => {
-      if (index > 0) details.append(document.createTextNode(" · "));
+      if (index > 0) detailNode.append(document.createTextNode(" · "));
       if (typeof detail === "string") {
-        details.append(document.createTextNode(detail));
+        detailNode.append(document.createTextNode(detail));
         return;
       }
       const part = el("span", "since", detail.text);
       if (detail.title) part.title = detail.title;
-      details.append(part);
+      detailNode.append(part);
     });
-    if (details !== meta && shown.length) meta.append(details);
+    if (detailNode !== meta && shown.length) meta.append(detailNode);
     // b5: a tag is an inline label after the details ("No device · counts as a zombie otherwise"), not a chip.
     shownTags.forEach((tag, index) => {
       if (shown.length || index > 0) meta.append(el("span", "msep", " · "));

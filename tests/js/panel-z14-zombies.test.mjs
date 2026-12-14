@@ -60,7 +60,8 @@ test("zombieView: no +0 chip and no reason on a group; the head says what they c
   // b5 (owner design): "cost 2 points" in the page's subtitle (one point: "cost 1 point").
   assert.equal(view.head.cost, "cost 2 points");
   assert.equal(zombieView(snapshot({ gain: 1 }), EN, {}, "en", "UTC").head.cost, "cost 1 point");
-  assert.equal(zombieView(snapshot({ gain: 0 }), EN, {}, "en", "UTC").head.cost, null);
+  // Below one point the zombies row's own points, as before b5 (code review of 9c779a3, point 2); never "+0".
+  assert.equal(zombieView(snapshot({ gain: 0 }), EN, {}, "en", "UTC").head.cost, "−20 application points");
   const none = snapshotOf("snapshot-sample");
   none.gains.rows = none.gains.rows.filter((row) => row.source !== "zombies");
   assert.equal(zombieView(none, EN, {}, "en", "UTC").head.cost, null);

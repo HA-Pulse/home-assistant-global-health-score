@@ -1,18 +1,19 @@
 // Excluded page (/haghs/excluded, SPEC item 4): what is disabled or ignored and why, read-only from the snapshot's
 // `exclusions`: a filter by kind with the counts, the rows grouped by where they were set, per row its name and
-// device. b5 (Z-20261214-14, owner design 2026-12-14): the page's title and one line ("Not counted in the score ·
-// grouped by reason") above a toolbar (search, the filter as a menu pill, Select); where it was set heads its rows
-// once, outside the cards, with one card per reason; a row has its name, its device and, only where it would count
-// otherwise, the amber chip "counts as a zombie otherwise" on a line of its own; Undo and Enable are icon buttons
-// whose names carry the entity ID, which is also the row's tooltip (no ⋯ on these rows). The Undo and Enable buttons
-// come from P4's optional hook (`row-actions.js`, exclusionActions); what is not one entity's own setting links to
-// the place where it is changed (device, area, integration, the settings; SPEC §14 decision 3).
+// device. b5 (Z-20261214-14, owner design 2026-12-14): the page's title and one line ("11 entries · Not counted in
+// the score · grouped by reason") above a toolbar (search, the filter as a menu pill, Select); where it was set heads
+// its rows once, outside the cards, with one card per reason; a row has its name, its device and, only where it would
+// count otherwise, the amber chip "counts as a zombie otherwise" on a line of its own; Undo (an arrow back) and Enable
+// (an eye) are icon buttons whose names carry the entity ID, which is also the row's tooltip; every row of one entity
+// has a ⋯ menu with "Copy entity ID", as on Zombies and Updates, so the ID is reachable on touch too. The Undo and
+// Enable buttons come from P4's optional hook (`row-actions.js`, exclusionActions); what is not one entity's own
+// setting links to the place where it is changed (device, area, integration, the settings; SPEC §14 decision 3).
 // A search field (#290) narrows every row of the snapshot by name, entity ID, device or integration, together with
 // the chosen filter. An integration matches by its domain, the frontend's own title and the title the Zombies page
 // heads its groups with (integration-names.js). Q8: "Select" picks several single-entity exclusions for one bulk
 // Undo (bulk-page.js); link rows keep their link and get no checkbox.
 import { bulkPage } from "../bulk-page.js";
-import { el, icon } from "../dom.js";
+import { el, entityIdItem, icon } from "../dom.js";
 import { PAGE_SIZE, excludedView, settingsLink } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { integrationTitles } from "../integration-names.js";
@@ -20,6 +21,7 @@ import { integrationNames, rowDomains, searchField } from "../list-filter.js";
 import { listRow, listToolbar, pageHead, searchBox } from "../list-pages.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import { selectable } from "../selection.js";
+import { rowMenu } from "../view-menu.js";
 import { available as settingsAvailable } from "./settings.js";
 import { locale } from "./zombies.js";
 
@@ -34,6 +36,7 @@ export function pageState(ctx) {
     state.filter = "all";
     state.shown = PAGE_SIZE;
     state.query = "";
+    state.filterOpen = false; // another entry's filter list starts closed, like the Zombies page's View menu
   }
   state.query ??= "";
   return state;
@@ -53,8 +56,12 @@ export function render(ctx) {
   const model = view();
   const bulk = bulkPage(ctx, "excluded", state);
   const page = el("div", "page");
-  // b5 (owner design): the page is titled as its tab ("Excluded"), the line below says what it holds.
-  page.append(el("style", null, DISPLAY_STYLES), pageHead(ctx.t("panel_tab_excluded"), ctx.t("panel_excluded_sub")));
+  // b5 (owner design): the page is titled as its tab ("Excluded"), the line below says how many there are (all of
+  // the snapshot's counts, like the Zombies page's "4 of 64 entities") and what they are.
+  const total = model.empty ? null
+    : ctx.t(model.total === 1 ? "panel_excluded_total_one" : "panel_excluded_total", { count: model.total });
+  page.append(el("style", null, DISPLAY_STYLES),
+    pageHead(ctx.t("panel_tab_excluded"), [total, ctx.t("panel_excluded_sub")].filter(Boolean).join(" · ")));
   if (model.empty) {
     const card = el("section", "card");
     card.append(el("div", "clear", ctx.t("panel_excluded_empty")));
@@ -192,8 +199,8 @@ const DEVICE_KINDS = new Set(["label", "conditional_label", "pattern", "disabled
 // One row (b4, U2; b5 owner design): the name, then the device for one entity's row ("No device" without one; only
 // for the kinds in DEVICE_KINDS) or "n entities" / "integration entry", and only where it would count otherwise the
 // chip "counts as a zombie otherwise" on a line of its own; on the right the undo (P4's icon button, its name with the
-// entity ID, or the link to its place). The entity ID is the row's tooltip. Where it was set heads the group
-// (listNodes).
+// entity ID, or the link to its place) and, on a row of one entity, the ⋯ menu with "Copy entity ID" (also where
+// the row has no action). The entity ID is also the row's tooltip. Where it was set heads the group (listNodes).
 function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
   const check = bulk && selectable("excluded", row.row);
   const classes = ["xrow"];
@@ -222,6 +229,14 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
     link.dataset.focusKey = `undo-${row.row.kind}-${row.undo.entityId}`;
     actions = [link];
   }
+  if (!bulk && row.entityId) {
+    // The ⋯ menu with "Copy entity ID" on every row of one entity, as on Zombies and Updates (a tooltip alone is
+    // out of reach on touch); its keys carry the reason, since one entity can have several rows.
+    const key = `${row.row.kind}-${row.row.via ?? ""}-${row.entityId}-${row.row.label_id ?? ""}`;
+    const copy = entityIdItem(ctx.t("panel_action_copy_id"), row.entityId,
+      { focusKey: `copy-${key}`, failed: ctx.t("panel_copy_failed") });
+    actions = [...actions, ...rowMenu(ctx, [copy], `more-${key}`)];
+  }
   const node = listRow(ctx, {
     className: classes.join(" "),
     name: row.name,
@@ -232,7 +247,7 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
   });
   node.dataset.kind = row.row.kind;
   if (row.entityId) {
-    node.title = row.entityId; // the entity ID as the row's tooltip (no ⋯ on these rows)
+    node.title = row.entityId; // the entity ID as the row's tooltip (and in its ⋯ menu)
     // A link in place of Undo names it as P4's icon button does ("Open device: sensor.x"), for screen readers.
     for (const link of actions) {
       if (link?.tagName === "A") link.setAttribute("aria-label", `${link.textContent}: ${row.entityId}`);

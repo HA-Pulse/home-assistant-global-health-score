@@ -1,7 +1,8 @@
 // node --test: Z-20261214-14 point 2 (b5), the Excluded page, in the owner design of 2026-12-14. Per row name and
 // device; where it was set once as the heading of its rows, outside their card (one card per reason); Undo and
-// Enable as an icon button (44 px hit area, aria-label with the entity ID); no ⋯ on these rows, the entity ID is the
-// row's tooltip; "counts as a zombie otherwise" as a chip on a line of its own, only where a row would count.
+// Enable as an icon button (44 px hit area, aria-label with the entity ID; Undo an arrow back, Enable an eye); the
+// entity ID is the row's tooltip and in its ⋯ menu ("Copy entity ID", code review of 9c779a3); "counts as a zombie
+// otherwise" as a chip on a line of its own, only where a row would count.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
@@ -134,7 +135,8 @@ test("Undo and Enable are icon buttons, named with the entity ID, the label as t
       assert.equal(textOf(button, "sr-only"), text, "the text stays for screen readers, hidden");
       const [svg] = byTag(button, "svg");
       assert.equal(svg.getAttribute("aria-hidden"), "true");
-      assert.equal(byTag(svg, "path")[0].getAttribute("d"), ICONS.undo);
+      // Code review of 9c779a3: Undo keeps the arrow back, Enable draws its own icon (an eye).
+      assert.equal(byTag(svg, "path")[0].getAttribute("d"), entityId === "sensor.off" ? ICONS.eye : ICONS.undo);
     }
   });
   const rule = /\n\.icon-act \{([^}]*)\}/.exec(DISPLAY_STYLES)[1].replace(/\s+/g, " ");
@@ -144,7 +146,7 @@ test("Undo and Enable are icon buttons, named with the entity ID, the label as t
   resetRowHooks();
 });
 
-test("no ⋯ on the Excluded rows: the entity ID is the row's tooltip (and in Undo's name); link rows too", async () => {
+test("⋯ with Copy entity ID on the Excluded rows, the entity ID also the row's tooltip; link rows too", async () => {
   await loadHooks();
   const items = [
     label("sensor.freezer", { name: "Freezer" }),
@@ -152,12 +154,14 @@ test("no ⋯ on the Excluded rows: the entity ID is the row's tooltip (and in Un
   ];
   await withDom(async () => {
     const page = renderExcluded(pageCtx(snapshot(items), {}));
-    assert.equal(byClass(page, "row-menu").length, 0);
-    assert.equal(byClass(page, "dots").length, 0);
-    assert.equal(byClass(page, "eid-item").length, 0);
+    // Code review of 9c779a3: every row of one entity has ⋯ with "Copy entity ID" (a tooltip alone is out of reach on
+    // touch), after its Undo or link.
+    assert.equal(byClass(page, "row-menu").length, 2);
+    assert.equal(byClass(page, "dots").length, 2);
+    assert.equal(byClass(page, "eid-item").length, 2);
     const rows = byClass(page, "xrow");
     assert.deepEqual(rows.map((row) => row.title), ["sensor.freezer", "sensor.attic"]);
-    assert.deepEqual(rows.map((row) => byClass(row, "acts")[0].children.length), [1, 1]);
+    assert.deepEqual(rows.map((row) => byClass(row, "acts")[0].children.length), [2, 2]);
   });
   resetRowHooks();
 });

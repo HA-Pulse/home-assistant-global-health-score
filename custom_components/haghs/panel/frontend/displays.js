@@ -308,6 +308,18 @@ export function groupChip(texts, group) {
   return group.count === 1 ? gainText(group.gain) : format(texts, "panel_group_together", { gain: gainText(group.gain) });
 }
 
+// The Zombies page's cost line (zombieView's head.cost): the gain from one point on, else the zombies row's points
+// when it takes any, else nothing.
+function zombieCost(texts, deduction) {
+  if (typeof deduction?.gain === "number" && deduction.gain >= 1) {
+    return format(texts, deduction.gain === 1 ? "panel_zombies_cost_one" : "panel_zombies_cost", { points: deduction.gain });
+  }
+  if (typeof deduction?.points === "number" && deduction.points !== 0) {
+    return format(texts, "panel_help_points_application", { points: pointsLabel(deduction.points) });
+  }
+  return null;
+}
+
 // The Zombies page: header, the groups of the chosen mode (Python's keys, names and gains; open/closed and paging
 // from `view`), or the flat list (mode none). `matching` (Q8): every zombie the search matches, in display order,
 // before paging and whether its group is open or not (each group also has its own `matching`). view: {mode, query, open: {key: bool}, shown: {key: n}, titles}: in the
@@ -327,10 +339,10 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
     total: typeof zombies.total === "number" ? zombies.total : items.length,
     chip: format(texts, "panel_zombies_of", { count: zombies.total ?? items.length, total: zombies.denominator ?? "–" }),
     // b5: what the zombies cost the global score (Python's gain of the zombies row: what fixing all of them brings),
-    // in the page's subtitle ("4 of 64 entities · cost 12 points"); from one point on.
-    cost: typeof deduction?.gain === "number" && deduction.gain >= 1
-      ? format(texts, deduction.gain === 1 ? "panel_zombies_cost_one" : "panel_zombies_cost", { points: deduction.gain })
-      : null,
+    // in the page's subtitle ("4 of 64 entities · cost 12 points"); from one point on. Below one point (the score's
+    // cap or another pillar holds it) the row's own points, as before b5 ("−20 application points"), so what the
+    // zombies cost never disappears; no "+0".
+    cost: zombieCost(texts, deduction),
   };
   const sort = validSort(view.sort);
   const groupOrder = validGroupOrder(view.groupOrder);

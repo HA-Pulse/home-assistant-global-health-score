@@ -202,24 +202,28 @@ export function recorderLine(attributes, texts) {
   return parts.join(" · ");
 }
 
-// b5 (owner design): the database tile's short line, "412.3 MB · 10 days · filter on · audit 5/10", the parts that
-// are known only (no size, no recorder, no filter, no bonus: left out); null without any. The full sentence
-// (recorderLine) is the tile's tooltip. The size's unit is the symbol MB in every language.
+// b5 (owner design): the database tile's short line, "412.3 MB · 10 days · filter on · audit 5/10": the parts of the
+// full sentence (recorderLine) in short and in the same cases, so it never drops a fact the sentence states: a size
+// that is not measured ("size not measured") and a missing recorder ("recorder not found") stay; no filter without a
+// recorder, no bonus when it is unknown. null on a sensor without these attributes (like recorderLine). The full
+// sentence is the tile's tooltip. The size's unit is the symbol MB in every language.
 export function recorderShort(attributes, texts) {
-  if (!attributes) return null;
+  if (!attributes || !("db_size_mb" in attributes || "recorder_keep_days" in attributes)) return null;
   const parts = [];
   const size = attributes.db_size_mb;
-  if (typeof size === "number" && size > 0) parts.push(`${size.toFixed(1)} MB`);
+  if (typeof size === "number") parts.push(size > 0 ? `${size.toFixed(1)} MB` : format(texts, "panel_db_size_none"));
   const keep = attributes.recorder_keep_days;
   const recorder = typeof keep === "number";
-  if (recorder) parts.push(format(texts, keep === 1 ? "panel_db_days_one" : "panel_db_days", { days: keep }));
+  parts.push(recorder
+    ? format(texts, keep === 1 ? "panel_db_days_one" : "panel_db_days", { days: keep })
+    : format(texts, "panel_recorder_not_found"));
   if (recorder && typeof attributes.recorder_filter_active === "boolean") {
     parts.push(format(texts, attributes.recorder_filter_active ? "panel_db_filter_on" : "panel_db_filter_off"));
   }
   if (typeof attributes.config_audit_bonus === "number") {
     parts.push(format(texts, "panel_db_audit", { bonus: attributes.config_audit_bonus }));
   }
-  return parts.length ? parts.join(" · ") : null;
+  return parts.join(" · ");
 }
 
 // Conditional ignore labels switched on (`conditional_ignore_active`): a note that links to the Excluded page.

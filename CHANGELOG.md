@@ -21,29 +21,34 @@ Every change per release, newest first. A short summary per release with upgrade
   search across the full width with a magnifier ("Search name or device"), below it the
   filter or View pill on the left and Select with a checkbox icon on the right. Rows
   have at most two lines and one main action; the entity ID moved from the row into
-  the ⋯ menu as "Copy entity ID" on Zombies and on every Updates row (copies in the
+  the ⋯ menu as "Copy entity ID" on Zombies, on every Updates row and on every
+  Excluded row of one entity (copies in the
   browser, changes nothing; where the browser refuses, the entry says so and the ID
   stays shown).
 - **Zombies:** no "+0" chip and no "less than one point after rounding" text; a gain
   chip only from one point on. The line under the title reads "4 of 64 entities · cost
-  12 points" (the gain of fixing all of them, from one point on). Each row starts with
+  12 points" (the gain of fixing all of them, from one point on); below one point it
+  keeps the application points the zombies take ("−20 application points"). Each row starts with
   an amber dot (the checkbox while selecting); its second line names the device, or
   without one its integration (grouped by area or as one list). The search also finds
   a zombie by its device's name. The View pill shows "By integration · Name A to Z".
   Grouped by device, a row leaves its device to the heading.
-- **Excluded:** titled "Excluded" with "Not counted in the score · grouped by reason";
-  the filters sit in the pill "All reasons", which opens them with their counts. Where
+- **Excluded:** titled "Excluded" with the total and "Not counted in the score · grouped
+  by reason" ("11 entries · …"); the filters sit in the pill "All reasons", which opens
+  them with their counts (closed again for another HAGHS entry). Where
   an exclusion was set is a heading above one card per reason instead of a line on
-  every row. Rows show name and device; Undo and Enable are icon buttons (44 px, named
-  with the entity ID for screen readers, for example "Undo: sensor.x", as is a link in
-  their place); no ⋯ menu, the entity ID is the row's tooltip. "Would count as zombie" reads "counts as a zombie
+  every row. Rows show name and device; Undo (an arrow back) and Enable (an eye) are icon
+  buttons (44 px, named with the entity ID for screen readers, for example "Undo:
+  sensor.x", as is a link in their place); the ⋯ menu holds "Copy entity ID", also on a
+  row without an action, and the entity ID is the row's tooltip. "Would count as zombie" reads "counts as a zombie
   otherwise" (or "counts as a pending update otherwise"), an amber outlined chip on a
   line of its own, only on rows that would count.
 - **Overview:** "Tips without points" under the best next step after a divider;
   Coverage under the heading "What HAGHS measures" above its card, each tile a status
   dot, its name and one line, the database tile first and across the row with the
   database facts in short ("412.3 MB · 10 days · filter on · audit 5/10", one line, the
-  whole sentence as tooltip) and a chevron to the scoring docs.
+  whole sentence as tooltip; "size not measured" and "recorder not found" stay) and a
+  chevron to the scoring docs.
 - **Light and dark:** the list cards are the card colour with a divider border; the
   toolbar is a light green tint with white fields in a light theme and a slightly
   lighter neutral surface in a dark one; Coverage's tiles are light grey on the white

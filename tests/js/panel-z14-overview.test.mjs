@@ -188,14 +188,17 @@ test("without a complete snapshot the advisor card stays: deductions, notes, dat
   assert.equal(advisor.find((node) => node.className === "foot").length, 0, "no sensor foot");
 });
 
-test("the database tile's short line: only the known parts, in every language; one line with an ellipsis", () => {
+test("the database tile's short line: the full line's parts in short, in every language; one line with an ellipsis", () => {
   const full = { db_size_mb: 816, recorder_keep_days: 7, recorder_filter_active: true, config_audit_bonus: 10 };
   assert.equal(recorderShort(full, EN), "816.0 MB · 7 days · filter on · audit 10/10");
   assert.equal(recorderShort(full, { ...EN, ...LANGUAGES.de }), "816.0 MB · 7 Tage · Filter aktiv · Prüfung 10/10");
-  // Unknown parts are left out: no size (0 or missing), no recorder (and so no filter), no bonus.
-  assert.equal(recorderShort({ db_size_mb: 0, recorder_keep_days: 1, recorder_filter_active: false }, EN), "1 day · no filter");
-  assert.equal(recorderShort({ db_size_mb: 3.25, recorder_keep_days: null, recorder_filter_active: true }, EN), "3.3 MB");
-  assert.equal(recorderShort({ db_size_mb: 0, recorder_keep_days: null }, EN), null);
+  // Code review of 9c779a3, point 5: the parts of the full line in the same cases; a size not measured and a missing
+  // recorder stay (no filter without a recorder); unknown bonus and filter are left out.
+  assert.equal(recorderShort({ db_size_mb: 0, recorder_keep_days: 1, recorder_filter_active: false }, EN),
+    "size not measured · 1 day · no filter");
+  assert.equal(recorderShort({ db_size_mb: 3.25, recorder_keep_days: null, recorder_filter_active: true }, EN),
+    "3.3 MB · recorder not found");
+  assert.equal(recorderShort({ db_size_mb: 0, recorder_keep_days: null }, EN), "size not measured · recorder not found");
   assert.equal(recorderShort(null, EN), null);
   const keys = {
     panel_db_days: ["{days} days", "{days} Tage"], panel_db_days_one: ["{days} day", "{days} Tag"],
@@ -208,11 +211,15 @@ test("the database tile's short line: only the known parts, in every language; o
     for (const language of ["en", "ja", "pt-BR"]) assert.equal(LANGUAGES[language][key], english, `${language} ${key}`);
   }
   assert.match(DISPLAY_STYLES, /\n\.cov em\.db-facts \{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/);
-  // Without a short line (nothing known but "recorder not found"), the full sentence follows the tiles.
+  // Nothing known but a size not measured and "recorder not found": the tile says so in short (code review of
+  // 9c779a3, point 5), the whole sentence is its tooltip; no second line after the tiles. (A tile not measured and no
+  // tile at all keep the full sentence after the tiles: the two tests above.)
   const bare = { ...ATTRIBUTES, db_size_mb: 0, recorder_keep_days: null };
   delete bare.config_audit_bonus;
   const coverage = coverageOf(overview(structuredClone(sample), bare));
-  assert.equal(coverage.find((node) => node.className === "db-facts").length, 0);
-  assert.deepEqual(coverage.find((node) => node.className === "note db-facts").map((node) => node.textContent),
-    [recorderLine(bare, EN)]);
+  const [database] = coverage.find((node) => node.dataset?.check === "database");
+  assert.deepEqual(coverage.find((node) => node.className === "db-facts").map((node) => node.textContent),
+    ["size not measured · recorder not found"]);
+  assert.ok(database.title.endsWith(`: ${recorderLine(bare, EN)}`), database.title);
+  assert.equal(coverage.find((node) => node.className === "note db-facts").length, 0);
 });

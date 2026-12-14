@@ -196,12 +196,13 @@ test("Excluded rows (b5): name and device, the reason as group heading, Undo as 
     assert.deepEqual(byClass(page, "xgroup").map((node) => node.textContent),
       ["label Ignore on the entity · in Home Assistant"]);
     const acts = byClass(freezer, "acts")[0];
-    // b5 (owner design): Undo alone, no ⋯; the entity ID in Undo's name and as the row's tooltip.
-    assert.deepEqual(acts.children.map((node) => node.className), ["icon-act"]);
+    // b5 (owner design): Undo as an icon button, then ⋯ with "Copy entity ID" (code review of 9c779a3: the ID within
+    // reach on touch); the entity ID also in Undo's name and as the row's tooltip.
+    assert.deepEqual(acts.children.map((node) => node.className), ["icon-act", "row-menu"]);
     assert.equal(acts.children[0].textContent, EN.panel_action_undo);
     assert.equal(acts.children[0].getAttribute("aria-label"), `${EN.panel_action_undo}: sensor.freezer`);
     assert.equal(freezer.title, "sensor.freezer");
-    assert.equal(byClass(page, "dots").length, 0);
+    assert.equal(byClass(page, "dots").length, 2); // one ⋯ per row of one entity
     assert.equal(byClass(page, "hg-irr-more").length, 0);
   });
   resetRowHooks();
