@@ -240,6 +240,7 @@
     "panel_action_undo": "Rückgängig",
     "panel_action_more": "Mehr",
     "panel_action_copy_id": "Entitäts-ID kopieren",
+    "panel_copy_failed": "Kopieren hat hier nicht geklappt",
     "panel_action_delete": "Löschen",
     "panel_action_install": "Installieren …",
     "panel_action_backup": "Jetzt sichern",

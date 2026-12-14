@@ -206,7 +206,8 @@ function zombieRowNode(ctx, row, hooks, bulk = null, single = null, mode = null)
     const more = hookNodes(hooks?.irreversible, "zombieMoreMenu", item, hookCtx);
     // Without P7 (not shipped, or not loaded yet) the entity ID keeps a ⋯ menu of its own (b5).
     if (more.length === 0 && row.entityId) {
-      more.push(...rowMenu(ctx, [entityIdItem(ctx.t("panel_action_copy_id"), row.entityId)], `more-${row.entityId}`));
+      const copy = entityIdItem(ctx.t("panel_action_copy_id"), row.entityId, { failed: ctx.t("panel_copy_failed") });
+      more.push(...rowMenu(ctx, [copy], `more-${row.entityId}`));
     }
     actions = [...hookNodes(hooks?.reversible, "zombieActions", item, hookCtx), ...more];
   }
@@ -219,7 +220,7 @@ function zombieRowNode(ctx, row, hooks, bulk = null, single = null, mode = null)
       row.why,
       ago ? { text: ago, title: row.since } : null,
     ],
-    tags: [row.removable ? el("span", "chip inline", row.removable) : null],
+    tags: [row.removable ? el("span", "hint", row.removable) : null],
     lead: bulk ? bulk.rowCheck(row.entityId, row.name) : null,
     actions,
   });

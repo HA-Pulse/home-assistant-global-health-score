@@ -170,11 +170,11 @@ export function cardHead(ctx, title, total, cap) {
 
 // One row of a list (b4, U2; the same on Zombies, Excluded, repairs, updates and devices): the name with its chips,
 // the details below it (device, since when and the like; a detail is a text or {text, title}, the title a tooltip
-// such as the exact time of a relative one; empty ones are left out) with `tags` (chips) after them, and on the
-// right the row's one main action and its ⋯ menu (`actions`). b5: at most these two lines; the lists put the entity
-// ID into the ⋯ menu (dom.js, entityIdItem) and pass no `entityId` (a third line, kept for a caller that needs it). `lead`: a node before the
-// text (a checkbox while several are selected). `className`: the row's class (the Zombies and Excluded rows keep
-// theirs).
+// such as the exact time of a relative one; empty ones are left out) with `tags` after them (b5: inline labels,
+// `.hint`, behind a " · "), and on the right the row's one main action and its ⋯ menu (`actions`). b5: at most these
+// two lines; the lists put the entity ID into the ⋯ menu (dom.js, entityIdItem) and pass no `entityId` (a third
+// line, kept for a caller that needs it). `lead`: a node before the text (a checkbox while several are selected).
+// `className`: the row's class (the Zombies and Excluded rows keep theirs).
 export function listRow(ctx, {
   name, details = [], actions = [], key, entityId = null, chips = [], tags = [], lead = null, className = "lrow",
 }) {
@@ -188,18 +188,25 @@ export function listRow(ctx, {
   const shown = details.filter((detail) => detail && (typeof detail === "string" || detail.text));
   const shownTags = tags.filter(Boolean);
   if (shown.length || shownTags.length) {
-    const meta = el("small", "meta");
+    const meta = el("small", shownTags.length ? "meta tagged" : "meta");
+    // b5: with labels the details sit in their own span, which gives way first on a phone (displays-styles.js).
+    const details = shownTags.length ? el("span", "det") : meta;
     shown.forEach((detail, index) => {
-      if (index > 0) meta.append(document.createTextNode(" · "));
+      if (index > 0) details.append(document.createTextNode(" · "));
       if (typeof detail === "string") {
-        meta.append(document.createTextNode(detail));
+        details.append(document.createTextNode(detail));
         return;
       }
       const part = el("span", "since", detail.text);
       if (detail.title) part.title = detail.title;
-      meta.append(part);
+      details.append(part);
     });
-    meta.append(...shownTags);
+    if (details !== meta && shown.length) meta.append(details);
+    // b5: a tag is an inline label after the details ("No device · counts as a zombie otherwise"), not a chip.
+    shownTags.forEach((tag, index) => {
+      if (shown.length || index > 0) meta.append(el("span", "msep", " · "));
+      meta.append(tag);
+    });
     text.append(meta);
   }
   if (entityId && entityId !== name) text.append(el("span", "eid", entityId));

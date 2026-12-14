@@ -22,6 +22,12 @@ import { byClass, byFocus, byTag, find, t, withDom } from "./panel-q8-fixtures.m
 
 const ALL = PAGES.map((page) => page.id);
 const rowsOf = (page) => byClass(page, "lrow");
+// b5 (Z-20261214-14): every update row has a ⋯ menu with "Copy entity ID"; the buttons outside these menus are the
+// row's own (Install…).
+const ownButtons = (root) => {
+  const inMenus = new Set(byClass(root, "row-menu").flatMap((menu) => byTag(menu, "button")));
+  return byTag(root, "button").filter((button) => !inMenus.has(button));
+};
 const linksOf = (node) => byTag(node, "a").filter((link) => !link.classList.contains("page-back"));
 
 test("the list pages have their own URL, no tab, wait for the snapshot, and Back returns to the overview", () => {
@@ -157,9 +163,10 @@ test("updates: the counted updates with their versions; Install per row only wit
     assert.equal(updatesModel(one, {}).install, false);
     let page = renderUpdates(listCtx(one));
     // b4 (U2): "Open in Home Assistant" as the row's one action. b5 (Z-20261214-14): no entity ID line under the name
-    // (two lines at most; HA's dialog behind "Open in Home Assistant" shows the ID).
-    assert.deepEqual(rowsOf(page).map((row) => row.textContent), [`a1.0 → 1.1${EN.panel_fix_open}`]);
-    assert.equal(byTag(page, "button").length, 0, "one counted update: the overview's single Install stays the way");
+    // (two lines at most); the ID is the row's ⋯ menu ("Copy entity ID").
+    assert.deepEqual(rowsOf(page).map((row) => row.textContent),
+      [`a1.0 → 1.1${EN.panel_fix_open}${EN.panel_action_copy_id}update.a`]);
+    assert.equal(ownButtons(page).length, 0, "one counted update: the overview's single Install stays the way");
 
     const two = q4cSnapshot({ updates: [update("update.a"), update("update.b"), update("update.c", { installable: false })] });
     page = renderUpdates(listCtx(two));
@@ -171,13 +178,15 @@ test("updates: the counted updates with their versions; Install per row only wit
       [EN.panel_action_install, "install-update.b", false],
       ["", "more-update.b", false],
       [`${EN.panel_action_copy_id}update.b`, "copy-update.b", false],
+      ["", "more-update.c", false], // b5: a row without Install… has ⋯ with the entity ID too
+      [`${EN.panel_action_copy_id}update.c`, "copy-update.c", false],
     ]);
     assert.ok(rowsOf(page)[2].textContent.includes(EN.panel_dialog_update_not_installable));
     assert.equal(byFocus(page, "install-update.c"), null);
     assert.ok(linksOf(page).some((link) => link.href === "/config/updates"));
 
     const off = q4cSnapshot({ updates: [update("update.a"), update("update.b")], enabled: { install_update: false } });
-    assert.equal(byTag(renderUpdates(listCtx(off)), "button").length, 0, "no Install while the snapshot does not allow it");
+    assert.equal(ownButtons(renderUpdates(listCtx(off))).length, 0, "no Install while the snapshot does not allow it");
     const none = q4cSnapshot({ updates: [] });
     assert.ok(renderUpdates(listCtx(none)).textContent.includes(EN.panel_updates_empty));
   });
@@ -188,7 +197,7 @@ test("updates without P7's module show the list without buttons", async () => {
   await withDom(async () => {
     const page = renderUpdates(listCtx(q4cSnapshot({ updates: [update("update.a"), update("update.b")] })));
     assert.equal(rowsOf(page).length, 2);
-    assert.equal(byTag(page, "button").length, 0);
+    assert.equal(ownButtons(page).length, 0);
   });
   await loadP7();
 });

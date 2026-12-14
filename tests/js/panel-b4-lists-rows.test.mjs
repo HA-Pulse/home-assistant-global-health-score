@@ -115,7 +115,7 @@ test("a zombie row: name, device, why, since (relative, exact as tooltip); entit
     assert.equal(textOf(kitchen, "name"), "Kitchen motion");
     // b5 (Z-20261214-14): two lines at most, the entity ID left the row for its ⋯ menu.
     assert.equal(byClass(byClass(kitchen, "txt")[0], "eid").length, 0);
-    assert.equal(textOf(kitchen, "meta"), `Kitchen sensor · ${EN.panel_reason_unavailable} · 3 days ago${EN.panel_chip_removable}`);
+    assert.equal(textOf(kitchen, "meta"), `Kitchen sensor · ${EN.panel_reason_unavailable} · 3 days ago · ${EN.panel_chip_removable}`);
     const exact = format(EN, "panel_zombie_since", { date: displays.shortDate(since, "en", "UTC") });
     assert.equal(byClass(kitchen, "since")[0].title, exact);
     // Without a device: "No device"; without a since time the time is left out.
@@ -185,7 +185,7 @@ test("Excluded rows (b5): name and device, the reason as group heading, Undo as 
     const [freezer, lost] = byClass(page, "xrow");
     assert.equal(textOf(freezer, "name"), "Freezer");
     assert.equal(byClass(byClass(freezer, "txt")[0], "eid").length, 0);
-    assert.equal(textOf(freezer, "meta"), "Freezer plug" + EN.panel_chip_would_count);
+    assert.equal(textOf(freezer, "meta"), `Freezer plug · ${EN.panel_chip_would_count}`); // b5: inline, after " · "
     assert.equal(textOf(lost, "meta"), EN.panel_group_no_device);
     // Where it was set heads both rows once.
     assert.deepEqual(byClass(page, "xreason").map((node) => node.textContent),
@@ -262,7 +262,7 @@ test("repairs and devices: name and details, Open in Home Assistant as the one a
   });
 });
 
-test("updates: entity ID below the name; Install… with ⋯ (Open in Home Assistant), else the HA link alone", async () => {
+test("updates: entity ID in ⋯ (b5); Install… with ⋯ (Open in Home Assistant), else the HA link and ⋯ with the ID", async () => {
   await loadP7();
   await withDom(async (doc) => {
     const two = q4cSnapshot({ updates: [update("update.a"), update("update.b", { installable: false }), update("update.c")] });
@@ -292,10 +292,10 @@ test("updates: entity ID below the name; Install… with ⋯ (Open in Home Assis
     assert.equal(list.hidden, true);
     assert.equal(dots.getAttribute("aria-expanded"), "false");
     assert.equal(doc.focused, dots);
-    // Not installable: the HA link is the one action, no ⋯.
+    // Not installable: the HA link is the one action; b5: its ⋯ menu holds only "Copy entity ID".
     assert.deepEqual(byClass(b, "acts")[0].children.map((node) => [node.tagName, node.textContent]),
-      [["A", EN.panel_fix_open]]);
-    assert.equal(byClass(b, "row-menu").length, 0);
+      [["A", EN.panel_fix_open], ["SPAN", `${EN.panel_action_copy_id}update.b`]]);
+    assert.equal(byClass(b, "row-menu").length, 1);
   });
 });
 
@@ -494,7 +494,7 @@ test("Excluded: a device detail only where the row's kind has one; \"No device\"
       assert.equal(byClass(byClass(byKind.core_lag_skipped, "txt")[0], "eid").length, 0);
       assert.equal(textOf(byClass(byKind.core_lag_skipped, "row-menu")[0], "eid"), "update.home_assistant_core_update");
       assert.equal(textOf(byKind.core_lag_ignored, "meta"),
-        `${EN.panel_group_no_device}${EN.panel_chip_would_count_update}`);
+        `${EN.panel_group_no_device} · ${EN.panel_chip_would_count_update}`);
       assert.deepEqual(byClass(page, "xreason").map((node) => node.textContent),
         [EN.panel_origin_core_lag_skipped, EN.panel_origin_core_lag_ignored]);
     });

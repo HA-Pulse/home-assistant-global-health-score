@@ -522,8 +522,11 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
     listed += items.filter((row) => section.kinds.includes(row.kind)).length;
     // b5: the rows of one reason together (in the order the first of each comes), so the page, the paging and the
     // selection's display order (Shift+click ranges) all follow the reason headings.
-    const rows = originGroups(hits.filter((row) => section.kinds.includes(row.kind))
-      .map((row) => ({ origin: rowOrigin(row, texts), row }))).flatMap((group) => group.rows.map((item) => item.row));
+    const reasons = originGroups(hits.filter((row) => section.kinds.includes(row.kind))
+      .map((row) => ({ origin: rowOrigin(row, texts), row })));
+    const rows = reasons.flatMap((group) => group.rows.map((item) => item.row));
+    // A heading counts every matching row of its reason, also those beyond the page shown.
+    const totals = new Map(reasons.map((group) => [group.origin, group.rows.length]));
     found += rows.length;
     matching.push(...rows);
     if (rows.length === 0) continue;
@@ -554,7 +557,7 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
       id: section.id,
       tag: `// ${format(texts, section.label).toLowerCase()}`,
       rows: shownRows,
-      groups: originGroups(shownRows),
+      groups: originGroups(shownRows).map((group) => ({ ...group, total: totals.get(group.origin) })),
     });
   }
   // A filter (or "All") with a count whose rows all lie beyond the snapshot's limit: say so instead of an empty card.

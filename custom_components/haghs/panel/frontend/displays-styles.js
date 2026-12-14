@@ -75,7 +75,6 @@ details.more-help > ul.rows { padding-top: 0; }
 .acts a { color: var(--hg-accent-fg); text-decoration: none; font-size: 13px; }
 /* "counts as a zombie otherwise": text in the warning colour (dark amber in light, AA on the card), on the card colour. */
 .chip.warn { color: var(--hg-warn-fg); background: var(--hg-card); border-color: var(--hg-warn-fg); }
-.chip.inline { margin-left: 4px; font-size: 10.5px; padding: 1px 7px; display: inline-block; }
 .btn.more { margin: 8px 20px 12px; }
 .xrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 14px;
         border-radius: 8px; }
@@ -87,6 +86,9 @@ details.more-help > ul.rows { padding-top: 0; }
 .txt.item .nm { grid-area: nm; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .txt.item .meta { grid-area: meta; color: var(--hg-fg-2); font-size: 12.5px; margin-top: 1px; }
 .txt.item .eid { grid-area: eid; font-family: var(--hg-mono); font-size: 10.5px; color: var(--hg-fg-2); }
+.txt.item .meta .hint { white-space: nowrap; }
+/* b5: "counts as a zombie otherwise" as an amber label inline after the device (no third-line chip). */
+.txt.item .meta .hint.warn { color: var(--hg-warn-fg); font-family: var(--hg-mono); font-size: 11px; }
 .txt.item .grp { font-size: 12px; color: var(--hg-fg-2); }
 .txt.item .why-zero { font-size: 11.5px; color: var(--hg-fg-2); }
 .group.single .zrow { padding-left: 20px; border-top: 0; }
@@ -106,7 +108,9 @@ details.more-help > ul.rows { padding-top: 0; }
 .row-menu-list .eid-item { border-top: 1px solid var(--hg-line); }
 .row-menu-list .eid-item:first-child { border-top: 0; }
 .row-menu-list .eid-item .eid { display: block; margin-top: 2px; font-family: var(--hg-mono); font-size: 12px;
-                                color: var(--hg-fg-2); overflow-wrap: anywhere; }
+                                color: var(--hg-fg-2); overflow-wrap: anywhere; user-select: text; }
+/* A copy that did not work: the entry says so in the amber text colour, the ID stays to read or select. */
+.row-menu-list .eid-item.failed .eid-label { color: var(--hg-warn-fg); }
 /* b5 (Z-20261214-14): the Excluded row's Undo or Enable, an icon in a 44 px round hit area. */
 .icon-act { width: 44px; height: 44px; padding: 11px; border: 1px solid transparent; border-radius: 50%; background: none;
             color: var(--hg-accent-fg); cursor: pointer; display: inline-grid; place-items: center; flex: none; }
@@ -204,6 +208,16 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 :host(.narrow) .zrow { grid-template-columns: minmax(0, 1fr) auto; padding-left: 20px; }
 :host(.narrow) .zrow .acts, :host(.narrow) .xrow .acts { justify-content: flex-end; }
 :host(.narrow) .xrow { grid-template-columns: minmax(0, 1fr) auto; }
+/* b5: on a phone the details of a zombie or excluded row stay on one line, cut with an ellipsis (two lines a row). */
+:host(.narrow) .zrow .txt.item .meta, :host(.narrow) .xrow .txt.item .meta { white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+/* With a label ("counts as a zombie otherwise", "can be deleted") the details take at most half the line, so the
+   label always keeps the other half in sight; both are cut with an ellipsis where they do not fit. */
+:host(.narrow) .txt.item .meta.tagged { display: flex; align-items: baseline; }
+:host(.narrow) .txt.item .meta.tagged > .det { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden;
+  text-overflow: ellipsis; }
+:host(.narrow) .txt.item .meta.tagged > .msep { flex: none; white-space: pre; }
+:host(.narrow) .txt.item .meta.tagged > .hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 :host(.narrow) .txt.item { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nm" "meta" "eid"; }
 :host(.narrow) .view-panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 80vh;
                              overflow-y: auto; border-radius: 16px 16px 0 0;

@@ -204,6 +204,7 @@ export const EN = Object.freeze({
   panel_action_undo: "Undo",
   panel_action_more: "More",
   panel_action_copy_id: "Copy entity ID",
+  panel_copy_failed: "Copying did not work here",
   panel_action_delete: "Delete",
   panel_action_install: "Install…",
   panel_action_backup: "Back up now",

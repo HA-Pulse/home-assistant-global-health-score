@@ -11,9 +11,16 @@ import { openInstall, render as renderUpdates } from "../../custom_components/ha
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { settle } from "./actions-support.mjs";
 import { listCtx, loadP7, q4cSnapshot, update } from "./panel-q4c-fixtures.mjs";
-import { byTag, t, withDom } from "./panel-q8-fixtures.mjs";
+import { byClass, byTag, t, withDom } from "./panel-q8-fixtures.mjs";
 
 const UPDATES = [update("update.a"), update("update.b")];
+
+// b5 (Z-20261214-14): every update row has a ⋯ menu with "Copy entity ID"; the buttons outside these menus are the
+// row's own (Install…).
+const ownButtons = (root) => {
+  const inMenus = new Set(byClass(root, "row-menu").flatMap((menu) => byTag(menu, "button")));
+  return byTag(root, "button").filter((button) => !inMenus.has(button));
+};
 
 test("a refused request for the repair titles keeps the fallback titles, is logged and is asked again", async () => {
   resetIntegrationTitles();
@@ -96,11 +103,11 @@ test("the wait note shows only where Install buttons were drawn", async () => {
     assert.ok(byTag(offered, "button").length > 0);
     assert.ok(offered.textContent.includes(EN.panel_updates_busy));
     const off = renderUpdates(listCtx(q4cSnapshot({ updates: UPDATES, enabled: { install_update: false } }), { states }));
-    assert.equal(byTag(off, "button").length, 0);
+    assert.equal(ownButtons(off).length, 0);
     assert.ok(!off.textContent.includes(EN.panel_updates_busy));
     const notInstallable = UPDATES.map((row) => ({ ...row, installable: false }));
     const none = renderUpdates(listCtx(q4cSnapshot({ updates: notInstallable }), { states }));
-    assert.equal(byTag(none, "button").length, 0);
+    assert.equal(ownButtons(none).length, 0);
     assert.ok(!none.textContent.includes(EN.panel_updates_busy));
   });
 });

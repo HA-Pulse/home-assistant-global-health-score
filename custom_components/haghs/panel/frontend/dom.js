@@ -1,5 +1,7 @@
 // HAGHS panel: small DOM helpers shared by the shell and the pages. Text always goes in through textContent
 // (entity and entry names come from users), never as HTML.
+import { copyText } from "./pages/export-model.js";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 // Stroke icons (24 × 24, drawn with currentColor) and filled ones (FILLED).
@@ -105,41 +107,29 @@ export function anchorMoved(start, now, tolerance = 1) {
   return Math.abs(now.top - start.top) > tolerance || Math.abs(now.left - start.left) > tolerance;
 }
 
-// Copies `text` to the clipboard: with the Clipboard API where the page may use it (a secure context), else through a
-// hidden text area and the browser's copy command (Home Assistant opened over plain http). Resolves true when copied.
-// Nothing leaves the browser.
-export async function copyText(text, doc = globalThis.document) {
-  try {
-    const clipboard = globalThis.navigator?.clipboard;
-    if (typeof clipboard?.writeText === "function") {
-      await clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // not allowed here: the copy command below
-  }
-  try {
-    const area = doc.createElement("textarea");
-    area.value = text;
-    area.setAttribute("readonly", "");
-    Object.assign(area.style, { position: "fixed", top: "0", left: "0", opacity: "0" });
-    doc.body.append(area);
-    area.select();
-    const copied = doc.execCommand?.("copy") === true;
-    area.remove();
-    return copied;
-  } catch {
-    return false;
-  }
-}
-
 // b5 (Z-20261214-14): the entry of a row's ⋯ menu that holds the row's entity ID, out of the row itself: "Copy entity
-// ID" with the ID in monospace below; a click copies the ID (copyText). The menu gives it its role.
-export function entityIdItem(label, entityId) {
+// ID" with the ID in monospace below. A click copies the ID with the export page's copy (export-model.js: the
+// Clipboard API in a secure context, else a selection and the browser's copy command, iOS included, focus and scroll
+// kept); copied, the menu closes (`closeMenu`, set by the menu); not copied, the menu stays open and the entry says
+// so (`failed`), the ID still shown below. `focusKey`: unique per row where one entity has several rows. The menu
+// gives the entry its role.
+export function entityIdItem(label, entityId, { focusKey = `copy-${entityId}`, failed = null } = {}) {
   const item = el("button", "eid-item");
   item.type = "button";
-  item.dataset.focusKey = `copy-${entityId}`;
-  item.append(el("span", "eid-label", label), el("span", "eid", entityId));
-  item.addEventListener("click", () => void copyText(entityId));
+  item.dataset.focusKey = focusKey;
+  item.dataset.selfClose = "";
+  const caption = el("span", "eid-label", label);
+  item.append(caption, el("span", "eid", entityId));
+  item.addEventListener("click", async () => {
+    const copied = await copyText(entityId, {
+      clipboard: globalThis.navigator?.clipboard, doc: globalThis.document, secure: globalThis.isSecureContext,
+    });
+    if (copied) {
+      item.closeMenu?.();
+      return;
+    }
+    if (failed) caption.textContent = failed;
+    item.classList.add("failed");
+  });
   return item;
 }

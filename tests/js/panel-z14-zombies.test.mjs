@@ -157,3 +157,22 @@ test("without P7 (not shipped or not loaded yet) the entity ID keeps a ⋯ menu 
   });
   resetRowHooks();
 });
+
+test("the P7 menu's Copy entry gives the focus back to ⋯ only while its menu is still open", async () => {
+  await withDocument({}, async () => {
+    const ctx = { t: (key, values) => format(EN, key, values), snapshot: { actions_enabled: {} } };
+    const [wrap] = P7.zombieMoreMenu(zombie("sensor.z1", "Alpha", null), ctx);
+    const dots = byTag(wrap, "button")[0];
+    dots.focus = mock.fn();
+    await dots.click();
+    const copy = byClass(wrap, "eid-item")[0];
+    await dots.click(); // closed before the copy came back
+    copy.closeMenu();
+    assert.equal(dots.focus.mock.callCount(), 0);
+    await dots.click();
+    const again = byClass(wrap, "eid-item")[0];
+    again.closeMenu();
+    assert.equal(byClass(wrap, "hg-irr-menu").length, 0);
+    assert.equal(dots.focus.mock.callCount(), 1);
+  });
+});

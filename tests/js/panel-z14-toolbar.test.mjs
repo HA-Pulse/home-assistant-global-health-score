@@ -16,7 +16,9 @@ import { render as renderRepairs } from "../../custom_components/haghs/panel/fro
 import { render as renderUpdates } from "../../custom_components/haghs/panel/frontend/pages/updates.js";
 import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
 import { settle } from "./actions-support.mjs";
-import { bulkReady } from "./panel-q4b-fixtures.mjs";
+import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+import { bulkReady, group, zombie } from "./panel-q4b-fixtures.mjs";
+import { listCtx, loadP7, q4cSnapshot, update } from "./panel-q4c-fixtures.mjs";
 import { byClass, byFocus, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
@@ -138,4 +140,34 @@ test("the toolbar's style: tinted and framed, raised above the card; its fields 
   const card = rule(".list-toolbar + .card");
   assert.match(card, /background: var\(--hg-card\)/);
   assert.match(card, /border: 1px solid var\(--hg-line\)/);
+});
+
+test("one pattern: every Updates row has the ⋯ menu with 'Copy entity ID', with Install… or without", async () => {
+  await loadP7();
+  await withDom(async () => {
+    const snapshot = q4cSnapshot({ updates: [update("update.a"), update("update.b", { installable: false })] });
+    const rows = byClass(renderUpdates(listCtx(snapshot)), "lrow");
+    assert.equal(rows.length, 2);
+    for (const [row, entityId] of [[rows[0], "update.a"], [rows[1], "update.b"]]) {
+      const [menu] = byClass(row, "row-menu");
+      assert.ok(menu, entityId);
+      const ids = byClass(menu, "eid-item");
+      assert.equal(ids.length, 1);
+      assert.equal(byClass(ids[0], "eid")[0].textContent, entityId);
+      assert.equal(byClass(ids[0], "eid-label")[0].textContent, EN.panel_action_copy_id);
+    }
+  });
+});
+
+test("a zombie's 'can be deleted' is an inline label after a ' · ', not a chip on a line of its own", async () => {
+  await withDom(async () => {
+    const value = snapshotOf("snapshot-sample", { bulk: false });
+    const items = [zombie("sensor.z1", "Alpha", null, { device_name: "Hall", removable: true }), zombie("sensor.z2", "Bravo", null)];
+    value.zombies = { total: 2, denominator: 100, items, groups: { integration: [group("zha", 2)], device: [], area: [] } };
+    const [row] = byClass(renderZombies(pageCtx(value, { mode: "integration" })), "zrow");
+    const meta = byClass(row, "meta")[0];
+    assert.equal(meta.textContent, `Hall · ${EN.panel_reason_unavailable} · ${EN.panel_chip_removable}`);
+    assert.equal(byClass(meta, "chip").length, 0);
+    assert.equal(byClass(meta, "hint")[0].className, "hint");
+  });
 });

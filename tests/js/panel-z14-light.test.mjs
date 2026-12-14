@@ -122,6 +122,8 @@ test("light: the amber text (points, 'counts as a zombie otherwise') reaches 4.5
   assert.match(chip, /color: var\(--hg-warn-fg\);/);
   assert.match(chip, /background: var\(--hg-card\);/);
   assert.match(rule(STYLES, ".ic.warn"), /color: var\(--hg-warn-fg\)/);
+  // b5 follow-up: on the rows the label is inline text on the card, in the same amber.
+  assert.match(rule(DISPLAY_STYLES, ".txt.item .meta .hint.warn"), /color: var\(--hg-warn-fg\);/);
 });
 
 test("dark: the green and the theme's warning colour reach 4.5:1 on the card, page, toolbar and tints", () => {

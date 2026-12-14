@@ -16,15 +16,17 @@ Every change per release, newest first. A short summary per release with upgrade
 - **Toolbar:** on Zombies, Excluded and History the search, filters, View and Select
   stand in their own tinted, framed area above the list card. Rows have at most two
   lines and one main action; the entity ID moved from the row into the ⋯ menu as
-  "Copy entity ID" (copies in the browser, changes nothing; on Updates for rows with
-  Install…).
+  "Copy entity ID" (copies in the browser, changes nothing; on every Updates row too;
+  where the browser refuses, the entry says so and the ID stays shown).
 - **Zombies:** no "+0" chip and no "less than one point after rounding" text; a gain
   chip only from one point on, the gain of all zombies in the page header. Grouped by
   device, a row leaves its device to the heading.
-- **Excluded:** where an exclusion was set is a heading with its count instead of a
+- **Excluded:** where an exclusion was set is a heading with its full count instead of a
   line on every row; Undo and Enable are icon buttons (44 px, named for screen
   readers); "would count as zombie" reads "counts as a zombie otherwise" (and "counts
-  as a pending update otherwise").
+  as a pending update otherwise"), an amber label at the end of the second line
+  instead of a chip; on a phone that line stays one line, the details taking at most
+  half of it (also on Zombies, where "can be deleted" is an inline label too).
 - **Light theme:** the list card is the card colour with a divider border, the
   toolbar a light green tint with white fields; green text is #046c4e and amber text
   #9a4507 in a light theme (at least 4.5:1). The ⋯ buttons are 44 px targets.

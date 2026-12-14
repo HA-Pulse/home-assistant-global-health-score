@@ -1,8 +1,8 @@
 // Excluded page (/haghs/excluded, SPEC item 4): what is disabled or ignored and why, read-only from the snapshot's
 // `exclusions`: filters by kind with their counts, one section per kind, per row its name and device, in the row
 // layout of the Zombies page. b5 (Z-20261214-14): where it was set ("label Ignore on the entity · in Home Assistant")
-// heads the rows of the same reason once instead of standing in every row; "counts as a zombie otherwise" is the
-// row's chip; the entity ID sits in the row's ⋯ menu ("Copy entity ID"); filters, search and Select stand in their
+// heads the rows of the same reason once (with the count of all its matching rows) instead of standing in every row;
+// "counts as a zombie otherwise" is an amber label at the end of the row's second line; the entity ID sits in the row's ⋯ menu ("Copy entity ID"); filters, search and Select stand in their
 // own toolbar above the list card. The Undo and Enable buttons of single entities come from P4's optional hook
 // (`row-actions.js`, exclusionActions) as icon buttons; what is not one entity's own setting links to the place where
 // it is changed (device, area, integration, the settings; SPEC §14 decision 3).
@@ -125,7 +125,7 @@ function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
     // b5: one heading per reason, its rows below it (the reason no longer stands in every row).
     for (const group of section.groups) {
       const heading = el("h3", "xgroup");
-      heading.append(el("span", "xreason", group.origin), el("span", "xcount", String(group.rows.length)));
+      heading.append(el("span", "xreason", group.origin), el("span", "xcount", String(group.total ?? group.rows.length)));
       const list = el("ul", "rows");
       for (const row of group.rows) list.append(rowNode(ctx, row, hooks, hookCtx, bulk));
       nodes.push(heading, list);
@@ -182,14 +182,16 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
     actions = [link];
   }
   if (!bulk && row.entityId) {
-    const copy = entityIdItem(ctx.t("panel_action_copy_id"), row.entityId);
-    actions = [...actions, ...rowMenu(ctx, [copy], `more-${row.row.kind}-${row.entityId}-${row.row.label_id ?? ""}`)];
+    const key = `${row.row.kind}-${row.row.via ?? ""}-${row.entityId}-${row.row.label_id ?? ""}`;
+    const copy = entityIdItem(ctx.t("panel_action_copy_id"), row.entityId,
+      { focusKey: `copy-${key}`, failed: ctx.t("panel_copy_failed") });
+    actions = [...actions, ...rowMenu(ctx, [copy], `more-${key}`)];
   }
   const node = listRow(ctx, {
     className: classes.join(" "),
     name: row.name,
     details: [device, row.detail],
-    tags: [row.wouldCount ? el("span", "chip inline warn", row.wouldCount) : null],
+    tags: [row.wouldCount ? el("span", "hint warn", row.wouldCount) : null],
     lead,
     actions,
   });

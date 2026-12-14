@@ -272,7 +272,9 @@ const MENU_STYLES = `
 .hg-irr-menu small { display: block; font-size: 12px; color: var(--secondary-text-color, #5f6368); margin-top: 2px; white-space: normal; }
 .hg-irr-menu .eid-item { border-top: 1px solid var(--divider-color, rgba(0,0,0,.12)); }
 .hg-irr-menu .eid-item .eid { display: block; margin-top: 2px; font-size: 12px; overflow-wrap: anywhere;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; color: var(--secondary-text-color, #5f6368); }
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; color: var(--secondary-text-color, #5f6368);
+  user-select: text; }
+.hg-irr-menu .eid-item.failed .eid-label { color: var(--hg-warn-fg, #9a4507); }
 `;
 
 export function openDialog(title) {
@@ -610,9 +612,14 @@ export function zombieMoreMenu(item, ctx) {
       menu.append(node);
     }
     // b5 (Z-20261214-14): the entity ID, out of the row, as the menu's last entry ("Copy entity ID").
-    const copy = entityIdItem(tr(ctx, "panel_action_copy_id"), item.entity_id);
+    const copy = entityIdItem(tr(ctx, "panel_action_copy_id"), item.entity_id, { failed: tr(ctx, "panel_copy_failed") });
     copy.setAttribute("role", "menuitem");
-    copy.addEventListener("click", () => close());
+    // Closed by the entry itself once the copy worked, with the focus back on ⋯; a failed copy keeps the menu open.
+    copy.closeMenu = () => {
+      if (!menu) return; // closed meanwhile (a click elsewhere): the focus stays where the user put it
+      close();
+      more.focus?.();
+    };
     menu.append(copy);
     wrap.append(menu);
     placeMenu(menu, more);

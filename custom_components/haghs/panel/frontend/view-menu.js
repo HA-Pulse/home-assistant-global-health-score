@@ -181,7 +181,9 @@ export function rowMenu(ctx, items, focusKey) {
   menu.hidden = true;
   for (const entry of entries) {
     entry.setAttribute("role", "menuitem");
-    entry.addEventListener("click", () => close());
+    // An entry that closes the menu itself when it is done ("Copy entity ID", dom.js) gets the focus back on ⋯.
+    if (entry.dataset?.selfClose !== undefined) entry.closeMenu = () => close(true);
+    else entry.addEventListener("click", () => close());
     menu.append(entry);
   }
   wrap.append(button, menu);
