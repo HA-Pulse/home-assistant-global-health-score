@@ -19,6 +19,7 @@ import * as P4 from "../../custom_components/haghs/panel/frontend/row-actions.js
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { resetRowHooks, rowHooks } from "../../custom_components/haghs/panel/frontend/row-hooks.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+import { rowMenu, rowMenuPlacement } from "../../custom_components/haghs/panel/frontend/view-menu.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
 import { settle } from "./actions-support.mjs";
 import { group, zombie } from "./panel-q4b-fixtures.mjs";
@@ -295,4 +296,101 @@ test("the row layout: name, details and entity ID in columns on wide screens, on
   const phone = DISPLAY_STYLES.slice(DISPLAY_STYLES.indexOf("@media (max-width: 480px) {"));
   assert.match(rule(phone, ".txt.item"), /grid-template-areas: "nm" "meta" "eid";/);
   assert.match(rule(DISPLAY_STYLES, ".group.single .zrow"), /padding-left: 20px;/);
+});
+
+// The listeners on the fake document and window: what is added, what is taken off again (same type and function).
+function listenerLog(target) {
+  const live = [];
+  target.addEventListener = mock.fn((type, listener) => live.push({ type, listener }));
+  target.removeEventListener = mock.fn((type, listener) => {
+    const at = live.findIndex((item) => item.type === type && item.listener === listener);
+    if (at >= 0) live.splice(at, 1);
+  });
+  return live;
+}
+
+// Runs `run(doc, docLive, winLive)` with listener logs on the fake document and on the window (globalThis).
+async function withListeners(run) {
+  const saved = { add: globalThis.addEventListener, remove: globalThis.removeEventListener };
+  try {
+    return await withDom(async (doc) => {
+      const docLive = listenerLog(doc);
+      const winLive = listenerLog(globalThis);
+      return run(doc, docLive, winLive);
+    });
+  } finally {
+    if (saved.add === undefined) delete globalThis.addEventListener;
+    else globalThis.addEventListener = saved.add;
+    if (saved.remove === undefined) delete globalThis.removeEventListener;
+    else globalThis.removeEventListener = saved.remove;
+  }
+}
+
+// An updates row's ⋯ (rowMenu) with one link in it, opened.
+async function openRowMenu() {
+  const link = Object.assign(document.createElement("a"), { href: "/config/updates", _text: EN.panel_fix_open });
+  const [wrap] = rowMenu({ t: (key, values) => format(EN, key, values) }, [link], "more-update.a");
+  const [button, menu] = wrap.children;
+  await button.click();
+  return { wrap, button, menu, link };
+}
+
+test("the row ⋯ menu: a click inside keeps it open, a click outside closes it and takes its listeners off", async () => {
+  await withListeners(async (doc, docLive, winLive) => {
+    const { wrap, button, menu, link } = await openRowMenu();
+    assert.equal(menu.hidden, false);
+    assert.equal(button.getAttribute("aria-expanded"), "true");
+    assert.deepEqual(docLive.map((item) => item.type), ["click"]);
+    assert.deepEqual(winLive.map((item) => item.type), ["scroll", "resize"]);
+    const [outside] = docLive;
+    await outside.listener({ type: "click", composedPath: () => [menu, wrap, doc.body] });
+    assert.equal(menu.hidden, false, "a click inside the menu leaves it open");
+    assert.equal(docLive.length, 1);
+    await outside.listener({ type: "click", composedPath: () => [doc.body] });
+    assert.equal(menu.hidden, true, "a click outside closes it");
+    assert.equal(button.getAttribute("aria-expanded"), "false");
+    assert.deepEqual(docLive, [], "the document's click listener is off again");
+    assert.deepEqual(winLive, [], "the window's scroll and resize listeners are off again");
+    assert.equal(doc.removeEventListener.mock.callCount(), 1);
+    assert.equal(globalThis.removeEventListener.mock.callCount(), 2);
+    assert.equal(doc.focused, link, "the focus stays where it was (the entry opening put it there), not on ⋯");
+  });
+});
+
+test("the row ⋯ menu: a scroll or a resize of the page closes it, a scroll inside the menu does not", async () => {
+  await withListeners(async (doc, docLive, winLive) => {
+    const { menu } = await openRowMenu();
+    const scroll = winLive.find((item) => item.type === "scroll").listener;
+    await scroll({ type: "scroll", composedPath: () => [menu, doc.body] });
+    assert.equal(menu.hidden, false, "a scroll inside the menu leaves it open");
+    await scroll({ type: "scroll", composedPath: () => [doc.body] });
+    assert.equal(menu.hidden, true);
+    assert.deepEqual([docLive, winLive], [[], []]);
+  });
+  await withListeners(async (_doc, docLive, winLive) => {
+    const { menu } = await openRowMenu();
+    const resize = winLive.find((item) => item.type === "resize").listener;
+    await resize({ type: "resize" });
+    assert.equal(menu.hidden, true);
+    assert.deepEqual([docLive, winLive], [[], []]);
+  });
+});
+
+test("row ⋯ menu placement: below the button, up when there is no room below, clamped to the viewport", () => {
+  const viewport = { width: 400, height: 600 };
+  // Room below: under the button, right edges aligned.
+  assert.deepEqual(rowMenuPlacement({ top: 100, bottom: 120, right: 300 }, { height: 80 }, viewport),
+    { up: false, top: 124, right: 100 });
+  // No room below, more above: flipped up, its bottom 4px over the button.
+  assert.deepEqual(rowMenuPlacement({ top: 500, bottom: 520, right: 390 }, { height: 120 }, viewport),
+    { up: true, top: 376, right: 10 });
+  // Too tall either way but less room above: stays below.
+  assert.deepEqual(rowMenuPlacement({ top: 10, bottom: 30, right: 300 }, { height: 700 }, viewport),
+    { up: false, top: 34, right: 100 });
+  // Flipped up past the top edge: top 0; a button past the right edge: right 0.
+  assert.deepEqual(rowMenuPlacement({ top: 300, bottom: 580, right: 450 }, { height: 400 }, viewport),
+    { up: true, top: 0, right: 0 });
+  // The gap is a parameter.
+  assert.deepEqual(rowMenuPlacement({ top: 100, bottom: 120, right: 300 }, { height: 80 }, viewport, 0),
+    { up: false, top: 120, right: 100 });
 });
