@@ -253,7 +253,8 @@ def zombie_state(domain: str, state: str) -> bool:
     return state == STATE_UNKNOWN and domain in ZOMBIE_UNKNOWN_DOMAINS
 
 
-# (device id, config entry id) of a device with an available entity of that integration entry (#316).
+# (device id, config entry id) of a device with a sibling of that integration entry that vouches for it
+# (`devices_with_available_entity`, #316).
 DeviceEntry = tuple[str, str]
 
 
@@ -331,12 +332,12 @@ def context_button(
     config_entry_id: str | None,
     available_devices: Collection[DeviceEntry] | Callable[[], Collection[DeviceEntry]],
 ) -> bool:
-    """An unavailable button whose device still has another available entity of the same
-    integration entry (#316): no zombie.
+    """An unavailable button whose device still has a sibling of the same integration entry
+    that vouches for it (`devices_with_available_entity`, #316): no zombie.
 
     Some integrations make a button unavailable on purpose while its action does not fit the
     device's current state (a litter box's Pause while no cycle runs). A button without a device
-    or config entry, or whose device has no other available entity of its entry, stays a zombie.
+    or config entry, or whose device has no vouching sibling of its entry, stays a zombie.
     `available_devices` is the result of `devices_with_available_entity`, or a function returning
     it (`available_devices_once`; called only for an unavailable button with a device and entry).
     Buttons never vouch, so the button never vouches for its own device. The button still counts
@@ -1879,7 +1880,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         unavailable outside ZOMBIE_EXCLUDED_DOMAINS, unknown only in
         ZOMBIE_UNKNOWN_DOMAINS) longer than the grace period, with an
         entity-registry entry. An unavailable button of a device that still has
-        another available entity of the same integration entry is none
+        a vouching sibling of the same integration entry is none
         (`context_button`, #316) but stays in the denominator. These affect the
         score.
 
@@ -1924,7 +1925,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         def recently_changed(sibling: State) -> bool:
             return self._within_regular_grace(sibling, now)
 
-        # Devices that still have an available entity (#316): one complete pass,
+        # Devices that still have a vouching sibling (#316): one complete pass,
         # run on the first context-button decision below, if any.
         available_devices = available_devices_once(self.hass, ent_reg, recently_changed)
 

@@ -5,7 +5,7 @@ Some integrations make a button unavailable on purpose while its action does not
 enabled entity of its device and integration entry, in a zombie domain and not a button, reports a real reading
 (not `unavailable`, not `unknown`, no connectivity sensor `off`) or changed less than the regular grace period ago;
 ignored siblings count. It still counts in the denominator. A button without a device or entry, or of a device where
-no such entity is left, stays a zombie; `event` entities keep the rule of variant B. The panel (zombie page, Excluded rows, action preview and target
+no such entity is left, stays a zombie; an unavailable `event` entity stays a zombie as before. The panel (zombie page, Excluded rows, action preview and target
 checks) gives the same answer as the sensor.
 
 New symbols of the change are only reached inside the tests, so the guard tests also run on dev.
