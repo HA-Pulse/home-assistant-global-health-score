@@ -5,6 +5,37 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14)
 
+### Panel: one best next step and the reachable score on the overview
+
+Panel layout and texts only; scores, gains, counts, attributes and options stay
+as they are (the panel reads them from the snapshot as before). The score card
+says "reachable: N" under the gauge, the score with every deduction fixed
+(`gains.together.score_after`), only when it is above the score. "What helps
+most" becomes "Best next step": the row with the largest gain with one button
+to its list in the panel (zombies, repairs, updates) or, without one, to its
+place in Home Assistant; the other rows are folded under "N more improvements"
+and stay as before. The box "Everything above together" (its value is now the
+reachable line) and the section "Already earned" (the Config-Audit bonus shows
+in the pillar's rows and the database line) are gone, with their texts. A row
+or note with a list behind it links to its list page in the panel where there
+is one (the zombie row now opens the Zombies page and its own list too) and
+otherwise only opens its list; it no longer links into Home Assistant itself,
+the entries inside the list do. The updates list without counted updates says
+"No counted updates pending.".
+Files changed: `custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/overview-lists.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/en.json`,
+`custom_components/haghs/translations/de.json`,
+`custom_components/haghs/translations/ja.json`,
+`custom_components/haghs/translations/pt-BR.json`,
+`tests/js/panel-b4-overview.test.mjs` (new), `tests/js/displays.test.mjs`,
+`tests/js/panel-q4c-overview.test.mjs`, `tests/js/panel-q9.test.mjs`,
+`tests/js/shell-pages.test.mjs`, `docs/panel.md`, `CHANGELOG.md`.
+
 ### Panel: the "try again" read is marked as not awaited
 
 The panel's "try again" button starts a new snapshot read without waiting for it;
