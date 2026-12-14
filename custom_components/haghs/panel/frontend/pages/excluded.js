@@ -137,8 +137,13 @@ function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
   return nodes;
 }
 
-// One row (b4, U2, the layout of the Zombies rows): name, device for one entity's row ("No device" without one; not
-// for a disabled device or integration entry), where it was set and "would count", the entity ID (or "n entities") small below, the undo on the right as before.
+// The kinds whose rows snapshot.py (exclusions) gives their entity's device_name: one entity's own row and the
+// ignored Core lag. A disabled device or integration entry (a group, even with one entity), an ignored integration
+// entry and a Core version skipped in HA get none: no device detail on them, not "No device".
+const DEVICE_KINDS = new Set(["label", "conditional_label", "pattern", "disabled_entity", "core_lag_ignored"]);
+
+// One row (b4, U2, the layout of the Zombies rows): name, device for one entity's row ("No device" without one; only
+// for the kinds in DEVICE_KINDS), where it was set and "would count", the entity ID (or "n entities") small below, the undo on the right as before.
 function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
   const check = bulk && selectable("excluded", row.row);
   const classes = ["xrow"];
@@ -149,10 +154,10 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
     if (check && bulk.selection.ids.has(row.row.entity_id)) classes.push("on");
     lead = check ? bulk.rowCheck(row.row.entity_id, row.name) : bulk.spacer();
   }
-  // A disabled device or integration entry is a group even when it holds one entity: no device detail on it (it
-  // would repeat the device's own name, or say "No device" about an integration entry).
-  const grouped = row.row.kind === "disabled_device" || row.row.kind === "disabled_config_entry";
-  const device = row.row.entity_id && !grouped ? row.row.device_name || ctx.t("panel_group_no_device") : null;
+  // The device detail only where Python gives the row its entity's device (DEVICE_KINDS); "No device" when that
+  // entity has none.
+  const device = row.row.entity_id && DEVICE_KINDS.has(row.row.kind)
+    ? row.row.device_name || ctx.t("panel_group_no_device") : null;
   let actions = [];
   if (row.undo.kind === "button" && bulk) {
     actions = []; // the row's own buttons hide while rows are selected

@@ -11,7 +11,7 @@
 // offers) and sends back what it showed; the server checks everything again. The dialogs live in their own shadow
 // root on document.body, so a redraw of the page never closes one. Until P4's shared dialog component is merged this
 // module has its own minimal dialog.
-import { el, icon } from "./dom.js";
+import { anchorMoved, el, icon, scrollRoots } from "./dom.js";
 import { EN } from "./texts.js";
 import { format } from "./view-model.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
@@ -619,23 +619,9 @@ export function zombieMoreMenu(item, ctx) {
   return [wrap];
 }
 
-// The roots from the button up (its shadow root, the hosts' shadow roots, the document): a scroll inside any of them
-// reaches that root's capture listener, never the window's.
-export function scrollRoots(node) {
-  const roots = [];
-  for (let current = node; current;) {
-    const root = current.getRootNode?.();
-    if (!root || root === current || roots.includes(root)) break;
-    roots.push(root);
-    current = root.host ?? null;
-  }
-  return roots;
-}
-
-// The button moved since the menu opened (more than a pixel either way): the page scrolled under the fixed menu.
-export function anchorMoved(start, now, tolerance = 1) {
-  return Math.abs(now.top - start.top) > tolerance || Math.abs(now.left - start.left) > tolerance;
-}
+// scrollRoots and anchorMoved live in dom.js since b4 (the updates row's ⋯ menu uses them too), exported here as
+// before.
+export { anchorMoved, scrollRoots };
 
 // The viewport the menu may use: the layout viewport without the scrollbars (the root element's client size, the
 // window's inner size where there is none), above the phone's bottom tab bar (the shell's `nav.bottom`, fixed).

@@ -4,7 +4,7 @@
 // shuts it too, in place without a redraw, so a row's ⋯ menu opened by that click stays open. Each choice sets and stores what it did before (zombie-sort.js); the group order is left out without
 // groups. A popover on wide screens, a sheet at the bottom on phones (CSS).
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 
 import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
 import { ICONS } from "../../custom_components/haghs/panel/frontend/dom.js";
@@ -248,4 +248,76 @@ test("popover on wide screens, sheet at the bottom on phones; hidden means not s
   assert.match(rule(phone, ".view-panel"), /position: fixed;.*bottom: 0;/);
   // Above the phone's bottom tab bar (z-index 2 in styles.js).
   assert.ok(Number(/z-index: (\d+);/.exec(rule(DISPLAY_STYLES, ".view-panel"))[1]) > 2);
+});
+
+// The fake DOM keeps no capture flag: recorded here (on the q8 node class) while `run` draws pages.
+async function withCapture(doc, run) {
+  const proto = Object.getPrototypeOf(doc.createElement("div"));
+  const had = Object.hasOwn(proto, "addEventListener");
+  const original = proto.addEventListener;
+  const capture = new WeakSet();
+  proto.addEventListener = function add(type, listener, options) {
+    if (options === true || options?.capture === true) capture.add(listener);
+    return original.call(this, type, listener, options);
+  };
+  try {
+    return await run(capture);
+  } finally {
+    if (had) proto.addEventListener = original;
+    else delete proto.addEventListener;
+  }
+}
+
+// A click as the browser runs it: the capture listeners from the top down to the target, the target's own, then the
+// bubbling ones back up.
+async function browserClick(target, capture) {
+  const path = [];
+  for (let node = target; node; node = node.parent) path.push(node);
+  const event = { type: "click", composedPath: () => path, stopPropagation: () => {} };
+  const run = async (node, phase) => {
+    for (const listener of [...(node.listeners.click ?? [])]) {
+      if (phase === "target" || (phase === "capture") === capture.has(listener)) await listener(event);
+    }
+  };
+  for (const node of path.slice(1).reverse()) await run(node, "capture");
+  await run(target, "target");
+  for (const node of path.slice(1)) await run(node, "bubble");
+}
+
+test("with View open, a click on a group header (which redraws at once) draws the new page with View closed", async () => {
+  installStorage(memoryStorage());
+  // The row hooks loaded first: their late arrival redraws the page too, which is not what this test counts.
+  resetRowHooks();
+  rowHooks(null, { reversible: async () => P4, irreversible: async () => P7 });
+  await settle();
+  const state = opened();
+  const ctx = pageCtx(snapshot(), state);
+  await withDom(async (doc) => withCapture(doc, async (capture) => {
+    let current = null;
+    ctx.redraw = mock.fn(() => {
+      current = renderZombies(ctx);
+    });
+    const page = renderZombies(ctx);
+    const header = byClass(page, "ghead")[0];
+    await browserClick(header, capture);
+    assert.equal(ctx.redraw.mock.callCount(), 1, "the header redraws the page");
+    assert.ok(current && current !== page);
+    assert.equal(state.viewOpen, false);
+    const drawn = parts(current);
+    assert.equal(drawn.panel.hidden, true, "the new page draws View closed");
+    assert.equal(drawn.toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(byClass(current, "card")[0].classList.contains("view-open"), false);
+    // Afterwards the button opens it with one click, and Escape closes it again.
+    await drawn.toggle.click();
+    assert.equal(state.viewOpen, true);
+    assert.equal(ctx.redraw.mock.callCount(), 2);
+    const reopened = parts(current);
+    assert.equal(reopened.panel.hidden, false);
+    assert.equal(reopened.toggle.getAttribute("aria-expanded"), "true");
+    await reopened.wrap.dispatch("keydown", { key: "Escape", stopPropagation: () => {} });
+    assert.equal(state.viewOpen, false);
+    assert.equal(ctx.redraw.mock.callCount(), 3);
+    assert.equal(parts(current).panel.hidden, true);
+  }));
+  resetRowHooks();
 });

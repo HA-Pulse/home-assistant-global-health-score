@@ -83,3 +83,22 @@ export function logo() {
   }));
   return svg;
 }
+
+// Menus fixed to the viewport (P7's zombie ⋯, the updates row's ⋯): the roots from the button up (its shadow root,
+// the hosts' shadow roots, the document); a scroll inside any of them reaches that root's capture listener, never
+// the window's.
+export function scrollRoots(node) {
+  const roots = [];
+  for (let current = node; current;) {
+    const root = current.getRootNode?.();
+    if (!root || root === current || roots.includes(root)) break;
+    roots.push(root);
+    current = root.host ?? null;
+  }
+  return roots;
+}
+
+// The button moved since the menu opened (more than a pixel either way): the page scrolled under the fixed menu.
+export function anchorMoved(start, now, tolerance = 1) {
+  return Math.abs(now.top - start.top) > tolerance || Math.abs(now.left - start.left) > tolerance;
+}

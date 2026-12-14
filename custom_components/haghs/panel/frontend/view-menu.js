@@ -4,13 +4,14 @@
 // (displays-styles.js). It is a disclosure: the button says whether it is open (aria-expanded) and names the panel it
 // opens; Escape and Close shut it and give the focus back to the button; a click elsewhere on the page shuts it too,
 // in place without drawing the page again, so what that click opened (a row's ⋯ menu) stays and the focus stays
-// where the click put it.
+// where the click put it. That click is heard in the capture phase, before the clicked control's own handler: a
+// control that draws the page at once (a group header, Show more, Select several) then draws it with View closed.
 // The choices and their storage per browser are the ones the three toggle rows had (zombie-sort.js); open stays open
 // while a choice redraws the page, so several can be changed in one go.
 // `rowMenu`: the ⋯ button of a list row with its other actions (the updates page: Open in Home Assistant next to
 // Install…). The zombie row's ⋯ comes from P7's module (row-actions-irreversible.js, zombieMoreMenu).
 import { groupModes, groupOrderModes, sortModes } from "./displays.js";
-import { el, icon } from "./dom.js";
+import { anchorMoved, el, icon, scrollRoots } from "./dom.js";
 import { format } from "./view-model.js";
 import { writeGroupOrder, writeSortOrder } from "./zombie-sort.js";
 
@@ -127,10 +128,11 @@ export function viewMenu(ctx, state, model, scope = null, host = null) {
     close();
   });
   if (open && scope) {
+    // Capture phase: closed before the clicked control redraws the page (else the new page would draw it open).
     scope.addEventListener("click", (event) => {
       if (!state.viewOpen || event.composedPath?.().includes(wrap)) return;
       shut();
-    });
+    }, true);
   }
   // Closed by Escape, Close or the button: the focus goes back to the button once the page is drawn again.
   if (state.viewFocus) {
@@ -154,8 +156,13 @@ export function rowMenuPlacement(anchor, menu, viewport, gap = 4) {
   };
 }
 
+// What moves the fixed menu away from its button: on the window, and a scroll on every root up from the button.
+const MOVES = ["scroll", "wheel", "touchmove", "resize"];
+
 // The ⋯ button with `items` (links or buttons) in its menu; [] without items. Escape closes it and gives the focus
-// back to the button; a click outside, a scroll or a resize closes it too.
+// back to the button; a click outside, a scroll, a wheel or touch move or a resize closes it too, as does a button
+// that moves or leaves the page. A scroll inside a shadow root (HA's own scroll container) never reaches the window,
+// so the menu also listens on every root up from its button (scrollRoots, as P7's zombie ⋯ menu does).
 export function rowMenu(ctx, items, focusKey) {
   const entries = items.filter(Boolean);
   if (entries.length === 0) return [];
@@ -183,12 +190,29 @@ export function rowMenu(ctx, items, focusKey) {
   const moved = (event) => {
     if (!event?.composedPath?.().includes(menu)) close();
   };
+  let roots = [];
+  let frame = null;
+  // Each frame: the button moved (a scrollbar drag, keys) or left the page (a redraw): the menu closes.
+  function watch(start) {
+    const raf = globalThis.requestAnimationFrame;
+    if (typeof raf !== "function" || !start) return;
+    frame = raf(() => {
+      frame = null;
+      if (menu.hidden) return;
+      if (button.isConnected === false || anchorMoved(start, button.getBoundingClientRect())) close();
+      else watch(start);
+    });
+  }
   function close(focus = false) {
     if (menu.hidden) return;
     menu.hidden = true;
     button.setAttribute("aria-expanded", "false");
     globalThis.document?.removeEventListener?.("click", outside, true);
-    for (const type of ["scroll", "resize"]) globalThis.removeEventListener?.(type, moved, true);
+    for (const type of MOVES) globalThis.removeEventListener?.(type, moved, true);
+    for (const root of roots) root.removeEventListener?.("scroll", moved, true);
+    roots = [];
+    if (frame !== null) globalThis.cancelAnimationFrame?.(frame);
+    frame = null;
     if (focus) button.focus?.();
   }
   function openMenu() {
@@ -202,7 +226,10 @@ export function rowMenu(ctx, items, focusKey) {
       Object.assign(menu.style, { position: "fixed", top: `${place.top}px`, right: `${place.right}px`, left: "auto" });
     }
     globalThis.document?.addEventListener?.("click", outside, true);
-    for (const type of ["scroll", "resize"]) globalThis.addEventListener?.(type, moved, { capture: true, passive: true });
+    for (const type of MOVES) globalThis.addEventListener?.(type, moved, { capture: true, passive: true });
+    roots = scrollRoots(button);
+    for (const root of roots) root.addEventListener?.("scroll", moved, { capture: true, passive: true });
+    watch(rect ?? null);
     entries[0].focus?.();
   }
   button.addEventListener("click", () => (menu.hidden ? openMenu() : close()));
