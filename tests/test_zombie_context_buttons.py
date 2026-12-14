@@ -441,11 +441,7 @@ async def test_a_bulk_preview_builds_the_device_set_once(
         )
         hass.states.async_set("sensor.litter_box_weight", "4.2")
         devices = Mock(wraps=coordinator_module.devices_with_available_entity)
-        with (
-            patch.object(coordinator_module, "devices_with_available_entity", devices),
-            # 5748d88 called its own imported name once per row; counted the same way here.
-            patch.object(actions_api, "devices_with_available_entity", devices, create=True),
-        ):
+        with patch.object(coordinator_module, "devices_with_available_entity", devices):
             found = await preview(client, entry, "undo", buttons)
     assert [(row["entity_id"], row["action"], row["would_count"]) for row in found["eligible"]] == [
         (button, "unignore", False) for button in buttons

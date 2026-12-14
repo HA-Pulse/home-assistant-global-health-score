@@ -169,7 +169,9 @@ def _would_count(
             state.state,
             reg_entry.device_id if reg_entry is not None else None,
             reg_entry.config_entry_id if reg_entry is not None else None,
-            available_devices or available_devices_now(hass, coord, now),
+            available_devices
+            if available_devices is not None
+            else available_devices_now(hass, coord, now),
         )
     )
 
