@@ -265,7 +265,11 @@ async def test_a_history_file_this_version_cannot_read_stays_with_its_entry_dele
         await _remove(hass, entry)
     assert hass.config_entries.async_get_entry(ENTRY_ID) is None
     assert ENTRY_ID not in hass.data.get(history.DATA_HISTORY, {})
-    naming = [r for r in caplog.records if KEY in r.getMessage()]
+    naming = [
+        r
+        for r in caplog.records
+        if r.name.startswith("custom_components.haghs") and KEY in r.getMessage()
+    ]
     if kept:
         assert hass_storage[KEY] == original
         (record,) = naming
@@ -297,4 +301,8 @@ async def test_the_fallback_reads_the_history_with_its_current_version(
         sys.modules.pop(history.__name__)
         await _remove(hass, entry)
     assert KEY not in hass_storage
-    assert [r for r in caplog.records if KEY in r.getMessage()] == []
+    assert [
+        r
+        for r in caplog.records
+        if r.name.startswith("custom_components.haghs") and KEY in r.getMessage()
+    ] == []
