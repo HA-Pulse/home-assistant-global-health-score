@@ -58,7 +58,7 @@ test("one translated text per error code", () => {
 
 test("the keys of the later pages are in place (SPEC: P2 lays out every shared text)", () => {
   for (const key of [
-    "panel_help_title", "panel_help_together", "panel_coverage_title", "panel_zombies_title", "panel_group_device",
+    "panel_help_title", "panel_score_reachable", "panel_coverage_title", "panel_zombies_title", "panel_group_device",
     "panel_excluded_title", "panel_kind_pattern", "panel_history_title", "panel_range_30d",
     "panel_settings_section_ignore", "panel_export_report_title", "panel_dialog_disable_title",
     "panel_dialog_delete_ack", "panel_dialog_update_core", "panel_dialog_backup_title", "panel_chip_removable",

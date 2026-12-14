@@ -333,6 +333,7 @@ class HaghsPanel extends HTMLElement {
       stateObj: view.stateObj,
       snapshot: view.source.snapshot,
       status: view.source.status,
+      reloads: view.source.reloads, // grows with every reload, also one on another page (ws.js, SnapshotSource)
       error: view.source.error,
       search,
       section: new URLSearchParams(search).get("section"),

@@ -1,19 +1,23 @@
 // Zombies page (/haghs/zombies, SPEC item 6): the zombies grouped by device, integration or area with the gain per
-// group from the snapshot, or as one list; search by name or entity ID; per zombie its reason, since when and the
-// neutral "can be deleted" chip. The buttons come from the optional hooks: Ignore and Disable from P4
-// (`row-actions.js`, zombieActions), "More" with Delete from P7 (`row-actions-irreversible.js`, zombieMoreMenu); a
-// module that is not shipped means no buttons. Q8: "Select" picks several zombies for one bulk action (bulk-page.js).
+// group from the snapshot, or as one list; search by name or entity ID; per zombie its device, reason, since when
+// (relative, the exact time as tooltip), the neutral "can be deleted" chip and its entity ID. The buttons come from
+// the optional hooks: the one main action Ignore from P4 (`row-actions.js`, zombieActions), the ⋯ menu with Disable,
+// Delete and Open in Home Assistant from P7 (`row-actions-irreversible.js`, zombieMoreMenu); a module that is not
+// shipped means no buttons. Q8: "Select" picks several zombies for one bulk action (bulk-page.js).
 // #290 (Q4b): the order of the groups (by size or by name) and of the zombies inside them (name, since newest or
-// oldest first), both kept per browser (zombie-sort.js).
+// oldest first), both kept per browser (zombie-sort.js). b4 (U2): the three choices sit in one View menu
+// (view-menu.js); a group of one entry is a plain row with its gain chip, without a header.
 import { bulkPage } from "../bulk-page.js";
 import { el } from "../dom.js";
-import { PAGE_SIZE, groupModes, groupOrderModes, sortModes, zombieView } from "../displays.js";
+import { PAGE_SIZE, relativeTime, zombieView } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
 
 import { integrationTitles } from "../integration-names.js";
+import { listRow } from "../list-pages.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
-import { readGroupOrder, readSortOrder, writeGroupOrder, writeSortOrder } from "../zombie-sort.js";
+import { viewMenu } from "../view-menu.js";
+import { readGroupOrder, readSortOrder } from "../zombie-sort.js";
 
 export const available = true;
 
@@ -26,6 +30,7 @@ export function pageState(ctx) {
     state.query = "";
     state.open = {};
     state.shown = {};
+    state.viewOpen = false;
   }
   state.mode ??= "integration";
   state.sort ??= readSortOrder();
@@ -62,53 +67,6 @@ export function render(ctx) {
   }
 
   const filters = el("div", "filters zombie-filters");
-  const seg = el("div", "seg");
-  seg.setAttribute("role", "group");
-  seg.setAttribute("aria-label", ctx.t("panel_group_by"));
-  for (const option of groupModes(ctx.texts)) {
-    const button = el("button", null, option.label);
-    button.type = "button";
-    button.dataset.focusKey = `group-${option.mode}`;
-    button.setAttribute("aria-pressed", String(option.mode === model.mode));
-    button.addEventListener("click", () => {
-      state.mode = option.mode;
-      ctx.redraw();
-    });
-    seg.append(button);
-  }
-  // The group order only where there are groups; without them the control is not drawn.
-  const order = model.mode === "none" ? null : el("div", "seg group-order");
-  if (order) {
-    order.setAttribute("role", "group");
-    order.setAttribute("aria-label", ctx.t("panel_group_order_by"));
-    for (const option of groupOrderModes(ctx.texts)) {
-      const button = el("button", null, option.label);
-      button.type = "button";
-      button.dataset.focusKey = `group-order-${option.order}`;
-      button.setAttribute("aria-pressed", String(option.order === model.groupOrder));
-      button.addEventListener("click", () => {
-        state.groupOrder = option.order;
-        writeGroupOrder(option.order);
-        ctx.redraw();
-      });
-      order.append(button);
-    }
-  }
-  const sort = el("div", "seg sort");
-  sort.setAttribute("role", "group");
-  sort.setAttribute("aria-label", ctx.t("panel_sort_by"));
-  for (const option of sortModes(ctx.texts)) {
-    const button = el("button", null, option.label);
-    button.type = "button";
-    button.dataset.focusKey = `sort-${option.sort}`;
-    button.setAttribute("aria-pressed", String(option.sort === model.sort));
-    button.addEventListener("click", () => {
-      state.sort = option.sort;
-      writeSortOrder(option.sort);
-      ctx.redraw();
-    });
-    sort.append(button);
-  }
   const search = el("input", "search");
   search.type = "search";
   search.value = state.query;
@@ -117,7 +75,9 @@ export function render(ctx) {
   search.dataset.focusKey = "zombie-search";
   // Focus comes back after every redraw: put the caret after the text, not before it.
   search.addEventListener("focus", () => search.setSelectionRange(search.value.length, search.value.length));
-  filters.append(...[seg, order, sort, search].filter(Boolean));
+  // b4 (U2): grouping, group order and sort in one View menu next to the search.
+  if (state.viewOpen) card.classList.add("view-open");
+  filters.append(search, viewMenu(ctx, state, model, page, card));
   if (bulk) filters.append(bulk.selectButton());
   card.append(filters);
 
@@ -160,6 +120,13 @@ function listNodes(ctx, model, state, hooks, bulk = null) {
   }
   const nodes = [];
   for (const group of model.groups) {
+    if (group.single) {
+      // A group of one: its zombie as a plain row (no header, nothing to open), the group's gain chip on the row.
+      const box = el("div", "group single");
+      box.append(...group.rows.map((row) => zombieRowNode(ctx, row, hooks, bulk, { group, mode: model.mode })));
+      nodes.push(box);
+      continue;
+    }
     const box = el("div", "group");
     const toggle = el("button", "ghead");
     toggle.type = "button";
@@ -206,33 +173,47 @@ function moreButton(ctx, state, key, more) {
   return [button];
 }
 
-function zombieRowNode(ctx, row, hooks, bulk = null) {
-  const node = el("div", "zrow");
-  node.dataset.entityId = row.entityId;
+// One zombie (b4, U2): name, device ("No device" without one), why and since when (relative; the exact time as
+// tooltip), the entity ID small below, Ignore and the ⋯ menu on the right. `single`: the group of one this row stands
+// for ({group, mode}): its gain chip (and why it gains nothing) on the row, its name where the row does not show it.
+function zombieRowNode(ctx, row, hooks, bulk = null, single = null) {
+  const item = row.item ?? {};
+  const classes = ["zrow"];
   if (bulk) {
     // Selection mode: a checkbox instead of the row's buttons.
-    node.classList.add("sel");
-    if (bulk.selection.ids.has(row.entityId)) node.classList.add("on");
-    node.append(bulk.rowCheck(row.entityId, row.name));
+    classes.push("sel");
+    if (bulk.selection.ids.has(row.entityId)) classes.push("on");
   }
-  const text = el("div", "txt");
-  text.append(document.createTextNode(row.name));
-  if (row.name !== row.entityId) text.append(el("span", "why", row.entityId));
-  const small = el("small");
-  small.append(document.createTextNode(row.since ? `${row.why} · ${row.since}` : row.why));
-  if (row.removable) small.append(el("span", "chip inline", row.removable));
-  text.append(small);
-  node.append(text);
-  if (bulk) return node;
-  const hookCtx = hookContext(ctx);
-  const actions = [
-    ...hookNodes(hooks?.reversible, "zombieActions", row.item, hookCtx),
-    ...hookNodes(hooks?.irreversible, "zombieMoreMenu", row.item, hookCtx),
-  ];
-  if (actions.length) {
-    const box = el("div", "acts");
-    box.append(...actions);
-    node.append(box);
+  const chips = [];
+  if (single) {
+    const { group, mode } = single;
+    if (mode !== "device") chips.push(el("span", "grp", group.name));
+    if (group.blocked) chips.push(el("span", "why-zero", group.blocked));
+    if (group.chip) chips.push(el("span", group.zero ? "gain zero" : "gain", group.chip));
   }
+  const ago = relativeTime(item.since, locale(ctx));
+  let actions = [];
+  if (!bulk) {
+    const hookCtx = hookContext(ctx);
+    actions = [
+      ...hookNodes(hooks?.reversible, "zombieActions", item, hookCtx),
+      ...hookNodes(hooks?.irreversible, "zombieMoreMenu", item, hookCtx),
+    ];
+  }
+  const node = listRow(ctx, {
+    className: classes.join(" "),
+    name: row.name,
+    entityId: row.entityId,
+    chips,
+    details: [
+      item.device_name || ctx.t("panel_group_no_device"),
+      row.why,
+      ago ? { text: ago, title: row.since } : null,
+    ],
+    tags: [row.removable ? el("span", "chip inline", row.removable) : null],
+    lead: bulk ? bulk.rowCheck(row.entityId, row.name) : null,
+    actions,
+  });
+  node.dataset.entityId = row.entityId;
   return node;
 }

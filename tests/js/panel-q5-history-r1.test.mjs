@@ -96,8 +96,8 @@ test("a day point counts its moves without the restarts, like the summary", asyn
   };
   const chart = chartView(history, 30, NOW, EN, { width: 700, timeZone: "UTC" });
   assert.deepEqual(chart.points.map((p) => p.label), [
-    "Dec 7: end of day 85 (low 85, high 90), moves: 1",
-    "Dec 9: end of day 85 (low 85, high 85), moves: 0",
+    "Dec 7: average 87.5 (low 85, high 90), moves: 1",
+    "Dec 9: average 85 (low 85, high 85), moves: 0",
   ]);
   assert.match(chart.summary, /moves: 1, restarts: 2\.$/);
 });
@@ -200,18 +200,21 @@ test("a click moves the tab stop to its point, and a redraw keeps it while the p
     root.append(page.render(ctx));
     return points(root);
   };
+  // b4: the week has one point per hour (169); the single tab stop is where the stops below say.
+  const stops = (nodes) => nodes.flatMap((node, index) => (node.attributes.tabindex === "0" ? [index] : []));
   const first = draw();
-  assert.deepEqual(first.map((node) => node.attributes.tabindex), ["-1", "-1", "0"]);
+  assert.equal(first.length, 169);
+  assert.deepEqual(stops(first), [168]);
   first[0].fire("click");
-  assert.deepEqual(first.map((node) => node.attributes.tabindex), ["0", "-1", "-1"]);
+  assert.deepEqual(stops(first), [0]);
   // The redraw (a new result, a new range read) keeps the tab stop on the clicked point.
   const again = draw();
-  assert.deepEqual(again.map((node) => node.attributes.tabindex), ["0", "-1", "-1"]);
-  again[2].fire("keydown", { key: "ArrowLeft" });
-  assert.deepEqual(draw().map((node) => node.attributes.tabindex), ["-1", "0", "-1"]);
+  assert.deepEqual(stops(again), [0]);
+  again[168].fire("keydown", { key: "ArrowLeft" });
+  assert.deepEqual(stops(draw()), [167]);
   // A point that is no longer drawn: the newest one is the tab stop again.
   payload.moves = payload.moves.slice(2);
   payload.points = [payload.points[0], payload.points[3]];
   state.point = "gone";
-  assert.deepEqual(draw().map((node) => node.attributes.tabindex), ["0"]);
+  assert.deepEqual(stops(draw()), [168]);
 });

@@ -79,19 +79,17 @@ function biggestGroup(snapshot, texts, titles = {}, locale = undefined) {
   return format(texts, "panel_help_biggest_group", { name, count: group.count, gain }).trim();
 }
 
-// "What helps most" (SPEC item 1): the rows as Python sorted them (gain, then points), each with its text, its
-// points on its pillar, the way to fix, the gain chip or why it gains nothing; the "together" line; what the score
-// holds already (the bonus). `values`: placeholders per source (the dates of "backup_missing"); `titles`: the
-// integration names for the biggest zombie group; `locale`: the panel's language, for ties as on the Zombies page.
+// "What helps most" (SPEC item 1), titled "Best next step" since b4: the rows as Python sorted them (gain, then
+// points), each with its text, its points on its pillar, the way to fix, the gain chip or why it gains nothing. The
+// first row is the best next step, the others fold away (overview.js). `values`: placeholders per source (the dates
+// of "backup_missing"); `titles`: the integration names for the biggest zombie group; `locale`: the panel's
+// language, for ties as on the Zombies page.
 export function helpModel(snapshot, texts, values = {}, titles = {}, locale = undefined) {
   if (!snapshot || typeof snapshot !== "object") return { state: "none" };
   if (snapshot.complete !== true) return { state: "incomplete" };
   const gains = snapshot.gains ?? {};
   const rows = Array.isArray(gains.rows) ? gains.rows : [];
-  const held = Array.isArray(gains.held) ? gains.held : [];
-  if (rows.length === 0) {
-    return { state: "empty", held: heldRows(held, texts, values) };
-  }
+  if (rows.length === 0) return { state: "empty" };
   const result = rows.map((row) => {
     const zero = row.gain === 0;
     return {
@@ -111,26 +109,15 @@ export function helpModel(snapshot, texts, values = {}, titles = {}, locale = un
       blocked: blockedText(texts, row),
     };
   });
-  const together = gains.together && typeof gains.together.gain === "number" && rows.length > 1
-    ? {
-      from: snapshot.scores?.global,
-      to: gains.together.score_after,
-      chip: gainText(gains.together.gain),
-      zero: gains.together.gain === 0,
-      blocked: blockedText(texts, gains.together),
-    }
-    : null;
-  return { state: "rows", rows: result, together, held: heldRows(held, texts, values) };
+  return { state: "rows", rows: result };
 }
 
-function heldRows(held, texts, values) {
-  return advisorRows(held, texts, values).map((row) => ({
-    source: row.source,
-    tag: row.tag,
-    text: row.text,
-    points: format(texts, `panel_help_points_${row.pillar}`, { points: pointsLabel(row.points) }),
-    chip: format(texts, "panel_help_kept"),
-  }));
+// The score reachable when every deduction is fixed (b4 U1): Python's `gains.together.score_after` of a complete
+// snapshot, only when it is above the score shown; else null (at 100, without a deduction, or nothing to gain).
+export function reachableScore(snapshot, score) {
+  if (!snapshot || typeof snapshot !== "object" || snapshot.complete !== true) return null;
+  const after = snapshot.gains?.together?.score_after;
+  return typeof after === "number" && typeof score === "number" && after > score ? after : null;
 }
 
 // --- Coverage (SPEC item 7) --------------------------------------------------------------------------------------
@@ -235,6 +222,30 @@ export function shortDate(iso, locale, timeZone, withTime = true) {
   return date.toISOString();
 }
 
+// The steps of a relative time (b4 lists): the largest unit that fits once, up to years.
+const RELATIVE_STEPS = [
+  ["year", 365 * 86_400_000], ["month", 30 * 86_400_000], ["day", 86_400_000], ["hour", 3_600_000], ["minute", 60_000],
+];
+
+// "3 days ago" in the user's language (the browser's Intl words, "yesterday" where the language has one); under a
+// minute "now"; null for a missing or broken time. A time ahead of `now` (clocks apart) reads as now.
+export function relativeTime(iso, locale, now = Date.now()) {
+  if (typeof iso !== "string") return null;
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return null;
+  const past = Math.max(0, now - time);
+  const [unit, size] = RELATIVE_STEPS.find(([, step]) => past >= step) ?? ["second", 1000];
+  const value = unit === "second" ? 0 : Math.floor(past / size);
+  for (const language of [locale || "en", "en"]) {
+    try {
+      return new Intl.RelativeTimeFormat(language, { numeric: "auto" }).format(-value, unit);
+    } catch {
+      // an unknown locale: English
+    }
+  }
+  return null;
+}
+
 // --- Zombies (SPEC item 6) -----------------------------------------------------------------------------------------
 
 export const GROUP_MODES = Object.freeze(["device", "integration", "area", "none"]);
@@ -299,7 +310,8 @@ export function groupChip(texts, group) {
 // before paging and whether its group is open or not (each group also has its own `matching`). view: {mode, query, open: {key: bool}, shown: {key: n}, titles}: in the
 // integration mode a group is headed by the integration's name (`titles` by domain), else its domain. `view.sort`
 // (#290, zombie-sort.js): the order of the zombies inside each group and in the flat list; `view.groupOrder`: the
-// groups by size (as sent) or by the name shown. `matching` follows both.
+// groups by size (as sent) or by the name shown. `matching` follows both. A group of one entry (`single`) is always
+// open; the page draws it as a plain row with its gain chip (b4, U2).
 export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone = undefined) {
   const zombies = snapshot?.zombies ?? {};
   const items = Array.isArray(zombies.items) ? zombies.items : [];
@@ -342,15 +354,19 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
     const parts = [plural(texts, "panel_entities", group.count)];
     if (mode !== "device" && devices > 0) parts.push(plural(texts, "panel_devices", devices));
     const id = `${mode}:${group.key ?? ""}`;
+    // b4 (U2): a group of one entry is drawn as a plain row (no header, nothing to open or close), always shown.
+    const single = group.count === 1 && members.length === 1;
     // A search opens every matching group, but a group closed during the search stays closed. Without a search the
-    // first group shown is open (3-7): groups without a zombie in the list are skipped, so it is not always index 0.
-    const isOpen = open[id] ?? (query ? true : result.groups.length === 0);
+    // first group shown is open (3-7): groups without a zombie in the list and groups of one are skipped, so it is
+    // not always index 0.
+    const isOpen = single || (open[id] ?? (query ? true : !result.groups.some((item) => !item.single)));
     result.matching.push(...members);
     result.groups.push({
       id,
       name: groupName(group, mode, texts, view.titles),
       sub: parts.join(" · "),
       count: group.count,
+      single,
       chip: groupChip(texts, group),
       zero: group.gain === 0,
       blocked: blockedText(texts, group),

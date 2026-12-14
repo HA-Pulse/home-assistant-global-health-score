@@ -17,13 +17,14 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 import attr
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import RELOAD_AFTER_UPDATE_DELAY, ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -40,7 +41,13 @@ from ..const import (
     DEFAULT_IGNORE_LABEL_NAME,
     DOMAIN,
 )
-from ..coordinator import zombie_domain, zombie_state
+from ..coordinator import (
+    DeviceEntry,
+    available_devices_once,
+    context_button,
+    zombie_domain,
+    zombie_state,
+)
 from ..scoring import Change, apply_change, gain
 from . import actions
 from .actions import (
@@ -121,19 +128,50 @@ def _where(hass: HomeAssistant, reg_entry: er.RegistryEntry) -> dict[str, Any]:
     }
 
 
+def available_devices_now(
+    hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, now: datetime
+) -> Callable[[], set[DeviceEntry]]:
+    """The devices with a sibling that vouches (#316) as the zombie check sees them at `now` (its regular grace):
+    computed on the first call only, so one preview builds them at most once and only when an unavailable button
+    needs them."""
+
+    def recently_changed(sibling: State) -> bool:
+        return coord._within_regular_grace(sibling, now)
+
+    return available_devices_once(hass, er.async_get(hass), recently_changed)
+
+
 def _would_count(
-    hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entity_id: str
+    hass: HomeAssistant,
+    coord: HaghsDataUpdateCoordinator,
+    entity_id: str,
+    available_devices: Callable[[], set[DeviceEntry]] | None = None,
+    now: datetime | None = None,
 ) -> bool | None:
-    """Whether the entity would count as a zombie without its exclusion (as the Excluded row's chip says)."""
+    """Whether the entity would count as a zombie without its exclusion (as the Excluded row's chip says).
+
+    A bulk preview passes one `now` and one `available_devices_now` for all its rows; a single preview gets its
+    own. The target's grace and its siblings' use the same `now`."""
     if not zombie_domain(entity_id.split(".", 1)[0]):
         return False  # a pending update (the Core lag row) is never a zombie
     state = hass.states.get(entity_id)
     if state is None:
         return None  # a disabled entity has no state: unknown until it runs again
+    now = now or dt_util.utcnow()
+    reg_entry = er.async_get(hass).async_get(entity_id)
     return (
         zombie_state(state.domain, state.state)  # the zombie check's own state rule
-        and coord._past_grace(state, dt_util.utcnow())
+        and coord._past_grace(state, now)
         and "integration_health" not in entity_id
+        # A context button of a working device (#316); the device pass runs only for an unavailable button.
+        and not context_button(
+            state,
+            reg_entry.device_id if reg_entry is not None else None,
+            reg_entry.config_entry_id if reg_entry is not None else None,
+            available_devices
+            if available_devices is not None
+            else available_devices_now(hass, coord, now),
+        )
     )
 
 

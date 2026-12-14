@@ -39,28 +39,24 @@ test("help: the rows in Python's order with text, points, way to fix and gain", 
   assert.equal(cpu.points, "−2.5 hardware points");
   assert.equal(cpu.volatile, true);
   assert.deepEqual(cpu.fix, { href: "/config/hardware", label: "Settings › System › Hardware" });
-  assert.deepEqual(model.together, { from: 81, to: 100, chip: "+19", zero: false, blocked: null });
-  assert.deepEqual(model.held, []);
+  // b4: no "together" box and no "already earned" rows (the reachable score sits in the score card).
+  assert.deepEqual(Object.keys(model), ["state", "rows"]);
 });
 
-test("help: one row has no 'together' line; the bonus is held already", () => {
+test("help: one row; the bonus is no row (b4: no 'together' box, no 'already earned' section)", () => {
   const model = helpModel(cap99, EN);
   assert.equal(model.state, "rows");
   assert.equal(model.rows.length, 1);
   assert.equal(model.rows[0].text, "1 zombie entity");
   assert.equal(model.rows[0].group, null); // a group of one is no "biggest group"
-  assert.equal(model.together, null);
-  assert.deepEqual(model.held, [{
-    source: "config_bonus", tag: "// config bonus", text: "Config audit bonus earned",
-    points: "+10 application points", chip: "earned",
-  }]);
+  assert.deepEqual(Object.keys(model), ["state", "rows"]);
 });
 
 test("help: no snapshot, an incomplete one, and one without deductions", () => {
   assert.deepEqual(helpModel(null, EN), { state: "none" });
   assert.deepEqual(helpModel(incomplete, EN), { state: "incomplete" });
   const clean = { ...sample, gains: { rows: [], together: null, held: [] } };
-  assert.deepEqual(helpModel(clean, EN), { state: "empty", held: [] });
+  assert.deepEqual(helpModel(clean, EN), { state: "empty" });
 });
 
 test("help: +0 rows say why, the cap at 99 names what holds it", () => {
@@ -75,8 +71,7 @@ test("help: +0 rows say why, the cap at 99 names what holds it", () => {
   assert.equal(model.rows[0].blocked,
     "+0 while zombies, repairs or overdue watched entities hold the cap at 99 · held by Zombies, Repairs");
   assert.equal(model.rows[1].blocked, "+0: less than one point after rounding");
-  assert.equal(model.together.zero, true);
-  assert.match(model.together.blocked, /held by Zombies$/);
+  assert.equal("together" in model, false); // b4: the "together" box and its reason are gone
   assert.equal(blockedText(EN, { gain: 2, blocked_by: "cap_99" }), null);
   assert.equal(gainText(0), "+0");
   assert.equal(fixLabel(EN, "/config/somewhere"), "Open in Home Assistant");
@@ -163,11 +158,17 @@ test("zombies: grouped by integration by default, the first group open, the head
 
 test("zombies: by device and area; a group of one gains alone, a +0 group says why; closed groups draw no rows", () => {
   const device = zombieView(sample, EN, { mode: "device" }, "en", "UTC");
+  // b4 (U2): a group of one is always shown (the page draws it as a plain row), never closed.
   assert.deepEqual(device.groups.map((group) => [group.name, group.sub, group.chip, group.open, group.rows.length]), [
     ["Smart Plug", "3 entities", "+5 together", true, 3],
-    ["Desk Lamp", "1 entity", "+0", false, 0],
+    ["Desk Lamp", "1 entity", "+0", true, 1],
   ]);
+  assert.deepEqual(device.groups.map((group) => group.single), [false, true]);
   assert.equal(device.groups[1].blocked, "+0: the deduction stays at its cap");
+  const closedPlug = zombieView(sample, EN, { mode: "device", open: { "device:device_smart_plug": false } }, "en", "UTC");
+  assert.deepEqual(closedPlug.groups.map((group) => [group.name, group.open, group.rows.length]), [
+    ["Smart Plug", false, 0], ["Desk Lamp", true, 1],
+  ]);
   const area = zombieView(sample, EN, { mode: "area", open: { "area:": true } }, "en", "UTC");
   assert.deepEqual(area.groups.map((group) => [group.id, group.name, group.sub, group.open]), [
     ["area:kitchen", "Kitchen", "3 entities · 1 device", true],
@@ -189,13 +190,18 @@ test("zombies: search opens the matching groups; nothing found; no grouping", ()
 });
 
 test("zombies: during a search a group can be closed and stays closed (review round 1, 4b)", () => {
-  const open = zombieView(sample, EN, { mode: "device", query: "LAMP" }, "en", "UTC");
-  const [lamp] = open.groups;
-  assert.equal(lamp.open, true);
-  const closed = zombieView(sample, EN, { mode: "device", query: "LAMP", open: { [lamp.id]: false } }, "en", "UTC");
-  assert.deepEqual(closed.groups.map((group) => [group.name, group.open, group.rows.length]), [["Desk Lamp", false, 0]]);
-  const reopened = zombieView(sample, EN, { mode: "device", query: "LAMP", open: { [lamp.id]: true } }, "en", "UTC");
+  // b4 (U2): a group of one (Desk Lamp) has nothing to close, so the closable group is the plug's three.
+  const open = zombieView(sample, EN, { mode: "device", query: "PLUG" }, "en", "UTC");
+  const [plug] = open.groups;
+  assert.equal(plug.open, true);
+  const closed = zombieView(sample, EN, { mode: "device", query: "PLUG", open: { [plug.id]: false } }, "en", "UTC");
+  assert.deepEqual(closed.groups.map((group) => [group.name, group.open, group.rows.length]), [["Smart Plug", false, 0]]);
+  const reopened = zombieView(sample, EN, { mode: "device", query: "PLUG", open: { [plug.id]: true } }, "en", "UTC");
   assert.equal(reopened.groups[0].open, true);
+  // The group of one stays shown under a search, whatever was stored for it.
+  const lamp = zombieView(sample, EN, { mode: "device", query: "LAMP", open: { "device:device_desk_lamp": false } },
+    "en", "UTC");
+  assert.deepEqual(lamp.groups.map((group) => [group.name, group.open, group.rows.length]), [["Desk Lamp", true, 1]]);
 });
 
 test("zombies: one row says why, since when and whether it can be deleted (neutral chip)", () => {

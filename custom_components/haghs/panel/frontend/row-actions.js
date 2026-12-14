@@ -1,5 +1,6 @@
 // HAGHS panel: the reversible actions per row (P4, SPEC items 3 and 4). The zombie and Excluded pages ask
-// `zombieActions(item, ctx)` and `exclusionActions(row, ctx)` for their buttons (an empty array: no buttons). A click
+// `zombieActions(item, ctx)` (Ignore) and `exclusionActions(row, ctx)` for their buttons (an empty array: no buttons);
+// Disable runs through `runAction` from the zombie row's ⋯ menu. A click
 // asks Python for the preview (the command without `confirm`), shows it in the shared dialog and runs the command
 // with `confirm: true` only when the admin confirms. Python decides what is allowed: a button shows only while the
 // snapshot's `actions_enabled` says so, and the server checks the target again.
@@ -75,7 +76,8 @@ export function dialogContent(action, preview, t) {
   if (action === "ignore") {
     const labels = preview.labels ?? [];
     const label = preview.label?.name ?? "";
-    let line = t("panel_dialog_ignore_body", { label });
+    // With more than one ignore label the admin picks one below: the line names none of them.
+    let line = labels.length > 1 ? t("panel_dialog_ignore_body_chosen") : t("panel_dialog_ignore_body", { label });
     if (preview.create_label) line = t("panel_dialog_ignore_create");
     else if (preview.adds_ignore_label) line = t("panel_dialog_ignore_reuse", { label });
     const lines = [line];
@@ -201,35 +203,47 @@ export async function runAction(ctx, action, params, { doc = globalThis.document
   return ran ? result : null;
 }
 
+// The actions running now, by HAGHS entry, action, entity and label (an Undo removes one label of an entity), with
+// every button drawn for that key during the run: the page draws its rows anew on every new result while a dialog
+// stays open (one drawing may even show the same button twice), and no new button may start a second run; the end
+// enables them all. Entry and label are part of the key: a run for one entry, or for one label, leaves the same
+// entity's button of another entry, or for another label, alone.
+const running = new Map();
+
 function button(ctx, label, action, params, doc) {
   const item = doc.createElement("button");
   item.type = "button";
   item.className = "btn small";
   item.textContent = label;
   item.dataset.focusKey = `${action}-${params.entity_id}`;
-  // One dialog per button: it stays disabled from the click until the preview or the action has ended.
-  item.addEventListener("click", () => {
-    if (item.disabled) return;
+  const key = [ctx?.entry?.entry_id ?? "", action, params.entity_id, params.label_id ?? ""].join("\n");
+  if (running.has(key)) {
     item.disabled = true;
+    running.get(key).add(item);
+  }
+  // One dialog per button: it stays disabled from the click until the preview or the action has ended, also when
+  // the row is drawn anew meanwhile (the end enables every button drawn for it).
+  item.addEventListener("click", () => {
+    if (item.disabled || running.has(key)) return;
+    item.disabled = true;
+    running.set(key, new Set([item]));
     void runAction(ctx, action, params, { doc }).finally(() => {
+      const drawn = running.get(key) ?? new Set();
+      running.delete(key);
       item.disabled = false;
+      for (const other of drawn) other.disabled = false;
     });
   });
   return item;
 }
 
-// Ignore and Disable for one zombie of the snapshot (`zombies.items[]`).
+// The main action of one zombie of the snapshot (`zombies.items[]`): Ignore (b4, U2). Disable sits in the row's ⋯
+// menu (row-actions-irreversible.js, zombieMoreMenu), which opens the same Disable dialog through `runAction`.
 export function zombieActions(item, ctx, { doc = globalThis.document } = {}) {
   if (!item?.entity_id) return [];
   const t = textOf(ctx);
-  const nodes = [];
-  if (enabled(ctx, "ignore")) {
-    nodes.push(button(ctx, t("panel_action_ignore"), "ignore", { entity_id: item.entity_id }, doc));
-  }
-  if (enabled(ctx, "disable")) {
-    nodes.push(button(ctx, t("panel_action_disable"), "disable", { entity_id: item.entity_id }, doc));
-  }
-  return nodes;
+  if (!enabled(ctx, "ignore")) return [];
+  return [button(ctx, t("panel_action_ignore"), "ignore", { entity_id: item.entity_id }, doc)];
 }
 
 // The undo of one Excluded row (`exclusions.items[]`): only rows of exactly one entity (SPEC decision 3); labels on a

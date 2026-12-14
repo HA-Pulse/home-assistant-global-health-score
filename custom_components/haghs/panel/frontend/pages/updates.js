@@ -1,7 +1,10 @@
 // Updates page (/haghs/updates, Q4c; no tab, reached from the overview's updates row): the pending updates the last
-// calculation counted, with their versions. With more than one, each row has P7's "Install…": the same dialog as the
+// calculation counted, with their versions and entity IDs. With more than one, each row has P7's "Install…": the same
+// dialog as the
 // overview's single Install (row-actions-irreversible.js, openUpdateDialog: its preview from the server, the backup
-// choice, the progress) and the same `haghs/action/install_update` command. One install at a time: while the dialog
+// choice, the progress) and the same `haghs/action/install_update` command. b4: the row's one main action is
+// Install… where it is offered, else "Open in Home Assistant" (the update's own dialog there); next to Install… that
+// link sits in the row's ⋯ menu (view-menu.js, rowMenu). One install at a time: while the dialog
 // is open or Home Assistant reports an install running, every Install button waits and says why. A missing P7 module
 // or an install the snapshot does not allow means no buttons.
 import { el } from "../dom.js";
@@ -10,6 +13,7 @@ import {
   LIST_STYLES, UPDATES_PATH, backLink, cardHead, installKey, listBody, listRow, updatesModel,
 } from "../list-pages.js";
 import { hookContext, rowHooks } from "../row-hooks.js";
+import { rowMenu } from "../view-menu.js";
 
 export const available = true;
 
@@ -86,11 +90,16 @@ export function render(ctx) {
   const rows = (row) => {
     const install = offers && row.installable && irreversible.offersInstall(row.update, ctx.snapshot);
     if (install) buttons += 1;
+    const open = ctx.moreInfo("open-ha", row.key, ctx.t("panel_fix_open"), UPDATES_PATH);
+    open.dataset.focusKey = `open-${row.key}`;
     return listRow(ctx, {
       key: row.key,
       name: row.name,
+      entityId: row.key,
       details: [row.versions, row.installable ? null : ctx.t("panel_dialog_update_not_installable")],
-      actions: install ? [installButton(ctx, state, irreversible, row, model.busy)] : [],
+      actions: install
+        ? [installButton(ctx, state, irreversible, row, model.busy), ...rowMenu(ctx, [open], `more-${row.key}`)]
+        : [open],
     });
   };
   const body = listBody(ctx, model, "panel_updates_empty", rows);

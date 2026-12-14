@@ -64,6 +64,7 @@ export class LayoutNode extends BaseNode {
 export function fakeDom(options = {}) {
   return {
     createElement: (tag) => new LayoutNode(tag, options),
+    createElementNS: (_ns, tag) => new LayoutNode(tag, options),
     createTextNode: (text) => Object.assign(new LayoutNode("#text"), { _text: String(text) }),
     addEventListener() {},
     removeEventListener() {},

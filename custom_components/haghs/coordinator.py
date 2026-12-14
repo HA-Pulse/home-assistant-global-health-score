@@ -8,7 +8,7 @@ import logging
 import os
 import re
 import shutil
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -184,7 +184,8 @@ _PSI_SOME_AVG10_RE = re.compile(r"some\s+avg10=(\d+\.?\d*)")
 # (a broken automation, script or scene is a Home Assistant repair),
 # HA-internal entities, helpers, groups (they mirror their members, a double
 # count), Assist services and `update` (the update pillar covers it). The same
-# domains stay out of the denominator.
+# domains stay out of the denominator. One exception inside the counted domains:
+# an unavailable button of a working device (`context_button`, #316).
 ZOMBIE_EXCLUDED_DOMAINS: frozenset[str] = frozenset(
     [
         "automation",
@@ -250,6 +251,109 @@ def zombie_state(domain: str, state: str) -> bool:
     if state == STATE_UNAVAILABLE:
         return True
     return state == STATE_UNKNOWN and domain in ZOMBIE_UNKNOWN_DOMAINS
+
+
+# (device id, config entry id) of a device with a sibling of that integration entry that vouches for it
+# (`devices_with_available_entity`, #316).
+DeviceEntry = tuple[str, str]
+
+
+def reports_a_reading(state: State) -> bool:
+    """The entity reports a real reading (#316): neither `unavailable` nor `unknown`, and no connectivity
+    binary_sensor reading `off` (both mean the device is offline)."""
+    if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return False
+    return not (
+        state.domain == "binary_sensor"
+        and state.attributes.get("device_class") == "connectivity"
+        and state.state == STATE_OFF
+    )
+
+
+def devices_with_available_entity(
+    hass: HomeAssistant,
+    ent_reg: er.EntityRegistry,
+    recently_changed: Callable[[State], bool] | None = None,
+) -> set[DeviceEntry]:
+    """(device id, config entry id) of every device with an entity of that entry that vouches for it (#316).
+
+    One pass over the state machine. A sibling vouches when it is a registered, enabled entity with a config entry,
+    in a zombie domain (an `update` entity or a helper never does) but not a button (another context button says
+    nothing about the device), and it either reports a real reading (`reports_a_reading`) or changed less than the
+    regular zombie grace period ago (`recently_changed`, the coordinator's `_within_regular_grace`), so a short
+    outage does not turn a long-unavailable context button into a zombie at once. Each sibling counts for its own
+    entry only, so an entity another integration attached to the device (for example Battery Notes) does not count
+    for the device's buttons. Ignored and hidden siblings count: the rule is about reachability, not about scoring.
+    """
+    found: set[DeviceEntry] = set()
+    for state in hass.states.async_all():
+        if not zombie_domain(state.domain) or state.domain == "button":
+            continue
+        if not reports_a_reading(state) and (
+            recently_changed is None or not recently_changed(state)
+        ):
+            continue
+        entry = ent_reg.async_get(state.entity_id)
+        if (
+            entry is None
+            or entry.device_id is None
+            or entry.config_entry_id is None
+            or entry.disabled_by is not None
+        ):
+            continue
+        found.add((entry.device_id, entry.config_entry_id))
+    return found
+
+
+def available_devices_once(
+    hass: HomeAssistant,
+    ent_reg: er.EntityRegistry,
+    recently_changed: Callable[[State], bool] | None = None,
+) -> Callable[[], set[DeviceEntry]]:
+    """`devices_with_available_entity`, computed on the first call only and then reused.
+
+    For one check run (a cycle, a snapshot, one preview): the pass runs only when an unavailable
+    button with a device needs it, and at most once.
+    """
+    cache: list[set[DeviceEntry]] = []
+
+    def devices() -> set[DeviceEntry]:
+        if not cache:
+            cache.append(devices_with_available_entity(hass, ent_reg, recently_changed))
+        return cache[0]
+
+    return devices
+
+
+def context_button(
+    state: State,
+    device_id: str | None,
+    config_entry_id: str | None,
+    available_devices: Collection[DeviceEntry] | Callable[[], Collection[DeviceEntry]],
+) -> bool:
+    """An unavailable button whose device still has a sibling of the same integration entry
+    that vouches for it (`devices_with_available_entity`, #316): no zombie.
+
+    Some integrations make a button unavailable on purpose while its action does not fit the
+    device's current state (a litter box's Pause while no cycle runs). A button without a device
+    or config entry, or whose device has no vouching sibling of its entry, stays a zombie.
+    `available_devices` is the result of `devices_with_available_entity`, or a function returning
+    it (`available_devices_once`; called only for an unavailable button with a device and entry).
+    Buttons never vouch, so the button never vouches for its own device. The button still counts
+    in the zombie denominator. A state Home Assistant only restored (`restored: True`, the
+    integration no longer provides the button) is no context button: it stays a zombie with the
+    reason "not provided".
+    """
+    if (
+        state.domain != "button"
+        or state.state != STATE_UNAVAILABLE
+        or state.attributes.get("restored") is True
+        or device_id is None
+        or config_entry_id is None
+    ):
+        return False
+    devices = available_devices() if callable(available_devices) else available_devices
+    return (device_id, config_entry_id) in devices
 
 
 # Domains the dead-device check looks at (informational, no score impact).
@@ -1752,6 +1856,11 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         return (now - effective_seen).total_seconds() >= grace_seconds
 
+    def _within_regular_grace(self, state: State, now: datetime) -> bool:
+        """The state changed less than the regular zombie grace period ago, with the boot floor of
+        `_past_grace` and never the battery window: a sibling that still vouches for its device (#316)."""
+        return (now - self._effective_seen(state)).total_seconds() < self._zombie_grace_seconds
+
     def _calc_zombies(
         self,
     ) -> tuple[
@@ -1772,7 +1881,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Zombies: entities in a zombie state for their domain (`zombie_state`:
         unavailable outside ZOMBIE_EXCLUDED_DOMAINS, unknown only in
         ZOMBIE_UNKNOWN_DOMAINS) longer than the grace period, with an
-        entity-registry entry. These affect the score.
+        entity-registry entry. An unavailable button of a device that still has
+        a vouching sibling of the same integration entry is none
+        (`context_button`, #316) but stays in the denominator. These affect the
+        score.
 
         Unregistered entities (#98): valid HA entities (YAML templates,
         Utility Meter, Riemann Sum, ...) without a registry entry. They are
@@ -1812,6 +1924,13 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # diluted. Counted in the same pass as detection.
         zombie_domain_total = 0
 
+        def recently_changed(sibling: State) -> bool:
+            return self._within_regular_grace(sibling, now)
+
+        # Devices that still have a vouching sibling (#316): one complete pass,
+        # run on the first context-button decision below, if any.
+        available_devices = available_devices_once(self.hass, ent_reg, recently_changed)
+
         for state in self.hass.states.async_all():
             if not zombie_domain(state.domain):
                 continue
@@ -1831,6 +1950,13 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             entity_entry = ent_reg.async_get(entity_id)
             if self._is_ignored(entity_id, entity_entry):
                 continue
+            if entity_entry is not None and context_button(
+                state,
+                entity_entry.device_id,
+                entity_entry.config_entry_id,
+                available_devices,
+            ):
+                continue  # a context button of a working device (#316)
 
             if entity_entry is None:
                 # Unregistered entity (#98): exists in the state machine but

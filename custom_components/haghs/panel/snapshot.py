@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.update import UpdateEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_FRIENDLY_NAME
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -22,7 +22,12 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
 from ..const import CONF_IGNORED_INTEGRATION_ENTRIES
-from ..coordinator import zombie_domain, zombie_state
+from ..coordinator import (
+    available_devices_once,
+    context_button,
+    zombie_domain,
+    zombie_state,
+)
 from ..exclusions import Exclusion
 from ..scoring import (
     APPLICATION_SOURCES,
@@ -267,17 +272,31 @@ def exclusions(
     items: list[dict[str, Any]] = []
     grouped: dict[tuple[str, str], dict[str, Any]] = {}
 
+    def recently_changed(sibling: State) -> bool:
+        return coord._within_regular_grace(sibling, now)
+
+    # Devices with a sibling that vouches (#316): one pass, only once a would-count check needs it; the same `now`
+    # as the targets' own grace.
+    available_devices = available_devices_once(hass, ent_reg, recently_changed)
+
     def label_name(label_id: str | None) -> str | None:
         label = label_reg.async_get_label(label_id) if label_id else None
         return label.name if label is not None else None
 
     def would_count(entity_id: str) -> bool:
         state = hass.states.get(entity_id)
+        reg_entry = ent_reg.async_get(entity_id)
         return (
             state is not None
             and zombie_state(state.domain, state.state)  # the zombie check's own state rule
             and coord._past_grace(state, now)
             and "integration_health" not in entity_id  # skipped by the zombie check too
+            and not context_button(  # a context button of a working device (#316)
+                state,
+                reg_entry.device_id if reg_entry is not None else None,
+                reg_entry.config_entry_id if reg_entry is not None else None,
+                available_devices,
+            )
         )
 
     def row(

@@ -3,7 +3,202 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14)
+## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-15)
+
+### Zombies: a context button of a working device is no zombie (#316)
+
+**Score change:** an `unavailable` button is no zombie while another entity of
+the same device and the same integration entry shows that the device is still
+reachable: an enabled entity outside the excluded domains and other than a
+button that either reports a real reading (not `unavailable`, not `unknown`,
+and no connectivity sensor reading `off`) or changed less than the regular
+zombie grace period ago, so a short outage of the device does not turn its
+buttons into zombies at once. A device that is gone (its sensors `unavailable`
+or `unknown`, its online sensor `off`) takes its buttons with it once that
+grace period has passed. A sibling that keeps its last value while the device
+is offline still counts as a reading, also when a connectivity sensor of the
+device reads `off`. Entities another integration attached to the device (for
+example Battery Notes) do not count; ignored entities of the same entry do, as
+the rule is about whether the device is reachable. Some integrations turn a
+button unavailable on purpose while its action does not fit the device's
+current state; example: a Petkit litter box's Pause, Continue and Reset
+buttons are unavailable while no cycle runs. The button still counts in the
+zombie denominator; a button without a device or integration entry, or whose
+state Home Assistant only restored because the integration no longer provides
+it, stays a zombie, and `event` entities are not affected. The panel's zombie
+list, the Excluded list's "would count" and the actions' previews follow the
+same rule.
+Files changed: `custom_components/haghs/coordinator.py`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/actions_api.py`,
+`custom_components/haghs/panel/actions_bulk.py`, `script/docs_attributes.py`,
+`docs/attributes.md`, `docs/scoring.md`,
+`tests/test_zombie_context_buttons.py` (new), `CHANGELOG.md`.
+
+### Docs: corrections from the v2.6.0b4 documentation audit
+
+Documentation and option texts only; no behaviour change. The texts on the
+history click target in the 7-day view, the waits before the "Not loaded" list
+is read again, the best-next-step row, the layout of the list rows, Install…
+with several updates, where "Can't delete" shows, and the description of the
+sidebar option ("best next step") now match the panel. The README says "best
+next step" and shows the overview, zombie and phone pictures of this beta. Two
+sentences of the released v2.6.0b2 notes are corrected in place: Recalculate
+and a settings save need no confirmation.
+Files changed: `CHANGELOG.md`, `README.md`, `docs/panel.md`, `docs/configuration.md`,
+`docs/changelog.md`, `docs/images/panel-overview-dark.png`, `docs/images/panel-zombies.png`,
+`docs/images/panel-phone.png`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`.
+
+### Panel: settings and action dialogs keep their state
+
+Panel only; scores, counts, attributes, options, the saves and the actions stay
+as they are. Settings: an entry that is just setting up or unloading is no
+longer listed under "Not loaded:"; for an entry that is not loaded the note at
+the top says "Changes are saved at once and take effect at the entry's next
+setup." instead of "recalculate the score"; a failed read of the labels draws
+the page again; the saved settings and the "Not loaded" list are read again
+after a reload of the entry only (every save reloads it, also one that passed
+while another panel page was open), no longer on every new result; while an
+entry is setting up or unloading, the "Not loaded" list is read again while
+Settings is open, after waits of 5, 10 and 20 seconds, then once a minute, for
+up to ten minutes, so an entry that is retrying or hanging in its setup still
+shows there; each entry keeps one save queue, so an entry you leave and pick
+again while a save runs sends its next change after that save, built on what
+it saved, and a change from before that was not saved shows its error at its
+field (unless you have typed new text there); options texts that failed to load are tried again the next time the
+page is drawn. Dialogs: a row button stays off while its dialog is open, also
+when the page draws the row anew (no second run); with more than one ignore
+label the Ignore dialog says "the chosen ignore label" instead of naming the
+first; a second Escape while "Working…" shows no longer closes the dialog or
+the dialog of Select several (it opens again and waits for the result).
+Files changed: `custom_components/haghs/panel/frontend/pages/settings.js`,
+`custom_components/haghs/panel/frontend/row-actions.js`,
+`custom_components/haghs/panel/frontend/dialogs.js`,
+`custom_components/haghs/panel/frontend/bulk-dialog.js`,
+`custom_components/haghs/panel/frontend/ws.js`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/js/panel-b4-v261-settings.test.mjs` (new), `tests/js/panel-b4-v261-dialogs.test.mjs` (new),
+`tests/js/settings-review.test.mjs`, `tests/js/panel-q6-settings.test.mjs`, `docs/panel.md`, `CHANGELOG.md`.
+
+### Panel: one best next step and the reachable score on the overview
+
+Panel layout and texts only; scores, gains, counts, attributes and options stay
+as they are (the panel reads them from the snapshot as before). The score card
+says "reachable: N" under the gauge, the score with every deduction fixed
+(`gains.together.score_after`), only when it is above the score. "What helps
+most" becomes "Best next step": the row with the largest gain with one link
+button to its list in the panel (zombies, repairs, updates) or, without one, to
+its place in Home Assistant (Install… and Back up now stay on their rows where
+offered); the other rows are folded under "N more improvements" and stay as
+before. The box "Everything above together" (its value is now the
+reachable line) and the section "Already earned" (the Config-Audit bonus shows
+in the pillar's rows and the database line) are gone, with their texts. A row
+or note with a list behind it in the advisor card links to its list page in the
+panel where there is one (the zombie row now opens the Zombies page and its own
+list too) and otherwise only opens its list; it no longer links into Home
+Assistant itself, the entries inside the list do. The folded rows of "Best next
+step" keep their own links. The updates list without counted updates says
+"No counted updates pending.". On a desktop the score card and "Best next step"
+sit side by side, coverage and the advisor card full width below; on a phone
+the cards stay stacked in the same order.
+Files changed: `custom_components/haghs/panel/frontend/pages/overview.js`,
+`custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/overview-lists.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`,
+`custom_components/haghs/translations/en.json`,
+`custom_components/haghs/translations/de.json`,
+`custom_components/haghs/translations/ja.json`,
+`custom_components/haghs/translations/pt-BR.json`,
+`tests/js/panel-b4-overview.test.mjs` (new), `tests/js/displays.test.mjs`,
+`tests/js/panel-q4c-overview.test.mjs`, `tests/js/panel-q9.test.mjs`,
+`tests/js/shell-pages.test.mjs`, `docs/panel.md`, `CHANGELOG.md`.
+
+### Panel: one View menu on Zombies, one main action per row
+
+Panel only; scores, counts, attributes, actions and their dialogs stay as they
+are. On the Zombies page the three rows of buttons for grouping, group order
+and sort become one line, for example "View: By integration · Name A to Z",
+that opens the same choices: under the line on a wide screen, as a sheet at
+the bottom on a phone. The button says whether the menu is open, Escape and
+Close shut it and put the focus back on the button, a click elsewhere on the
+page shuts it too; the group order is left out without groups. The browser
+still remembers group order and sort as before. A group of one zombie is now a
+plain row with its gain chip (and, by integration or area, the group's name)
+instead of a header with one entry to open. The rows of Zombies, Excluded and
+the lists of repairs, updates and devices share one layout: the name, its
+details (on Zombies and Excluded the device, "No device" without one; since
+when where the list has a time, for example "3 days ago", the exact time as
+tooltip), the entity ID small below the name where the row has one, one main
+action and a ⋯ menu where there is more. Zombies: Ignore,
+with Disable, Delete… and Open in Home Assistant in ⋯ (Disable opens the same
+dialog as before). Excluded: Undo or Enable as before. Updates: Install… where
+the panel offers it, with Open in Home Assistant in ⋯, else Open in Home
+Assistant. Repairs and devices: Open in Home Assistant (the name is no longer
+the link). Select several stays as it is.
+Files changed: `custom_components/haghs/panel/frontend/view-menu.js` (new),
+`custom_components/haghs/panel/frontend/pages/zombies.js`,
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
+`custom_components/haghs/panel/frontend/pages/repairs.js`,
+`custom_components/haghs/panel/frontend/pages/updates.js`,
+`custom_components/haghs/panel/frontend/pages/devices.js`,
+`custom_components/haghs/panel/frontend/list-pages.js`,
+`custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/dom.js`,
+`custom_components/haghs/panel/frontend/row-actions.js`,
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/js/panel-b4-lists-view.test.mjs` (new), `tests/js/panel-b4-lists-rows.test.mjs` (new),
+`tests/js/actions-row.test.mjs`, `tests/js/actions-support.mjs`, `tests/js/displays-shell.test.mjs`,
+`tests/js/displays.test.mjs`, `tests/js/panel-290-fixtures.mjs`, `tests/js/panel-290-review-menu.test.mjs`,
+`tests/js/panel-290-search.test.mjs`, `tests/js/panel-q2-menus-dialogs.test.mjs`,
+`tests/js/panel-q2-review.test.mjs`, `tests/js/panel-q3.test.mjs`, `tests/js/panel-q4-lists.test.mjs`,
+`tests/js/panel-q4-rebase.test.mjs`, `tests/js/panel-q4-round2.test.mjs`, `tests/js/panel-q4-round3.test.mjs`,
+`tests/js/panel-q4b-group-order.test.mjs`, `tests/js/panel-q4b-sort.test.mjs`,
+`tests/js/panel-q4c-install.test.mjs`, `tests/js/panel-q4c-pages.test.mjs`, `docs/panel.md`, `CHANGELOG.md`.
+
+### Panel: a calmer history with hourly and daily values
+
+Panel history only; the score, the sensor, every attribute and every deduction
+stay as they are, and the history store keeps its format `haghs-history/1`.
+The 24-hour view draws the points as recorded; the 7-day view draws one value
+per hour, the 30-day and year views one value per day in Home Assistant's time
+zone. A value is the time-weighted mean of the score in that hour or day, with
+one decimal; the point labels and the screen-reader summary give its lowest
+and highest score. The line has no fill below it and no band any more. The
+score axis runs from the lowest to the highest value shown, padded by 2 and
+rounded outwards to steps of 5, at least 10 points high; the 100 line is drawn
+only when the range reaches 100. In the moves list, at least three moves in a
+row with the same sources, each within 15 minutes of the next, become one entry
+"Integrations fluctuating, 24× between 00:29 and 00:44" with the score before
+the first and after the last; a point of the chart inside it jumps to that
+entry. In the 7-day view every hour is a point: it jumps to the hour's first
+move, or to its day when the hour has no move, and on a day without an entry
+in the list to the next newer entry (the next older one when there is none);
+in a week without any move the points cannot be clicked. Older histories are
+grouped the same way. The history now also waits for a move caused only by
+failed integrations (alone or with CPU, RAM or I/O),
+like a load move: it is recorded once it held for longer than 10 minutes (at
+most one hour away), so an integration that fails for a few minutes leaves no
+entry; the score showed it at the time. Any other source with it is recorded
+at once, and a difference after a restart is handled as before.
+Files changed: `custom_components/haghs/panel/history.py`,
+`custom_components/haghs/panel/frontend/history-chart.js`,
+`custom_components/haghs/panel/frontend/history-model.js`,
+`custom_components/haghs/panel/frontend/pages/history.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/js/panel-b4-history.test.mjs` (new), `tests/test_panel_history_b4.py` (new),
+`tests/js/panel-q5-history.test.mjs`, `tests/js/panel-q5-history-r1.test.mjs`,
+`tests/js/panel-q5-history-r2.test.mjs`, `tests/js/displays-history.test.mjs`,
+`tests/test_panel_q5_history.py`, `docs/panel.md`, `CHANGELOG.md`.
 
 ### Panel: the "try again" read is marked as not awaited
 
@@ -363,7 +558,12 @@ automations, scripts, scenes, `person`, `zone`, `sun`, the helpers
 connected (`alarm_control_panel`, `climate`, `cover`, `device_tracker`, `fan`,
 `humidifier`, `lawn_mower`, `light`, `lock`, `media_player`, `remote`, `siren`,
 `switch`, `vacuum`, `valve`, `water_heater`). Example: an unknown sensor no
-longer counts; an unavailable event entity now counts. The zombie share is
+longer counts; an unavailable event entity now counts. **New zombies after
+the update:** since v2.6.0b3 `unavailable` counts in every domain outside the
+excluded list, so buttons, event entities, selects, numbers and similar that
+were not looked at before can now show up. First check the integration, the
+device and the entity; if the state is expected, ignore the entity with the
+ignore label. The zombie share is
 taken of every entity outside the excluded domains, so `zombie_count`, the
 zombie points, `zombie_entities` and the other zombie attributes, the
 unregistered list, the panel's zombie and Excluded lists and the actions'
@@ -642,6 +842,13 @@ Files changed: `custom_components/haghs/strings.json`,
 `custom_components/haghs/panel/frontend/texts.js`, `docs/panel.md`,
 `CONTRIBUTING.md`, `docs/images/panel-overview-dark.png`,
 `docs/images/panel-zombies.png`, `docs/images/panel-phone.png`, `CHANGELOG.md`.
+
+### Release v2.6.0b4
+
+Beta tag `v2.6.0b4`, the manifest stays at 2.6.0; the release summary with
+upgrade notes in `docs/changelog.md`; the heading of this section names all
+four betas.
+Files changed: `docs/changelog.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b3
 

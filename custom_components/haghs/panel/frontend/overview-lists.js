@@ -1,4 +1,4 @@
-// The lists behind the overview's rows and notes (Q4): failed integration entries with
+// The lists behind the overview's rows and notes (Q4): zombie entities (b4), failed integration entries with
 // their reason and a link to the entry, open repairs, counted pending updates, watched sensors that stopped
 // reporting, dead and empty devices, overdue sensors nobody watches, entities without a unique ID. Pure functions,
 // no DOM. The data are the score sensor's attributes (lists capped by HAGHS, counts complete), the snapshot's
@@ -132,6 +132,8 @@ function deviceList(names, ids, count) {
 export function listFor(source, ctx) {
   const attributes = ctx.attributes ?? {};
   switch (source) {
+    case "zombies": // b4 D2: the zombie entities the sensor lists (capped, the count complete)
+      return entityList(strings(attributes.zombie_entities), ctx.states, attributes.zombie_count);
     case "integrations":
       return failedEntries(attributes, ctx.configEntries, ctx.titles, ctx.texts, ignoredEntryIds(ctx.snapshot));
     case "repairs":
