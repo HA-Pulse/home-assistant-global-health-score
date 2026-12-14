@@ -50,6 +50,9 @@ FRONTEND_DIR = Path(__file__).parent / "frontend"
 # The history's store key (`history.history_key`), here so a deleted entry's history goes without importing the
 # package module in the event loop.
 HISTORY_STORE_KEY = f"{DOMAIN}.history.{{entry_id}}"
+# The history's Store version (`history.py` imports it from here): the fallback removal reads the file with it.
+HISTORY_VERSION = 1
+HISTORY_MINOR_VERSION = 1
 
 
 @dataclass
@@ -288,7 +291,12 @@ async def async_remove_entry_data(hass: HomeAssistant, entry: ConfigEntry) -> No
 async def _async_remove_history_file(hass: HomeAssistant, entry_id: str) -> None:
     """Remove the history file without the history module; a file it cannot read (written by a newer HAGHS, a read
     error, no JSON object) stays, as the history module itself keeps it, and the log names it."""
-    store: Store[object] = Store(hass, 1, HISTORY_STORE_KEY.format(entry_id=entry_id))
+    store: Store[object] = Store(
+        hass,
+        HISTORY_VERSION,
+        HISTORY_STORE_KEY.format(entry_id=entry_id),
+        minor_version=HISTORY_MINOR_VERSION,
+    )
     try:
         stored = await store.async_load()
     except Exception:  # a newer version or a read error: kept, the warning below names it

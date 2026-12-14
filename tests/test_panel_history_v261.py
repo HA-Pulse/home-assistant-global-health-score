@@ -277,3 +277,24 @@ async def test_a_history_file_this_version_cannot_read_stays_with_its_entry_dele
     else:
         assert KEY not in hass_storage
         assert naming == []
+
+
+async def test_the_fallback_reads_the_history_with_its_current_version(
+    hass: HomeAssistant, hass_storage, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The removal without the history module reads the file with the history's own Store version (one definition in
+    the panel package): after a version move to 2.1, a readable 2.1 file is removed, not kept as unreadable (RED on
+    2a5fd04: `Store(hass, 1, ...)` hardcoded, the 2.1 file was kept with the warning)."""
+    assert history.HISTORY_VERSION is panel.HISTORY_VERSION
+    assert history.HISTORY_MINOR_VERSION is panel.HISTORY_MINOR_VERSION
+    hass_storage[KEY] = {**READABLE, "version": 2, "minor_version": 1, "key": KEY}
+    entry = _entry(hass)
+    with (
+        patch.dict(sys.modules),
+        patch.object(panel, "HISTORY_VERSION", 2),
+        patch.object(panel, "HISTORY_MINOR_VERSION", 1),
+    ):
+        sys.modules.pop(history.__name__)
+        await _remove(hass, entry)
+    assert KEY not in hass_storage
+    assert [r for r in caplog.records if KEY in r.getMessage()] == []

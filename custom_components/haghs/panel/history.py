@@ -58,7 +58,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from ..const import BACKUP_STARTUP_GRACE_MINUTES, DEFAULT_BATTERY_GRACE_MINUTES, DOMAIN
-from . import HISTORY_STORE_KEY
+from . import HISTORY_MINOR_VERSION, HISTORY_STORE_KEY, HISTORY_VERSION
 from .actions import DATA_ACTION_LOGS, ActionLog
 from .api import async_entry_context
 
@@ -68,8 +68,6 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 HISTORY_FORMAT = "haghs-history/1"
-HISTORY_VERSION = 1
-HISTORY_MINOR_VERSION = 1
 HISTORY_DAYS = (7, 30, 365)
 MAX_MOVES = 500
 # Points are one per move plus one keep-alive a day: 500 + 366 bound them already; this only guards the store.
