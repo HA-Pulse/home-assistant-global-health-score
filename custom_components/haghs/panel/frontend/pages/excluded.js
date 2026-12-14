@@ -137,8 +137,8 @@ function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
   return nodes;
 }
 
-// One row (b4, U2, the layout of the Zombies rows): name, device for one entity's row ("No device" without one), where
-// it was set and "would count", the entity ID (or "n entities") small below, the undo on the right as before.
+// One row (b4, U2, the layout of the Zombies rows): name, device for one entity's row ("No device" without one; not
+// for a disabled device or integration entry), where it was set and "would count", the entity ID (or "n entities") small below, the undo on the right as before.
 function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
   const check = bulk && selectable("excluded", row.row);
   const classes = ["xrow"];
@@ -149,7 +149,10 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
     if (check && bulk.selection.ids.has(row.row.entity_id)) classes.push("on");
     lead = check ? bulk.rowCheck(row.row.entity_id, row.name) : bulk.spacer();
   }
-  const device = row.row.entity_id ? row.row.device_name || ctx.t("panel_group_no_device") : null;
+  // A disabled device or integration entry is a group even when it holds one entity: no device detail on it (it
+  // would repeat the device's own name, or say "No device" about an integration entry).
+  const grouped = row.row.kind === "disabled_device" || row.row.kind === "disabled_config_entry";
+  const device = row.row.entity_id && !grouped ? row.row.device_name || ctx.t("panel_group_no_device") : null;
   let actions = [];
   if (row.undo.kind === "button" && bulk) {
     actions = []; // the row's own buttons hide while rows are selected

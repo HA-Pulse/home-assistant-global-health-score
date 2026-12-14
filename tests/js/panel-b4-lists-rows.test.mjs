@@ -189,6 +189,44 @@ test("Excluded rows: name, device, where it was set, entity ID below; Undo as th
   resetRowHooks();
 });
 
+test("Excluded: a disabled device or integration entry with one entity shows no device detail, the rest as before",
+  async () => {
+    await loadHooks();
+    const grouped = (kind, fields) => ({
+      kind, via: null, entity_ids: [fields.entity_id], label_id: null, label_name: null, pattern: null, helper: null,
+      would_count: false, set_by: "home_assistant", integration: "test_platform", ...fields,
+    });
+    const items = [
+      grouped("disabled_device", {
+        entity_id: "sensor.old_hub_one", name: "Old Hub", device_name: "Old Hub", target_id: "device_old_hub",
+        undo: { kind: "link", path: "/config/devices/device/device_old_hub" },
+      }),
+      grouped("disabled_config_entry", {
+        entity_id: "sensor.on_disabled_entry", name: "Disabled hub", device_name: null, target_id: "disabled_entry",
+        undo: { kind: "link", path: "/config/integrations/integration/test_platform" },
+      }),
+    ];
+    const counts = { disabled_device: 1, disabled_config_entry: 1 };
+    const snapshot = { actions_enabled: { unignore: true }, exclusions: { counts, items, truncated: false } };
+    await withDom(async () => {
+      const page = renderExcluded(pageCtx(snapshot, {}));
+      const [device, entry] = byClass(page, "xrow");
+      assert.deepEqual([device.dataset.kind, entry.dataset.kind], ["disabled_device", "disabled_config_entry"]);
+      assert.equal(textOf(device, "name"), "Old Hub");
+      assert.equal(textOf(device, "meta"), EN.panel_origin_disabled_device);
+      assert.equal(textOf(device, "eid"), EN.panel_entities_one);
+      assert.deepEqual(byClass(device, "acts")[0].children.map((node) => [node.textContent, node.href]),
+        [[EN.panel_undo_open_device, "/config/devices/device/device_old_hub"]]);
+      assert.equal(textOf(entry, "name"), "Disabled hub");
+      assert.equal(textOf(entry, "meta"), EN.panel_origin_disabled_config_entry);
+      assert.equal(textOf(entry, "eid"), EN.panel_entities_one);
+      assert.deepEqual(byClass(entry, "acts")[0].children.map((node) => [node.textContent, node.href]),
+        [[EN.panel_undo_open_integration, "/config/integrations/integration/test_platform"]]);
+      assert.ok(!page.textContent.includes(EN.panel_group_no_device), "no \"No device\" on these rows");
+    });
+    resetRowHooks();
+  });
+
 test("repairs and devices: name and details, Open in Home Assistant as the one action", async () => {
   await withDom(async () => {
     const repairs = renderRepairs(listCtx(q4cSnapshot()));

@@ -2,8 +2,9 @@
 // `viewMenu`: the Zombies page's one line "View: By integration · Name A to Z" that opens the choices of grouping,
 // group order (only with groups) and sort; a popover under the line on wide screens, a sheet at the bottom on phones
 // (displays-styles.js). It is a disclosure: the button says whether it is open (aria-expanded) and names the panel it
-// opens; Escape and Close shut it and give the focus back to the button; a click elsewhere on the page shuts it too
-// (the focus stays where that click put it).
+// opens; Escape and Close shut it and give the focus back to the button; a click elsewhere on the page shuts it too,
+// in place without drawing the page again, so what that click opened (a row's ⋯ menu) stays and the focus stays
+// where the click put it.
 // The choices and their storage per browser are the ones the three toggle rows had (zombie-sort.js); open stays open
 // while a choice redraws the page, so several can be changed in one go.
 // `rowMenu`: the ⋯ button of a list row with its other actions (the updates page: Open in Home Assistant next to
@@ -42,8 +43,9 @@ function choiceRow(t, { className, label, options, current, focus, choose }) {
 }
 
 // The View line and its menu. `state`: the page's state (mode, groupOrder, sort, viewOpen); `model`: zombieView's
-// result (the valid choices); `scope`: the node a click outside the menu closes it in (the page).
-export function viewMenu(ctx, state, model, scope = null) {
+// result (the valid choices); `scope`: the node a click outside the menu closes it in (the page); `host`: the node
+// that carries the class `view-open` while the menu is open (the card), taken off when a click outside closes it.
+export function viewMenu(ctx, state, model, scope = null, host = null) {
   const t = (key, values) => ctx.t(key, values);
   const open = state.viewOpen === true;
   const wrap = el("div", "view-menu");
@@ -53,14 +55,21 @@ export function viewMenu(ctx, state, model, scope = null) {
   toggle.setAttribute("aria-expanded", String(open));
   toggle.setAttribute("aria-controls", VIEW_PANEL_ID);
   toggle.append(el("span", null, viewSummary(ctx.texts, model)), icon("chevron_down"));
-  // `focus`: the focus goes back to the button (Escape, Close, the button itself), not after a click elsewhere.
-  const close = (focus = true) => {
+  // Escape, Close, the button itself: the page is drawn again and the focus goes back to the button.
+  const close = () => {
     state.viewOpen = false;
-    state.viewFocus = focus;
+    state.viewFocus = true;
     ctx.redraw();
   };
+  // A click elsewhere: closed where it stands, no redraw (a redraw would throw away what that click just drew).
+  const shut = () => {
+    state.viewOpen = false;
+    panel.hidden = true;
+    toggle.setAttribute("aria-expanded", "false");
+    host?.classList?.remove("view-open");
+  };
   toggle.addEventListener("click", () => {
-    if (open) {
+    if (state.viewOpen === true) {
       close();
       return;
     }
@@ -120,7 +129,7 @@ export function viewMenu(ctx, state, model, scope = null) {
   if (open && scope) {
     scope.addEventListener("click", (event) => {
       if (!state.viewOpen || event.composedPath?.().includes(wrap)) return;
-      close(false);
+      shut();
     });
   }
   // Closed by Escape, Close or the button: the focus goes back to the button once the page is drawn again.

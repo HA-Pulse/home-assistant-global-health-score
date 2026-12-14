@@ -1,7 +1,7 @@
 // node --test: b4 (U2, D1) the View menu of the Zombies page. The three toggle rows (group by, group order, sort)
 // become one line "View: <grouping> · <sort>" with a chevron icon that opens them: a disclosure button (aria-expanded,
 // aria-controls), closed by default, Escape and Close shut it and give the focus back, a click elsewhere on the page
-// shuts it too. Each choice sets and stores what it did before (zombie-sort.js); the group order is left out without
+// shuts it too, in place without a redraw, so a row's ⋯ menu opened by that click stays open. Each choice sets and stores what it did before (zombie-sort.js); the group order is left out without
 // groups. A popover on wide screens, a sheet at the bottom on phones (CSS).
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
@@ -9,7 +9,12 @@ import { afterEach, test } from "node:test";
 import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
 import { ICONS } from "../../custom_components/haghs/panel/frontend/dom.js";
 import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
+import * as P4 from "../../custom_components/haghs/panel/frontend/row-actions.js";
+import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
+import { resetRowHooks, rowHooks } from "../../custom_components/haghs/panel/frontend/row-hooks.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+import { settle } from "./actions-support.mjs";
+import { withDocument } from "./panel-q2-fixtures.mjs";
 import { draw, group, installStorage, memoryStorage, zombie } from "./panel-q4b-fixtures.mjs";
 import { byClass, byFocus, byTag, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
 
@@ -192,11 +197,43 @@ test("a click elsewhere on the page closes the menu without moving the focus; a 
     assert.equal(ctx.redraw.mock.callCount(), 0);
     await page.dispatch("click", { composedPath: () => [page] });
     assert.equal(state.viewOpen, false);
-    assert.equal(ctx.redraw.mock.callCount(), 1);
+    assert.equal(ctx.redraw.mock.callCount(), 0);
     renderZombies(ctx);
     await Promise.resolve();
     assert.equal(doc.focused, null);
   });
+});
+
+test("with View open, a click on a zombie's ⋯ closes View in place and leaves the ⋯ menu open", async () => {
+  installStorage(memoryStorage());
+  resetRowHooks();
+  rowHooks(null, { reversible: async () => P4, irreversible: async () => P7 });
+  await settle();
+  const state = opened();
+  const ctx = pageCtx(snapshot(), state);
+  await withDocument({}, async () => {
+    const page = renderZombies(ctx);
+    const { toggle, panel } = parts(page);
+    const card = byClass(page, "card")[0];
+    assert.equal(card.classList.contains("view-open"), true);
+    const more = byFocus(page, "more-sensor.a");
+    const box = more.parent;
+    // The click opens the ⋯ menu, then reaches the page (the fake DOM has no bubbling: dispatched by hand).
+    await more.click();
+    await page.dispatch("click", { composedPath: () => [more, box, page] });
+    assert.equal(ctx.redraw.mock.callCount(), 0, "no redraw that would throw the ⋯ menu away");
+    assert.equal(state.viewOpen, false);
+    assert.equal(panel.hidden, true);
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(card.classList.contains("view-open"), false);
+    assert.equal(more.getAttribute("aria-expanded"), "true");
+    assert.equal(byClass(box, "hg-irr-menu").length, 1);
+    // The button opens View again from here (the menu was closed without a redraw).
+    await toggle.click();
+    assert.equal(state.viewOpen, true);
+    assert.equal(ctx.redraw.mock.callCount(), 1);
+  });
+  resetRowHooks();
 });
 
 test("popover on wide screens, sheet at the bottom on phones; hidden means not shown", () => {

@@ -77,7 +77,7 @@ export function render(ctx) {
   search.addEventListener("focus", () => search.setSelectionRange(search.value.length, search.value.length));
   // b4 (U2): grouping, group order and sort in one View menu next to the search.
   if (state.viewOpen) card.classList.add("view-open");
-  filters.append(search, viewMenu(ctx, state, model, page));
+  filters.append(search, viewMenu(ctx, state, model, page, card));
   if (bulk) filters.append(bulk.selectButton());
   card.append(filters);
 
