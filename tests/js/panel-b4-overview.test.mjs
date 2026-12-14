@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
 import { helpModel, reachableScore } from "../../custom_components/haghs/panel/frontend/displays.js";
 import { render } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
 import { render as renderUpdates } from "../../custom_components/haghs/panel/frontend/pages/updates.js";
@@ -155,6 +156,32 @@ test("no 'together' box and no 'already earned' section, their texts gone from e
     for (const [language, texts] of Object.entries(LANGUAGES)) assert.equal(key in texts, false, `${language} ${key}`);
   }
 });
+
+// --- Desktop layout ------------------------------------------------------------------------------------------------
+
+const cardTitle = (node) => node.find((child) => child.className === "t")[0]?.textContent;
+
+test("desktop: score and best next step share one wrapper (two columns off narrow), order score, step, coverage, advisor",
+  () => {
+    const { page } = overview(snapshotWith());
+    const blocks = page.children.filter((node) => node.tag !== "style");
+    assert.deepEqual(blocks.map((node) => node.className), ["overview-top", "card", "card"]);
+    const [top, coverage, advisor] = blocks;
+    assert.deepEqual(top.children.map(cardTitle), [EN.panel_score_title, EN.panel_help_title]);
+    assert.equal(cardTitle(coverage), EN.panel_coverage_title);
+    assert.equal(cardTitle(advisor), EN.panel_advisor);
+    // Without a complete snapshot there is no best next step: the score card stands alone, no wrapper.
+    const alone = overview({ ...snapshotWith(), complete: false }).page.children.filter((node) => node.tag !== "style");
+    assert.deepEqual(alone.map(cardTitle), [EN.panel_score_title, EN.panel_advisor]);
+    assert.equal(alone[0].className, "card");
+    // The CSS: stacked by default, two equal columns and a wider page only where HA's narrow is off (the breakpoint
+    // that switches tabs and bottom bar).
+    assert.match(DISPLAY_STYLES, /\n\.overview-top \{ display: grid; gap: 16px; min-width: 0; \}/);
+    assert.match(DISPLAY_STYLES,
+      /:host\(:not\(\.narrow\)\) \.overview-top \{ grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\); align-items: start; \}/);
+    assert.match(DISPLAY_STYLES, /:host\(:not\(\.narrow\)\) main:has\(\.overview-top\) \{ max-width: 1040px; \}/);
+    assert.doesNotMatch(DISPLAY_STYLES, /:host\(\.narrow\) \.overview-top/);
+  });
 
 // --- D2: overview rows ----------------------------------------------------------------------------------------------
 

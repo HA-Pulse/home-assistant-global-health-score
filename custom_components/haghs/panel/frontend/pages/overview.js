@@ -138,8 +138,16 @@ export function render(ctx) {
     const help = helpFor(ctx);
     const own = help.state === "rows" || help.state === "empty";
     const lists = listContext(ctx, state);
-    page.append(el("style", null, DISPLAY_STYLES), scoreCard(ctx, model, own));
-    if (own) page.append(helpCard(ctx, help, model.band, lists), coverageCard(ctx));
+    page.append(el("style", null, DISPLAY_STYLES));
+    if (own) {
+      // b4 U1: score and best next step side by side on a desktop (displays-styles.js), stacked on a phone; the
+      // order stays score, best next step, coverage, advisor for phones and screen readers.
+      const top = el("div", "overview-top");
+      top.append(scoreCard(ctx, model, own), helpCard(ctx, help, model.band, lists));
+      page.append(top, coverageCard(ctx));
+    } else {
+      page.append(scoreCard(ctx, model, own));
+    }
     page.append(advisorCard(ctx, model, state, own, lists));
   }
   return page;

@@ -21,7 +21,9 @@ or note with a list behind it links to its list page in the panel where there
 is one (the zombie row now opens the Zombies page and its own list too) and
 otherwise only opens its list; it no longer links into Home Assistant itself,
 the entries inside the list do. The updates list without counted updates says
-"No counted updates pending.".
+"No counted updates pending.". On a desktop the score card and "Best next step"
+sit side by side, coverage and the advisor card full width below; on a phone
+the cards stay stacked in the same order.
 Files changed: `custom_components/haghs/panel/frontend/pages/overview.js`,
 `custom_components/haghs/panel/frontend/displays.js`,
 `custom_components/haghs/panel/frontend/displays-styles.js`,

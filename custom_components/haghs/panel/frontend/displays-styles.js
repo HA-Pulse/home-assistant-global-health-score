@@ -17,6 +17,12 @@ export const DISPLAY_STYLES = `
 details.more-help { padding: 0 0 4px; color: var(--primary-text-color); }
 details.more-help > summary { padding: 6px 22px; color: var(--hg-fg-2); }
 details.more-help > ul.rows { padding-top: 0; }
+/* b4 U1: on a desktop (HA's narrow off, the breakpoint of tabs and bottom bar) score and best next step side by side,
+   coverage and advisor full width below; on a phone stacked as before. */
+.overview-top { display: grid; gap: 16px; min-width: 0; }
+.overview-top > .card { min-width: 0; }
+:host(:not(.narrow)) main:has(.overview-top) { max-width: 1040px; }
+:host(:not(.narrow)) .overview-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 .note { padding: 10px 20px 14px; font-size: 12px; color: var(--hg-fg-2); line-height: 1.45; }
 .note p { margin: 0 0 4px; }
 .cov { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; padding: 12px 20px 8px; }
