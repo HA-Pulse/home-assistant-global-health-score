@@ -54,6 +54,7 @@ from .actions_api import (
     _Unignore,
     _where,
     _would_count,
+    available_devices_now,
 )
 from .actions_irreversible import CONFIRM_DELETE, entity_plan
 
@@ -154,6 +155,8 @@ class _Bulk:
         self.action = action
         self.user_id = user_id
         self.label_id = label_id
+        # One device pass for the whole preview, only if a row needs it (#316).
+        self.available_devices = available_devices_now(hass, coord)
 
     def prepare(self, target: str) -> ActionContext:
         """The element's context as a single command builds it: its action, label and `undo_of`."""
@@ -264,10 +267,10 @@ class _Bulk:
             would_count = (
                 False
                 if context.extra.get("remaining") is not None
-                else _would_count(self.hass, self.coord, target)
+                else _would_count(self.hass, self.coord, target, self.available_devices)
             )
         elif context.action == "enable":
-            would_count = _would_count(self.hass, self.coord, target)
+            would_count = _would_count(self.hass, self.coord, target, self.available_devices)
         return {
             "entity_id": target,
             **where,

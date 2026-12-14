@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.update import UpdateEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_FRIENDLY_NAME
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -23,8 +23,8 @@ from homeassistant.util import dt as dt_util
 
 from ..const import CONF_IGNORED_INTEGRATION_ENTRIES
 from ..coordinator import (
+    available_devices_once,
     context_button,
-    devices_with_available_entity,
     zombie_domain,
     zombie_state,
 )
@@ -271,7 +271,12 @@ def exclusions(
     set_by_haghs = log.active_targets() if log is not None else set()
     items: list[dict[str, Any]] = []
     grouped: dict[tuple[str, str], dict[str, Any]] = {}
-    available_devices = devices_with_available_entity(hass, ent_reg)  # once, as the zombie check
+
+    def in_grace(sibling: State) -> bool:
+        return not coord._past_grace(sibling, now)
+
+    # Devices with an available entity (#316): one pass, only once a would-count check needs it.
+    available_devices = available_devices_once(hass, ent_reg, in_grace)
 
     def label_name(label_id: str | None) -> str | None:
         label = label_reg.async_get_label(label_id) if label_id else None
@@ -289,6 +294,7 @@ def exclusions(
                 state.domain,
                 state.state,
                 reg_entry.device_id if reg_entry is not None else None,
+                reg_entry.config_entry_id if reg_entry is not None else None,
                 available_devices,
             )
         )

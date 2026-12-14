@@ -2,9 +2,10 @@
 
 Some integrations make a button unavailable on purpose while its action does not fit the device's current state
 (Petkit: a litter box's Pause/Continue/Reset only while a cycle runs). Such a button is no zombie while its device
-still has another enabled entity whose state is not `unavailable` (`unknown` counts as available). It still counts
-in the denominator. A button without a device, or whose device has no other available entity, stays a zombie;
-`event` entities keep the rule of variant B. The panel (zombie page, Excluded rows, action preview and target
+still has another enabled entity of the same integration entry, in a zombie domain, whose state is not
+`unavailable` or is `unavailable` but still inside its grace window (`unknown` counts as available; ignored siblings
+count). It still counts in the denominator. A button without a device or entry, or whose device has no other
+available entity of its entry, stays a zombie; `event` entities keep the rule of variant B. The panel (zombie page, Excluded rows, action preview and target
 checks) gives the same answer as the sensor.
 
 New symbols of the change are only reached inside the tests, so the guard tests also run on dev.
@@ -17,6 +18,7 @@ from typing import Any
 from unittest.mock import Mock, patch
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -35,13 +37,23 @@ from tests.factories import BACKUP_CONFIRMED_OPTIONS, make_coordinator
 PAUSE = "button.litter_box_pause"
 
 
-def _device(hass: HomeAssistant, name: str) -> dr.DeviceEntry:
-    owner = hass.config_entries.async_get_entry("petkit_entry")
+PETKIT = "petkit_entry"
+
+
+def _owner(hass: HomeAssistant, entry_id: str = PETKIT) -> MockConfigEntry:
+    """A loaded integration entry (a loaded entry keeps the zombie reason `unavailable`)."""
+    owner = hass.config_entries.async_get_entry(entry_id)
     if owner is None:
-        owner = MockConfigEntry(domain="test_platform", entry_id="petkit_entry", data={})
+        owner = MockConfigEntry(
+            domain="test_platform", entry_id=entry_id, data={}, state=ConfigEntryState.LOADED
+        )
         owner.add_to_hass(hass)
+    return owner
+
+
+def _device(hass: HomeAssistant, name: str) -> dr.DeviceEntry:
     return dr.async_get(hass).async_get_or_create(
-        config_entry_id=owner.entry_id, identifiers={("t", name)}, name=name
+        config_entry_id=_owner(hass).entry_id, identifiers={("t", name)}, name=name
     )
 
 
@@ -51,10 +63,13 @@ def _entity(
     state: str | None,
     *,
     device_id: str | None = None,
+    entry_id: str | None = None,
     minutes: float = 30,
     disabled: bool = False,
 ) -> None:
-    """A registered entity whose state last changed ``minutes`` ago; ``state`` None leaves it without a state."""
+    """A registered entity whose state last changed ``minutes`` ago; ``state`` None leaves it without a state. An
+    entity of a device belongs to the Petkit entry unless ``entry_id`` names another one."""
+    entry_id = entry_id or (PETKIT if device_id is not None else None)
     domain, object_id = entity_id.split(".", 1)
     entry = er.async_get(hass).async_get_or_create(
         domain,
@@ -62,6 +77,7 @@ def _entity(
         f"uid_{entity_id}",
         suggested_object_id=object_id,
         device_id=device_id,
+        config_entry=_owner(hass, entry_id) if entry_id is not None else None,
         disabled_by=er.RegistryEntryDisabler.USER if disabled else None,
     )
     assert entry.entity_id == entity_id
@@ -330,3 +346,126 @@ async def test_the_preview_is_a_zombie_again_once_the_device_stops(hass: HomeAss
     assert actions_api._would_count(hass, coord, PAUSE) is False
     hass.states.async_set("sensor.litter_box_weight", STATE_UNAVAILABLE)
     assert actions_api._would_count(hass, coord, PAUSE) is True
+
+
+# Review round 1: grace of the siblings, siblings of the same entry and zombie domains only, one device pass per
+# preview, ignored siblings count.
+
+
+async def test_a_sibling_inside_its_grace_keeps_the_button_out(hass: HomeAssistant) -> None:
+    """The box drops off the network: its weight sensor is unavailable for 2 minutes (inside the 5-minute grace),
+    the Pause button for 30. The button is no zombie yet, in the sensor and in the preview; once the sensor is past
+    its grace, the button is a zombie too."""
+    _litter_box(hass, STATE_UNAVAILABLE)
+    hass.states.get("sensor.litter_box_weight").last_changed = dt_util.utcnow() - timedelta(
+        minutes=2
+    )
+    coord = _coordinator(hass)
+    zombie_list, _penalty, count, _per_domain = _zombies(coord)
+    assert (zombie_list, count) == (["sensor.gone"], 1)
+    assert actions_api._would_count(hass, coord, PAUSE) is False
+
+    hass.states.get("sensor.litter_box_weight").last_changed = dt_util.utcnow() - timedelta(
+        minutes=10
+    )
+    zombie_list, _penalty, count, _per_domain = _zombies(coord)
+    assert (sorted(zombie_list), count) == (
+        [PAUSE, "sensor.gone", "sensor.litter_box_weight"],
+        3,
+    )
+    assert actions_api._would_count(hass, coord, PAUSE) is True
+
+
+async def test_a_sibling_of_another_integration_entry_does_not_count(hass: HomeAssistant) -> None:
+    """Another integration attached an always available sensor to the device (as Battery Notes does): it says
+    nothing about the device's own integration, so the button is a zombie."""
+    box = _device(hass, "Litter box")
+    _entity(hass, PAUSE, STATE_UNAVAILABLE, device_id=box.id)
+    _entity(
+        hass, "sensor.litter_box_battery_type", "AA", device_id=box.id, entry_id="battery_notes"
+    )
+    coord = _coordinator(hass)
+    zombie_list, _penalty, count, _per_domain = _zombies(coord)
+    assert (zombie_list, count) == ([PAUSE], 1)
+    assert actions_api._would_count(hass, coord, PAUSE) is True
+
+
+async def test_a_sibling_of_an_excluded_domain_does_not_count(hass: HomeAssistant) -> None:
+    """An `update` entity of the same entry on the device (excluded from the zombie check) does not vouch."""
+    box = _device(hass, "Litter box")
+    _entity(hass, PAUSE, STATE_UNAVAILABLE, device_id=box.id)
+    _entity(hass, "update.litter_box_firmware", "off", device_id=box.id)
+    coord = _coordinator(hass)
+    zombie_list, _penalty, count, _per_domain = _zombies(coord)
+    assert (zombie_list, count) == ([PAUSE], 1)
+
+
+async def test_an_ignored_sibling_still_counts(hass: HomeAssistant) -> None:
+    """An ignored sibling still shows that the device is reachable (the rule is about reachability, not scoring):
+    the button is no zombie."""
+    label = lr.async_get(hass).async_create("Ignore HAGHS").label_id
+    _litter_box(hass, "4.2")
+    er.async_get(hass).async_update_entity("sensor.litter_box_weight", labels={label})
+    coord = _coordinator(hass, options={CONF_IGNORE_LABELS: [label]})
+    zombie_list, _penalty, count, _per_domain = _zombies(coord)
+    assert (zombie_list, count) == (["sensor.gone"], 1)
+    assert coord._zombie_denominator == 3
+
+
+async def test_a_bulk_preview_builds_the_device_set_once(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    """Unignore of three ignored context buttons in one bulk preview: one device pass for all rows, and none of
+    them would count."""
+    from tests.test_panel import _patches
+    from tests.test_panel_actions_api import _setup
+    from tests.test_panel_api import _client
+    from tests.test_panel_q8_support import preview
+
+    psi_sync, psi_async, disk = _patches()
+    with psi_sync, psi_async, disk:
+        client = await _client(hass, hass_ws_client)
+        entry = await _setup(hass, zombies=())
+        box = pf._device(hass, "litter_box")
+        buttons = [f"button.litter_box_{name}" for name in ("continue", "pause", "reset")]
+        for button in buttons:
+            pf.zombie(hass, button, device_id=box.id, labels={"haghs_ignore"})
+        er.async_get(hass).async_get_or_create(
+            "sensor",
+            "test_platform",
+            "uid_sensor.litter_box_weight",
+            suggested_object_id="litter_box_weight",
+            device_id=box.id,
+            config_entry=hass.config_entries.async_get_entry(pf.SOURCE_ENTRY),
+        )
+        hass.states.async_set("sensor.litter_box_weight", "4.2")
+        devices = Mock(wraps=coordinator_module.devices_with_available_entity)
+        with (
+            patch.object(coordinator_module, "devices_with_available_entity", devices),
+            # 5748d88 called its own imported name once per row; counted the same way here.
+            patch.object(actions_api, "devices_with_available_entity", devices, create=True),
+        ):
+            found = await preview(client, entry, "undo", buttons)
+    assert [(row["entity_id"], row["action"], row["would_count"]) for row in found["eligible"]] == [
+        (button, "unignore", False) for button in buttons
+    ]
+    assert found["would_count"] == 0
+    assert devices.call_count == 1
+
+
+async def test_without_a_config_entry_nothing_vouches(hass: HomeAssistant) -> None:
+    """A button and a sibling on a device, both registered without an integration entry: no entry to compare, so
+    the button stays a zombie."""
+    box = _device(hass, "Litter box")
+    registry = er.async_get(hass)
+    for entity_id, state in ((PAUSE, STATE_UNAVAILABLE), ("sensor.litter_box_weight", "4.2")):
+        domain, object_id = entity_id.split(".", 1)
+        registry.async_get_or_create(
+            domain, "test_platform", f"uid_{entity_id}", suggested_object_id=object_id
+        )
+        registry.async_update_entity(entity_id, device_id=box.id)
+        hass.states.async_set(entity_id, state)
+        hass.states.get(entity_id).last_changed = dt_util.utcnow() - timedelta(minutes=30)
+    coord = _coordinator(hass)
+    zombie_list, _penalty, count, _per_domain = _zombies(coord)
+    assert (zombie_list, count) == ([PAUSE], 1)
