@@ -6,6 +6,17 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
+### [v2.6.0b4] - 2026-12-15 (beta)
+
+**Highlights**
+
+* **Overview with one best next step (#311).** The deduction with the largest gain is the best next step, with one button to its list in the panel or its place in Home Assistant; the other rows fold under "N more improvements". Under the gauge, "reachable: N" shows the score with every deduction fixed.
+* **Lists with one View menu and one main action per row (#312).** On Zombies, grouping, group order and sort sit in one "View" line (a sheet at the bottom on a phone); every list row has one main action and a ⋯ menu for the rest.
+* **A calmer history (#313).** The 7-day view shows one value per hour, the 30-day and year views one per day; the score axis fits the values shown, and quick fluctuations show as one entry.
+* **Settings and dialogs keep their state (#314).** The "Not loaded" list, the save queue per entry and the action dialogs behave the same when you leave and come back.
+
+**Upgrade notes:** Panel only; the score, the sensor, its attributes and the recommendations are unchanged. The history records a move caused only by failed integrations (alone or with CPU, RAM or I/O) once it held for more than 10 minutes, so an integration that fails for a few minutes leaves no entry, and at least three quick moves with the same sources show as one entry; the score showed every change at the time. On the Zombies page, Disable, Delete… and Open in Home Assistant moved into the ⋯ menu of each row; Ignore stays the main action. Two sentences in the v2.6.0b2 notes below were wrong and are corrected in place (Recalculate and saving a setting need no confirmation).
+
 ### [v2.6.0b3] - 2026-12-14 (beta)
 
 **Highlights**
