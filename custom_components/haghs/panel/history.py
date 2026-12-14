@@ -14,20 +14,23 @@ per-source difference of `score_deductions` as its reasons and a kind:
 - ``setting``: the entry's options changed since the cycle before (panel or options flow; the reload marks it);
 - ``move``: anything else.
 
-A plain move caused only by CPU, RAM and I/O (the volatile hardware sources, a cap or floor of the formula may come
-along) is debounced: it is recorded only once the score has stayed away from the last point for longer than
-10 minutes, with the score and reasons of the cycle that passed the 10 minutes; a flip back before that records
-nothing. A load score that keeps changing without any value holding is recorded once it stayed away from the last
-point for longer than one hour (`DEBOUNCE_MAX`), with that cycle's score and reasons. Any other reason (also mixed
-with volatile ones), an exclusion or a setting is recorded at once. The pending move lives in memory only: a restart drops it. Only the recording is debounced, never the score.
+A plain move caused only by CPU, RAM, I/O and failed integrations (`DEBOUNCED_SOURCES`: the volatile hardware sources
+and integrations that fail for a moment; a cap or floor of the formula may come along) is debounced: it is recorded
+only once the score has stayed away from the last point for longer than 10 minutes, with the score and reasons of the
+cycle that passed the 10 minutes; a flip back before that records nothing. A score that keeps changing for these
+reasons without any value holding is recorded once it stayed away from the last point for longer than one hour
+(`DEBOUNCE_MAX`), with that cycle's score and reasons. Any other reason (also mixed with debounced ones), an exclusion
+or a setting is recorded at once. The pending move lives in memory only: a restart drops it. Only the recording is
+debounced, never the score.
 
 A restart is no move: after Home Assistant starts, nothing is recorded while a settling window counted from the start
 is open (zombie and battery grace, the stale threshold while watch labels are set but at most 60 minutes, the backup
 start grace). The first complete result after that is compared with the last point before the restart: equal gives
-one ``restart`` marker, different a normal move (a difference of the volatile sources only gives the marker too and
-starts a pending move). An entry reload is no restart (Home Assistant's start time is unchanged). A recalculation is
-no move by itself (SPEC §14 decision 10): it only shows a change that already happened. Plus one keep-alive point a
-day, so the chart reaches today. Newest 500 moves, nothing older than 365 days; the Store version carries migrations.
+one ``restart`` marker, different a normal move at once (a difference of the load sources CPU, RAM and I/O only gives
+the marker too and starts a pending move; a difference of integrations is a move at once here, as before b4). An entry
+reload is no restart (Home Assistant's start time is unchanged). A recalculation is no move by itself (SPEC §14
+decision 10): it only shows a change that already happened. Plus one keep-alive point a day, so the chart reaches
+today. Newest 500 moves, nothing older than 365 days; the Store version carries migrations.
 
 The panel reads it with `haghs/history/list` (`days` 7, 30 or 365) together with the panel actions of the action
 log as markers; the export reads it through `async_report_history`. Never an attribute, never the recorder.
@@ -79,8 +82,11 @@ BACKUP_SETTLE = timedelta(minutes=BACKUP_STARTUP_GRACE_MINUTES)
 # stale threshold can be up to a year, and the history must resume in bounded time after every restart.
 STALE_SETTLE_MAX = timedelta(minutes=DEFAULT_BATTERY_GRACE_MINUTES)
 MOVE_KINDS = ("move", "exclusion", "setting", "restart")
-# The volatile hardware sources (load): a move caused only by them is recorded once it held for longer than DEBOUNCE.
+# The volatile hardware sources (load).
 VOLATILE_SOURCES = frozenset({"cpu", "ram", "io"})
+# The sources whose moves wait (b4): load and integrations, which often fail for a moment and come back. A move caused
+# only by them is recorded once it held for longer than DEBOUNCE.
+DEBOUNCED_SOURCES = VOLATILE_SOURCES | {"integrations"}
 # The formula's own sources follow the others: they neither make a move volatile nor immediate.
 FORMULA_SOURCES = frozenset({"cap_100", "cap_99", "floor_0"})
 DEBOUNCE = timedelta(minutes=10)
@@ -186,10 +192,13 @@ def reasons(
     return found
 
 
-def volatile_only(found: Iterable[Mapping[str, Any]]) -> bool:
-    """Whether the reasons of a move are CPU, RAM or I/O only (a cap or floor of the formula may come along)."""
+def volatile_only(
+    found: Iterable[Mapping[str, Any]], waiting: frozenset[str] = DEBOUNCED_SOURCES
+) -> bool:
+    """Whether the reasons of a move are only sources that wait (`DEBOUNCED_SOURCES`: CPU, RAM, I/O, integrations;
+    ``waiting`` narrows it); a cap or floor of the formula may come along."""
     sources = {reason["source"] for reason in found} - FORMULA_SOURCES
-    return bool(sources) and sources <= VOLATILE_SOURCES
+    return bool(sources) and sources <= waiting
 
 
 def _hardware_flicker(
@@ -404,14 +413,15 @@ class EntryHistory:
         done = [a for a in actions if a.get("result") == "ok"]
         kind = self._kind(cycle, last, done, excluded=excluded)
         found = reasons(self._baseline, cycle.deductions)
-        volatile = kind == "move" and (
-            volatile_only(found) or _hardware_flicker(found, cycle, last)
-        )
+        flicker = _hardware_flicker(found, cycle, last)
+        volatile = kind == "move" and (volatile_only(found) or flicker)
         if runtime.restart_pending:
             if cycle.t < settling.until:
                 return False  # still settling after the start: nothing is recorded meanwhile
             runtime.restart_pending = False
-            if cycle.score == last["global"] or volatile:
+            # After a restart only load counts as no difference, as before b4: a difference of integrations is a move.
+            load = kind == "move" and (volatile_only(found, VOLATILE_SOURCES) or flicker)
+            if cycle.score == last["global"] or load:
                 self._append_move(
                     {
                         "t": _iso(settling.boot),
@@ -425,12 +435,14 @@ class EntryHistory:
                 # No point here, so the baseline stays the last point's: a shift between sources over the restart
                 # shows in the reasons of the next move.
                 runtime.setting_pending = False
-                # Away for volatile reasons only: equal for the history; the difference waits like any other.
-                waits = volatile and cycle.score != last["global"]
+                # Away for load reasons only: equal for the history; the difference waits like any other.
+                waits = load and cycle.score != last["global"]
                 runtime.pending_since = cycle.t if waits else None
                 runtime.pending_score = cycle.score if waits else None
                 runtime.away_since = cycle.t if waits else None
                 return self._done(cycle)
+            # Different after the restart, and not by load only: a normal move at once (also one of integrations).
+            volatile = False
         if cycle.score != last["global"]:
             if volatile:
                 if runtime.away_since is None:

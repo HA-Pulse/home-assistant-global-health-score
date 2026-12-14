@@ -1,7 +1,8 @@
 // node --test: Q5 (v2.6.0b3) History page: four views (24 h reads the week), the axis starts at the first point with
 // "History since", a step line without a dot per move, markers only for actions and restarts, one aggregate per day
-// for 30 d and 1 y, the year in the labels across a year boundary, the 100 line always (3-5), a title for a move
-// without reasons (3-4), the moves grouped by day (#290), and points that jump to their list entry (click, keys).
+// for 30 d and 1 y, the year in the labels across a year boundary, the 100 line when reached (b4; always, 3-5), a
+// title for a move without reasons (3-4), the moves grouped by day (#290), and points that jump to their list entry
+// (click, keys).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -111,22 +112,20 @@ test("7 days: a step line, no dot per move; markers only for actions and restart
   assert.equal(chart.summary, "Score from 84 to 89 (lowest 80, highest 92); moves: 5, restarts: 1.");
 });
 
-test("30 days and a year: one aggregate per day, band from low to high, line at the end of the day", () => {
+test("30 days and a year: one value per day (time-weighted mean), no band, no fill", () => {
   const history = longHistory();
   const chart = chartView(history, 30, NOW, EN, { width: 700, timeZone: "UTC" });
   assert.equal(chart.daily, true);
-  assert.equal(chart.area, null);
-  // Dec 7: 84 held, then 80, 88, 86: band 80..88, end of day 86.
+  assert.equal(chart.area, undefined);
+  assert.equal(chart.band, undefined);
+  // Dec 7: 84 held until 07:00, then 80, 88 at 10:00, 86 from 11:00: mean 84.75 → 84.8, low 80, high 88.
   const dec7 = chart.points.find((p) => p.day === "2026-12-07");
-  assert.equal(dec7.label, "Dec 7: end of day 86 (low 80, high 88), moves: 3");
+  assert.equal(dec7.label, "Dec 7: average 84.8 (low 80, high 88), moves: 3");
   assert.equal(dec7.target, "day");
   // Days with moves only (Nov 20, Dec 7, Dec 8 with the restart, Dec 9 and Dec 10).
   assert.deepEqual(chart.points.map((p) => p.day), ["2026-11-20", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"]);
-  // 31 day slots (Nov 10 .. Dec 10): one horizontal run per slot, a band only where the day moved.
-  assert.equal(chart.path.match(/H/g).length, 31);
-  assert.equal(chart.band.match(/Z/g).length, 4);
-  const y = (v) => chart.yTicks.find((tick) => tick.v === v)?.y;
-  assert.ok(chart.band.includes(`V${y(80).toFixed(1)}`)); // the band reaches the day's low
+  // 31 day slots (Nov 10 .. Dec 10), runs of equal days joined: 90, 87, 84, 84.8, 86, 88, 90.8.
+  assert.equal(chart.path.match(/H/g).length, 7);
   const year = chartView(history, 365, NOW, EN, { width: 700, timeZone: "UTC" });
   assert.equal(year.daily, true);
   assert.equal(year.hint, "History since Oct 31");
@@ -147,19 +146,19 @@ test("the year is in the labels when the axis crosses a year boundary", () => {
   assert.doesNotMatch(quiet.xLabels.map((label) => label.text).join(" "), /20\d\d/);
 });
 
-test("the 100 line is always a tick, counted down from 100 (3-5)", () => {
-  assert.deepEqual(yAxis([33]).ticks, [20, 40, 60, 80, 100]);
-  assert.deepEqual(yAxis([35]).ticks, [20, 40, 60, 80, 100]);
-  assert.deepEqual(yAxis([55]).ticks, [50, 60, 70, 80, 90, 100]);
+test("the 100 line is a tick when the range reaches 100, and only then (b4; 3-5 before)", () => {
+  assert.deepEqual(yAxis([33]).ticks, [30, 35, 40]);
+  assert.deepEqual(yAxis([35]).ticks, [30, 35, 40]);
+  assert.deepEqual(yAxis([55]).ticks, [50, 55, 60]);
   assert.deepEqual(yAxis([97]).ticks, [90, 95, 100]);
-  assert.deepEqual(yAxis([0]).ticks, [0, 20, 40, 60, 80, 100]);
+  assert.deepEqual(yAxis([0]).ticks, [0, 5, 10]);
   for (let lowest = 0; lowest <= 100; lowest += 1) {
     const { ticks, low } = yAxis([lowest, 100]);
     assert.equal(ticks.at(-1), 100, String(lowest));
     assert.ok(low <= lowest, String(lowest));
   }
   const chart = chartView({ points: [point(NOW - 40 * DAY, 35)], moves: [], actions: [] }, 365, NOW, EN, { timeZone: "UTC" });
-  assert.equal(chart.yTicks.at(-1).v, 100);
+  assert.equal(chart.yTicks.at(-1).v, 40);
   assert.equal(chart.yTicks.at(-1).y, chart.top);
 });
 

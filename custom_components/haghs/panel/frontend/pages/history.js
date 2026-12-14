@@ -1,8 +1,8 @@
 // History page (/haghs/history, SPEC item 5, Q5): the global score over 24 hours, 7 days, 30 days or a year (own
 // SVG, no library; geometry in history-chart.js) with markers for the panel's actions and for restarts, then the moves
-// newest first, grouped by day, with their reasons. A point of the chart jumps to its entry in the list (click, tap,
-// or the arrow keys and Enter). Read with `haghs/history/list`; read again when a newer result arrives (a move may
-// have been recorded).
+// newest first, grouped by day, with their reasons (a fluctuation as one entry, b4). A point of the chart jumps to its
+// entry in the list (click, tap, or the arrow keys and Enter). Read with `haghs/history/list`; read again when a newer
+// result arrives (a move may have been recorded).
 import { el, svgEl } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { chartView, dayGroups, viewPayload } from "../history-chart.js";
@@ -124,8 +124,7 @@ function chartNode(chart, label, state) {
     deco.append(svgEl("line", { class: tick.v === 100 ? "grid top" : "grid", x1: chart.left, x2: chart.right, y1: tick.y, y2: tick.y }));
     deco.append(text({ class: "lbl", x: chart.left - 6, y: tick.y + 3, "text-anchor": "end" }, String(tick.v)));
   }
-  if (chart.band) deco.append(svgEl("path", { class: "band", d: chart.band }));
-  if (chart.area) deco.append(svgEl("path", { class: "area", d: chart.area }));
+  // One line, no fill below it and no band (b4): the hourly and daily values already calm it.
   deco.append(svgEl("path", { class: "line", d: chart.path }));
   for (const restart of chart.restarts) {
     deco.append(svgEl("line", { class: "rs", x1: restart.x, x2: restart.x, y1: chart.top, y2: chart.bottom }));
@@ -195,11 +194,11 @@ function pointsNode(points, state) {
   return group;
 }
 
-// To the list entry of a point (a move, or the day header in the 30-day and year views): scrolled into view, focused
-// and briefly marked.
+// To the list entry of a point (a move or the fluctuation it is part of, or the day header in the 30-day and year
+// views): scrolled into view, focused and briefly marked.
 function jump(node, point) {
   const root = node.getRootNode();
-  const wanted = point.target === "day" ? point.day : point.key;
+  const wanted = point.target === "day" ? point.day : point.entry ?? point.key;
   const attribute = point.target === "day" ? "dayKey" : "moveKey";
   const found = [...root.querySelectorAll(point.target === "day" ? "[data-day-key]" : "[data-move-key]")]
     .find((candidate) => candidate.dataset[attribute] === wanted);
@@ -225,9 +224,8 @@ function titleOf(content) {
 
 function legend(ctx, chart) {
   const box = el("div", "legend");
-  // Only what the view draws: the band (30 d, 1 y), action markers, restart lines.
+  // Only what the view draws: action markers, restart lines.
   const items = [];
-  if (chart.daily) items.push(["▮", "panel_legend_band"]);
   if (chart.actions.length) items.push(["▲", "panel_legend_action"]);
   if (chart.restarts.length) items.push(["┊", "panel_legend_restart"]);
   if (items.length === 0) return el("div", "legend");

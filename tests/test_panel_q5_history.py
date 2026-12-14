@@ -118,7 +118,8 @@ async def test_volatile_flips_back_within_10_minutes_record_nothing(hass: HomeAs
 
 @pytest.mark.parametrize(
     "source",
-    ["zombies", "integrations", "updates", "backup", "backup_missing", "repairs", "disk", "power"],
+    # b4: "integrations" left this list, it waits like load (tests/test_panel_history_b4.py pins it).
+    ["zombies", "updates", "backup", "backup_missing", "repairs", "disk", "power"],
 )
 async def test_any_other_reason_also_mixed_with_load_is_recorded_at_once(
     hass: HomeAssistant, source: str

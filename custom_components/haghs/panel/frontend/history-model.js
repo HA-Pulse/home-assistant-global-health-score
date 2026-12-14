@@ -1,6 +1,6 @@
-// HAGHS panel history (P3, SPEC item 5): the moves list and the chart geometry from `haghs/history/list`
-// (`haghs-history/1`). Pure functions, no DOM, so `node --test` covers them. The kinds, reasons and points come from
-// Python; this module only words them and places them on the chart (a step line: the score holds until it moves).
+// HAGHS panel history (P3, SPEC item 5): the moves list, the page state and the action marks from
+// `haghs/history/list` (`haghs-history/1`). Pure functions, no DOM, so `node --test` covers them. The kinds, reasons and
+// points come from Python; this module only words them (the chart geometry is in history-chart.js).
 import { format, pointsLabel } from "./view-model.js";
 import { shortDate } from "./displays.js";
 import { ERROR_CODES } from "./ws.js";
@@ -23,6 +23,9 @@ export function readDays(days) {
 }
 const DAY = 86_400_000;
 const FORMULA = new Set(["cap_100", "cap_99", "floor_0"]);
+// A fluctuation (b4): at least this many plain moves in a row with the same sources, each this close to the next.
+const FLUCTUATION_MIN = 3;
+const FLUCTUATION_GAP = 15 * 60_000;
 // The panel's own words for the actions of the log (markers on the chart).
 const ACTION_LABELS = {
   recalculate: "panel_recalculate",
@@ -61,7 +64,6 @@ export function reasonText(reason, texts) {
   return text;
 }
 
-// The moves, newest first: when, title by kind (a plain move names its sources), the reasons, from → to.
 // The panel's actions in the range whose outcome nobody could follow and HA did not report (`unknown`: a backup
 // or an update install, P7), newest first; the page draws each with P7's `resultNode` (link to HA's page).
 export function unknownRows(payload, days, now, texts, locale = "en", timeZone = undefined) {
@@ -100,10 +102,99 @@ export function moveTitle(move, texts) {
   return { title: title.join(", "), note: null };
 }
 
+// The sources a plain move names (as its title does), sorted; null for any other kind or a move without reasons.
+function sourcesOf(move) {
+  if (move?.kind !== "move") return null;
+  const reasons = Array.isArray(move.reasons) ? move.reasons : [];
+  const named = reasons.filter((reason) => !FORMULA.has(reason.source));
+  const sources = [...new Set((named.length ? named : reasons).map((reason) => reason.source))].sort();
+  return sources.length ? sources.join("|") : null;
+}
+
+// The moves newest first, a fluctuation as one group of its moves (newest first): at least FLUCTUATION_MIN plain moves
+// in a row with the same sources, each within FLUCTUATION_GAP of the next. Any other move is a group of one.
+function groupMoves(moves) {
+  const sorted = Array.isArray(moves) ? [...moves] : [];
+  sorted.sort((a, b) => (time(b.t) ?? 0) - (time(a.t) ?? 0));
+  const groups = [];
+  let run = [];
+  const close = () => {
+    if (run.length >= FLUCTUATION_MIN) groups.push(run);
+    else groups.push(...run.map((move) => [move]));
+    run = [];
+  };
+  for (const move of sorted) {
+    const sources = sourcesOf(move);
+    const previous = run.at(-1);
+    const joins = previous !== undefined && sources !== null && sources === sourcesOf(previous)
+      && time(previous.t) !== null && time(move.t) !== null && time(previous.t) - time(move.t) <= FLUCTUATION_GAP;
+    if (!joins) close();
+    run.push(move);
+  }
+  close();
+  return groups;
+}
+
+// The list entry of a fluctuation, named after its oldest move.
+function fluctuationKey(group) {
+  return `fluct:${moveKey(group.at(-1))}`;
+}
+
+// Which list entry the point of a move jumps to when the move is part of a fluctuation (move key -> entry key).
+export function entryKeys(moves) {
+  const keys = new Map();
+  for (const group of groupMoves(moves)) {
+    if (group.length < FLUCTUATION_MIN) continue;
+    const key = fluctuationKey(group);
+    for (const move of group) keys.set(moveKey(move), key);
+  }
+  return keys;
+}
+
+function clock(value, locale, timeZone) {
+  const date = new Date(value);
+  for (const zone of [timeZone, undefined]) {
+    try {
+      return new Intl.DateTimeFormat(locale || "en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone })
+        .format(date);
+    } catch {
+      // an unknown time zone or locale: the browser's
+    }
+  }
+  return "";
+}
+
+// One entry for a fluctuation: "Integrations fluctuating, 24× between 00:29 and 00:44", from the first move's score to
+// the last one's, listed at its first move.
+function fluctuationRow(group, texts, locale, timeZone) {
+  const newest = group[0];
+  const oldest = group.at(-1);
+  return {
+    key: fluctuationKey(group),
+    keys: group.map(moveKey),
+    t: oldest.t,
+    when: shortDate(oldest.t, locale, timeZone) ?? "",
+    kind: "move",
+    title: format(texts, "panel_move_fluctuating", {
+      sources: moveTitle(newest, texts).title,
+      count: group.length,
+      first: clock(oldest.t, locale, timeZone),
+      last: clock(newest.t, locale, timeZone),
+    }),
+    detail: "",
+    delta: `${oldest.from} → ${newest.to}`,
+    dir: newest.to > oldest.from ? "up" : newest.to < oldest.from ? "down" : "equal",
+    faded: false,
+    count: group.length,
+  };
+}
+
+// The moves, newest first: when, title by kind (a plain move names its sources), the reasons, from → to; a
+// fluctuation (b4) is one entry.
 export function moveRows(payload, texts, locale = "en", timeZone = undefined) {
-  const moves = Array.isArray(payload?.moves) ? [...payload.moves] : [];
-  moves.sort((a, b) => (time(b.t) ?? 0) - (time(a.t) ?? 0));
-  return moves.map((move) => {
+  return groupMoves(payload?.moves).map((group) => {
+    if (group.length >= FLUCTUATION_MIN) return fluctuationRow(group, texts, locale, timeZone);
+    const [move] = group;
     const reasons = Array.isArray(move.reasons) ? move.reasons : [];
     const details = reasons.map((reason) => reasonText(reason, texts));
     const { title, note } = moveTitle(move, texts);
@@ -153,60 +244,6 @@ export function actionMarks(actions, texts, locale = "en", timeZone = undefined)
     });
   }
   return marks.map(({ ts, label }) => ({ ts, label }));
-}
-
-// Since Q5 the page draws its chart with history-chart.js (`chartView`); this older geometry is no longer drawn and
-// stays only while tests/js/displays-history.test.mjs pins it (to be removed together with those tests).
-// The chart of one range: a step line through the points (holding each value until the next), filled below,
-// markers at the moves (dashed for a rise by excluding), a dotted line per restart, ticks for the panel's actions.
-// Coordinates in a viewBox of `width` × `height` (labels included).
-export function chartModel(payload, days, now, texts, { width = 700, height = 170, locale = "en", timeZone } = {}) {
-  const left = 30;
-  const right = width - 20;
-  const top = 14;
-  const bottom = height - 20;
-  const end = now;
-  const start = now - days * DAY;
-  const x = (t) => left + ((Math.min(Math.max(t, start), end) - start) / (end - start)) * (right - left);
-  const pts = (Array.isArray(payload?.points) ? payload.points : [])
-    .map((point) => ({ t: time(point.t), v: point.global }))
-    .filter((point) => point.t !== null && typeof point.v === "number")
-    .sort((a, b) => a.t - b.t);
-  const moves = (Array.isArray(payload?.moves) ? payload.moves : []).filter((move) => time(move.t) !== null);
-  if (pts.length === 0) return { empty: true, width, height };
-  const values = [...pts.map((p) => p.v), ...moves.filter((m) => m.kind !== "restart").map((m) => m.to)];
-  const low = Math.max(0, Math.floor((Math.min(...values) - 2) / 10) * 10);
-  const high = 100;
-  const step = high - low > 50 ? 20 : 10;
-  const y = (v) => bottom - ((v - low) / (high - low)) * (bottom - top);
-  let path = `M${x(pts[0].t).toFixed(1)} ${y(pts[0].v).toFixed(1)}`;
-  for (const point of pts.slice(1)) path += ` H${x(point.t).toFixed(1)} V${y(point.v).toFixed(1)}`;
-  path += ` H${x(end).toFixed(1)}`;
-  const area = `${path} V${bottom} H${x(pts[0].t).toFixed(1)} Z`;
-  const yTicks = [];
-  for (let v = low; v <= high; v += step) yTicks.push({ v, y: y(v) });
-  const markers = moves.filter((move) => move.kind !== "restart" && time(move.t) >= start).map((move) => ({
-    x: x(time(move.t)), y: y(move.to), kind: move.kind, exclusion: move.kind === "exclusion",
-  }));
-  const restarts = moves.filter((move) => move.kind === "restart" && time(move.t) >= start)
-    .map((move) => ({ x: x(time(move.t)), label: format(texts, "panel_history_restart") }));
-  const ok = (Array.isArray(payload?.actions) ? payload.actions : [])
-    .filter((action) => action.result === "ok" && time(action.ts) !== null && time(action.ts) >= start);
-  const actions = actionMarks(ok, texts, locale, timeZone).map((mark) => ({ x: x(time(mark.ts)), label: mark.label }));
-  const xLabels = [
-    { x: left, text: shortDate(new Date(start).toISOString(), locale, timeZone, false) ?? "", anchor: "start" },
-    { x: right, text: format(texts, "panel_history_today"), anchor: "end" },
-  ];
-  if (width > 400) {
-    xLabels.splice(1, 0, {
-      x: (left + right) / 2,
-      text: shortDate(new Date((start + end) / 2).toISOString(), locale, timeZone, false) ?? "",
-      anchor: "middle",
-    });
-  }
-  return {
-    empty: false, width, height, left, right, top, bottom, path, area, yTicks, markers, restarts, actions, xLabels,
-  };
 }
 
 // What the page keeps per entry and range read: the answer, the result it was read at (readKey), a running read, an

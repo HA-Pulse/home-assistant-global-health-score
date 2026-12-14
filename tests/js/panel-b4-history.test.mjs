@@ -1,0 +1,392 @@
+// node --test: b4 (U3) History page. 24 h draws the points as recorded; 7 d one value per hour, 30 d and 1 y one value
+// per day in Home Assistant's time zone (time-weighted mean, one decimal; lowest and highest in the labels and the
+// summary); no fill, no band; a score axis on the values shown (padded, rounded outwards to 5, at least 10 high,
+// 100 only when reached); and at least three plain moves of the same sources within 15 minutes of each other as one
+// "fluctuating" entry, which the chart's points jump to.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { chartView, viewPayload, yAxis } from "../../custom_components/haghs/panel/frontend/history-chart.js";
+import { entryKeys, moveKey, moveRows } from "../../custom_components/haghs/panel/frontend/history-model.js";
+import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const MINUTE = 60_000;
+const NOW = Date.parse("2026-12-10T12:00:00+00:00");
+const iso = (t) => new Date(t).toISOString();
+const point = (t, global) => ({ t: iso(t), global, hardware: 100, application: global });
+const reason = (source, before, after) => ({ source, before, after, count_before: null, count_after: null });
+const move = (t, from, to, { kind = "move", sources = ["integrations"] } = {}) => ({
+  t: iso(t), kind, from, to, reasons: kind === "restart" ? [] : sources.map((source) => reason(source, 0, to - from)),
+});
+const history = (points, moves = [], actions = []) => ({ format: "haghs-history/1", days: 365, points, moves, actions });
+const bucketAt = (chart, start) => chart.buckets.find((bucket) => bucket.start === start);
+
+// --- Buckets ----------------------------------------------------------------------------------------------------------
+
+test("7 days: one value per clock hour, the time-weighted mean with one decimal, its lowest and highest", () => {
+  const nine = NOW - 3 * HOUR; // 09:00
+  const seven = NOW - 5 * HOUR; // 07:00
+  const data = history(
+    [point(NOW - 10 * DAY, 90), point(seven + 40 * MINUTE, 80), point(NOW - 4 * HOUR, 90),
+      point(nine + 15 * MINUTE, 80), point(nine + 45 * MINUTE, 90)],
+    [move(seven + 40 * MINUTE, 90, 80), move(NOW - 4 * HOUR, 80, 90), move(nine + 15 * MINUTE, 90, 80),
+      move(nine + 45 * MINUTE, 80, 90)],
+  );
+  const chart = chartView(data, 7, NOW, EN, { width: 700, timeZone: "UTC" });
+  assert.equal(chart.hourly, true);
+  assert.equal(chart.daily, false);
+  // 168 hours from the view's start, plus the hour that starts now.
+  assert.equal(chart.buckets.length, 169);
+  assert.ok(chart.buckets.every((bucket, index) => bucket.start === NOW - 7 * DAY + index * HOUR));
+  // 07:00: 90 for 40 minutes, then 80 for 20: 86.666… → 86.7.
+  assert.deepEqual(
+    (({ value, low, high }) => ({ value, low, high }))(bucketAt(chart, seven)),
+    { value: 86.7, low: 80, high: 90 },
+  );
+  // 08:00: 80 all hour (held from 07:40), then 90 from 08:00 on: the move at the bucket's start belongs to it.
+  assert.deepEqual(
+    (({ value, low, high }) => ({ value, low, high }))(bucketAt(chart, NOW - 4 * HOUR)),
+    { value: 90, low: 90, high: 90 },
+  );
+  // 09:00: 90 for 15 minutes, 80 for 30, 90 for 15: 85.
+  assert.deepEqual((({ value, low, high }) => ({ value, low, high }))(bucketAt(chart, nine)), { value: 85, low: 80, high: 90 });
+  // The two moves inside 09:00 sit on that hour's value; the summary gives the true lowest and highest.
+  const [, , inNineA, inNineB] = chart.points;
+  assert.equal(inNineA.y, inNineB.y);
+  assert.match(chart.summary, /\(lowest 80, highest 90\)/);
+});
+
+test("30 days and a year: the day in Home Assistant's time zone, a 25-hour and a 23-hour day weighted by their length", () => {
+  // Autumn: Berlin's Oct 25, 2026 runs from Oct 24 22:00 UTC to Oct 25 23:00 UTC (25 hours). 80 until 12:00 CET
+  // (11:00 UTC: 13 hours), then 90 (12 hours): (80 × 13 + 90 × 12) / 25 = 84.8.
+  const autumnNow = Date.parse("2026-10-28T12:00:00Z");
+  const autumn = history([point(Date.parse("2026-09-01T00:00:00Z"), 80), point(Date.parse("2026-10-25T11:00:00Z"), 90)],
+    [move(Date.parse("2026-10-25T11:00:00Z"), 80, 90, { sources: ["zombies"] })]);
+  const berlin = chartView(autumn, 30, autumnNow, EN, { timeZone: "Europe/Berlin" });
+  const day = berlin.buckets.find((bucket) => bucket.key === "2026-10-25");
+  assert.equal(day.to - day.from, 25 * HOUR);
+  assert.deepEqual([day.value, day.low, day.high], [84.8, 80, 90]);
+  assert.equal(berlin.points.at(-1).label, "Oct 25: average 84.8 (low 80, high 90), moves: 1");
+  // The same history in UTC: 11 hours 80, 13 hours 90 → 85.4.
+  const utc = chartView(autumn, 30, autumnNow, EN, { timeZone: "UTC" }).buckets.find((bucket) => bucket.key === "2026-10-25");
+  assert.deepEqual([utc.to - utc.from, utc.value], [24 * HOUR, 85.4]);
+  // Spring: Berlin's Mar 29, 2026 has 23 hours (Mar 28 23:00 UTC to Mar 29 22:00 UTC). 70 until 12:00 CEST (10:00 UTC:
+  // 11 hours), then 76 (12 hours): (70 × 11 + 76 × 12) / 23 = 73.13 → 73.1.
+  const springNow = Date.parse("2026-04-01T12:00:00Z");
+  const spring = history([point(Date.parse("2025-01-01T00:00:00Z"), 70), point(Date.parse("2026-03-29T10:00:00Z"), 76)],
+    [move(Date.parse("2026-03-29T10:00:00Z"), 70, 76, { sources: ["zombies"] })]);
+  const year = chartView(spring, 365, springNow, EN, { timeZone: "Europe/Berlin" });
+  const short = year.buckets.find((bucket) => bucket.key === "2026-03-29");
+  assert.equal(short.to - short.from, 23 * HOUR);
+  assert.deepEqual([short.value, short.low, short.high], [73.1, 70, 76]);
+  // Every day of the year view follows the day before without a gap.
+  for (const [index, bucket] of year.buckets.entries()) {
+    if (index > 0) assert.equal(bucket.from, year.buckets[index - 1].to, bucket.key);
+  }
+});
+
+test("a bucket without a move carries the score held from before; buckets before the first point are left out", () => {
+  // One point long before the views: every bucket holds it, one run without a step.
+  const quiet = history([point(NOW - 40 * DAY, 88)]);
+  const week = chartView(quiet, 7, NOW, EN, { width: 700, timeZone: "UTC" });
+  assert.ok(week.buckets.every((bucket) => bucket.value === 88 && bucket.low === 88 && bucket.high === 88));
+  assert.match(week.path, /^M30\.0 [\d.]+ H680\.0$/);
+  const month = chartView(quiet, 30, NOW, EN, { width: 700, timeZone: "UTC" });
+  assert.equal(month.buckets.length, 31);
+  assert.ok(month.buckets.every((bucket) => bucket.value === 88));
+  assert.match(month.path, /^M30\.0 [\d.]+ H680\.0$/);
+  // A history two days old: the days before it have no bucket, the first starts at the point.
+  const young = history([point(NOW - 2 * DAY, 91)]);
+  const days = chartView(young, 30, NOW, EN, { timeZone: "UTC" });
+  assert.deepEqual(days.buckets.map((bucket) => bucket.key), ["2026-12-08", "2026-12-09", "2026-12-10"]);
+  assert.equal(days.buckets[0].from, NOW - 2 * DAY);
+  const hours = chartView(young, 7, NOW, EN, { timeZone: "UTC" });
+  assert.equal(hours.buckets.length, 49);
+  assert.equal(hours.buckets[0].from, NOW - 2 * DAY);
+});
+
+test("24 hours: the points as recorded, a step line, no buckets", () => {
+  const data = history([point(NOW - 3 * DAY, 90), point(NOW - 5 * HOUR - 20 * MINUTE, 84)], [move(NOW - 5 * HOUR - 20 * MINUTE, 90, 84)]);
+  const chart = chartView(data, 1, NOW, EN, { width: 700, timeZone: "UTC" });
+  assert.equal(chart.buckets, null);
+  assert.equal(chart.hourly, false);
+  assert.match(chart.path, /^M30\.0 [\d.]+ H[\d.]+ V[\d.]+ H680\.0$/);
+});
+
+// --- No fill, no band -------------------------------------------------------------------------------------------------
+
+test("no area fill and no band in any view: the geometry has none and the styles drop them", () => {
+  const data = history([point(NOW - 40 * DAY, 90), point(NOW - 3 * DAY, 80), point(NOW - 2 * HOUR, 88)],
+    [move(NOW - 3 * DAY, 90, 80), move(NOW - 2 * HOUR, 80, 88)]);
+  for (const days of [1, 7, 30, 365]) {
+    const chart = chartView(data, days, NOW, EN, { timeZone: "UTC" });
+    assert.equal("area" in chart, false, String(days));
+    assert.equal("band" in chart, false, String(days));
+    assert.doesNotMatch(chart.path, /Z/, String(days)); // an open line, never a closed shape
+  }
+  const styles = readFileSync(new URL("../../custom_components/haghs/panel/frontend/displays-styles.js", import.meta.url), "utf8");
+  assert.doesNotMatch(styles, /\.chart \.area|\.chart \.band/);
+  assert.match(styles, /\.chart \.line \{ fill: none;/);
+});
+
+// --- The score axis ---------------------------------------------------------------------------------------------------
+
+test("the score axis: padded by 2, rounded outwards to 5, at least 10 high, within 0-100, 100 only when reached", () => {
+  const axis = (values) => (({ low, high, ticks }) => ({ low, high, ticks }))(yAxis(values));
+  assert.deepEqual(axis([92, 96]), { low: 85, high: 100, ticks: [85, 90, 95, 100] });
+  assert.deepEqual(axis([40, 80]), { low: 35, high: 85, ticks: [40, 50, 60, 70, 80] });
+  assert.deepEqual(axis([88]), { low: 85, high: 95, ticks: [85, 90, 95] });
+  assert.deepEqual(axis([87.5]), { low: 85, high: 95, ticks: [85, 90, 95] }); // grown upwards to 10 points
+  assert.deepEqual(axis([80, 90]), { low: 75, high: 95, ticks: [75, 80, 85, 90, 95] }); // 100 is not reached
+  assert.deepEqual(axis([95, 100]), { low: 90, high: 100, ticks: [90, 95, 100] });
+  assert.deepEqual(axis([100]), { low: 90, high: 100, ticks: [90, 95, 100] }); // clamped at 100, grown downwards
+  assert.deepEqual(axis([0]), { low: 0, high: 10, ticks: [0, 5, 10] }); // clamped at 0, grown upwards
+  assert.deepEqual(axis([3, 97]), { low: 0, high: 100, ticks: [0, 20, 40, 60, 80, 100] });
+  for (let lowest = 0; lowest <= 100; lowest += 1) {
+    for (const highest of [lowest, Math.min(100, lowest + 7), Math.min(100, lowest + 30)]) {
+      const found = yAxis([lowest, highest]);
+      assert.ok(found.low >= 0 && found.high <= 100, `${lowest}-${highest}`);
+      assert.ok(found.high - found.low >= 10, `${lowest}-${highest}`);
+      assert.ok(found.low <= lowest && found.high >= highest, `${lowest}-${highest}`);
+      assert.equal(found.low % 5 + found.high % 5, 0, `${lowest}-${highest}`);
+      assert.equal(found.ticks.includes(100), found.high === 100, `${lowest}-${highest}`);
+      assert.ok(found.ticks.length >= 3, `${lowest}-${highest}`);
+    }
+  }
+});
+
+test("the chart's axis follows the values it draws: hourly means, not the raw points", () => {
+  // 24 h with points from 92 to 96: the axis 85-100.
+  const day = chartView(history([point(NOW - 3 * DAY, 92), point(NOW - 2 * HOUR, 96)], [move(NOW - 2 * HOUR, 92, 96)]), 1, NOW, EN,
+    { timeZone: "UTC" });
+  assert.deepEqual(day.yTicks.map((tick) => tick.v), [85, 90, 95, 100]);
+  assert.equal(day.yTicks.at(-1).y, day.top);
+  // 7 d: a dip to 60 for five minutes inside an hour of 90 is an hourly mean of 87.5: the axis stays 85-95.
+  const dip = history([point(NOW - 10 * DAY, 90), point(NOW - 3 * HOUR, 60), point(NOW - 3 * HOUR + 5 * MINUTE, 90)],
+    [move(NOW - 3 * HOUR, 90, 60, { sources: ["zombies"] }), move(NOW - 3 * HOUR + 5 * MINUTE, 60, 90, { sources: ["zombies"] })]);
+  const week = chartView(dip, 7, NOW, EN, { timeZone: "UTC" });
+  assert.equal(bucketAt(week, NOW - 3 * HOUR).value, 87.5);
+  assert.deepEqual(week.yTicks.map((tick) => tick.v), [85, 90, 95]);
+  assert.match(week.summary, /\(lowest 60, highest 90\)/); // the summary keeps the hour's lowest
+});
+
+// --- Fluctuations in the moves list -----------------------------------------------------------------------------------
+
+const at = (hhmm) => Date.parse(`2026-12-10T${hhmm}:00Z`);
+
+test("three plain moves of the same sources within 15 minutes are one entry; two stay apart", () => {
+  const two = moveRows({ moves: [move(at("00:29"), 88, 85), move(at("00:35"), 85, 88)] }, EN, "en", "UTC");
+  assert.deepEqual(two.map((row) => row.title), ["Integrations", "Integrations"]);
+  const flapping = [move(at("00:29"), 88, 85), move(at("00:35"), 85, 88), move(at("00:44"), 88, 85)];
+  const [row, ...rest] = moveRows({ moves: flapping }, EN, "en", "UTC");
+  assert.deepEqual(rest, []);
+  assert.equal(row.title, "Integrations fluctuating, 3× between 00:29 and 00:44");
+  assert.equal(row.delta, "88 → 85");
+  assert.equal(row.dir, "down");
+  assert.equal(row.kind, "move");
+  assert.equal(row.detail, "");
+  assert.equal(row.count, 3);
+  assert.equal(row.t, flapping[0].t); // listed at its first move
+  assert.equal(row.key, `fluct:${moveKey(flapping[0])}`);
+  assert.deepEqual(row.keys, flapping.map(moveKey).reverse());
+  // 24 flips in 15 minutes: one entry, from the first move's score to the last one's.
+  const many = Array.from({ length: 24 }, (_, index) => move(at("00:29") + index * 39_000, index % 2 ? 85 : 88, index % 2 ? 88 : 85));
+  const [long] = moveRows({ moves: many }, EN, "en", "UTC");
+  assert.equal(long.title, "Integrations fluctuating, 24× between 00:29 and 00:43");
+  assert.equal(long.delta, "88 → 88");
+  assert.equal(long.dir, "equal");
+});
+
+test("a gap over 15 minutes, other sources and other kinds split a fluctuation", () => {
+  // Exactly 15 minutes joins, 16 splits: 00:00, 00:15, 00:30 join; 00:46 and 01:00 stay apart.
+  const gap = [move(at("00:00"), 90, 88), move(at("00:15"), 88, 90), move(at("00:30"), 90, 88), move(at("00:46"), 88, 90),
+    move(at("01:00"), 90, 88)];
+  assert.deepEqual(moveRows({ moves: gap }, EN, "en", "UTC").map((row) => [row.title, row.delta]), [
+    ["Integrations", "90 → 88"],
+    ["Integrations", "88 → 90"],
+    ["Integrations fluctuating, 3× between 00:00 and 00:30", "90 → 88"],
+  ]);
+  // Other sources in between: no three in a row.
+  const mixed = [move(at("00:00"), 90, 88), move(at("00:05"), 88, 90), move(at("00:10"), 90, 85, { sources: ["zombies"] }),
+    move(at("00:12"), 85, 87)];
+  assert.equal(moveRows({ moves: mixed }, EN, "en", "UTC").length, 4);
+  // The same sources in another combination are other sources.
+  const pair = [move(at("00:00"), 90, 88), move(at("00:05"), 88, 90, { sources: ["integrations", "cpu"] }), move(at("00:10"), 90, 88)];
+  assert.equal(moveRows({ moves: pair }, EN, "en", "UTC").length, 3);
+  // A cap of the formula does not change the sources (as in the title).
+  const capped = [move(at("00:00"), 90, 88), move(at("00:05"), 88, 90, { sources: ["integrations", "cap_99"] }), move(at("00:10"), 90, 88)];
+  assert.equal(moveRows({ moves: capped }, EN, "en", "UTC").length, 1);
+  // Another kind (an exclusion, a setting, a restart) breaks the run, and is never part of one.
+  for (const kind of ["exclusion", "setting", "restart"]) {
+    const broken = [move(at("00:00"), 90, 88), move(at("00:05"), 88, 90), move(at("00:08"), 90, 90, { kind }),
+      move(at("00:10"), 90, 88), move(at("00:12"), 88, 90)];
+    assert.equal(moveRows({ moves: broken }, EN, "en", "UTC").length, 5, kind);
+    const same = [move(at("00:00"), 90, 92, { kind }), move(at("00:05"), 92, 94, { kind }), move(at("00:10"), 94, 96, { kind })];
+    assert.equal(moveRows({ moves: same }, EN, "en", "UTC").length, 3, kind);
+  }
+  // A move without reasons names no source: never a fluctuation.
+  const untitled = [0, 5, 10].map((minutes) => ({ ...move(at("00:00") + minutes * MINUTE, 90, 89), reasons: [] }));
+  assert.equal(moveRows({ moves: untitled }, EN, "en", "UTC").length, 3);
+});
+
+test("the fluctuation words in every language file, and the old band legend gone", () => {
+  assert.equal(EN.panel_move_fluctuating, "{sources} fluctuating, {count}× between {first} and {last}");
+  assert.equal(EN.panel_history_point_day, "{date}: average {value} (low {low}, high {high}), moves: {moves}");
+  assert.equal("panel_legend_band" in EN, false);
+  for (const name of ["en", "de", "ja", "pt-BR"]) {
+    const texts = JSON.parse(readFileSync(new URL(`../../custom_components/haghs/translations/${name}.json`, import.meta.url)));
+    const panel = texts.common ?? texts;
+    const found = JSON.stringify(panel);
+    assert.match(found, /"panel_move_fluctuating":"\{sources\} [^"]*\{count\}× [^"]*\{first\}[^"]*\{last\}"/, name);
+    assert.doesNotMatch(found, /panel_legend_band/, name);
+  }
+});
+
+// --- The page: a point inside a fluctuation jumps to its entry --------------------------------------------------------
+
+class Node {
+  constructor(tag) {
+    this.tagName = tag.toUpperCase();
+    this.children = [];
+    this.parent = null;
+    this.attributes = {};
+    this.dataset = {};
+    this.listeners = {};
+    this.className = "";
+    this._text = "";
+    this.focused = 0;
+    const node = this;
+    this.classList = {
+      add: (name) => { node.className = `${node.className} ${name}`.trim(); },
+      remove: (name) => { node.className = node.className.split(" ").filter((item) => item !== name).join(" "); },
+      contains: (name) => node.className.split(" ").includes(name),
+    };
+  }
+
+  get textContent() { return this._text + this.children.map((child) => child.textContent).join(""); }
+
+  set textContent(value) { this.children = []; this._text = String(value); }
+
+  append(...nodes) {
+    for (const child of nodes) {
+      child.parent = this;
+      this.children.push(child);
+    }
+  }
+
+  setAttribute(name, value) {
+    this.attributes[name] = String(value);
+    if (name === "class") this.className = String(value);
+  }
+
+  getAttribute(name) { return name === "class" ? this.className : this.attributes[name] ?? null; }
+
+  set tabIndex(value) { this.attributes.tabindex = String(value); }
+
+  addEventListener(type, listener) { (this.listeners[type] ??= []).push(listener); }
+
+  fire(type, event = {}) {
+    for (const listener of this.listeners[type] ?? []) listener({ type, preventDefault() {}, ...event });
+  }
+
+  focus() { this.focused += 1; }
+
+  scrollIntoView() {}
+
+  getRootNode() {
+    let node = this;
+    while (node.parent) node = node.parent;
+    return node;
+  }
+
+  querySelectorAll(selector) {
+    const key = /^\[data-([a-z-]+)\]$/.exec(selector)[1].replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+    return all(this, (node) => key in node.dataset);
+  }
+}
+
+function all(root, wanted) {
+  const found = [];
+  const walk = (node) => {
+    if (wanted(node)) found.push(node);
+    node.children.forEach(walk);
+  };
+  walk(root);
+  return found;
+}
+
+async function renderPage(days, payload) {
+  global.document = {
+    createElement: (tag) => new Node(tag),
+    createElementNS: (_ns, tag) => new Node(tag),
+    createTextNode: (text) => Object.assign(new Node("#text"), { _text: text }),
+  };
+  const page = await import("../../custom_components/haghs/panel/frontend/pages/history.js");
+  const state = { entryId: "e1", days, data: { [days === 1 ? 7 : days]: { payload, rev: "1@x", loading: false, error: null } } };
+  const ctx = {
+    state, entry: { entry_id: "e1" }, status: "ok", error: null, snapshot: { rev: 1, computed_at: "x" },
+    hass: { config: { time_zone: "UTC" }, locale: { language: "en" } }, narrow: false, texts: EN,
+    t: (key, vars) => Object.entries(vars ?? {}).reduce((text, [name, value]) => text.replace(`{${name}}`, value), EN[key] ?? key),
+    call: () => new Promise(() => {}), redraw: () => {}, refresh: () => {},
+  };
+  const root = new Node("#root");
+  root.append(page.render(ctx));
+  return root;
+}
+
+// Relative to the moment the tests run: the page reads Date.now().
+function livePayload() {
+  const now = Date.now();
+  const base = now - 3 * HOUR;
+  const flapping = [move(base, 88, 85), move(base + 5 * MINUTE, 85, 88), move(base + 9 * MINUTE, 88, 85)];
+  const later = move(now - HOUR, 85, 90, { sources: ["zombies"] });
+  return {
+    payload: {
+      format: "haghs-history/1", days: 7, actions: [],
+      points: [point(now - 3 * DAY, 88), ...[...flapping, later].map((m) => point(Date.parse(m.t), m.to))],
+      moves: [...flapping, later],
+    },
+    flapping,
+    later,
+  };
+}
+
+test("a click on a point inside a fluctuation jumps to the fluctuation entry; another point to its own", async () => {
+  const { payload, flapping, later } = livePayload();
+  const now = Date.now();
+  const chart = chartView(payload, 1, now, EN, { timeZone: "UTC" });
+  const group = `fluct:${moveKey(flapping[0])}`;
+  assert.deepEqual(chart.points.map((p) => p.entry), [group, group, group, moveKey(later)]);
+  assert.deepEqual(chart.points.map((p) => p.key), [...flapping, later].map(moveKey)); // keys stay per move
+  assert.deepEqual([...entryKeys(viewPayload(payload, 1, now).moves).values()], [group, group, group]);
+  for (const days of [1, 7]) {
+    const root = await renderPage(days, payload);
+    const items = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey);
+    assert.deepEqual(items.map((item) => item.dataset.moveKey), [moveKey(later), group], String(days));
+    assert.match(items[1].textContent, /Integrations fluctuating, 3× between \d\d:\d\d and \d\d:\d\d88 → 85$/);
+    const points = all(root, (node) => node.attributes.role === "button");
+    assert.equal(points.length, 4);
+    points[1].fire("click");
+    assert.equal(items[1].focused, 1, String(days));
+    assert.ok(items[1].classList.contains("hl"));
+    points[3].fire("keydown", { key: "Enter" });
+    assert.equal(items[0].focused, 1, String(days));
+  }
+});
+
+test("the page draws one line without fill or band, the 100 line only when the range reaches it", async () => {
+  const { payload } = livePayload();
+  for (const days of [1, 7, 30, 365]) {
+    const root = await renderPage(days, payload);
+    const paths = all(root, (node) => node.tagName === "PATH").map((node) => node.getAttribute("class"));
+    assert.deepEqual(paths, ["line"], String(days));
+    assert.equal(all(root, (node) => node.tagName === "LINE" && node.getAttribute("class") === "grid top").length, 0, String(days));
+    assert.doesNotMatch(all(root, (node) => node.className === "legend").map((node) => node.textContent).join(""), /daily low/);
+  }
+  const now = Date.now();
+  const full = await renderPage(1, history([point(now - 3 * DAY, 97), point(now - HOUR, 99)], [move(now - HOUR, 97, 99)]));
+  assert.equal(all(full, (node) => node.tagName === "LINE" && node.getAttribute("class") === "grid top").length, 1);
+});

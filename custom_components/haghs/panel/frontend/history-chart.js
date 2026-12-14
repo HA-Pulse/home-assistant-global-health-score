@@ -1,21 +1,30 @@
-// HAGHS panel history chart and day list (Q5): the geometry of one view (24 h, 7 d, 30 d, 1 y) and the moves grouped
+// HAGHS panel history chart and day list (Q5, b4): the geometry of one view (24 h, 7 d, 30 d, 1 y) and the moves grouped
 // by day. Pure functions, no DOM, so `node --test` covers them. Plain SVG coordinates, no chart library.
-// - 24 h and 7 d: a step line through the points (the score holds until it moves), filled below.
-// - 30 d and 1 y: one aggregate per day in Home Assistant's time zone: a band from the day's low to its high and a
-//   step line at the end-of-day value.
+// - 24 h: a step line through the points as recorded (the score holds until it moves).
+// - 7 d: one value per hour; 30 d and 1 y: one value per day in Home Assistant's time zone. The value of a bucket is
+//   the time-weighted mean of the score in it (one decimal), drawn as a step line; its lowest and highest score go to
+//   the point labels and the screen-reader summary. Buckets before the first point are left out, a bucket without a
+//   move carries the score held from before. No fill, no band.
+// - The score axis runs from the lowest to the highest value shown, padded and rounded outwards to steps of 5, at
+//   least 10 points high, within 0-100; 100 is a line only when the range reaches it.
 // - A history shorter than the view starts the axis at its first point, with the hint "History since <date>".
 // - Markers only for the panel's actions and for restarts; every move (24 h, 7 d) or every day with moves (30 d, 1 y)
-//   is a point that jumps to its entry in the list. The 100 line is always drawn; the year is in the labels when the
-//   axis crosses a year boundary.
+//   is a point that jumps to its entry in the list (the fluctuation entry when the move is part of one); the year is
+//   in the labels when the axis crosses a year boundary.
 import { format } from "./view-model.js";
-import { actionMarks as runMarks, moveKey, moveTitle } from "./history-model.js";
+import { actionMarks as runMarks, entryKeys, moveKey, moveTitle } from "./history-model.js";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
+const MINUTE = 60_000;
 // The shortest axis of a history that has just started (its first point a moment ago).
 const MIN_SPAN = HOUR;
 // The room the now/today label needs at the right edge (viewBox units).
 const END_GAP = 40;
+// The score axis: the room above and below the values, the step its ends are rounded to, its smallest height.
+const AXIS_PAD = 2;
+const AXIS_STEP = 5;
+const AXIS_MIN_SPAN = 10;
 
 function time(value) {
   const t = Date.parse(value);
@@ -50,13 +59,42 @@ function formatter(locale, timeZone, options) {
   return found;
 }
 
+function partsOf(t, timeZone, options) {
+  const parts = {};
+  for (const part of formatter("en", timeZone, options).formatToParts(new Date(t))) parts[part.type] = part.value;
+  return parts;
+}
+
 // The calendar day of an instant: "YYYY-MM-DD" and a running day number (days since 1970-01-01 of that date).
 export function dayOf(t, timeZone) {
-  const parts = {};
-  for (const part of formatter("en", timeZone, { year: "numeric", month: "2-digit", day: "2-digit" })
-    .formatToParts(new Date(t))) parts[part.type] = part.value;
+  const parts = partsOf(t, timeZone, { year: "numeric", month: "2-digit", day: "2-digit" });
   const key = `${parts.year}-${parts.month}-${parts.day}`;
   return { key, n: Math.round(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)) / DAY), year: parts.year };
+}
+
+const WALL = {
+  year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+};
+
+// How far the wall clock of the time zone runs ahead of UTC at an instant (milliseconds; negative west of UTC).
+function zoneOffset(t, timeZone) {
+  const p = partsOf(t, timeZone, WALL);
+  const wall = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second));
+  return wall - (t - (((t % 1000) + 1000) % 1000));
+}
+
+// The instant a calendar day (its running number) starts in the time zone: two passes, so a day whose offset differs
+// from the day before (a daylight saving change) still starts at its own midnight.
+function dayStart(n, timeZone) {
+  const wall = n * DAY;
+  const guess = wall - zoneOffset(wall, timeZone);
+  return wall - zoneOffset(guess, timeZone);
+}
+
+// The instant the clock hour of an instant starts in the time zone (every zone's offset is whole minutes).
+function hourStart(t, timeZone) {
+  const minute = Number(partsOf(t, timeZone, { minute: "2-digit" }).minute) % 60;
+  return t - (((t % MINUTE) + MINUTE) % MINUTE) - minute * MINUTE;
 }
 
 function dateLabel(t, locale, timeZone, { clock = false, year = false, weekday = false } = {}) {
@@ -121,18 +159,80 @@ export function dayGroups(rows, now, locale = "en", timeZone = undefined) {
   return groups;
 }
 
+// --- Buckets: one value per hour or day ---------------------------------------------------------------------------------
+
+// One bucket per slot (each with its start and end, oldest first; slots that end before `from` are skipped): the
+// time-weighted mean of the step line through `pts` between `from` and `now` (one decimal), its lowest and highest
+// score, and the score at its end. `pts` are sorted, the first at or before `from` (its value holds from there).
+function buckets(pts, from, now, slots) {
+  const result = [];
+  let index = 0;
+  let held = pts[0].v;
+  while (index < pts.length && pts[index].t <= from) held = pts[index++].v;
+  for (const slot of slots) {
+    const start = Math.max(slot.start, from);
+    const end = Math.min(slot.end, now);
+    if (end < start) continue;
+    // A point right at the bucket's start is its first value (the value before it held only until then).
+    while (index < pts.length && pts[index].t <= start) held = pts[index++].v;
+    let at = start;
+    let sum = 0;
+    let low = held;
+    let high = held;
+    // A point at the bucket's end belongs to the next bucket, except at `now` (the last bucket takes it).
+    while (index < pts.length && (pts[index].t < end || (end === now && pts[index].t <= now))) {
+      sum += held * (pts[index].t - at);
+      at = pts[index].t;
+      held = pts[index++].v;
+      low = Math.min(low, held);
+      high = Math.max(high, held);
+    }
+    sum += held * (end - at);
+    const mean = end > start ? sum / (end - start) : held;
+    result.push({ ...slot, from: start, to: end, value: Math.round(mean * 10) / 10, low, high, close: held });
+  }
+  return result;
+}
+
+// The clock hours from the one holding `from` to the one holding `now`.
+function hourSlots(from, now, timeZone) {
+  const slots = [];
+  for (let start = hourStart(from, timeZone); start <= now; start += HOUR) slots.push({ start, end: start + HOUR });
+  return slots;
+}
+
+// The calendar days `firstDay` .. `lastDay` (running numbers), each with its index on the axis and its key.
+function daySlots(firstDay, lastDay, timeZone) {
+  const slots = [];
+  let start = dayStart(firstDay, timeZone);
+  for (let n = firstDay; n <= lastDay; n += 1) {
+    const end = dayStart(n + 1, timeZone);
+    slots.push({ index: n - firstDay, key: new Date(n * DAY).toISOString().slice(0, 10), start, end });
+    start = end;
+  }
+  return slots;
+}
+
 // --- The chart --------------------------------------------------------------------------------------------------------
 
-// The y axis: from a multiple of `step` below the lowest value up to 100, which is always a tick (3-5), and never fewer
-// than three ticks (step 5 for a range of 10).
+// The y axis: from the lowest to the highest value, each end moved by AXIS_PAD and then outwards to the next multiple of
+// 5 beyond it (the line never runs on the frame), at least 10 points high, within 0-100. Ticks every 5 points up to a
+// range of 20, every 10 up to 50, else every 20: never fewer than three; 100 is a tick only when the range reaches it.
 export function yAxis(values) {
-  const lowest = Math.min(...values, 100);
-  const rough = Math.max(0, Math.floor((lowest - 2) / 10) * 10);
-  const step = 100 - rough > 50 ? 20 : 100 - rough > 10 ? 10 : 5;
-  const low = Math.max(0, 100 - Math.ceil((100 - rough) / step) * step);
+  const lowest = Math.min(...values);
+  const highest = Math.max(...values);
+  let low = Math.max(0, (Math.ceil((lowest - AXIS_PAD) / AXIS_STEP) - 1) * AXIS_STEP);
+  let high = Math.min(100, (Math.floor((highest + AXIS_PAD) / AXIS_STEP) + 1) * AXIS_STEP);
+  while (high - low < AXIS_MIN_SPAN) {
+    // Grow on the side with less room (upwards on a tie), never past 0 or 100.
+    if (high < 100 && (low === 0 || high - highest <= lowest - low)) high += AXIS_STEP;
+    else low -= AXIS_STEP;
+  }
+  const span = high - low;
+  const step = span <= 20 ? 5 : span <= 50 ? 10 : 20;
   const ticks = [];
-  for (let v = 100; v >= low; v -= step) ticks.unshift(v);
-  return { low, high: 100, step, ticks };
+  for (let v = Math.ceil(low / step) * step; v <= high; v += step) ticks.push(v);
+  return { low, high, step, ticks };
 }
 
 // The geometry of one view in a viewBox of `width` × `height` (labels included), plus the texts it needs: the hint,
@@ -142,6 +242,7 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
   const pts = view.points.map((point) => ({ t: time(point.t), v: point.global }));
   if (pts.length === 0) return { empty: true, width, height };
   const daily = days >= 30;
+  const hourly = !daily && days >= 7;
   const left = 30;
   const right = width - 20;
   const top = 14;
@@ -155,48 +256,63 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
   const restartMoves = moves.filter((move) => move.kind === "restart");
   const actions = view.actions.filter((action) => action.result === "ok");
   const crossesYear = dayOf(start, timeZone).year !== dayOf(now, timeZone).year;
+  // The list entry a move's point jumps to: its own, or the fluctuation it is part of.
+  const entries = entryKeys(view.moves);
 
   // x: exact time (24 h, 7 d) or the day slot (30 d, 1 y).
   const firstDay = dayOf(start, timeZone).n;
-  const slots = dayOf(now, timeZone).n - firstDay + 1;
+  const lastDay = dayOf(now, timeZone).n;
+  const slots = lastDay - firstDay + 1;
   const slotWidth = (right - left) / slots;
   const xTime = (t) => left + ((Math.min(Math.max(t, start), now) - start) / (now - start)) * (right - left);
   const xDay = (t) => left + (dayOf(Math.min(Math.max(t, start), now), timeZone).n - firstDay + 0.5) * slotWidth;
   const x = daily ? xDay : xTime;
 
-  const dayAggs = daily && slots >= 1 ? aggregate(pts, firstDay, slots, timeZone) : [];
-  // Every point lies after today (a clock or time zone ahead of this browser): nothing to draw per day.
-  if (daily && dayAggs.length === 0) return { empty: true, width, height };
-  const values = daily ? dayAggs.flatMap((day) => [day.low, day.high]) : pts.map((point) => point.v);
+  // The values drawn: the points as recorded (24 h), or one per hour (7 d) or day (30 d, 1 y); for the buckets a point
+  // after now (a clock ahead of this browser) counts at now.
+  let bucketed = null;
+  if (daily || hourly) {
+    const clamped = pts.map((point) => ({ t: Math.min(point.t, now), v: point.v }));
+    const from = Math.min(Math.max(pts[0].t, viewStart), now);
+    if (daily) {
+      bucketed = slots >= 1 ? buckets(clamped, from, now, daySlots(firstDay, lastDay, timeZone)) : [];
+      // Every point lies after today (a clock or time zone ahead of this browser): nothing to draw per day.
+      if (bucketed.length === 0) return { empty: true, width, height };
+    } else {
+      bucketed = buckets(clamped, from, now, hourSlots(from, now, timeZone));
+    }
+  }
+  const values = bucketed ? bucketed.map((bucket) => bucket.value) : pts.map((point) => point.v);
   const axis = yAxis(values);
-  const y = (v) => bottom - ((v - axis.low) / (axis.high - axis.low)) * (bottom - top);
+  const y = (v) => bottom - ((Math.min(Math.max(v, axis.low), axis.high) - axis.low) / (axis.high - axis.low)) * (bottom - top);
   const f = (n) => n.toFixed(1);
 
   let path;
-  let area = null;
-  let band = "";
-  if (daily) {
-    const [first, ...rest] = dayAggs;
-    path = `M${f(left + first.index * slotWidth)} ${f(y(first.close))} H${f(left + (first.index + 1) * slotWidth)}`;
-    for (const day of rest) {
-      path += ` V${f(y(day.close))} H${f(left + (day.index + 1) * slotWidth)}`;
-    }
-    for (const day of dayAggs) {
-      if (day.high > day.low) {
-        const x0 = left + day.index * slotWidth;
-        band += `M${f(x0)} ${f(y(day.high))} H${f(x0 + slotWidth)} V${f(y(day.low))} H${f(x0)} Z `;
+  if (bucketed) {
+    // One horizontal run per bucket (runs of equal value joined), a vertical step between values.
+    const runs = bucketed.map((bucket) => (daily
+      ? { x0: left + bucket.index * slotWidth, x1: left + (bucket.index + 1) * slotWidth, v: bucket.value }
+      : { x0: xTime(bucket.from), x1: xTime(bucket.to), v: bucket.value }));
+    const [first, ...rest] = runs;
+    path = `M${f(first.x0)} ${f(y(first.v))}`;
+    let held = first.v;
+    let end = first.x1;
+    for (const run of rest) {
+      if (run.v !== held) {
+        path += ` H${f(end)} V${f(y(run.v))}`;
+        held = run.v;
       }
+      end = run.x1;
     }
-    band = band.trim();
+    path += ` H${f(end)}`;
   } else {
     path = `M${f(xTime(pts[0].t))} ${f(y(pts[0].v))}`;
     for (const point of pts.slice(1)) path += ` H${f(xTime(point.t))} V${f(y(point.v))}`;
     path += ` H${f(xTime(now))}`;
-    area = `${path} V${bottom} H${f(xTime(pts[0].t))} Z`;
   }
 
   // Points that jump to the list: every move (24 h, 7 d), every day with moves (30 d, 1 y); oldest first, so the
-  // arrow keys walk in time.
+  // arrow keys walk in time. In the hourly view a point sits on its hour's value.
   const points = [];
   if (daily) {
     // Each move's day once (not once per day slot): a year of 500 moves stays linear.
@@ -206,7 +322,7 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
       if (!byDay.has(key)) byDay.set(key, []);
       byDay.get(key).push(move);
     }
-    for (const day of dayAggs) {
+    for (const day of bucketed) {
       const inDay = byDay.get(day.key) ?? [];
       if (inDay.length === 0) continue;
       points.push({
@@ -214,22 +330,26 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
         target: "day",
         day: day.key,
         x: left + (day.index + 0.5) * slotWidth,
-        y: y(day.close),
+        y: y(day.value),
         label: format(texts, "panel_history_point_day", {
           date: keyLabel(day.key, locale, { year: crossesYear }),
           // Restarts are no moves (as in the summary); a day with only a restart says "moves: 0".
-          close: day.close, low: day.low, high: day.high, moves: inDay.filter((move) => move.kind !== "restart").length,
+          value: day.value, low: day.low, high: day.high, moves: inDay.filter((move) => move.kind !== "restart").length,
         }),
       });
     }
   } else {
+    const hours = new Map((bucketed ?? []).map((bucket) => [bucket.start, bucket.value]));
     for (const move of moves) {
       const restart = move.kind === "restart";
+      const key = moveKey(move);
+      const hour = hourly ? hours.get(hourStart(Math.min(move.at, now), timeZone)) : undefined;
       points.push({
-        key: moveKey(move),
+        key,
+        entry: entries.get(key) ?? key,
         target: "move",
         x: xTime(move.at),
-        y: y(move.to),
+        y: y(hour ?? move.to),
         restart,
         label: format(texts, "panel_history_point_move", {
           when: dateLabel(move.at, locale, timeZone, { clock: true, year: crossesYear }),
@@ -260,43 +380,19 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
     xLabels.push({ x: right, text: format(texts, days === 1 ? "panel_history_now" : "panel_history_today"), anchor: "end" });
   }
 
-  const all = daily ? values : pts.map((point) => point.v);
+  // The lowest and highest score of the view: of the points, or of the buckets' own lowest and highest.
+  const lows = bucketed ? bucketed.map((bucket) => bucket.low) : values;
+  const highs = bucketed ? bucketed.map((bucket) => bucket.high) : values;
   const summary = format(texts, "panel_history_summary", {
     from: pts[0].v,
     to: pts.at(-1).v,
-    low: Math.min(...all),
-    high: Math.max(...all),
+    low: Math.min(...lows),
+    high: Math.max(...highs),
     moves: moves.filter((move) => move.kind !== "restart").length,
     restarts: restartMoves.length,
   });
   return {
-    empty: false, daily, width, height, left, right, top, bottom, path, area, band, yTicks: axis.ticks.map((v) => ({ v, y: y(v) })),
-    points, restarts, actions: actionMarks, xLabels, hint, summary,
+    empty: false, daily, hourly, width, height, left, right, top, bottom, path, buckets: bucketed,
+    yTicks: axis.ticks.map((v) => ({ v, y: y(v) })), points, restarts, actions: actionMarks, xLabels, hint, summary,
   };
-}
-
-// One aggregate per day slot: the value held at the start of the day (from the day before), every point of the day,
-// low, high and the end-of-day value. Days before the first point have no aggregate.
-function aggregate(pts, firstDay, slots, timeZone) {
-  const result = [];
-  let carried = null;
-  let index = 0;
-  const dated = pts.map((point) => ({ ...point, day: dayOf(point.t, timeZone) }));
-  // The point before the axis carries its value into the first slot.
-  while (index < dated.length && dated[index].day.n < firstDay) carried = dated[index++].v;
-  for (let slot = 0; slot < slots; slot += 1) {
-    const n = firstDay + slot;
-    const values = carried === null ? [] : [carried];
-    while (index < dated.length && dated[index].day.n === n) values.push(dated[index++].v);
-    if (values.length === 0) continue;
-    carried = values.at(-1);
-    result.push({
-      index: slot,
-      key: new Date(n * DAY).toISOString().slice(0, 10),
-      low: Math.min(...values),
-      high: Math.max(...values),
-      close: carried,
-    });
-  }
-  return result;
 }

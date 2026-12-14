@@ -83,6 +83,39 @@ Files changed: `custom_components/haghs/panel/frontend/view-menu.js` (new),
 `tests/js/panel-q4b-group-order.test.mjs`, `tests/js/panel-q4b-sort.test.mjs`,
 `tests/js/panel-q4c-install.test.mjs`, `tests/js/panel-q4c-pages.test.mjs`, `docs/panel.md`, `CHANGELOG.md`.
 
+### Panel: a calmer history with hourly and daily values
+
+Panel history only; the score, the sensor, every attribute and every deduction
+stay as they are, and the history store keeps its format `haghs-history/1`.
+The 24-hour view draws the points as recorded; the 7-day view draws one value
+per hour, the 30-day and year views one value per day in Home Assistant's time
+zone. A value is the time-weighted mean of the score in that hour or day, with
+one decimal; the point labels and the screen-reader summary give its lowest
+and highest score. The line has no fill below it and no band any more. The
+score axis runs from the lowest to the highest value shown, padded by 2 and
+rounded outwards to steps of 5, at least 10 points high; the 100 line is drawn
+only when the range reaches 100. In the moves list, at least three moves in a
+row with the same sources, each within 15 minutes of the next, become one entry
+"Integrations fluctuating, 24× between 00:29 and 00:44" with the score before
+the first and after the last; a point of the chart inside it jumps to that
+entry. Older histories are grouped the same way. The history now also waits
+for a move caused only by failed integrations (alone or with CPU, RAM or I/O),
+like a load move: it is recorded once it held for longer than 10 minutes (at
+most one hour away), so an integration that fails for a few minutes leaves no
+entry; the score showed it at the time. Any other source with it is recorded
+at once, and a difference after a restart is handled as before.
+Files changed: `custom_components/haghs/panel/history.py`,
+`custom_components/haghs/panel/frontend/history-chart.js`,
+`custom_components/haghs/panel/frontend/history-model.js`,
+`custom_components/haghs/panel/frontend/pages/history.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/js/panel-b4-history.test.mjs` (new), `tests/test_panel_history_b4.py` (new),
+`tests/js/panel-q5-history.test.mjs`, `tests/js/panel-q5-history-r1.test.mjs`,
+`tests/js/panel-q5-history-r2.test.mjs`, `tests/js/displays-history.test.mjs`,
+`tests/test_panel_q5_history.py`, `docs/panel.md`, `CHANGELOG.md`.
+
 ### Panel: the "try again" read is marked as not awaited
 
 The panel's "try again" button starts a new snapshot read without waiting for it;

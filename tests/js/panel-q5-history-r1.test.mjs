@@ -96,8 +96,8 @@ test("a day point counts its moves without the restarts, like the summary", asyn
   };
   const chart = chartView(history, 30, NOW, EN, { width: 700, timeZone: "UTC" });
   assert.deepEqual(chart.points.map((p) => p.label), [
-    "Dec 7: end of day 85 (low 85, high 90), moves: 1",
-    "Dec 9: end of day 85 (low 85, high 85), moves: 0",
+    "Dec 7: average 87.5 (low 85, high 90), moves: 1",
+    "Dec 9: average 85 (low 85, high 85), moves: 0",
   ]);
   assert.match(chart.summary, /moves: 1, restarts: 2\.$/);
 });
