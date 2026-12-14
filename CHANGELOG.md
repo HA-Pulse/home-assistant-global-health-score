@@ -17,10 +17,11 @@ place in Home Assistant; the other rows are folded under "N more improvements"
 and stay as before. The box "Everything above together" (its value is now the
 reachable line) and the section "Already earned" (the Config-Audit bonus shows
 in the pillar's rows and the database line) are gone, with their texts. A row
-or note with a list behind it links to its list page in the panel where there
-is one (the zombie row now opens the Zombies page and its own list too) and
-otherwise only opens its list; it no longer links into Home Assistant itself,
-the entries inside the list do. The updates list without counted updates says
+or note with a list behind it in the advisor card links to its list page in the
+panel where there is one (the zombie row now opens the Zombies page and its own
+list too) and otherwise only opens its list; it no longer links into Home
+Assistant itself, the entries inside the list do. The folded rows of "Best next
+step" keep their own links. The updates list without counted updates says
 "No counted updates pending.". On a desktop the score card and "Best next step"
 sit side by side, coverage and the advisor card full width below; on a phone
 the cards stay stacked in the same order.

@@ -7,8 +7,8 @@
 // recorder values. Q4c: the repairs and updates rows and the notes on dead devices and devices without entities lead to
 // their list pages (/haghs/repairs, /haghs/updates, /haghs/devices), drawn from the snapshot. b4 (U1, D2): the score
 // card adds "reachable: N"; "What helps most" becomes "Best next step" (the row with the largest gain and one button,
-// the other rows folded); every row with a list behind it pairs its list page (where there is one) with the expander
-// and never links into Home Assistant itself; the items inside the list keep their links.
+// the other rows folded); every advisor row with a list behind it pairs its list page (where there is one) with the
+// expander and never links into Home Assistant itself (the folded "Best next step" rows keep their own links).
 import { el, icon, svgEl } from "../dom.js";
 import { coverageModel, helpModel, reachableScore } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
@@ -271,7 +271,7 @@ function listNode(ctx, source, lists) {
 
 // The clickable part of an advisor row: a skipped Core version (C-2) opens the Core update entity's dialog, where the
 // skip shows and can be cleared; Q4c: zombies (b4), repairs, updates and the device notes open their list page, which
-// links on into Home Assistant. b4 D2: a row with a list behind it (`listed`) never links into Home Assistant itself
+// links on into Home Assistant. b4 D2: an advisor row with a list behind it (`listed`) never links into Home Assistant
 // (the items of its list do); anything else follows its own link (or is plain text).
 function advisorRowNode(ctx, row, className, note, listed = false) {
   const entityId = row.moreInfo ? skippedCoreEntity(ctx.snapshot) : null;
