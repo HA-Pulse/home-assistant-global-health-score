@@ -568,3 +568,30 @@ async def test_a_bulk_preview_uses_one_now_like_the_cycle(
             found = await preview(client, entry, "undo", [PAUSE])
     assert PAUSE not in cycle_list
     assert [(row["entity_id"], row["would_count"]) for row in found["eligible"]] == [(PAUSE, False)]
+
+
+async def test_the_excluded_page_uses_the_regular_grace_of_the_siblings(
+    hass: HomeAssistant, freezer
+) -> None:
+    """The ignored Pause button's only sibling turned unavailable 2 minutes ago: inside the regular grace it still
+    vouches, so the Excluded row says it would not count; 10 minutes ago it no longer does, and the row says it
+    would count. The button without a device would count both times."""
+    freezer.move_to(pf.FROZEN)
+    label = lr.async_get(hass).async_create("Ignore").label_id
+    coord = await _panel_instance(hass, label)
+    await pf.cycle(coord)
+    entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
+
+    def rows() -> dict[str, bool]:
+        return {
+            row["entity_id"]: row["would_count"]
+            for row in snapshot.exclusions(hass, entry, coord, None)["items"]
+            if row["kind"] == "label"
+        }
+
+    hass.states.async_set("sensor.litter_box_weight", STATE_UNAVAILABLE)
+    weight = hass.states.get("sensor.litter_box_weight")
+    weight.last_changed = dt_util.utcnow() - timedelta(minutes=2)
+    assert rows() == {PAUSE: False, "button.restart": True}
+    weight.last_changed = dt_util.utcnow() - timedelta(minutes=10)
+    assert rows() == {PAUSE: True, "button.restart": True}
