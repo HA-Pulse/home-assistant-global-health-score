@@ -53,12 +53,17 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryDisabler
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from ..const import BACKUP_STARTUP_GRACE_MINUTES, DEFAULT_BATTERY_GRACE_MINUTES, DOMAIN
-from . import HISTORY_STORE_KEY
+from . import (
+    HISTORY_MINOR_VERSION,
+    HISTORY_STORE_KEY,
+    HISTORY_VERSION,
+    HistoryStore,
+    async_remove_history_store,
+)
 from .actions import DATA_ACTION_LOGS, ActionLog
 from .api import async_entry_context
 
@@ -68,8 +73,6 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 HISTORY_FORMAT = "haghs-history/1"
-HISTORY_VERSION = 1
-HISTORY_MINOR_VERSION = 1
 HISTORY_DAYS = (7, 30, 365)
 MAX_MOVES = 500
 # Points are one per move plus one keep-alive a day: 500 + 366 bound them already; this only guards the store.
@@ -106,18 +109,6 @@ DATA_HISTORY: HassKey[dict[str, EntryHistory]] = HassKey(f"{DOMAIN}_panel_histor
 
 def history_key(entry_id: str) -> str:
     return HISTORY_STORE_KEY.format(entry_id=entry_id)
-
-
-class _HistoryStore(Store[dict[str, Any]]):
-    """The history file; a later format version converts the stored data here (migration through the version)."""
-
-    async def _async_migrate_func(
-        self, old_major_version: int, old_minor_version: int, old_data: dict[str, Any]
-    ) -> dict[str, Any]:
-        if old_major_version > HISTORY_VERSION:
-            # Written by a newer HAGHS (a downgrade): not readable here.
-            raise NotImplementedError(f"history version {old_major_version}")
-        return old_data  # minor versions only add fields
 
 
 @dataclass(frozen=True)
@@ -271,6 +262,8 @@ class _Runtime:
     first_cycle_at: datetime | None = None
     last_rev: int | None = None
     detach: CALLBACK_TYPE | None = None
+    # Recording failed and was logged as an error: repeats go to debug until a result is recorded again.
+    record_failing: bool = False
 
 
 class EntryHistory:
@@ -279,7 +272,7 @@ class EntryHistory:
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
         self._hass = hass
         self.entry_id = entry_id
-        self._store = _HistoryStore(
+        self._store = HistoryStore(
             hass, HISTORY_VERSION, history_key(entry_id), minor_version=HISTORY_MINOR_VERSION
         )
         self.points: list[dict[str, Any]] = []
@@ -355,9 +348,16 @@ class EntryHistory:
         await self._store.async_save(self._data())
 
     async def async_remove(self) -> None:
+        """The entry was deleted: its history goes, but never a file this version cannot read (written by a newer
+        HAGHS, no valid JSON, a read error): that one stays where it is, like the action log's, and the log names
+        it."""
         self.detach()
-        self.points, self.moves, self._baseline = [], [], {}
-        await self._store.async_remove()
+        async with self._load_lock:
+            # A history read in this run knows whether it could; one not read is checked by the removal itself
+            # (one warning, and a file that is no valid JSON is neither renamed nor reported as a repair).
+            read_only = self.read_only if self._loaded else None
+            self.points, self.moves, self._baseline = [], [], {}
+            await async_remove_history_store(self._hass, self._store, read_only=read_only)
 
     def _prune(self, now: datetime) -> None:
         cutoff = now - MAX_AGE
@@ -706,14 +706,25 @@ def _async_observe(
         # Only actions of the window can come again: the rest of the used ones is forgotten.
         runtime.used_actions &= {entry.get("id") for entry in window}
         actions = [entry for entry in window if entry.get("id") not in runtime.used_actions]
-        history.observe(cycle, settling_of(coord), excluded=excluded, actions=actions)
+        recorded = history.observe(cycle, settling_of(coord), excluded=excluded, actions=actions)
         if runtime.first_cycle_at is None:
             runtime.first_cycle_at = cycle.t
         runtime.previous_counted = cycle.counted
         # Still settling: keep what left the counted set, so the cycle that ends the settling can classify it.
         runtime.gone_while_settling = gone if runtime.restart_pending else frozenset()
+        # Only a recorded result ends a failing run (a cycle that records nothing, e.g. settling, does not).
+        if recorded:
+            runtime.record_failing = False
     except Exception:  # the history must never break the coordinator's listeners
-        _LOGGER.exception("HAGHS: The panel history could not record a result")
+        # The same failure every cycle: one error, then debug until a result is recorded again.
+        if runtime.record_failing:
+            _LOGGER.debug("HAGHS: The panel history could not record a result", exc_info=True)
+        else:
+            runtime.record_failing = True
+            _LOGGER.exception(
+                "HAGHS: The panel history could not record a result; until it records again, a repeat is logged"
+                " at debug level"
+            )
 
 
 async def async_follow(
@@ -746,7 +757,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry_id: str) -> None:
-    """A deleted entry takes its history with it."""
+    """A deleted entry takes its history with it (a file this version cannot read stays)."""
     history = hass.data.get(DATA_HISTORY, {}).pop(entry_id, None)
     await (history or EntryHistory(hass, entry_id)).async_remove()
 

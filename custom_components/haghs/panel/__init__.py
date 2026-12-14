@@ -20,15 +20,18 @@ import logging
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from homeassistant.components import frontend
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import UnsupportedStorageVersionError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
+from homeassistant.util.json import json_loads
 
 from ..const import CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR, DOMAIN
 from . import api
@@ -50,6 +53,26 @@ FRONTEND_DIR = Path(__file__).parent / "frontend"
 # The history's store key (`history.history_key`), here so a deleted entry's history goes without importing the
 # package module in the event loop.
 HISTORY_STORE_KEY = f"{DOMAIN}.history.{{entry_id}}"
+# The history's Store version (`history.py` imports it from here): the fallback removal reads the file with it.
+HISTORY_VERSION = 1
+HISTORY_MINOR_VERSION = 1
+
+
+class HistoryStore(Store[dict[str, Any]]):
+    """The history file, read alike by the history module and by the removal without it (`history.py` imports it).
+
+    Only a newer major version is not readable here (a downgrade); a later minor version of the same major only adds
+    fields, and an older version is converted here (migration through the version).
+    """
+
+    async def _async_migrate_func(
+        self, old_major_version: int, old_minor_version: int, old_data: dict[str, Any]
+    ) -> dict[str, Any]:
+        if old_major_version > self.version:
+            # Written by a newer HAGHS (a downgrade): not readable here. Home Assistant's Store refuses a newer major
+            # before the migration already (UnsupportedStorageVersionError); this only guards a Store without that.
+            raise NotImplementedError(f"history version {old_major_version}")
+        return old_data  # minor versions only add fields
 
 
 @dataclass
@@ -60,6 +83,9 @@ class _PanelState:
     watching_entries: bool = False  # listens for a HAGHS entry being disabled (once per process)
     commands_registered: bool = False  # the WebSocket commands (once per process)
     registered: bool = False  # the panel at /haghs is HAGHS's own
+    registration_warned: bool = (
+        False  # a failed registration was logged at warning level (once per process)
+    )
     version: str = ""
     icon: str = PANEL_ICON_FALLBACK  # the sidebar icon: the logo once the icon set is loaded
     # entry_id -> show the sidebar item, in setup order
@@ -68,6 +94,8 @@ class _PanelState:
 
 
 DATA_PANEL: HassKey[_PanelState] = HassKey(f"{DOMAIN}_panel")
+# The history store keys whose removal was reached (`async_remove_history_store`): the fallback never repeats it.
+DATA_HISTORY_REMOVAL_REACHED: HassKey[set[str]] = HassKey(f"{DOMAIN}_panel_history_removal_reached")
 
 
 def _files_hash(directory: Path) -> str:
@@ -188,7 +216,18 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     state.entries[entry.entry_id] = bool(
         options.get(CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR)
     )
-    _async_register(hass, state)
+    # A failing registration (e.g. another panel owns /haghs) leaves no page, but the packages (the history) run.
+    try:
+        _async_register(hass, state)
+    except Exception:
+        # One warning per process; every further setup or reload of an entry meets the same failure: debug.
+        _LOGGER.log(
+            logging.DEBUG if state.registration_warned else logging.WARNING,
+            "HAGHS panel: The panel could not be registered at /%s; the history keeps recording",
+            PANEL_URL_PATH,
+            exc_info=True,
+        )
+        state.registration_warned = True
     await _async_package_hooks(hass, "async_setup_entry", entry)
 
     @callback
@@ -229,13 +268,15 @@ def async_unload_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     _async_register(hass, state)
 
 
-async def _async_package_hooks(hass: HomeAssistant, hook: str, *args: object) -> None:
+async def _async_package_hooks(hass: HomeAssistant, hook: str, *args: object) -> set[str]:
     """Run an optional per-entry hook of every package module that is loaded (imported by the registration).
 
     Package modules may expose `async_setup_entry(hass, entry)` (after the entry joined the panel, on every setup
     and reload) and `async_remove_entry(hass, entry_id)` (the entry was deleted). Only modules already imported
     are asked (no import in the event loop); a failing hook is logged and never stops the entry or the others.
+    Returns the names of the modules whose hook ran without an error.
     """
+    done: set[str] = set()
     for name in api.PACKAGE_MODULES:
         module = sys.modules.get(f"{__package__}.{name}")
         function = getattr(module, hook, None) if module is not None else None
@@ -245,15 +286,107 @@ async def _async_package_hooks(hass: HomeAssistant, hook: str, *args: object) ->
             await function(hass, *args)
         except Exception:  # one package's data must not take the entry or the other packages along
             _LOGGER.exception("HAGHS panel: %s of package module %s failed", hook, name)
+        else:
+            done.add(name)
+    return done
 
 
 async def async_remove_entry_data(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """A deleted entry's panel data (its action log, and what the packages keep, e.g. the history) goes with it."""
-    await async_remove_action_log(hass, entry.entry_id)
-    await _async_package_hooks(hass, "async_remove_entry", entry.entry_id)
-    # The history module may never have been imported in this run (the entry's setup failed, or the panel did not
-    # register): its file goes anyway, like the action log's (a file already removed by the hook is no error).
-    await Store(hass, 1, HISTORY_STORE_KEY.format(entry_id=entry.entry_id)).async_remove()
+    """A deleted entry's panel data (its action log, and what the packages keep, e.g. the history) goes with it.
+
+    Each step on its own: one that fails is logged and never keeps the others' files.
+    """
+    try:
+        await async_remove_action_log(hass, entry.entry_id)
+    except Exception:  # a leftover action log must not keep the history file
+        _LOGGER.warning(
+            "HAGHS panel: The action log of the deleted entry could not be removed", exc_info=True
+        )
+    key = HISTORY_STORE_KEY.format(entry_id=entry.entry_id)
+    reached = hass.data.setdefault(DATA_HISTORY_REMOVAL_REACHED, set())
+    reached.discard(key)
+    # Each hook in its own try/except (`_async_package_hooks`).
+    done = await _async_package_hooks(hass, "async_remove_entry", entry.entry_id)
+    # The history module removed or kept its file, or its hook failed in that removal: never tried a second time.
+    finished = "history" in done or key in reached
+    reached.discard(key)
+    if finished:
+        return
+    # The history module was never imported in this run (the entry's setup failed) or its hook failed before the
+    # removal: its file goes anyway, unless this version cannot read it.
+    try:
+        await _async_remove_history_file(hass, entry.entry_id)
+    except Exception:  # never blocks the removal
+        _LOGGER.warning(
+            "HAGHS panel: The history of the deleted entry could not be removed", exc_info=True
+        )
+    finally:
+        reached.discard(key)
+
+
+async def _async_remove_history_file(hass: HomeAssistant, entry_id: str) -> None:
+    """Remove the history file without the history module (read as the history module reads it)."""
+    store = HistoryStore(
+        hass,
+        HISTORY_VERSION,
+        HISTORY_STORE_KEY.format(entry_id=entry_id),
+        minor_version=HISTORY_MINOR_VERSION,
+    )
+    await async_remove_history_store(hass, store)
+
+
+async def async_remove_history_store(
+    hass: HomeAssistant, store: HistoryStore, *, read_only: bool | None = None
+) -> None:
+    """Remove a deleted entry's history file, unless this version cannot read it (written by a newer HAGHS, no JSON
+    object, no valid JSON, a read error): that one stays, like the action log's, and one warning names it.
+
+    `read_only` is the history's own verdict when it read the file in this run; otherwise the file is checked here.
+    """
+    hass.data.setdefault(DATA_HISTORY_REMOVAL_REACHED, set()).add(store.key)
+    error: Exception | None = None
+    if read_only is None:
+        read_only, error = await _async_history_unreadable(hass, store)
+    if read_only:
+        _LOGGER.warning(
+            "HAGHS: The panel history of the deleted entry could not be read, so it is kept: %s",
+            store.path,
+            exc_info=error,
+        )
+        return
+    await store.async_remove()
+
+
+async def _async_history_unreadable(
+    hass: HomeAssistant, store: HistoryStore
+) -> tuple[bool, Exception | None]:
+    """Whether this version cannot read the history file, with the read error to log (none for a newer version or
+    damaged content, which need no traceback).
+
+    The raw file is parsed in the executor before the Store reads it: the Store renames a file that is no valid JSON
+    to `.corrupt.<time>` and raises a repair issue, which the removal of a deleted entry must never cause.
+    """
+    try:
+        if not await hass.async_add_executor_job(_json_parses, store.path):
+            return True, None
+        stored = await store.async_load()
+    except (NotImplementedError, UnsupportedStorageVersionError):  # written by a newer HAGHS
+        return True, None
+    except Exception as err:  # a read error
+        return True, err
+    return stored is not None and not isinstance(stored, dict), None
+
+
+def _json_parses(path: str) -> bool:
+    """Whether the file holds valid JSON, parsed as the Store parses it (a missing file has nothing to read)."""
+    try:
+        with open(path, "rb") as file:
+            json_loads(file.read())
+    except FileNotFoundError:
+        return True
+    except ValueError:  # no valid JSON (a JSON decode error is a ValueError)
+        return False
+    return True
 
 
 @callback
