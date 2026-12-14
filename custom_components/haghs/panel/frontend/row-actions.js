@@ -1,5 +1,6 @@
 // HAGHS panel: the reversible actions per row (P4, SPEC items 3 and 4). The zombie and Excluded pages ask
-// `zombieActions(item, ctx)` and `exclusionActions(row, ctx)` for their buttons (an empty array: no buttons). A click
+// `zombieActions(item, ctx)` (Ignore) and `exclusionActions(row, ctx)` for their buttons (an empty array: no buttons);
+// Disable runs through `runAction` from the zombie row's ⋯ menu. A click
 // asks Python for the preview (the command without `confirm`), shows it in the shared dialog and runs the command
 // with `confirm: true` only when the admin confirms. Python decides what is allowed: a button shows only while the
 // snapshot's `actions_enabled` says so, and the server checks the target again.
@@ -218,18 +219,13 @@ function button(ctx, label, action, params, doc) {
   return item;
 }
 
-// Ignore and Disable for one zombie of the snapshot (`zombies.items[]`).
+// The main action of one zombie of the snapshot (`zombies.items[]`): Ignore (b4, U2). Disable sits in the row's ⋯
+// menu (row-actions-irreversible.js, zombieMoreMenu), which opens the same Disable dialog through `runAction`.
 export function zombieActions(item, ctx, { doc = globalThis.document } = {}) {
   if (!item?.entity_id) return [];
   const t = textOf(ctx);
-  const nodes = [];
-  if (enabled(ctx, "ignore")) {
-    nodes.push(button(ctx, t("panel_action_ignore"), "ignore", { entity_id: item.entity_id }, doc));
-  }
-  if (enabled(ctx, "disable")) {
-    nodes.push(button(ctx, t("panel_action_disable"), "disable", { entity_id: item.entity_id }, doc));
-  }
-  return nodes;
+  if (!enabled(ctx, "ignore")) return [];
+  return [button(ctx, t("panel_action_ignore"), "ignore", { entity_id: item.entity_id }, doc)];
 }
 
 // The undo of one Excluded row (`exclusions.items[]`): only rows of exactly one entity (SPEC decision 3); labels on a

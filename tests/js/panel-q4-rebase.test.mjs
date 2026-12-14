@@ -32,7 +32,9 @@ function fakeHass() {
 async function excludedPage(ctx) {
   const { render } = await import("../../custom_components/haghs/panel/frontend/pages/excluded.js");
   const page = render(ctx);
-  return walk(page, (node) => node.tagName === "LI").map((item) => item.textContent.split("sensor.")[0]);
+  // b4 (U2): the row's name has its own node; the details and the entity ID follow it.
+  return walk(page, (node) => node.tagName === "LI")
+    .map((item) => walk(item, (node) => node.className === "name")[0].textContent);
 }
 
 test("a row whose integration has a title from get_translations but none from localize is found by that title", () =>

@@ -1,6 +1,7 @@
 // Excluded page (/haghs/excluded, SPEC item 4): what is disabled or ignored and why, read-only from the snapshot's
 // `exclusions`: filters by kind with their counts, one section per kind, per row its name, entity ID, where it was
-// set (label, pattern, helper, HAGHS or Home Assistant) and "would count as zombie". The Undo and Enable buttons of
+// set (label, pattern, helper, HAGHS or Home Assistant) and "would count as zombie", in the row layout of the Zombies
+// page (b4: name, device, entity ID small below, the one action on the right). The Undo and Enable buttons of
 // single entities come from P4's optional hook (`row-actions.js`, exclusionActions); what is not one entity's own
 // setting links to the place where it is changed (device, area, integration, the settings; SPEC §14 decision 3).
 // A search field (#290) narrows every row of the snapshot by name, entity ID, device or integration, together with
@@ -13,6 +14,7 @@ import { PAGE_SIZE, excludedView, settingsLink } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { integrationTitles } from "../integration-names.js";
 import { integrationNames, rowDomains, searchField } from "../list-filter.js";
+import { listRow } from "../list-pages.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import { selectable } from "../selection.js";
 import { available as settingsAvailable } from "./settings.js";
@@ -135,24 +137,19 @@ function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
   return nodes;
 }
 
+// One row (b4, U2, the layout of the Zombies rows): name, device for one entity's row ("No device" without one), where
+// it was set and "would count", the entity ID (or "n entities") small below, the undo on the right as before.
 function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
-  const node = el("div", "xrow");
-  node.dataset.kind = row.row.kind;
   const check = bulk && selectable("excluded", row.row);
+  const classes = ["xrow"];
+  let lead = null;
   if (bulk) {
     // Selection mode: a checkbox for one entity's own exclusion, its place kept for a link row.
-    node.classList.add("sel");
-    if (check && bulk.selection.ids.has(row.row.entity_id)) node.classList.add("on");
-    node.append(check ? bulk.rowCheck(row.row.entity_id, row.name) : bulk.spacer());
+    classes.push("sel");
+    if (check && bulk.selection.ids.has(row.row.entity_id)) classes.push("on");
+    lead = check ? bulk.rowCheck(row.row.entity_id, row.name) : bulk.spacer();
   }
-  const text = el("div", "txt");
-  text.append(document.createTextNode(row.name));
-  if (row.id && row.id !== row.name) text.append(el("span", "why", row.id));
-  const small = el("small");
-  small.append(document.createTextNode(row.origin));
-  if (row.wouldCount) small.append(el("span", "chip inline warn", row.wouldCount));
-  text.append(small);
-  node.append(text);
+  const device = row.row.entity_id ? row.row.device_name || ctx.t("panel_group_no_device") : null;
   let actions = [];
   if (row.undo.kind === "button" && bulk) {
     actions = []; // the row's own buttons hide while rows are selected
@@ -167,11 +164,16 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
     link.dataset.focusKey = `undo-${row.row.kind}-${row.undo.entityId}`;
     actions = [link];
   }
-  if (actions.length) {
-    const box = el("div", "acts");
-    box.append(...actions);
-    node.append(box);
-  }
+  const node = listRow(ctx, {
+    className: classes.join(" "),
+    name: row.name,
+    entityId: row.id,
+    details: [device, row.origin],
+    tags: [row.wouldCount ? el("span", "chip inline warn", row.wouldCount) : null],
+    lead,
+    actions,
+  });
+  node.dataset.kind = row.row.kind;
   const item = el("li");
   item.append(node);
   return item;

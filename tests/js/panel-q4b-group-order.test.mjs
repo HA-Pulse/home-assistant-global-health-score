@@ -21,16 +21,17 @@ const LABELS = ["Groups by size", "Groups by name"];
 
 
 // Eight zombies over four integrations, four devices (two named "Hallway" and "hallway") and two areas; in the
-// snapshot's name order, as Python sends them.
+// snapshot's name order, as Python sends them (each with its device's name, as Python sends it too).
+const D1 = { device_id: "d1", device_name: "Hallway" };
 const ITEMS = [
-  zombie("sensor.z1", "Alpha", "2026-12-05T08:00:00+00:00", { device_id: "d1", area_id: "kitchen" }),
-  zombie("sensor.z2", "Bravo", "2026-12-09T08:00:00+00:00", { device_id: "d1", area_id: "kitchen" }),
-  zombie("sensor.z3", "Charlie", "2026-12-01T08:00:00+00:00", { device_id: "d3", area_id: "bedroom" }),
-  zombie("sensor.m1", "Delta", "2026-12-03T08:00:00+00:00", { integration: "mqtt", device_id: "d2" }),
+  zombie("sensor.z1", "Alpha", "2026-12-05T08:00:00+00:00", { ...D1, area_id: "kitchen" }),
+  zombie("sensor.z2", "Bravo", "2026-12-09T08:00:00+00:00", { ...D1, area_id: "kitchen" }),
+  zombie("sensor.z3", "Charlie", "2026-12-01T08:00:00+00:00", { device_id: "d3", device_name: "attic", area_id: "bedroom" }),
+  zombie("sensor.m1", "Delta", "2026-12-03T08:00:00+00:00", { integration: "mqtt", device_id: "d2", device_name: "hallway" }),
   zombie("sensor.m2", "Echo", "2026-12-07T08:00:00+00:00", { integration: "mqtt" }),
-  zombie("sensor.h1", "Foxtrot", "2026-12-02T08:00:00+00:00", { integration: "hue", device_id: "d1", area_id: "kitchen" }),
-  zombie("sensor.h2", "Golf", "2026-12-08T08:00:00+00:00", { integration: "hue", device_id: "d1" }),
-  zombie("sensor.n1", "Hotel", null, { integration: null, device_id: "d1" }),
+  zombie("sensor.h1", "Foxtrot", "2026-12-02T08:00:00+00:00", { integration: "hue", ...D1, area_id: "kitchen" }),
+  zombie("sensor.h2", "Golf", "2026-12-08T08:00:00+00:00", { integration: "hue", ...D1 }),
+  zombie("sensor.n1", "Hotel", null, { integration: null, ...D1 }),
 ];
 // The groups as Python sends them: by count, then the name (None last among equals).
 const GROUPS = {
@@ -60,7 +61,14 @@ function pressed(page) {
   return control.children.filter((node) => node.getAttribute("aria-pressed") === "true").map((node) => node.textContent);
 }
 
-const headings = (page) => byClass(page, "ghead").map((node) => byTag(node, "b")[0].textContent);
+// The groups in the order the page shows them (b4, U2): a group's header, or for a group of one its plain row, which
+// names the group (by integration or area) or shows it as the row's device (by device).
+const headings = (page) => byClass(page, "group").map((box) => {
+  const head = byClass(box, "ghead")[0];
+  if (head) return byTag(head, "b")[0].textContent;
+  const named = byClass(box, "grp")[0];
+  return named ? named.textContent : byClass(box, "meta")[0].children[0].textContent;
+});
 const allOpen = (mode, keys) => Object.fromEntries(keys.map((key) => [`${mode}:${key ?? ""}`, true]));
 
 test("integration groups by name: the name shown, case-insensitive; by size stays as today; matching follows", () => {
@@ -85,9 +93,9 @@ test("integration groups by name: the name shown, case-insensitive; by size stay
     [["sensor.m2", "sensor.m1"], ["sensor.n1"], ["sensor.h2", "sensor.h1"], ["sensor.z2", "sensor.z1", "sensor.z3"]]);
   assert.deepEqual(sorted.matching.map((item) => item.entity_id),
     ["sensor.m2", "sensor.m1", "sensor.n1", "sensor.h2", "sensor.h1", "sensor.z2", "sensor.z1", "sensor.z3"]);
-  // Without a search the first group shown is the open one.
+  // Without a search the first group shown is the open one; a group of one (No integration) is always shown (b4).
   const closed = zombieView(snapshot, EN, { mode: "integration", titles: TITLES, groupOrder: "name" });
-  assert.deepEqual(closed.groups.map((item) => item.open), [true, false, false, false]);
+  assert.deepEqual(closed.groups.map((item) => item.open), [true, true, false, false]);
 });
 
 test("device and area groups by name: case-insensitive, equal names by key, the group without a key by its name", () => {
@@ -125,7 +133,9 @@ test("the group order control: labelled, two choices, by size by default; a clic
   assert.equal(EN.panel_group_order_by, "Group order");
   assert.deepEqual(control.children.map((node) => node.textContent), LABELS);
   assert.deepEqual(control.children.map((node) => node.type), ["button", "button"]);
-  assert.ok(control.parent.classList.contains("filters"));
+  // b4 (U2): in the View menu next to the search.
+  assert.ok(control.parent.classList.contains("view-group"));
+  assert.ok(control.parent.parent.classList.contains("view-panel"));
   assert.deepEqual(pressed(first.page), ["Groups by size"]);
   assert.deepEqual(headings(first.page), ["Hallway", "attic", "hallway", "No device"]);
   await byFocus(first.page, "group-order-name").click();
@@ -168,8 +178,9 @@ test("both choices are read on a fresh visit, each from its own key", async () =
   assert.deepEqual(storage.calls.filter((call) => call[1] === KEY), [["get", KEY]]);
   // The page has no HA integration titles here: the groups are headed by their domains.
   assert.deepEqual(headings(page), ["hue", "mqtt", "No integration", "zha"]);
-  // The first group (open) lists its zombies oldest first.
-  assert.deepEqual(byClass(page, "zrow").map((node) => node.dataset.entityId), ["sensor.h1", "sensor.h2"]);
+  // The first group (open) lists its zombies oldest first (b4: the group of one below it is a plain row of its own).
+  assert.deepEqual(byClass(byClass(page, "group")[0], "zrow").map((node) => node.dataset.entityId),
+    ["sensor.h1", "sensor.h2"]);
 });
 
 test("storage errors and malformed values fall back to by size without breaking the page", async () => {

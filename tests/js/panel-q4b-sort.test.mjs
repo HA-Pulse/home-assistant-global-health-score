@@ -143,7 +143,9 @@ test("the sort control: a labelled group of three, Name A to Z pressed by defaul
   assert.deepEqual(control.children.map((node) => node.textContent), LABELS);
   assert.deepEqual(control.children.map((node) => node.type), ["button", "button", "button"]);
   assert.deepEqual(pressed(first.page), ["Name A to Z"]);
-  assert.ok(control.parent.classList.contains("filters"), "next to the grouping and the search");
+  // b4 (U2): in the View menu, next to the grouping and the group order.
+  assert.ok(control.parent.classList.contains("view-group"), "in a labelled row of the View menu");
+  assert.ok(control.parent.parent.classList.contains("view-panel"), "inside the View menu");
   assert.deepEqual(rowIds(first.page), FLAT.map((item) => item.entity_id));
   await byFocus(first.page, "sort-newest").click();
   assert.equal(first.ctx.redraw.mock.callCount(), 1);

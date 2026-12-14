@@ -1,0 +1,260 @@
+// node --test: b4 (U2) the rows of the lists. A group of one entry is a plain row (no header, nothing to open) with
+// its gain chip; every row shows its name, its device ("No device" without one), since when (relative, the exact
+// time as tooltip; left out where the list has no time), the entity ID small below, one main action (zombies:
+// Ignore; Excluded: Undo or Enable; updates: Install… where offered, else the HA link; repairs and devices: the HA
+// link) and everything else in a ⋯ menu (zombies: Disable, Delete…, Open in Home Assistant; updates next to
+// Install…: Open in Home Assistant). The same layout on Zombies, Excluded, repairs, updates and devices.
+import assert from "node:assert/strict";
+import { mock, test } from "node:test";
+
+import * as displays from "../../custom_components/haghs/panel/frontend/displays.js";
+import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
+import { ICONS } from "../../custom_components/haghs/panel/frontend/dom.js";
+import { render as renderDevices } from "../../custom_components/haghs/panel/frontend/pages/devices.js";
+import { render as renderExcluded } from "../../custom_components/haghs/panel/frontend/pages/excluded.js";
+import { render as renderRepairs } from "../../custom_components/haghs/panel/frontend/pages/repairs.js";
+import { render as renderUpdates } from "../../custom_components/haghs/panel/frontend/pages/updates.js";
+import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
+import * as P4 from "../../custom_components/haghs/panel/frontend/row-actions.js";
+import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
+import { resetRowHooks, rowHooks } from "../../custom_components/haghs/panel/frontend/row-hooks.js";
+import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
+import { settle } from "./actions-support.mjs";
+import { group, zombie } from "./panel-q4b-fixtures.mjs";
+import { listCtx, loadP7, q4cSnapshot, update } from "./panel-q4c-fixtures.mjs";
+import { withDocument, zombie as q2Zombie } from "./panel-q2-fixtures.mjs";
+import { byClass, byFocus, byTag, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
+
+const DAY = 86_400_000;
+
+// P4 and P7 as the row hooks, as the shell loads them.
+async function loadHooks() {
+  resetRowHooks();
+  rowHooks(null, { reversible: async () => P4, irreversible: async () => P7 });
+  await settle();
+}
+
+function zombieSnapshot(items, groups, enabled = {}) {
+  const value = snapshotOf("snapshot-sample", { bulk: false, ...enabled });
+  value.zombies = { total: items.length, denominator: 100, items, groups: { device: [], area: [], ...groups } };
+  return value;
+}
+
+const textOf = (node, name) => byClass(node, name)[0]?.textContent ?? null;
+
+test("relative since: the largest unit that fits, in the user's language; now, missing and broken times", () => {
+  const { relativeTime } = displays;
+  assert.equal(typeof relativeTime, "function");
+  const now = Date.parse("2026-12-14T10:00:00Z");
+  const ago = (ms, locale = "en") => relativeTime(new Date(now - ms).toISOString(), locale, now);
+  assert.equal(ago(30_000), "now");
+  assert.equal(ago(5 * 60_000), "5 minutes ago");
+  assert.equal(ago(2 * 3_600_000), "2 hours ago");
+  assert.equal(ago(DAY), "yesterday");
+  assert.equal(ago(3 * DAY), "3 days ago");
+  assert.equal(ago(45 * DAY), "last month");
+  assert.equal(ago(400 * DAY), "last year");
+  assert.equal(ago(3 * DAY, "de"), "vor 3 Tagen");
+  assert.equal(ago(3 * DAY, "not a locale!"), "3 days ago");
+  assert.equal(ago(-DAY), "now", "a time ahead of the clock reads as now");
+  assert.equal(relativeTime(null, "en", now), null);
+  assert.equal(relativeTime("not a time", "en", now), null);
+});
+
+test("a group of one is a plain row: no header, nothing to open, its gain chip and group name on the row", async () => {
+  await loadHooks();
+  const items = [
+    zombie("sensor.z1", "Alpha", null, { device_id: "d1", device_name: "Hall" }),
+    zombie("sensor.z2", "Bravo", null, { device_id: "d1", device_name: "Hall" }),
+    zombie("sensor.h1", "Charlie", null, { integration: "hue", device_id: "d2", device_name: "Garage" }),
+  ];
+  const hue = { ...group("hue", 1), gain: 0, blocked_by: "deduction_cap" };
+  const snapshot = zombieSnapshot(items, {
+    integration: [group("zha", 2), hue], device: [group("d1", 2, "Hall"), group("d2", 1, "Garage")],
+  });
+  await withDom(async () => {
+    const page = renderZombies(pageCtx(snapshot, {}));
+    const boxes = byClass(page, "group");
+    assert.equal(boxes.length, 2);
+    assert.equal(byClass(boxes[0], "ghead").length, 1, "the group of two keeps its header");
+    const [single] = byClass(page, "single");
+    assert.equal(single, boxes[1]);
+    assert.equal(byClass(single, "ghead").length, 0);
+    const rows = byClass(single, "zrow");
+    assert.deepEqual(rows.map((node) => node.dataset.entityId), ["sensor.h1"]);
+    // On the row: the group's name (the integration, which the row does not show otherwise), why it gains nothing and
+    // its chip.
+    assert.equal(textOf(rows[0], "grp"), "hue");
+    assert.equal(textOf(rows[0], "why-zero"), format(EN, "panel_blocked_deduction_cap"));
+    assert.equal(byClass(rows[0], "gain")[0].className, "gain zero");
+    assert.equal(textOf(rows[0], "gain"), "+0");
+    // By device the row shows its device already: no group name twice.
+    const byDevice = renderZombies(pageCtx(snapshot, { mode: "device" }));
+    const [deviceRow] = byClass(byClass(byDevice, "single")[0], "zrow");
+    assert.equal(byClass(deviceRow, "grp").length, 0);
+    assert.equal(textOf(deviceRow, "gain"), "+1");
+  });
+  resetRowHooks();
+});
+
+test("a zombie row: name, device, why, since (relative, exact as tooltip), entity ID; Ignore and ⋯ only", async () => {
+  await loadHooks();
+  const since = new Date(Date.now() - 3 * DAY - 60_000).toISOString();
+  const items = [
+    zombie("binary_sensor.kitchen_motion", "Kitchen motion", since,
+      { device_id: "d1", device_name: "Kitchen sensor", removable: true }),
+    zombie("switch.plug", "Plug", null),
+  ];
+  const snapshot = zombieSnapshot(items, { integration: [group("zha", 2)] }, { ignore: true, disable: true });
+  await withDom(async () => {
+    const page = renderZombies(pageCtx(snapshot, {}));
+    const [kitchen, plug] = byClass(page, "zrow");
+    assert.equal(textOf(kitchen, "name"), "Kitchen motion");
+    assert.equal(textOf(kitchen, "eid"), "binary_sensor.kitchen_motion");
+    assert.equal(textOf(kitchen, "meta"), `Kitchen sensor · ${EN.panel_reason_unavailable} · 3 days ago${EN.panel_chip_removable}`);
+    const exact = format(EN, "panel_zombie_since", { date: displays.shortDate(since, "en", "UTC") });
+    assert.equal(byClass(kitchen, "since")[0].title, exact);
+    // Without a device: "No device"; without a since time the time is left out.
+    assert.equal(textOf(plug, "meta"), `${EN.panel_group_no_device} · ${EN.panel_reason_unavailable}`);
+    assert.equal(byClass(plug, "since").length, 0);
+    // One main action and the ⋯ menu; no Disable or More button on the row itself.
+    const acts = byClass(kitchen, "acts")[0];
+    assert.equal(acts.children.length, 2);
+    const [ignore, more] = acts.children;
+    assert.equal(ignore.textContent, EN.panel_action_ignore);
+    assert.equal(more.className, "hg-irr-more");
+    const dots = byTag(more, "button")[0];
+    assert.equal(dots.textContent, "");
+    assert.equal(dots.getAttribute("aria-label"), EN.panel_action_more);
+    assert.equal(dots.getAttribute("aria-haspopup"), "menu");
+    assert.equal(byTag(byTag(dots, "svg")[0], "path")[0].getAttribute("d"), ICONS.dots);
+    const labels = byTag(page, "button").map((node) => node.textContent);
+    assert.ok(!labels.includes(EN.panel_action_disable));
+    assert.ok(!labels.some((label) => label.startsWith(EN.panel_action_more)));
+  });
+  resetRowHooks();
+});
+
+test("the zombie ⋯ menu: Disable, Delete…, Open in Home Assistant; keyboard opens into it, Escape closes it", async () => {
+  await withDocument({}, async (doc) => {
+    const ctx = { t: (key, values) => format(EN, key, values), snapshot: { actions_enabled: { delete_entity: true } } };
+    const item = q2Zombie({ device_id: null });
+    const [wrap] = P7.zombieMoreMenu(item, ctx);
+    const dots = byTag(wrap, "button")[0];
+    dots.focus = mock.fn();
+    await dots.click();
+    assert.equal(dots.getAttribute("aria-expanded"), "true");
+    const entries = byTag(wrap, "button").filter((node) => node.getAttribute("role") === "menuitem");
+    assert.deepEqual(entries.map((node) => node.textContent),
+      [EN.panel_action_disable, EN.panel_action_delete_entity, EN.panel_fix_open]);
+    assert.equal(entries[2].className, "", "Open in Home Assistant is no destructive entry");
+    let stopped = 0;
+    await wrap.dispatch("keydown", { key: "Escape", stopPropagation: () => { stopped += 1; } });
+    assert.equal(byClass(wrap, "hg-irr-menu").length, 0);
+    assert.equal(dots.getAttribute("aria-expanded"), "false");
+    assert.equal(dots.focus.mock.callCount(), 1, "the focus goes back to ⋯");
+    assert.equal(stopped, 1);
+    // Open in Home Assistant opens the entity's own dialog there.
+    await dots.click();
+    const open = byTag(wrap, "button").find((node) => node.textContent === EN.panel_fix_open);
+    await open.click();
+    assert.deepEqual(doc.events.map((event) => [event.type, event.detail]),
+      [["hass-more-info", { entityId: item.entity_id }]]);
+    assert.equal(byClass(wrap, "hg-irr-menu").length, 0);
+  });
+});
+
+test("Excluded rows: name, device, where it was set, entity ID below; Undo as the one action, no ⋯", async () => {
+  await loadHooks();
+  const row = (entityId, fields) => ({
+    kind: "label", via: "entity", entity_id: entityId, entity_ids: [entityId], name: "Freezer", label_id: "ignore",
+    label_name: "Ignore", pattern: null, helper: null, target_id: null, would_count: true, set_by: "home_assistant",
+    undo: { kind: "remove_label", label_id: "ignore" }, device_name: "Freezer plug", integration: "zha", ...fields,
+  });
+  const items = [row("sensor.freezer", {}), row("sensor.lost", { name: "Lost", device_name: null, would_count: false })];
+  const snapshot = { actions_enabled: { unignore: true }, exclusions: { counts: { label: 2 }, items, truncated: false } };
+  await withDom(async () => {
+    const page = renderExcluded(pageCtx(snapshot, {}));
+    const [freezer, lost] = byClass(page, "xrow");
+    assert.equal(textOf(freezer, "name"), "Freezer");
+    assert.equal(textOf(freezer, "eid"), "sensor.freezer");
+    assert.equal(textOf(freezer, "meta"),
+      "Freezer plug · label Ignore on the entity · in Home Assistant" + EN.panel_chip_would_count);
+    assert.equal(textOf(lost, "meta"), `${EN.panel_group_no_device} · label Ignore on the entity · in Home Assistant`);
+    const acts = byClass(freezer, "acts")[0];
+    assert.deepEqual(acts.children.map((node) => node.textContent), [EN.panel_action_undo]);
+    assert.equal(byClass(page, "dots").length + byClass(page, "hg-irr-more").length, 0);
+  });
+  resetRowHooks();
+});
+
+test("repairs and devices: name and details, Open in Home Assistant as the one action", async () => {
+  await withDom(async () => {
+    const repairs = renderRepairs(listCtx(q4cSnapshot()));
+    const [first] = byClass(repairs, "lrow");
+    assert.equal(textOf(first, "name"), "hue: bridge_offline");
+    assert.equal(textOf(first, "meta"), "hue · Critical");
+    assert.equal(byClass(first, "eid").length, 0, "a repair has no entity ID");
+    const [link] = byClass(first, "acts")[0].children;
+    assert.deepEqual([link.tagName, link.textContent, link.href, link.dataset.focusKey],
+      ["A", EN.panel_fix_open, "/config/repairs", "item-hue/bridge_offline"]);
+    const devices = renderDevices(listCtx(q4cSnapshot()));
+    const [plug, lamp] = byClass(devices, "lrow");
+    assert.equal(textOf(plug, "name"), "Smart Plug");
+    assert.equal(textOf(plug, "meta"), "Kitchen");
+    assert.equal(byClass(lamp, "meta").length, 0, "no area: no detail line");
+    assert.deepEqual(byClass(plug, "acts")[0].children.map((node) => [node.textContent, node.href]),
+      [[EN.panel_fix_open, "/config/devices/device/dev_plug"]]);
+  });
+});
+
+test("updates: entity ID below the name; Install… with ⋯ (Open in Home Assistant), else the HA link alone", async () => {
+  await loadP7();
+  await withDom(async (doc) => {
+    const two = q4cSnapshot({ updates: [update("update.a"), update("update.b", { installable: false }), update("update.c")] });
+    const page = renderUpdates(listCtx(two));
+    const [a, b] = byClass(page, "lrow");
+    assert.equal(textOf(a, "name"), "a");
+    assert.equal(textOf(a, "eid"), "update.a");
+    assert.equal(textOf(a, "meta"), "1.0 → 1.1");
+    const [install, menu] = byClass(a, "acts")[0].children;
+    assert.equal(install.textContent, EN.panel_action_install);
+    assert.equal(menu.className, "row-menu");
+    const dots = byFocus(menu, "more-update.a");
+    assert.equal(dots.getAttribute("aria-label"), EN.panel_action_more);
+    assert.equal(dots.getAttribute("aria-haspopup"), "menu");
+    assert.equal(dots.getAttribute("aria-expanded"), "false");
+    const list = byClass(menu, "row-menu-list")[0];
+    assert.equal(list.hidden, true);
+    assert.equal(list.getAttribute("role"), "menu");
+    await dots.click();
+    assert.equal(list.hidden, false);
+    assert.equal(dots.getAttribute("aria-expanded"), "true");
+    const [entry] = list.children;
+    assert.deepEqual([entry.textContent, entry.getAttribute("role"), entry.href],
+      [EN.panel_fix_open, "menuitem", "update.a"]);
+    assert.equal(doc.focused, entry, "the keyboard goes on in the menu");
+    await menu.dispatch("keydown", { key: "Escape", stopPropagation: () => {} });
+    assert.equal(list.hidden, true);
+    assert.equal(dots.getAttribute("aria-expanded"), "false");
+    assert.equal(doc.focused, dots);
+    // Not installable: the HA link is the one action, no ⋯.
+    assert.deepEqual(byClass(b, "acts")[0].children.map((node) => [node.tagName, node.textContent]),
+      [["A", EN.panel_fix_open]]);
+    assert.equal(byClass(b, "row-menu").length, 0);
+  });
+});
+
+test("the row layout: name, details and entity ID in columns on wide screens, one under the other on phones", () => {
+  const rule = (css, selector) => {
+    const start = css.indexOf(`${selector} {`);
+    assert.ok(start >= 0, `rule ${selector} exists`);
+    return css.slice(start, css.indexOf("}", start) + 1).replace(/\s+/g, " ");
+  };
+  assert.match(rule(DISPLAY_STYLES, ".txt.item"), /grid-template-areas: "nm meta" "eid meta";/);
+  assert.match(rule(DISPLAY_STYLES, ":host(.narrow) .txt.item"), /grid-template-areas: "nm" "meta" "eid";/);
+  const phone = DISPLAY_STYLES.slice(DISPLAY_STYLES.indexOf("@media (max-width: 480px) {"));
+  assert.match(rule(phone, ".txt.item"), /grid-template-areas: "nm" "meta" "eid";/);
+  assert.match(rule(DISPLAY_STYLES, ".group.single .zrow"), /padding-left: 20px;/);
+});

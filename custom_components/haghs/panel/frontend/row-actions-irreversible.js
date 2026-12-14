@@ -1,6 +1,6 @@
 // HAGHS panel, package P7: the irreversible actions (SPEC items 11 to 13). The pages call these hooks through a
-// dynamic import (a missing module means no buttons): `zombieMoreMenu(item, ctx)` for a zombie row ("More": Delete
-// entity / Delete device where Home Assistant allows it; Disable only while the row has no Disable button),
+// dynamic import (a missing module means no buttons): `zombieMoreMenu(item, ctx)` for a zombie row (the ⋯ menu, b4:
+// Disable, Delete entity / Delete device where Home Assistant allows it, Open in Home Assistant),
 // `updateActions(update, ctx)` for a pending update ("Install…"), `backupActions(backup, ctx)` for the backup row
 // ("Back up now"). Each returns an
 // array of DOM nodes (empty when there is nothing to offer). `resultNode(ctx, record)` draws an action-log entry
@@ -11,7 +11,7 @@
 // offers) and sends back what it showed; the server checks everything again. The dialogs live in their own shadow
 // root on document.body, so a redraw of the page never closes one. Until P4's shared dialog component is merged this
 // module has its own minimal dialog.
-import { el } from "./dom.js";
+import { el, icon } from "./dom.js";
 import { EN } from "./texts.js";
 import { format } from "./view-model.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
@@ -85,11 +85,10 @@ export function menuPlacement(anchor, menu, viewport, { gap = 4, margin = 8 } = 
   return { up, top, left, maxHeight: room };
 }
 
-// What the "More" menu lists: the deletes, and Disable only while the zombie row has no Disable button of its own
-// (P4's zombieActions draws one exactly when the snapshot turns `disable` on), so Disable shows once (S4).
+// What the ⋯ menu of a zombie row lists (b4, U2): Disable (the row's one button is Ignore), the deletes, and Open in
+// Home Assistant (the entity's dialog there).
 export function moreEntries(item, snapshot) {
-  const rowDisables = enabled(snapshot, "disable");
-  return menuEntries(item, snapshot).filter((entry) => entry.key !== "disable" || !rowDisables);
+  return [...menuEntries(item, snapshot), { key: "open", enabled: true }];
 }
 
 export function offersInstall(update, snapshot) {
@@ -256,8 +255,11 @@ const MENU_STYLES = `
 .hg-irr-act > button { font: inherit; font-size: 14px; border-radius: 999px; padding: 6px 16px; cursor: pointer;
   border: 1px solid var(--divider-color, rgba(0,0,0,.2)); background: transparent; color: var(--primary-text-color, #212121); }
 .hg-irr-act > button:hover, .hg-irr-act > button:focus-visible { background: var(--secondary-background-color, #f3f4f5); }
-.hg-irr-more > button { font: inherit; border: 0; background: none; color: var(--primary-color, #047857); cursor: pointer;
-  padding: 6px 8px; border-radius: 999px; }
+.hg-irr-more > button { font: inherit; border: 0; background: none; color: var(--secondary-text-color, #5f6368);
+  cursor: pointer; width: 32px; height: 32px; padding: 4px; border-radius: 50%; display: inline-grid; place-items: center; }
+.hg-irr-more > button svg { width: 20px; height: 20px; }
+.hg-irr-more > button:hover, .hg-irr-more > button:focus-visible { background: var(--secondary-background-color, #f3f4f5);
+  outline: none; }
 .hg-irr-menu { position: absolute; right: 0; top: 100%; z-index: 5; min-width: 240px; max-width: min(320px, calc(100vw - 16px));
   padding: 6px 0; overflow-y: auto;
   background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); border-radius: 12px;
@@ -397,10 +399,14 @@ export async function disableRefused(item, ctx, acts, answer, anchor) {
 }
 
 function openEntitySettings(item, anchor) {
+  return openMoreInfo(item, anchor, "settings");
+}
+
+// Home Assistant's dialog of the entity (`view` "settings": its settings), from the button or HA's root element.
+function openMoreInfo(item, anchor, view = null) {
   const target = anchor?.isConnected ? anchor : document.querySelector("home-assistant");
-  target?.dispatchEvent(new CustomEvent("hass-more-info", {
-    bubbles: true, composed: true, detail: { entityId: item.entity_id, view: "settings" },
-  }));
+  const detail = view ? { entityId: item.entity_id, view } : { entityId: item.entity_id };
+  target?.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail }));
   return undefined;
 }
 
@@ -523,16 +529,27 @@ export async function openDeleteDialog(item, ctx, kind, anchor) {
   return handle;
 }
 
+// The ⋯ button of a zombie row (b4, U2) and its menu; Escape closes it and gives the focus back to the button.
 export function zombieMoreMenu(item, ctx) {
+  if (!item?.entity_id) return [];
   const entries = moreEntries(item, ctx.snapshot);
-  if (entries.length === 0) return []; // nothing to delete or explain: no "More"
   const wrap = el("span", "hg-irr-more");
   const style = document.createElement("style");
   style.textContent = MENU_STYLES;
-  const more = button(`${tr(ctx, "panel_action_more")} ▾`, null, () => toggle());
+  const more = button("", null, () => toggle());
+  more.append(icon("dots"));
+  more.dataset.focusKey = `more-${item.entity_id}`;
+  more.setAttribute("aria-label", tr(ctx, "panel_action_more"));
+  more.title = tr(ctx, "panel_action_more");
   more.setAttribute("aria-haspopup", "menu");
   more.setAttribute("aria-expanded", "false");
   wrap.append(style, more);
+  wrap.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !menu) return;
+    event.stopPropagation?.();
+    close();
+    more.focus?.();
+  });
   let menu = null;
   const outside = (event) => {
     if (!event.composedPath().includes(wrap)) close();
@@ -576,9 +593,12 @@ export function zombieMoreMenu(item, ctx) {
     menu.setAttribute("role", "menu");
     for (const entry of entries) {
       const disable = entry.key === "disable";
-      const node = button(tr(ctx, `panel_action_${entry.key}`), disable ? null : "danger", () => {
+      const open = entry.key === "open";
+      const label = open ? "panel_fix_open" : `panel_action_${entry.key}`;
+      const node = button(tr(ctx, label), disable || open ? null : "danger", () => {
         close();
         if (disable) void openDisable(item, ctx, more);
+        else if (open) openMoreInfo(item, more);
         else void openDeleteDialog(item, ctx, entry.key, more);
       });
       node.setAttribute("role", "menuitem");
@@ -594,6 +614,7 @@ export function zombieMoreMenu(item, ctx) {
     roots = scrollRoots(more);
     for (const root of roots) root.addEventListener?.("scroll", moved, { capture: true, passive: true });
     watch(typeof more.getBoundingClientRect === "function" ? more.getBoundingClientRect() : null);
+    [...menu.children].find((node) => !node.disabled)?.focus?.(); // the keyboard goes on in the menu
   }
   return [wrap];
 }

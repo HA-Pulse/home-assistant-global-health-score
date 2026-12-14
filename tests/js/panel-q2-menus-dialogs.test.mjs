@@ -22,38 +22,43 @@ const menuTexts = (doc) => byTag(doc.body, "BUTTON").map((node) => node.textCont
 
 // --- S4 -----------------------------------------------------------------------------------------------------------
 
-test("S4: the More menu lists the deletes only; Disable stays the zombie row's own button", async () => {
+test("S4 (b4): the ⋯ menu lists Disable first, then the deletes, then Open in Home Assistant", async () => {
   await withDocument(async () => {
     const ctx = context({});
     const [wrap] = P7.zombieMoreMenu(zombie(), ctx);
     const more = byTag(wrap, "BUTTON")[0];
     await more.click();
     const items = all(wrap, (node) => node.attributes?.role === "menuitem").map((node) => node.textContent);
-    assert.deepEqual(items, [EN.panel_action_delete_entity, EN.panel_action_delete_device]);
-    assert.ok(!items.includes(EN.panel_action_disable));
+    assert.deepEqual(items, [EN.panel_action_disable, EN.panel_action_delete_entity, EN.panel_action_delete_device,
+      EN.panel_fix_open]);
   });
 });
 
-test("S4: a zombie with nothing to delete or explain gets no More button at all", async () => {
+test("S4 (b4): a zombie with nothing to delete still gets ⋯ with Disable and Open in Home Assistant", async () => {
   await withDocument(async () => {
     const ctx = context({});
     const nothing = zombie({ removable: false, removable_reason: "reason_unknown", device_id: null });
-    assert.deepEqual(P7.zombieMoreMenu(nothing, ctx), []);
+    const [plain] = P7.zombieMoreMenu(nothing, ctx);
+    await byTag(plain, "BUTTON")[0].click();
+    assert.deepEqual(all(plain, (node) => node.attributes?.role === "menuitem").map((node) => node.textContent),
+      [EN.panel_action_disable, EN.panel_fix_open]);
     // A delete HA does not allow still shows, greyed out with its reason.
     const [wrap] = P7.zombieMoreMenu(zombie({ removable: false, removable_reason: "still_provided", device_id: null }),
       ctx);
     await byTag(wrap, "BUTTON")[0].click();
     const items = all(wrap, (node) => node.attributes?.role === "menuitem");
-    assert.equal(items.length, 1);
-    assert.equal(items[0].disabled, true);
-    assert.ok(items[0].textContent.startsWith(EN.panel_action_delete_entity));
+    assert.equal(items.length, 3);
+    assert.deepEqual(items.map((node) => node.disabled), [false, true, false]);
+    assert.ok(items[1].textContent.startsWith(EN.panel_action_delete_entity));
+    // Without an entity there is nothing to act on: no ⋯.
+    assert.deepEqual(P7.zombieMoreMenu({}, ctx), []);
   });
 });
 
-test("S4: moreEntries is menuEntries without Disable", () => {
+test("S4 (b4): moreEntries is menuEntries and Open in Home Assistant", () => {
   for (const item of [zombie(), zombie({ device_id: null }), zombie({ removable: false, removable_reason: "still_provided" })]) {
     const snapshot = { actions_enabled: ON };
-    assert.deepEqual(P7.moreEntries(item, snapshot), P7.menuEntries(item, snapshot).filter((entry) => entry.key !== "disable"));
+    assert.deepEqual(P7.moreEntries(item, snapshot), [...P7.menuEntries(item, snapshot), { key: "open", enabled: true }]);
   }
 });
 

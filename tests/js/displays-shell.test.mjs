@@ -221,7 +221,7 @@ test("the real imports: P4's row-actions.js and P7's row-actions-irreversible.js
   resetRowHooks();
 });
 
-test("through hookContext the real P4 hooks draw Ignore and Disable for a zombie and Undo for a labelled row", async () => {
+test("through hookContext the real P4 hooks draw Ignore for a zombie and Undo for a labelled row", async () => {
   resetRowHooks();
   rowHooks(() => {});
   for (let i = 0; i < 10 && rowHooks() === null; i++) await new Promise((resolve) => setTimeout(resolve, 5));
@@ -237,7 +237,7 @@ test("through hookContext the real P4 hooks draw Ignore and Disable for a zombie
   globalThis.document = fakeDocument();
   try {
     const zombie = hookNodes(reversible, "zombieActions", sample.zombies.items[0], on);
-    assert.deepEqual(zombie.map((node) => node.textContent), [EN.panel_action_ignore, EN.panel_action_disable]);
+    assert.deepEqual(zombie.map((node) => node.textContent), [EN.panel_action_ignore]); // b4: Disable in the ⋯ menu
     const row = { entity_id: "sensor.a", entity_ids: ["sensor.a"], undo: { kind: "remove_label", label_id: "ignore" } };
     assert.deepEqual(hookNodes(reversible, "exclusionActions", row, on).map((node) => node.textContent),
       [EN.panel_action_undo]);

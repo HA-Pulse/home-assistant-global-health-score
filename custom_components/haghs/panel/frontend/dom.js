@@ -20,8 +20,13 @@ export const ICONS = {
   download: "M5 20h14v-2H5zm7-3 5-5-1.4-1.4-2.6 2.6V4h-2v9.2L8.4 10.6 7 12z",
   recalculate: "M17.6 6.4A8 8 0 1 0 19.7 14h-2.1A6 6 0 1 1 12 6a5.9 5.9 0 0 1 4.2 1.8L13 11h7V4z",
   back: "M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z",
+  // The list rows' menus (b4): mdi-dots-horizontal for a row's other actions, mdi-chevron-down for the View menu.
+  dots: "M4 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0zm6 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0zm6 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0z",
+  chevron_down: "M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z",
 };
-export const FILLED = new Set(["menu", "home", "zombie", "eye_off", "history", "cog", "download", "recalculate", "back"]);
+export const FILLED = new Set([
+  "menu", "home", "zombie", "eye_off", "history", "cog", "download", "recalculate", "back", "dots", "chevron_down",
+]);
 // Filled icons whose cut-outs are drawn with the even-odd rule (the others wind their holes for nonzero).
 export const EVENODD = new Set(["zombie"]);
 
