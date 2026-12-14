@@ -141,7 +141,7 @@ function chartNode(chart, label, state) {
     mark.append(titleOf(action.label));
     svg.append(mark);
   }
-  svg.append(pointsNode(chart.points, state));
+  svg.append(pointsNode(chart.points, state, chart.hitRadius ?? 11));
   box.append(svg, summary);
   return box;
 }
@@ -149,8 +149,11 @@ function chartNode(chart, label, state) {
 // The points: one tab stop (the newest point, or the one last clicked or reached with the keys while it is still
 // drawn: `state.point` keeps it across redraws), the arrow keys move between them, Enter, Space or a click jumps to
 // the entry in the list. A point shows only under the pointer or with the focus (the line is a step line, not dots).
-function pointsNode(points, state) {
+function pointsNode(drawn, state, hit = 11) {
   const group = svgEl("g", { class: "pts" });
+  // A point that jumps nowhere (an hour of a week without any move listed) is drawn with its title only: no button,
+  // no tab stop.
+  const points = drawn.filter((point) => !point.inert);
   const kept = points.findIndex((point) => point.key === state?.point);
   const stop = kept >= 0 ? kept : points.length - 1;
   const move = (to) => {
@@ -164,7 +167,7 @@ function pointsNode(points, state) {
     });
     node.dataset.focusKey = `pt-${point.key}`;
     node.append(
-      svgEl("circle", { class: "hit", cx: point.x, cy: point.y, r: 11 }),
+      svgEl("circle", { class: "hit", cx: point.x, cy: point.y, r: hit }),
       svgEl("circle", { class: "ring", cx: point.x, cy: point.y, r: 4.5 }),
       titleOf(point.label),
     );
@@ -190,12 +193,21 @@ function pointsNode(points, state) {
     });
     return node;
   });
-  group.append(...nodes);
+  const inert = drawn.filter((point) => point.inert).map((point) => {
+    const node = svgEl("g", { class: "pt inert" });
+    node.append(
+      svgEl("circle", { class: "hit", cx: point.x, cy: point.y, r: hit }),
+      svgEl("circle", { class: "ring", cx: point.x, cy: point.y, r: 4.5 }),
+      titleOf(point.label),
+    );
+    return node;
+  });
+  group.append(...nodes, ...inert);
   return group;
 }
 
-// To the list entry of a point (a move or the fluctuation it is part of, or the day header in the 30-day and year
-// views): scrolled into view, focused and briefly marked.
+// To the list entry of a point (a move or the fluctuation it is part of, the nearest entry, or the day header in the
+// 7-day, 30-day and year views): scrolled into view, focused and briefly marked.
 function jump(node, point) {
   const root = node.getRootNode();
   const wanted = point.target === "day" ? point.day : point.entry ?? point.key;

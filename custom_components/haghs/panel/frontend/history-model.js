@@ -141,6 +141,14 @@ function fluctuationKey(group) {
   return `fluct:${moveKey(group.at(-1))}`;
 }
 
+// The list's entries, newest first: each with its key and the time it is listed at (a fluctuation at its first move).
+export function entryTimes(moves) {
+  return groupMoves(moves).map((group) => ({
+    key: group.length >= FLUCTUATION_MIN ? fluctuationKey(group) : moveKey(group[0]),
+    t: time(group.at(-1).t),
+  }));
+}
+
 // Which list entry the point of a move jumps to when the move is part of a fluctuation (move key -> entry key).
 export function entryKeys(moves) {
   const keys = new Map();
@@ -152,17 +160,35 @@ export function entryKeys(moves) {
   return keys;
 }
 
-function clock(value, locale, timeZone) {
-  const date = new Date(value);
+// One formatter per locale, time zone and options (the chart's dates and the list's clock times): building one is
+// costly, a year view needs thousands of dates. An unknown time zone falls back to the browser's, said once per zone.
+const FORMATTERS = new Map();
+// The time zones already reported as unknown: one warning per zone, not per date.
+const WARNED_ZONES = new Set();
+
+export function formatter(locale, timeZone, options) {
+  const cacheKey = `${locale || "en"}|${timeZone ?? ""}|${JSON.stringify(options)}`;
+  let found = FORMATTERS.get(cacheKey);
+  if (found) return found;
   for (const zone of [timeZone, undefined]) {
     try {
-      return new Intl.DateTimeFormat(locale || "en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone })
-        .format(date);
+      found = new Intl.DateTimeFormat(locale || "en", { ...options, timeZone: zone });
+      break;
     } catch {
-      // an unknown time zone or locale: the browser's
+      // an unknown time zone or locale: the browser's, said once per zone
+      if (zone !== undefined && !WARNED_ZONES.has(zone)) {
+        WARNED_ZONES.add(zone);
+        console.warn(`HAGHS history: unknown time zone "${zone}", the browser's time zone is used`);
+      }
     }
   }
-  return "";
+  found ??= new Intl.DateTimeFormat("en", options);
+  FORMATTERS.set(cacheKey, found);
+  return found;
+}
+
+function clock(value, locale, timeZone) {
+  return formatter(locale, timeZone, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value));
 }
 
 // Which way the score went from `from` to `to`.

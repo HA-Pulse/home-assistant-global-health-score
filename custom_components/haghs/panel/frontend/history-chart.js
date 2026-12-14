@@ -13,7 +13,7 @@
 //   without one), every day with moves (30 d, 1 y) to its day header; the year is in the labels when the axis crosses a
 //   year boundary.
 import { format } from "./view-model.js";
-import { actionMarks as runMarks, entryKeys, moveKey, moveTitle } from "./history-model.js";
+import { actionMarks as runMarks, entryKeys, entryTimes, formatter, moveKey, moveTitle } from "./history-model.js";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -32,33 +32,7 @@ function time(value) {
   return Number.isNaN(t) ? null : t;
 }
 
-// --- Dates in Home Assistant's time zone (the browser's when it is unknown) -----------------------------------------
-
-// One formatter per locale, time zone and options: building one is costly, a year view needs thousands of dates.
-const FORMATTERS = new Map();
-// The time zones already reported as unknown: one warning per zone, not per date.
-const WARNED_ZONES = new Set();
-
-function formatter(locale, timeZone, options) {
-  const cacheKey = `${locale || "en"}|${timeZone ?? ""}|${JSON.stringify(options)}`;
-  let found = FORMATTERS.get(cacheKey);
-  if (found) return found;
-  for (const zone of [timeZone, undefined]) {
-    try {
-      found = new Intl.DateTimeFormat(locale || "en", { ...options, timeZone: zone });
-      break;
-    } catch {
-      // an unknown time zone or locale: the browser's, said once per zone
-      if (zone !== undefined && !WARNED_ZONES.has(zone)) {
-        WARNED_ZONES.add(zone);
-        console.warn(`HAGHS history: unknown time zone "${zone}", the browser's time zone is used`);
-      }
-    }
-  }
-  found ??= new Intl.DateTimeFormat("en", options);
-  FORMATTERS.set(cacheKey, found);
-  return found;
-}
+// --- Dates in Home Assistant's time zone (the browser's when it is unknown; `formatter` in history-model.js) -------
 
 function partsOf(t, timeZone, options) {
   const parts = {};
@@ -198,9 +172,16 @@ function buckets(pts, from, now, slots) {
 }
 
 // The clock hours from the one holding `from` to the one holding `now`.
+// Each next start is the clock hour holding the instant just past an hour later, so a zone that shifts by 30 minutes
+// (Australia/Lord_Howe) keeps its starts where `hourStart` puts its moves.
 function hourSlots(from, now, timeZone) {
   const slots = [];
-  for (let start = hourStart(from, timeZone); start <= now; start += HOUR) slots.push({ start, end: start + HOUR });
+  let start = hourStart(from, timeZone);
+  while (start <= now) {
+    const end = hourStart(start + HOUR + 1, timeZone);
+    slots.push({ start, end });
+    start = end;
+  }
   return slots;
 }
 
@@ -319,6 +300,9 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
   // Points that jump to the list: every move (24 h), every hour (7 d), every day with moves (30 d, 1 y); oldest first,
   // so the arrow keys walk in time.
   const points = [];
+  // The days the list has a header for (each entry is listed at its move, a fluctuation at its first move).
+  const listed = entryTimes(view.moves).filter((entry) => entry.t !== null);
+  const headed = new Set(listed.map((entry) => dayOf(entry.t, timeZone).key));
   if (daily) {
     // Each move's day once (not once per day slot): a year of 500 moves stays linear.
     const byDay = new Map();
@@ -330,9 +314,14 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
     for (const day of bucketed) {
       const inDay = byDay.get(day.key) ?? [];
       if (inDay.length === 0) continue;
+      // A day without its own header (its moves belong to a fluctuation listed the day before) jumps to the entry of
+      // its first move.
+      const firstKey = moveKey(inDay[0]);
+      const ownHeader = headed.has(day.key);
       points.push({
         key: `day:${day.key}`,
-        target: "day",
+        target: ownHeader ? "day" : "move",
+        entry: ownHeader ? undefined : entries.get(firstKey) ?? firstKey,
         day: day.key,
         x: left + (day.index + 0.5) * slotWidth,
         y: y(day.value),
@@ -345,22 +334,39 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
     }
   } else if (hourly) {
     // One point per hour from the first point on; it jumps to the first move of its hour (or the fluctuation that move
-    // is part of), or to the day header when the hour has no move.
+    // is part of). An hour without a move jumps to its day header; on a day without one (no entry listed that day) to
+    // the nearest entry in time, the next newer one, else the next older one ("near"). Without any entry the points
+    // jump nowhere and are drawn inert.
     const byHour = new Map();
     for (const move of moves) {
       const start = hourStart(Math.min(move.at, now), timeZone);
       if (!byHour.has(start)) byHour.set(start, []);
       byHour.get(start).push(move);
     }
+    const nearest = (t) => {
+      let newer = null;
+      for (const entry of listed) {
+        if (entry.t <= t) return newer ?? entry;
+        newer = entry;
+      }
+      return newer;
+    };
     for (const hour of bucketed) {
       const inHour = byHour.get(hour.start) ?? [];
       const first = inHour[0];
       const key = first ? moveKey(first) : null;
+      const day = dayOf(hour.start, timeZone).key;
+      const near = first || headed.has(day) ? null : nearest(hour.start);
+      let target = "day";
+      if (first) target = "move";
+      else if (near) target = "near";
+      else if (!headed.has(day)) target = null;
       points.push({
         key: `hour:${hour.start}`,
-        target: first ? "move" : "day",
-        entry: first ? entries.get(key) ?? key : undefined,
-        day: dayOf(hour.start, timeZone).key,
+        target,
+        inert: target === null,
+        entry: first ? entries.get(key) ?? key : near?.key,
+        day,
         x: xTime((hour.from + hour.to) / 2),
         y: y(hour.value),
         restart: false,
@@ -389,6 +395,14 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
       });
     }
   }
+  // The click area of a point: 11 units, but never wider than half the gap to its neighbour, so neighbouring areas
+  // never overlap (the 7-day view has up to 169 points about 4 units apart).
+  let gap = Infinity;
+  for (let index = 1; index < points.length; index += 1) {
+    const step = points[index].x - points[index - 1].x;
+    if (step > 0) gap = Math.min(gap, step);
+  }
+  const hitRadius = Math.min(11, gap / 2);
   const restarts = restartMoves.map((move) => ({ x: x(move.at), label: format(texts, "panel_history_restart") }));
   // One tick per single action and one per bulk run (Q8), each at its first entry.
   const actionMarks = runMarks(actions, texts, locale, timeZone).map((mark) => ({ x: x(time(mark.ts)), label: mark.label }));
@@ -423,7 +437,7 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
     restarts: restartMoves.length,
   });
   return {
-    empty: false, daily, hourly, width, height, left, right, top, bottom, path, buckets: bucketed,
+    empty: false, daily, hourly, width, height, left, right, top, bottom, path, buckets: bucketed, hitRadius,
     yTicks: axis.ticks.map((v) => ({ v, y: y(v) })), points, restarts, actions: actionMarks, xLabels, hint, summary,
   };
 }

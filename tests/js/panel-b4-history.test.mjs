@@ -387,6 +387,122 @@ test("7 days: an hourly point jumps to its hour's first move (the fluctuation), 
   assert.ok(today.classList.contains("hl"));
 });
 
+test("7 days: a quiet hour on a day without moves jumps to the nearest entry, the next newer one, else the next older", async () => {
+  // Moves only on Dec 10 (from 09:29): an hour of Dec 8 has no day header and jumps to the fluctuation (the next newer
+  // entry, listed at 09:29); a quiet hour of Dec 10 keeps its day header.
+  const { payload, flapping } = fixedPayload();
+  const chart = chartView(payload, 7, NOW, EN, { timeZone: "UTC" });
+  const quietDec8 = chart.points.find((p) => p.key === `hour:${Date.parse("2026-12-08T05:00:00Z")}`);
+  assert.deepEqual([quietDec8.target, quietDec8.entry, quietDec8.inert], ["near", `fluct:${moveKey(flapping[0])}`, false]);
+  assert.deepEqual([chart.points.find((p) => p.key === `hour:${at("10:00")}`).target], ["day"]);
+  const root = await atNow(() => renderPage(7, payload));
+  const items = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey);
+  const node = all(root, (item) => item.dataset.focusKey === `pt-hour:${Date.parse("2026-12-08T05:00:00Z")}`)[0];
+  assert.equal(node.attributes.role, "button");
+  node.fire("click");
+  assert.equal(items[1].focused, 1); // the fluctuation entry
+  assert.ok(items[1].classList.contains("hl"));
+  // Only an older entry: the hours of the days after it jump back to it; its own day keeps its header.
+  const early = move(NOW - 3 * DAY + HOUR, 88, 85, { sources: ["zombies"] });
+  const older = chartView(history([point(NOW - 3 * DAY, 88), point(NOW - 3 * DAY + HOUR, 85)], [early]), 7, NOW, EN, { timeZone: "UTC" });
+  const after = older.points.find((p) => p.key === `hour:${at("09:00")}`);
+  assert.deepEqual([after.target, after.entry], ["near", moveKey(early)]);
+  const sameDay = older.points.find((p) => p.key === `hour:${NOW - 3 * DAY + 5 * HOUR}`);
+  assert.deepEqual([sameDay.target, sameDay.day], ["day", "2026-12-07"]);
+});
+
+test("7 days without any move listed: the hourly points are drawn but not focusable and not clickable", async () => {
+  const quiet = history([point(NOW - 2 * DAY, 90)]);
+  const chart = chartView(quiet, 7, NOW, EN, { timeZone: "UTC" });
+  assert.equal(chart.points.length, 49);
+  assert.ok(chart.points.every((p) => p.inert === true && p.target === null && p.entry === undefined));
+  const root = await atNow(() => renderPage(7, quiet));
+  assert.deepEqual(all(root, (node) => node.attributes.role === "button"), []);
+  const drawn = all(root, (node) => node.tagName === "G" && node.getAttribute("class") === "pt inert");
+  assert.equal(drawn.length, 49);
+  assert.ok(drawn.every((node) => node.getAttribute("tabindex") === null && Object.keys(node.listeners).length === 0));
+  assert.match(drawn[0].textContent, /^Dec 8, 12:00: average 90 \(low 90, high 90\), moves: 0$/);
+});
+
+test("the fluctuation's times with an unknown time zone or locale: never empty, the zone named in one warning", async () => {
+  const original = console.warn;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args.join(" "));
+  try {
+    // A fresh module instance: its own formatter cache and its own record of zones already reported.
+    const fresh = await import(`${new URL("../../custom_components/haghs/panel/frontend/history-model.js", import.meta.url).href}?b4-zone`);
+    const flapping = [move(at("00:29"), 88, 85), move(at("00:35"), 85, 88), move(at("00:44"), 88, 85)];
+    for (let round = 0; round < 2; round += 1) {
+      const [row] = fresh.moveRows({ moves: flapping }, EN, "en", "Mars/Olympus_Mons");
+      assert.match(row.title, /^Integrations fluctuating, 3× between \d\d:\d\d and \d\d:\d\d$/);
+    }
+    assert.equal(warnings.length, 1, warnings.join("\n"));
+    assert.match(warnings[0], /Mars\/Olympus_Mons/);
+    // An unknown locale: English times (in the browser's zone, as the chart's fallback), never empty.
+    const [row] = fresh.moveRows({ moves: flapping }, EN, "not a locale!", "UTC");
+    assert.match(row.title, /^Integrations fluctuating, 3× between \d\d:29 and \d\d:44$/);
+  } finally {
+    console.warn = original;
+  }
+});
+
+test("the click areas of neighbouring points never overlap (169 hourly points about 4 units apart)", async () => {
+  const { payload } = fixedPayload();
+  assert.equal(chartView(payload, 30, NOW, EN, { timeZone: "UTC" }).hitRadius, 11); // a single day point
+  for (const days of [1, 7]) {
+    const chart = chartView(payload, days, NOW, EN, { timeZone: "UTC" });
+    assert.ok(chart.hitRadius > 0 && chart.hitRadius <= 11, String(days));
+    const root = await atNow(() => renderPage(days, payload));
+    const hits = all(root, (node) => node.tagName === "CIRCLE" && node.getAttribute("class") === "hit")
+      .map((node) => ({ x: Number(node.getAttribute("cx")), r: Number(node.getAttribute("r")) }));
+    assert.ok(hits.length > 1, String(days));
+    for (let index = 1; index < hits.length; index += 1) {
+      const [a, b] = [hits[index - 1], hits[index]];
+      assert.ok(b.x - a.x >= a.r + b.r - 1e-9, `${days}: ${a.x}+${a.r} / ${b.x}-${b.r}`);
+    }
+  }
+  // A full week: an hour is 650 / 168 units wide, the click area at most half of that on each side.
+  const week = chartView(history([point(NOW - 10 * DAY, 90)]), 7, NOW, EN, { timeZone: "UTC" });
+  assert.equal(week.points.length, 169);
+  assert.ok(week.hitRadius <= 650 / 168 / 2, String(week.hitRadius));
+});
+
+test("7 days in a zone with a 30-minute daylight saving shift: a move after the change counts in its hour", () => {
+  // Lord Howe Island: on Oct 4, 2026 at 02:00 (+10:30) the clocks go to 02:30 (+11:00), at 15:30 UTC on Oct 3.
+  const now = Date.parse("2026-10-04T00:00:00Z");
+  // 03:10 local, in the clock hour that starts at 16:00 UTC: 10 minutes 90, 50 minutes 80 → 81.7.
+  const after = Date.parse("2026-10-03T16:10:00Z");
+  const data = history([point(Date.parse("2026-09-01T00:00:00Z"), 90), point(after, 80)], [move(after, 90, 80, { sources: ["zombies"] })]);
+  const chart = chartView(data, 7, now, EN, { timeZone: "Australia/Lord_Howe" });
+  const counted = chart.points.filter((p) => p.target === "move");
+  assert.equal(counted.length, 1);
+  assert.equal(counted[0].key, `hour:${Date.parse("2026-10-03T16:00:00Z")}`);
+  assert.match(counted[0].label, /^Oct 4, 03:00: average 81\.7 \(low 80, high 90\), moves: 1$/);
+  // The hours follow each other without a gap or an overlap across the change.
+  for (const [index, bucket] of chart.buckets.entries()) {
+    if (index > 0) assert.equal(bucket.start, chart.buckets[index - 1].end);
+  }
+});
+
+test("30 days: a day whose moves belong to a fluctuation listed the day before jumps to that entry", async () => {
+  const flapping = [move(Date.parse("2026-12-08T23:50:00Z"), 90, 85), move(Date.parse("2026-12-08T23:55:00Z"), 85, 90),
+    move(Date.parse("2026-12-09T00:05:00Z"), 90, 85)];
+  const data = history([point(NOW - 40 * DAY, 90), ...flapping.map((m) => point(Date.parse(m.t), m.to))], flapping);
+  const group = `fluct:${moveKey(flapping[0])}`;
+  for (const days of [30, 365]) {
+    const chart = chartView(data, days, NOW, EN, { timeZone: "UTC" });
+    assert.deepEqual(chart.points.map((p) => [p.day, p.target, p.entry]), [
+      ["2026-12-08", "day", undefined], ["2026-12-09", "move", group],
+    ], String(days));
+  }
+  const root = await atNow(() => renderPage(30, data));
+  const [entry] = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey === group);
+  const dec9 = all(root, (node) => node.dataset.focusKey === "pt-day:2026-12-09")[0];
+  dec9.fire("click");
+  assert.equal(entry.focused, 1);
+  assert.ok(entry.classList.contains("hl"));
+});
+
 test("the page draws one line without fill or band, the 100 line only when the range reaches it", async () => {
   const { payload } = fixedPayload();
   for (const days of [1, 7, 30, 365]) {
