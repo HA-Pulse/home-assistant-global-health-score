@@ -18,7 +18,8 @@ Every change per release, newest first. A short summary per release with upgrade
   (no monospace "// …" captions on the lists and the overview); list headings stand
   above their cards in small capitals. On Zombies, Excluded and History the search,
   filters, View and Select stand in their own framed area above the list cards: the
-  search across the full width with a magnifier ("Search name or device"), below it the
+  search across the full width with a magnifier ("Search name or device"; screen readers
+  hear all it covers: "Search name, device or entity ID", on Excluded "… or integration"), below it the
   filter or View pill on the left and Select with a checkbox icon on the right. Rows
   have at most two lines and one main action; the entity ID moved from the row into
   the ⋯ menu as "Copy entity ID" on Zombies, on every Updates row and on every
@@ -49,17 +50,17 @@ Every change per release, newest first. A short summary per release with upgrade
   dot, its name and one line, the database tile first and across the row with the
   database facts in short ("412.3 MB · 10 days · filter on · audit 5/10", one line, the
   whole sentence as tooltip; "size not measured" and "recorder not found" stay; the size
-  written as in the panel's language, "412,3 MB" in German) and a
-  chevron to the scoring docs.
+  written as in the panel's language, "412,3 MB" in German); the tile opens the scoring
+  docs in a new tab (screen readers hear "opens in a new tab").
 - **Light and dark:** the list cards are the card colour with a divider border; the
   toolbar is a light green tint with white fields in a light theme and a slightly
   lighter neutral surface in a dark one; Coverage's tiles are light grey on the white
   card (HA's secondary text 4.57:1 on them) and darker than the card in dark. Green
-  text is #046c4e and amber text #9a4507 in a light theme (at least 4.5:1). The ⋯
+  text is #046c4e and amber text and the warning icons #9a4507 in a light theme (at least 4.5:1). The ⋯
   buttons are 44 px targets.
 
 Files: `panel/frontend/pages/{overview,settings,zombies,excluded,updates,repairs,devices,history}.js`,
-`panel/frontend/{displays,displays-styles,styles,dom,list-pages,row-actions,row-actions-bulk,row-actions-irreversible,view-menu,texts}.js`,
+`panel/frontend/{haghs-panel,displays,displays-styles,styles,dom,list-pages,list-filter,overview-lists,row-actions,row-actions-bulk,row-actions-irreversible,view-menu,texts}.js`,
 `strings.json`, `translations/*.json`, `docs/panel.md`. No change to the score, the
 sensor, its attributes, the snapshot or any WebSocket command.
 

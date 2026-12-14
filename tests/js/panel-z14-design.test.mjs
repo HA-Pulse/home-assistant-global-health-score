@@ -124,9 +124,10 @@ test("Zombies' head: 'n of m entities · cost p points' from one point on, the b
 test("the toolbar: a search box with the magnifier, the filter or View pill, Select with a checkbox icon on the right",
   async () => {
     await bulkReady();
-    for (const render of [
-      () => renderZombies(pageCtx(snapshotOf("snapshot-sample"), {})),
-      () => renderExcluded(pageCtx(excludedSnapshot(), {})),
+    // Review of #322 (round 2): the placeholder stays the owner design's; screen readers hear all the search covers.
+    for (const [render, spoken] of [
+      [() => renderZombies(pageCtx(snapshotOf("snapshot-sample"), {})), "Search name, device or entity ID"],
+      [() => renderExcluded(pageCtx(excludedSnapshot(), {})), "Search name, device, entity ID or integration"],
     ]) {
       const page = await withDom(render);
       const [toolbar] = byClass(page, "list-toolbar");
@@ -135,7 +136,7 @@ test("the toolbar: a search box with the magnifier, the filter or View pill, Sel
       assert.equal(iconPath(box), ICONS.magnify);
       const input = byClass(box, "search")[0];
       assert.equal(input.placeholder, "Search name or device");
-      assert.equal(input.getAttribute("aria-label"), "Search name or device");
+      assert.equal(input.getAttribute("aria-label"), spoken);
       const select = byFocus(toolbar, "bulk-select");
       assert.ok(select.classList.contains("select-toggle"));
       assert.equal(iconPath(select), ICONS.checkbox);

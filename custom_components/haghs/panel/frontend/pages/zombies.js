@@ -74,7 +74,8 @@ export function render(ctx) {
   search.type = "search";
   search.value = state.query;
   search.placeholder = ctx.t("panel_search");
-  search.setAttribute("aria-label", ctx.t("panel_search"));
+  // The placeholder is the owner design's short one; screen readers hear all the search covers.
+  search.setAttribute("aria-label", ctx.t("panel_search_label"));
   search.dataset.focusKey = "zombie-search";
   // Focus comes back after every redraw: put the caret after the text, not before it.
   search.addEventListener("focus", () => search.setSelectionRange(search.value.length, search.value.length));

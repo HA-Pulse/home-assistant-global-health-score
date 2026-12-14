@@ -137,7 +137,8 @@ test("the toolbar's style: tinted and framed, raised above the card; its fields 
   const toolbar = rule(".filters.list-toolbar");
   assert.match(toolbar, /background: var\(--hg-toolbar-bg\)/);
   assert.match(toolbar, /border: 1px solid var\(--hg-toolbar-line\)/);
-  assert.match(toolbar, /position: relative; z-index: 3/);
+  // Review of #322 (round 2): below the phone's fixed bottom bar (z-index 2) unless a menu is open (z14-pr322-r2).
+  assert.match(toolbar, /position: relative; z-index: 1;/);
   assert.match(toolbar, /border-radius: var\(--ha-card-border-radius, 16px\)/);
   assert.match(DISPLAY_STYLES, /\.list-toolbar \.search, \.list-toolbar \.btn, \.list-toolbar \.seg \{[^}]*background: var\(--hg-card\)/);
   const card = rule(".list-toolbar + .card");

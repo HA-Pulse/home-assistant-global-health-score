@@ -33,6 +33,14 @@ const FILTER_LIST_ID = "haghs-excluded-filters";
 // closes and when the page draws its filter menu anew, so a list left behind by a redraw never acts again.
 let detachOutside = null;
 
+// The shell (haghs-panel.js) calls this when another page is drawn in place of this one: the filter list starts
+// closed when the page comes back, and its listener on the document goes now, not on the next click.
+export function leave(state) {
+  if (state) state.filterOpen = false;
+  detachOutside?.();
+  detachOutside = null;
+}
+
 export function pageState(ctx) {
   const state = ctx.state;
   if (state.entryId !== ctx.entry?.entry_id) {
@@ -79,7 +87,8 @@ export function render(ctx) {
   // open.
   const search = searchField({
     value: state.query,
-    label: ctx.t("panel_excluded_search"),
+    label: ctx.t("panel_excluded_search"), // the owner design's short placeholder
+    ariaLabel: ctx.t("panel_excluded_search_label"), // what the search really covers, for screen readers
     focusKey: "excluded-search",
     onInput: (value) => {
       state.query = value;
@@ -94,8 +103,14 @@ export function render(ctx) {
       body.replaceChildren(...(bar ? [bar] : []), ...listNodes(ctx, next, state, hooks, hookCtx, selecting));
     },
   });
-  const filters = listToolbar(searchBox(search), filterMenu(ctx, model, state),
-    bulk ? bulk.selectButton() : null);
+  let filters = null;
+  // While the filter list is open the toolbar rises above the bottom bar and the lists (displays-styles.js).
+  const raise = (open) => {
+    if (open) filters?.classList.add("filter-open");
+    else filters?.classList.remove("filter-open");
+  };
+  filters = listToolbar(searchBox(search), filterMenu(ctx, model, state, raise), bulk ? bulk.selectButton() : null);
+  raise(state.filterOpen === true);
   page.append(filters); // above the lists (their cards follow below)
   const selecting = bulk?.on ? bulk : null;
   let bar = null;
@@ -116,7 +131,7 @@ export function render(ctx) {
 // The filter as a menu pill (owner design 2026-12-14): "All reasons ⌄" (or the chosen filter's name) opens the list
 // of filters with their counts; a choice, Escape, the pill again or a click anywhere else closes it (also on Home
 // Assistant's sidebar or header: the listener sits on the document while the list is open, as rowMenu's does).
-function filterMenu(ctx, model, state) {
+function filterMenu(ctx, model, state, raise = () => {}) {
   const wrap = el("div", "filter-menu");
   const current = model.filters.find((filter) => filter.on) ?? model.filters[0];
   const label = !current || current.id === "all" ? ctx.t("panel_filter_all_reasons") : current.label;
@@ -133,6 +148,7 @@ function filterMenu(ctx, model, state) {
     state.filterOpen = open;
     seg.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
+    raise(open);
     detachOutside?.();
     detachOutside = null;
     if (!open) return;

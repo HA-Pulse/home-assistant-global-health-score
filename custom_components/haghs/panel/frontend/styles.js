@@ -1,6 +1,7 @@
 // HAGHS panel styles. Page and card colours, text and font come from the Home Assistant theme; HAGHS adds only the
 // emerald accent (R7: warning and error colours are the theme's own; one exception, S3: text in the warning colour in
-// the light theme uses a dark amber for WCAG AA, the dark theme keeps the theme's warning colour) and, in dark mode,
+// the light theme uses a dark amber for WCAG AA, and since b5 so do the warning icons (`.ic.warn`, the rows of the best
+// next step and the advisor); the dark theme keeps the theme's warning colour) and, in dark mode,
 // the glow (R8). b5 (Z-20261214-15): green and amber text in the light theme are one step darker (#046c4e, #9a4507),
 // so they keep 4.5:1 on the card, the page, the toolbar tint and the light green chips; surfaces, borders and text
 // colours stay the theme's own variables (HA has no variable for the emerald accent or a dark amber).

@@ -64,7 +64,10 @@ test("the database facts are one line at Coverage's database tile, which comes f
   // b5 (owner design): the database tile first, a link (chevron) to the scoring docs in a new tab.
   assert.equal(tiles[0], database, "the wide tile comes first");
   assert.deepEqual([database.tag, database.href, database.target, database.rel], ["a", LINKS.database, "_blank", "noopener"]);
-  assert.equal(database.children.at(-1).find((node) => node.tag === "path")[0].attributes.d, ICONS.chevron_right);
+  // Review of #322 (round 2): the chevron, then the hidden " (opens in a new tab)" as the link's last child.
+  assert.equal(database.children.at(-2).find((node) => node.tag === "path")[0].attributes.d, ICONS.chevron_right);
+  assert.deepEqual([database.children.at(-1).className, database.children.at(-1).textContent],
+    ["sr-only", " (opens in a new tab)"]);
   const facts = database.find((node) => node.className === "db-facts");
   assert.equal(facts.length, 1);
   // b5 (owner design): the short form on the tile, one line; the whole sentence is the tile's tooltip.

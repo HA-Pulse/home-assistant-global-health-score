@@ -542,7 +542,8 @@ function coverageCard(ctx, lists = null) {
       box.href = LINKS.database;
       box.target = "_blank";
       box.rel = "noopener";
-      box.append(icon("chevron_right"));
+      // The site's rule for a link that leaves the panel: screen readers hear that it opens a new tab (last child).
+      box.append(icon("chevron_right"), el("span", "sr-only", ` ${ctx.t("panel_opens_new_tab")}`));
     }
     grid.append(box);
   }

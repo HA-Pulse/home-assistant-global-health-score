@@ -131,9 +131,12 @@ a.tile-c:hover, a.tile-c:focus-visible { outline: 2px solid var(--hg-accent-line
 /* b5 (Z-20261214-14, -15; owner design 2026-12-14): the toolbar of the lists (Zombies, Excluded, History): a tinted,
    framed area of its own above the list cards, the search with its magnifier across the full width, below it the
    filter or View pill on the left and Select on the right, fields and pills on the card colour. It stays above the
-   cards, so an open menu lies over the list. */
-.filters.list-toolbar { position: relative; z-index: 3; gap: 12px; padding: 14px; background: var(--hg-toolbar-bg);
+   cards (z-index 1) but below the fixed bottom bar on a phone (.bottom, z-index 2), so it never paints over the
+   tabs while the page scrolls; only while its View menu or filter list is open it rises above them, so the open menu
+   lies over the list and the bar. */
+.filters.list-toolbar { position: relative; z-index: 1; gap: 12px; padding: 14px; background: var(--hg-toolbar-bg);
                         border: 1px solid var(--hg-toolbar-line); border-radius: var(--ha-card-border-radius, 16px); }
+.filters.list-toolbar.view-open, .filters.list-toolbar.filter-open { z-index: 3; }
 .list-toolbar .search, .list-toolbar .btn, .list-toolbar .seg { background: var(--hg-card); }
 .list-toolbar .search-box { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 48px;
                             padding: 0 14px; background: var(--hg-card); border: 1px solid var(--hg-toolbar-line);
