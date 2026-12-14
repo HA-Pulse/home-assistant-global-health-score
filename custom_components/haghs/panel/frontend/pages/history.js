@@ -167,7 +167,7 @@ function pointsNode(drawn, state, hit = 11) {
     });
     node.dataset.focusKey = `pt-${point.key}`;
     node.append(
-      svgEl("circle", { class: "hit", cx: point.x, cy: point.y, r: hit }),
+      svgEl("circle", { class: "hit", cx: point.x, cy: point.y, r: point.hit ?? hit }),
       svgEl("circle", { class: "ring", cx: point.x, cy: point.y, r: 4.5 }),
       titleOf(point.label),
     );
@@ -196,7 +196,7 @@ function pointsNode(drawn, state, hit = 11) {
   const inert = drawn.filter((point) => point.inert).map((point) => {
     const node = svgEl("g", { class: "pt inert" });
     node.append(
-      svgEl("circle", { class: "hit", cx: point.x, cy: point.y, r: hit }),
+      svgEl("circle", { class: "hit", cx: point.x, cy: point.y, r: point.hit ?? hit }),
       svgEl("circle", { class: "ring", cx: point.x, cy: point.y, r: 4.5 }),
       titleOf(point.label),
     );

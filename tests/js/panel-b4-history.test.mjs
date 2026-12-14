@@ -40,8 +40,8 @@ test("7 days: one value per clock hour, the time-weighted mean with one decimal,
   const chart = chartView(data, 7, NOW, EN, { width: 700, timeZone: "UTC" });
   assert.equal(chart.hourly, true);
   assert.equal(chart.daily, false);
-  // 168 hours from the view's start, plus the hour that starts now.
-  assert.equal(chart.buckets.length, 169);
+  // 168 hours from the view's start; the clock is exactly on the hour, so the hour that starts now has no time yet.
+  assert.equal(chart.buckets.length, 168);
   assert.ok(chart.buckets.every((bucket, index) => bucket.start === NOW - 7 * DAY + index * HOUR));
   // 07:00: 90 for 40 minutes, then 80 for 20: 86.666… → 86.7.
   assert.deepEqual(
@@ -67,7 +67,7 @@ test("7 days: one point per hour on its value, with the hour's lowest and highes
   const chart = chartView(data, 7, NOW, EN, { width: 700, timeZone: "UTC" });
   // Every hour of the range from the first point on, oldest first, one per bucket.
   assert.equal(chart.points.length, chart.buckets.length);
-  assert.equal(chart.points.length, 169);
+  assert.equal(chart.points.length, 168);
   assert.deepEqual(chart.points.map((p) => p.key), chart.buckets.map((bucket) => `hour:${bucket.start}`));
   const at9 = chart.points.find((p) => p.key === `hour:${nine}`);
   assert.equal(at9.label, "Dec 10, 09:00: average 85 (low 80, high 90), moves: 2");
@@ -135,7 +135,7 @@ test("a bucket without a move carries the score held from before; buckets before
   assert.deepEqual(days.buckets.map((bucket) => bucket.key), ["2026-12-08", "2026-12-09", "2026-12-10"]);
   assert.equal(days.buckets[0].from, NOW - 2 * DAY);
   const hours = chartView(young, 7, NOW, EN, { timeZone: "UTC" });
-  assert.equal(hours.buckets.length, 49);
+  assert.equal(hours.buckets.length, 48);
   assert.equal(hours.buckets[0].from, NOW - 2 * DAY);
 });
 
@@ -374,7 +374,7 @@ test("7 days: an hourly point jumps to its hour's first move (the fluctuation), 
   const items = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey);
   const [today] = all(root, (node) => node.tagName === "H3" && node.dataset.dayKey === "2026-12-10");
   const points = all(root, (node) => node.attributes.role === "button");
-  assert.equal(points.length, 73); // every hour from the first point (three days ago) on
+  assert.equal(points.length, 72); // every hour from the first point (three days ago) up to now
   const hour = (hhmm) => points.find((node) => node.dataset.focusKey === `pt-hour:${at(hhmm)}`);
   assert.match(hour("09:00").attributes["aria-label"], /^Dec 10, 09:00: average [\d.]+ \(low 85, high 88\), moves: 3$/);
   hour("09:00").fire("click");
@@ -414,12 +414,12 @@ test("7 days: a quiet hour on a day without moves jumps to the nearest entry, th
 test("7 days without any move listed: the hourly points are drawn but not focusable and not clickable", async () => {
   const quiet = history([point(NOW - 2 * DAY, 90)]);
   const chart = chartView(quiet, 7, NOW, EN, { timeZone: "UTC" });
-  assert.equal(chart.points.length, 49);
+  assert.equal(chart.points.length, 48);
   assert.ok(chart.points.every((p) => p.inert === true && p.target === null && p.entry === undefined));
   const root = await atNow(() => renderPage(7, quiet));
   assert.deepEqual(all(root, (node) => node.attributes.role === "button"), []);
   const drawn = all(root, (node) => node.tagName === "G" && node.getAttribute("class") === "pt inert");
-  assert.equal(drawn.length, 49);
+  assert.equal(drawn.length, 48);
   assert.ok(drawn.every((node) => node.getAttribute("tabindex") === null && Object.keys(node.listeners).length === 0));
   assert.match(drawn[0].textContent, /^Dec 8, 12:00: average 90 \(low 90, high 90\), moves: 0$/);
 });
@@ -446,7 +446,7 @@ test("the fluctuation's times with an unknown time zone or locale: never empty, 
   }
 });
 
-test("the click areas of neighbouring points never overlap (169 hourly points about 4 units apart)", async () => {
+test("the click areas of neighbouring points never overlap (168 hourly points about 4 units apart)", async () => {
   const { payload } = fixedPayload();
   assert.equal(chartView(payload, 30, NOW, EN, { timeZone: "UTC" }).hitRadius, 11); // a single day point
   for (const days of [1, 7]) {
@@ -463,8 +463,83 @@ test("the click areas of neighbouring points never overlap (169 hourly points ab
   }
   // A full week: an hour is 650 / 168 units wide, the click area at most half of that on each side.
   const week = chartView(history([point(NOW - 10 * DAY, 90)]), 7, NOW, EN, { timeZone: "UTC" });
-  assert.equal(week.points.length, 169);
+  assert.equal(week.points.length, 168);
   assert.ok(week.hitRadius <= 650 / 168 / 2, String(week.hitRadius));
+});
+
+test("24 hours: a point apart from a dense run keeps its full click area, the run's points get half their gap", async () => {
+  const run = [0, 1, 2, 3].map((minute) => move(NOW - 2 * HOUR + minute * MINUTE, minute % 2 ? 85 : 88, minute % 2 ? 88 : 85));
+  const alone = move(NOW - 20 * HOUR, 90, 88, { sources: ["zombies"] });
+  const moves = [alone, ...run];
+  const payload = history([point(NOW - 3 * DAY, 90), ...moves.map((m) => point(Date.parse(m.t), m.to))], moves);
+  const chart = chartView(payload, 1, NOW, EN, { timeZone: "UTC" });
+  const [first, ...dense] = chart.points;
+  assert.equal(first.key, moveKey(alone));
+  assert.equal(first.hit, 11);
+  const step = dense[1].x - dense[0].x;
+  assert.ok(step > 0 && step < 1, String(step));
+  // The run's first point: half the gap to its right neighbour (the isolated point on its left is far away).
+  assert.ok(Math.abs(dense[0].hit - step / 2) < 1e-9, String(dense[0].hit));
+  for (const p of dense) assert.ok(p.hit <= step / 2 + 1e-9, String(p.hit));
+  // The page draws each point's own click area.
+  const root = await atNow(() => renderPage(1, payload));
+  const radii = all(root, (node) => node.tagName === "CIRCLE" && node.getAttribute("class") === "hit")
+    .map((node) => Number(node.getAttribute("r")));
+  assert.equal(radii.length, 5);
+  assert.equal(radii[0], 11);
+  assert.ok(radii.slice(1).every((r) => r < 1), radii.join(" "));
+});
+
+test("7 days: each hourly point's click area is half of its own gap, the shorter first hour narrows only its neighbours", () => {
+  // A history from 19:10 two days ago: its first hour runs 19:10-20:00 (middle 19:35), the others are full hours
+  // (middles at :30), so the axis is about 16 units per hour.
+  const data = history([point(NOW - 40 * HOUR - 50 * MINUTE, 90)]);
+  const chart = chartView(data, 7, NOW, EN, { timeZone: "UTC" });
+  const xs = chart.points.map((p) => p.x);
+  assert.equal(xs.length, 41);
+  for (const [index, p] of chart.points.entries()) {
+    const left = index > 0 ? xs[index] - xs[index - 1] : Infinity;
+    const right = index < xs.length - 1 ? xs[index + 1] - xs[index] : Infinity;
+    assert.ok(Math.abs(p.hit - Math.min(11, left / 2, right / 2)) < 1e-9, `${index}: ${p.hit}`);
+  }
+  // The gap after the first point is 55 minutes, the others 60: only the first two points share the narrower area,
+  // the third and the last keep half of a full hour.
+  assert.ok(chart.points[2].hit > chart.points[1].hit, `${chart.points[2].hit} / ${chart.points[1].hit}`);
+  assert.ok(Math.abs(chart.points.at(-1).hit - chart.points[2].hit) < 1e-9);
+  assert.ok(chart.points[2].hit < 11);
+  assert.equal(chart.hitRadius, chart.points[0].hit);
+});
+
+test("30 days in a zone whose daylight saving change skips midnight: the day starts at its first instant", () => {
+  // America/Santiago: Sep 5, 2026 23:59 (-04:00) is followed by Sep 6 01:00 (-03:00), at 04:00 UTC. A 60 from 23:30
+  // local on Sep 5 (03:30 UTC) and the 90 from 23:50 (03:50 UTC) belong to Sep 5; Sep 6 starts with the 90 and has
+  // 23 hours: 90 for 10 hours, 80 from 14:00 UTC for 13 hours → (900 + 1040) / 23 = 84.35 → 84.3.
+  const data = history([point(Date.parse("2026-08-01T00:00:00Z"), 70), point(Date.parse("2026-09-06T03:30:00Z"), 60),
+    point(Date.parse("2026-09-06T03:50:00Z"), 90), point(Date.parse("2026-09-06T14:00:00Z"), 80)]);
+  const chart = chartView(data, 30, Date.parse("2026-09-20T12:00:00Z"), EN, { timeZone: "America/Santiago" });
+  const index = chart.buckets.findIndex((bucket) => bucket.key === "2026-09-06");
+  const [before, day] = [chart.buckets[index - 1], chart.buckets[index]];
+  assert.equal(day.from, Date.parse("2026-09-06T04:00:00Z"));
+  assert.equal(before.to, day.from);
+  assert.equal(day.to - day.from, 23 * HOUR);
+  assert.deepEqual([day.value, day.low, day.high], [84.3, 80, 90]);
+  assert.deepEqual([before.low, before.high], [60, 90]);
+});
+
+test("7 days with the clock exactly on the hour: no empty hour at now; a history that has just started keeps its point", () => {
+  // NOW is 12:00 sharp: 168 full hours, the last one ending at now, and a move at now in that last hour.
+  const atNowMove = move(NOW, 88, 90, { sources: ["zombies"] });
+  const data = history([point(NOW - 10 * DAY, 88), point(NOW, 90)], [atNowMove]);
+  const chart = chartView(data, 7, NOW, EN, { timeZone: "UTC" });
+  assert.equal(chart.buckets.length, 168);
+  assert.ok(chart.buckets.every((bucket) => bucket.to > bucket.from));
+  assert.equal(chart.buckets.at(-1).to, NOW);
+  assert.equal(chart.points.length, 168);
+  assert.deepEqual([chart.points.at(-1).key, chart.points.at(-1).target], [`hour:${NOW - HOUR}`, "move"]);
+  // A history whose only point is at now: one bucket from now to now, as before.
+  const started = chartView(history([point(NOW, 91)]), 7, NOW, EN, { timeZone: "UTC" });
+  assert.deepEqual(started.buckets.map((bucket) => [bucket.from, bucket.to, bucket.value]), [[NOW, NOW, 91]]);
+  assert.equal(started.points.length, 1);
 });
 
 test("7 days in a zone with a 30-minute daylight saving shift: a move after the change counts in its hour", () => {

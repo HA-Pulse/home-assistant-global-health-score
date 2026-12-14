@@ -102,8 +102,9 @@ test("7 days: a step line, no dot per move; markers only for actions and restart
   assert.equal(chart.path.match(/V/g).length, 5); // five moves in the week
   assert.deepEqual(chart.restarts.map((line) => line.label), ["restart"]);
   assert.deepEqual(chart.actions.map((action) => action.label), ["Ignore in HAGHS"]); // a refused action is none
-  // b4: one point per hour (168 hours and the one that starts now); the six hours with a move jump to it.
-  assert.equal(chart.points.length, 169);
+  // b4: one point per hour (168 hours; the clock is on the hour, so no empty hour starts now); the six hours with a
+  // move jump to it.
+  assert.equal(chart.points.length, 168);
   const moving = chart.points.filter((p) => p.target === "move");
   assert.deepEqual(moving.map((p) => [p.target, Boolean(p.restart)]), [
     ["move", false], ["move", false], ["move", false], ["move", false], ["move", false], ["move", false],

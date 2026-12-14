@@ -59,11 +59,22 @@ function zoneOffset(t, timeZone) {
 }
 
 // The instant a calendar day (its running number) starts in the time zone: two passes, so a day whose offset differs
-// from the day before (a daylight saving change) still starts at its own midnight.
+// from the day before (a daylight saving change) still starts at its own midnight. Where the change skips midnight
+// (America/Santiago: 23:59 is followed by 01:00), that midnight lands on the day before; then the day starts at its
+// first instant, found by halving the next hours down to the minute (every zone's offset is whole minutes).
 function dayStart(n, timeZone) {
   const wall = n * DAY;
   const guess = wall - zoneOffset(wall, timeZone);
-  return wall - zoneOffset(guess, timeZone);
+  const result = wall - zoneOffset(guess, timeZone);
+  if (dayOf(result, timeZone).n >= n) return result;
+  let lo = result;
+  let hi = result + 3 * HOUR;
+  while (hi - lo > MINUTE) {
+    const mid = lo + Math.floor((hi - lo) / 2 / MINUTE) * MINUTE;
+    if (dayOf(mid, timeZone).n >= n) hi = mid;
+    else lo = mid;
+  }
+  return hi;
 }
 
 // The instant the clock hour of an instant starts in the time zone (every zone's offset is whole minutes).
@@ -147,7 +158,9 @@ function buckets(pts, from, now, slots) {
   for (const slot of slots) {
     const start = Math.max(slot.start, from);
     const end = Math.min(slot.end, now);
-    if (end < start) continue;
+    // A slot that ends where it starts (the clock exactly on the hour or at midnight) has no time to weigh: left
+    // out, except a history that has just started (its only point at `now`).
+    if (end < start || (end === start && from !== now)) continue;
     // A point right at the bucket's start is its first value (the value before it held only until then).
     while (index < pts.length && pts[index].t <= start) held = pts[index++].v;
     let at = start;
@@ -195,6 +208,20 @@ function daySlots(firstDay, lastDay, timeZone) {
     start = end;
   }
   return slots;
+}
+
+// For each position: the distance to the nearest position further left and further right (Infinity without one;
+// equal positions do not count as neighbours). The positions may come in any order.
+function sideGaps(xs) {
+  const gaps = xs.map(() => ({ left: Infinity, right: Infinity }));
+  const distinct = [...new Set(xs)].sort((a, b) => a - b);
+  const rank = new Map(distinct.map((value, index) => [value, index]));
+  xs.forEach((value, index) => {
+    const at = rank.get(value);
+    if (at > 0) gaps[index].left = value - distinct[at - 1];
+    if (at < distinct.length - 1) gaps[index].right = distinct[at + 1] - value;
+  });
+  return gaps;
 }
 
 // --- The chart --------------------------------------------------------------------------------------------------------
@@ -338,8 +365,10 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
     // the nearest entry in time, the next newer one, else the next older one ("near"). Without any entry the points
     // jump nowhere and are drawn inert.
     const byHour = new Map();
+    // A move at `now` with the clock exactly on the hour belongs to the hour that ends there (the last one drawn).
+    const lastHour = bucketed.at(-1).start;
     for (const move of moves) {
-      const start = hourStart(Math.min(move.at, now), timeZone);
+      const start = Math.min(hourStart(Math.min(move.at, now), timeZone), lastHour);
       if (!byHour.has(start)) byHour.set(start, []);
       byHour.get(start).push(move);
     }
@@ -395,14 +424,14 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
       });
     }
   }
-  // The click area of a point: 11 units, but never wider than half the gap to its neighbour, so neighbouring areas
-  // never overlap (the 7-day view has up to 169 points about 4 units apart).
-  let gap = Infinity;
-  for (let index = 1; index < points.length; index += 1) {
-    const step = points[index].x - points[index - 1].x;
-    if (step > 0) gap = Math.min(gap, step);
-  }
-  const hitRadius = Math.min(11, gap / 2);
+  // The click area of each point: 11 units, but never wider than half the gap to its neighbour on either side (the
+  // nearest point further left or right; none means no limit), so neighbouring areas never overlap while a point
+  // apart from a dense run keeps its full area. `hitRadius` is the smallest of them.
+  const gaps = sideGaps(points.map((point) => point.x));
+  points.forEach((point, index) => {
+    point.hit = Math.min(11, gaps[index].left / 2, gaps[index].right / 2);
+  });
+  const hitRadius = points.reduce((smallest, point) => Math.min(smallest, point.hit), 11);
   const restarts = restartMoves.map((move) => ({ x: x(move.at), label: format(texts, "panel_history_restart") }));
   // One tick per single action and one per bulk run (Q8), each at its first entry.
   const actionMarks = runMarks(actions, texts, locale, timeZone).map((mark) => ({ x: x(time(mark.ts)), label: mark.label }));
