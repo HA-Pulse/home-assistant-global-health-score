@@ -271,6 +271,8 @@ class _Runtime:
     first_cycle_at: datetime | None = None
     last_rev: int | None = None
     detach: CALLBACK_TYPE | None = None
+    # Recording failed and was logged as an error: repeats go to debug until a result is recorded again.
+    record_failing: bool = False
 
 
 class EntryHistory:
@@ -355,8 +357,18 @@ class EntryHistory:
         await self._store.async_save(self._data())
 
     async def async_remove(self) -> None:
+        """The entry was deleted: its history goes, but never a file this version cannot read (written by a newer
+        HAGHS, a read error): that one stays where it is, like the action log's, and the log names it."""
         self.detach()
+        # A history not read in this run is read first, so such a file is recognised.
+        await self.async_load()
         self.points, self.moves, self._baseline = [], [], {}
+        if self.read_only:
+            _LOGGER.warning(
+                "HAGHS: The panel history of the deleted entry could not be read, so it is kept: %s",
+                self._store.path,
+            )
+            return
         await self._store.async_remove()
 
     def _prune(self, now: datetime) -> None:
@@ -712,8 +724,17 @@ def _async_observe(
         runtime.previous_counted = cycle.counted
         # Still settling: keep what left the counted set, so the cycle that ends the settling can classify it.
         runtime.gone_while_settling = gone if runtime.restart_pending else frozenset()
+        runtime.record_failing = False
     except Exception:  # the history must never break the coordinator's listeners
-        _LOGGER.exception("HAGHS: The panel history could not record a result")
+        # The same failure every cycle: one error, then debug until a result is recorded again.
+        if runtime.record_failing:
+            _LOGGER.debug("HAGHS: The panel history could not record a result", exc_info=True)
+        else:
+            runtime.record_failing = True
+            _LOGGER.exception(
+                "HAGHS: The panel history could not record a result; until it records again, a repeat is logged"
+                " at debug level"
+            )
 
 
 async def async_follow(
@@ -746,7 +767,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry_id: str) -> None:
-    """A deleted entry takes its history with it."""
+    """A deleted entry takes its history with it (a file this version cannot read stays)."""
     history = hass.data.get(DATA_HISTORY, {}).pop(entry_id, None)
     await (history or EntryHistory(hass, entry_id)).async_remove()
 

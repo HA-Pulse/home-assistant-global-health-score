@@ -188,7 +188,15 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     state.entries[entry.entry_id] = bool(
         options.get(CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR)
     )
-    _async_register(hass, state)
+    # A failing registration (e.g. another panel owns /haghs) leaves no page, but the packages (the history) run.
+    try:
+        _async_register(hass, state)
+    except Exception:
+        _LOGGER.warning(
+            "HAGHS panel: The panel could not be registered at /%s; the history keeps recording",
+            PANEL_URL_PATH,
+            exc_info=True,
+        )
     await _async_package_hooks(hass, "async_setup_entry", entry)
 
     @callback
@@ -229,13 +237,15 @@ def async_unload_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     _async_register(hass, state)
 
 
-async def _async_package_hooks(hass: HomeAssistant, hook: str, *args: object) -> None:
+async def _async_package_hooks(hass: HomeAssistant, hook: str, *args: object) -> set[str]:
     """Run an optional per-entry hook of every package module that is loaded (imported by the registration).
 
     Package modules may expose `async_setup_entry(hass, entry)` (after the entry joined the panel, on every setup
     and reload) and `async_remove_entry(hass, entry_id)` (the entry was deleted). Only modules already imported
     are asked (no import in the event loop); a failing hook is logged and never stops the entry or the others.
+    Returns the names of the modules whose hook ran without an error.
     """
+    done: set[str] = set()
     for name in api.PACKAGE_MODULES:
         module = sys.modules.get(f"{__package__}.{name}")
         function = getattr(module, hook, None) if module is not None else None
@@ -245,15 +255,53 @@ async def _async_package_hooks(hass: HomeAssistant, hook: str, *args: object) ->
             await function(hass, *args)
         except Exception:  # one package's data must not take the entry or the other packages along
             _LOGGER.exception("HAGHS panel: %s of package module %s failed", hook, name)
+        else:
+            done.add(name)
+    return done
 
 
 async def async_remove_entry_data(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """A deleted entry's panel data (its action log, and what the packages keep, e.g. the history) goes with it."""
-    await async_remove_action_log(hass, entry.entry_id)
-    await _async_package_hooks(hass, "async_remove_entry", entry.entry_id)
-    # The history module may never have been imported in this run (the entry's setup failed, or the panel did not
-    # register): its file goes anyway, like the action log's (a file already removed by the hook is no error).
-    await Store(hass, 1, HISTORY_STORE_KEY.format(entry_id=entry.entry_id)).async_remove()
+    """A deleted entry's panel data (its action log, and what the packages keep, e.g. the history) goes with it.
+
+    Each step on its own: one that fails is logged and never keeps the others' files.
+    """
+    try:
+        await async_remove_action_log(hass, entry.entry_id)
+    except Exception:  # a leftover action log must not keep the history file
+        _LOGGER.warning(
+            "HAGHS panel: The action log of the deleted entry could not be removed", exc_info=True
+        )
+    # Each hook in its own try/except (`_async_package_hooks`).
+    done = await _async_package_hooks(hass, "async_remove_entry", entry.entry_id)
+    if "history" in done:
+        return
+    # The history module was never imported in this run (the entry's setup failed) or its hook failed: its file goes
+    # anyway, unless this version cannot read it.
+    try:
+        await _async_remove_history_file(hass, entry.entry_id)
+    except Exception:  # never blocks the removal
+        _LOGGER.warning(
+            "HAGHS panel: The history of the deleted entry could not be removed", exc_info=True
+        )
+
+
+async def _async_remove_history_file(hass: HomeAssistant, entry_id: str) -> None:
+    """Remove the history file without the history module; a file it cannot read (written by a newer HAGHS, a read
+    error, no JSON object) stays, as the history module itself keeps it, and the log names it."""
+    store: Store[object] = Store(hass, 1, HISTORY_STORE_KEY.format(entry_id=entry_id))
+    try:
+        stored = await store.async_load()
+    except Exception:  # a newer version or a read error: kept, the warning below names it
+        readable = False
+    else:
+        readable = stored is None or isinstance(stored, dict)
+    if not readable:
+        _LOGGER.warning(
+            "HAGHS: The panel history of the deleted entry could not be read, so it is kept: %s",
+            store.path,
+        )
+        return
+    await store.async_remove()
 
 
 @callback

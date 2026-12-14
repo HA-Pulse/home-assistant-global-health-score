@@ -119,6 +119,23 @@ Files changed: `custom_components/haghs/panel/history.py`,
 `tests/js/panel-q5-history-r2.test.mjs`, `tests/js/displays-history.test.mjs`,
 `tests/test_panel_q5_history.py`, `docs/panel.md`, `CHANGELOG.md`.
 
+### Panel: history kept and recorded when a step fails
+
+Panel history and registration only; the score, the coordinator, the sensor
+and every attribute stay as they are, and the history store keeps its format
+`haghs-history/1`. Deleting an entry removes its action log, its history and
+the history file each on its own: an action log that cannot be removed no
+longer leaves the history file behind. A history file this version cannot read
+(written by a newer HAGHS, no JSON object, a read error) now stays when its
+entry is deleted, like the action log; the log names the file with one
+warning, and it can be deleted by hand. If the panel cannot be registered
+(for example another panel already uses `/haghs`), the history still records,
+with one warning in the log. A recording error that repeats every cycle is
+logged as an error once, then at debug level until a result is recorded again.
+Files changed: `custom_components/haghs/panel/__init__.py`,
+`custom_components/haghs/panel/history.py`,
+`tests/test_panel_history_v261.py` (new), `docs/panel.md`, `CHANGELOG.md`.
+
 ### Panel: the "try again" read is marked as not awaited
 
 The panel's "try again" button starts a new snapshot read without waiting for it;
