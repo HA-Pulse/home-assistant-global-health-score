@@ -5,15 +5,21 @@ sensor and its attributes are not touched (the history only reads the cycle)."""
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from homeassistant.components import frontend
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import storage
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import panel
@@ -34,7 +40,15 @@ KEY = history.history_key(ENTRY_ID)
 READABLE = {"version": 1, "minor_version": 1, "data": {"points": [], "moves": []}}
 NEWER = {"version": 2, "minor_version": 1, "data": {"points": ["kept"], "moves": []}}
 NOT_A_DICT = {"version": 1, "minor_version": 1, "data": "damaged"}
+NEWER_MINOR = {"version": 1, "minor_version": 2, "data": {"points": [], "moves": [], "added": True}}
 RECORD_FAILED = "could not record a result"
+KEPT = "HAGHS: The panel history of the deleted entry could not be read, so it is kept: "
+# The storage mock of the test helper reads no file: the older helper replaces `Store._async_load` and
+# `Store.async_remove`, the newer one the file IO class. They are taken here, before a test starts the mock, so a test
+# can read and remove a real file.
+_REAL_STORE_LOAD = storage.Store._async_load
+_REAL_STORE_REMOVE = storage.Store.async_remove
+_REAL_STORE_IO = getattr(storage, "_FileStoreIO", None)
 
 
 def _entry(hass: HomeAssistant) -> MockConfigEntry:
@@ -65,6 +79,30 @@ async def _remove(hass: HomeAssistant, entry: MockConfigEntry) -> None:
 
 def _messages(caplog: pytest.LogCaptureFixture, text: str) -> list[tuple[str, str]]:
     return [(r.levelname, r.getMessage()) for r in caplog.records if text in r.getMessage()]
+
+
+def _haghs_warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [
+        r
+        for r in caplog.records
+        if r.name.startswith("custom_components.haghs") and r.levelno == logging.WARNING
+    ]
+
+
+@contextmanager
+def _real_files(hass: HomeAssistant, config_dir: Path) -> Iterator[None]:
+    """Stores created inside read and remove real files under `config_dir`, as Home Assistant does (no storage
+    mock)."""
+    storage.get_internal_store_manager(hass).async_invalidate(
+        KEY
+    )  # no cached "the file does not exist"
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(hass.config, "config_dir", str(config_dir)))
+        stack.enter_context(patch.object(storage.Store, "_async_load", _REAL_STORE_LOAD))
+        stack.enter_context(patch.object(storage.Store, "async_remove", _REAL_STORE_REMOVE))
+        if _REAL_STORE_IO is not None:
+            stack.enter_context(patch.object(storage, "_FileStoreIO", _REAL_STORE_IO))
+        yield
 
 
 # --- 3-2: each removal step on its own -------------------------------------------------------------------------
@@ -306,3 +344,128 @@ async def test_the_fallback_reads_the_history_with_its_current_version(
         for r in caplog.records
         if r.name.startswith("custom_components.haghs") and KEY in r.getMessage()
     ] == []
+
+
+# --- round 2 of the review: the fallback reads like the history, a read error has its traceback, no valid JSON ---
+
+
+async def test_the_fallback_removes_a_history_of_a_newer_minor_version(
+    hass: HomeAssistant, hass_storage, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A file of a later minor version of the same major (a newer HAGHS only added fields) is readable, as the history
+    module reads it, so the removal without the module takes it (a guard, green on bfc48ba too: Home Assistant's
+    Store reads a same-major file whose migration raises NotImplementedError; the shared Store keeps that)."""
+    hass_storage[KEY] = {**NEWER_MINOR, "key": KEY}
+    entry = _entry(hass)
+    with patch.dict(sys.modules):
+        sys.modules.pop(history.__name__)
+        await _remove(hass, entry)
+    assert KEY not in hass_storage
+    assert _haghs_warnings(caplog) == []
+
+
+async def test_the_fallback_removes_a_history_of_an_older_major_version(
+    hass: HomeAssistant, hass_storage, caplog: pytest.LogCaptureFixture
+) -> None:
+    """After a move of the history to version 2, a version 1 file is converted, not unreadable, so the removal without
+    the module takes it (RED on bfc48ba: the plain Store raised on the older major, the file was kept)."""
+    hass_storage[KEY] = {**READABLE, "key": KEY}
+    entry = _entry(hass)
+    with patch.dict(sys.modules), patch.object(panel, "HISTORY_VERSION", 2):
+        sys.modules.pop(history.__name__)
+        await _remove(hass, entry)
+    assert KEY not in hass_storage
+    assert _haghs_warnings(caplog) == []
+
+
+async def test_a_read_error_of_the_fallback_is_logged_with_its_traceback(
+    hass: HomeAssistant, hass_storage, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The history file cannot be read (an OSError): it stays, and the one warning naming it carries the error
+    (RED on bfc48ba: the warning had no exc_info)."""
+    hass_storage[KEY] = {**READABLE, "key": KEY}
+    original = {**hass_storage[KEY]}
+    entry = _entry(hass)
+    failing = AsyncMock(side_effect=OSError("permission denied"))
+    with (
+        patch.dict(sys.modules),
+        patch.object(panel, "async_remove_action_log", AsyncMock(return_value=None)),
+        patch.object(storage.Store, "async_load", failing),
+    ):
+        sys.modules.pop(history.__name__)
+        await _remove(hass, entry)
+    failing.assert_awaited_once_with()
+    assert hass_storage[KEY] == original
+    (record,) = _haghs_warnings(caplog)
+    assert record.getMessage() == f"{KEPT}{hass.config.path('.storage', KEY)}"
+    assert record.exc_info is not None
+    assert isinstance(record.exc_info[1], OSError)
+    assert str(record.exc_info[1]) == "permission denied"
+
+
+@pytest.mark.parametrize("path", ["not-set-up", "without-module"])
+async def test_a_history_file_with_invalid_json_stays_untouched_with_its_entry_deleted(
+    hass: HomeAssistant, tmp_path: Path, caplog: pytest.LogCaptureFixture, path: str
+) -> None:
+    """A history file that is no valid JSON and was not read in this run stays byte for byte when its entry is
+    deleted: no `.corrupt.<time>` rename, no storage repair, no error, and one warning names it; on both paths, the
+    history module's removal and the one without the module (RED on bfc48ba: the Store's load renamed the file,
+    logged an error and raised a critical repair)."""
+    stored = tmp_path / ".storage"
+    stored.mkdir()
+    damaged = b'{"version": 1, "minor_version": 1, "key": "x", "data": {"points": ['
+    (stored / KEY).write_bytes(damaged)
+    entry = _entry(hass)
+    with _real_files(hass, tmp_path), patch.dict(sys.modules):
+        if path == "without-module":
+            sys.modules.pop(history.__name__)
+        await _remove(hass, entry)
+    assert hass.config_entries.async_get_entry(ENTRY_ID) is None
+    assert sorted(f.name for f in stored.iterdir()) == [KEY]
+    assert (stored / KEY).read_bytes() == damaged
+    assert [
+        issue_id for _, issue_id in ir.async_get(hass).issues if "storage_corruption" in issue_id
+    ] == []
+    assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == []
+    (record,) = _haghs_warnings(caplog)
+    assert record.getMessage() == f"{KEPT}{stored / KEY}"
+    assert record.exc_info is None
+
+
+@pytest.mark.parametrize("path", ["not-set-up", "without-module"])
+async def test_a_readable_history_file_on_disk_goes_with_its_entry(
+    hass: HomeAssistant, tmp_path: Path, caplog: pytest.LogCaptureFixture, path: str
+) -> None:
+    """The check of the raw file lets valid JSON through to the Store: a readable history file on disk is removed
+    with its entry, without a warning (a guard, green on bfc48ba too)."""
+    stored = tmp_path / ".storage"
+    stored.mkdir()
+    (stored / KEY).write_text(json.dumps({**READABLE, "key": KEY}))
+    entry = _entry(hass)
+    with _real_files(hass, tmp_path), patch.dict(sys.modules):
+        if path == "without-module":
+            sys.modules.pop(history.__name__)
+        await _remove(hass, entry)
+    assert hass.config_entries.async_get_entry(ENTRY_ID) is None
+    assert list(stored.iterdir()) == []
+    assert _haghs_warnings(caplog) == []
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [pytest.param(NEWER, id="newer-major"), pytest.param(NOT_A_DICT, id="not-a-dict")],
+)
+async def test_an_unreadable_history_not_read_in_this_run_logs_one_warning_on_removal(
+    hass: HomeAssistant, hass_storage, caplog: pytest.LogCaptureFixture, stored: dict[str, Any]
+) -> None:
+    """The history module removes a file it did not read in this run and cannot read: exactly one HAGHS warning, the
+    one naming the kept file, and not the load's "nothing is recorded until the next start" for a deleted entry
+    (RED on bfc48ba: the load's warning came first, two warnings)."""
+    hass_storage[KEY] = {**stored, "key": KEY}
+    original = {**hass_storage[KEY]}
+    entry = _entry(hass)
+    await _remove(hass, entry)
+    assert hass_storage[KEY] == original
+    assert [r.getMessage() for r in _haghs_warnings(caplog)] == [
+        f"{KEPT}{hass.config.path('.storage', KEY)}"
+    ]

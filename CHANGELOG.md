@@ -126,9 +126,10 @@ and every attribute stay as they are, and the history store keeps its format
 `haghs-history/1`. Deleting an entry removes its action log, its history and
 the history file each on its own: an action log that cannot be removed no
 longer leaves the history file behind. A history file this version cannot read
-(written by a newer HAGHS, no JSON object, a read error) now stays when its
-entry is deleted, like the action log; the log names the file with one
-warning, and it can be deleted by hand. If the panel cannot be registered
+(written by a newer HAGHS, no JSON object, no valid JSON, a read error) now
+stays when its entry is deleted, like the action log; a file that is no valid
+JSON is then neither renamed nor reported as a repair. The log names the file
+with one warning, and it can be deleted by hand. If the panel cannot be registered
 (for example another panel already uses `/haghs`), the history still records,
 with one warning in the log. A recording error that repeats every cycle is
 logged as an error once, then at debug level until a result is recorded again.

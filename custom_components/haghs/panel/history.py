@@ -53,12 +53,17 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryDisabler
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from ..const import BACKUP_STARTUP_GRACE_MINUTES, DEFAULT_BATTERY_GRACE_MINUTES, DOMAIN
-from . import HISTORY_MINOR_VERSION, HISTORY_STORE_KEY, HISTORY_VERSION
+from . import (
+    HISTORY_MINOR_VERSION,
+    HISTORY_STORE_KEY,
+    HISTORY_VERSION,
+    HistoryStore,
+    async_remove_history_store,
+)
 from .actions import DATA_ACTION_LOGS, ActionLog
 from .api import async_entry_context
 
@@ -104,18 +109,6 @@ DATA_HISTORY: HassKey[dict[str, EntryHistory]] = HassKey(f"{DOMAIN}_panel_histor
 
 def history_key(entry_id: str) -> str:
     return HISTORY_STORE_KEY.format(entry_id=entry_id)
-
-
-class _HistoryStore(Store[dict[str, Any]]):
-    """The history file; a later format version converts the stored data here (migration through the version)."""
-
-    async def _async_migrate_func(
-        self, old_major_version: int, old_minor_version: int, old_data: dict[str, Any]
-    ) -> dict[str, Any]:
-        if old_major_version > HISTORY_VERSION:
-            # Written by a newer HAGHS (a downgrade): not readable here.
-            raise NotImplementedError(f"history version {old_major_version}")
-        return old_data  # minor versions only add fields
 
 
 @dataclass(frozen=True)
@@ -279,7 +272,7 @@ class EntryHistory:
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
         self._hass = hass
         self.entry_id = entry_id
-        self._store = _HistoryStore(
+        self._store = HistoryStore(
             hass, HISTORY_VERSION, history_key(entry_id), minor_version=HISTORY_MINOR_VERSION
         )
         self.points: list[dict[str, Any]] = []
@@ -356,18 +349,15 @@ class EntryHistory:
 
     async def async_remove(self) -> None:
         """The entry was deleted: its history goes, but never a file this version cannot read (written by a newer
-        HAGHS, a read error): that one stays where it is, like the action log's, and the log names it."""
+        HAGHS, no valid JSON, a read error): that one stays where it is, like the action log's, and the log names
+        it."""
         self.detach()
-        # A history not read in this run is read first, so such a file is recognised.
-        await self.async_load()
-        self.points, self.moves, self._baseline = [], [], {}
-        if self.read_only:
-            _LOGGER.warning(
-                "HAGHS: The panel history of the deleted entry could not be read, so it is kept: %s",
-                self._store.path,
-            )
-            return
-        await self._store.async_remove()
+        async with self._load_lock:
+            # A history read in this run knows whether it could; one not read is checked by the removal itself
+            # (one warning, and a file that is no valid JSON is neither renamed nor reported as a repair).
+            read_only = self.read_only if self._loaded else None
+            self.points, self.moves, self._baseline = [], [], {}
+            await async_remove_history_store(self._hass, self._store, read_only=read_only)
 
     def _prune(self, now: datetime) -> None:
         cutoff = now - MAX_AGE

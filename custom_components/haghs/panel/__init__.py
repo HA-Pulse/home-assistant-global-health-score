@@ -20,15 +20,18 @@ import logging
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from homeassistant.components import frontend
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import UnsupportedStorageVersionError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
+from homeassistant.util.json import json_loads
 
 from ..const import CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR, DOMAIN
 from . import api
@@ -53,6 +56,22 @@ HISTORY_STORE_KEY = f"{DOMAIN}.history.{{entry_id}}"
 # The history's Store version (`history.py` imports it from here): the fallback removal reads the file with it.
 HISTORY_VERSION = 1
 HISTORY_MINOR_VERSION = 1
+
+
+class HistoryStore(Store[dict[str, Any]]):
+    """The history file, read alike by the history module and by the removal without it (`history.py` imports it).
+
+    Only a newer major version is not readable here (a downgrade); a later minor version of the same major only adds
+    fields, and an older version is converted here (migration through the version).
+    """
+
+    async def _async_migrate_func(
+        self, old_major_version: int, old_minor_version: int, old_data: dict[str, Any]
+    ) -> dict[str, Any]:
+        if old_major_version > self.version:
+            # Written by a newer HAGHS (a downgrade): not readable here.
+            raise NotImplementedError(f"history version {old_major_version}")
+        return old_data  # minor versions only add fields
 
 
 @dataclass
@@ -289,27 +308,67 @@ async def async_remove_entry_data(hass: HomeAssistant, entry: ConfigEntry) -> No
 
 
 async def _async_remove_history_file(hass: HomeAssistant, entry_id: str) -> None:
-    """Remove the history file without the history module; a file it cannot read (written by a newer HAGHS, a read
-    error, no JSON object) stays, as the history module itself keeps it, and the log names it."""
-    store: Store[object] = Store(
+    """Remove the history file without the history module (read as the history module reads it)."""
+    store = HistoryStore(
         hass,
         HISTORY_VERSION,
         HISTORY_STORE_KEY.format(entry_id=entry_id),
         minor_version=HISTORY_MINOR_VERSION,
     )
-    try:
-        stored = await store.async_load()
-    except Exception:  # a newer version or a read error: kept, the warning below names it
-        readable = False
-    else:
-        readable = stored is None or isinstance(stored, dict)
-    if not readable:
+    await async_remove_history_store(hass, store)
+
+
+async def async_remove_history_store(
+    hass: HomeAssistant, store: HistoryStore, *, read_only: bool | None = None
+) -> None:
+    """Remove a deleted entry's history file, unless this version cannot read it (written by a newer HAGHS, no JSON
+    object, no valid JSON, a read error): that one stays, like the action log's, and one warning names it.
+
+    `read_only` is the history's own verdict when it read the file in this run; otherwise the file is checked here.
+    """
+    error: Exception | None = None
+    if read_only is None:
+        read_only, error = await _async_history_unreadable(hass, store)
+    if read_only:
         _LOGGER.warning(
             "HAGHS: The panel history of the deleted entry could not be read, so it is kept: %s",
             store.path,
+            exc_info=error,
         )
         return
     await store.async_remove()
+
+
+async def _async_history_unreadable(
+    hass: HomeAssistant, store: HistoryStore
+) -> tuple[bool, Exception | None]:
+    """Whether this version cannot read the history file, with the read error to log (none for a newer version or
+    damaged content, which need no traceback).
+
+    The raw file is parsed in the executor before the Store reads it: the Store renames a file that is no valid JSON
+    to `.corrupt.<time>` and raises a repair issue, which the removal of a deleted entry must never cause.
+    """
+    try:
+        if not await hass.async_add_executor_job(_json_parses, store.path):
+            return True, None
+        stored = await store.async_load()
+    except (NotImplementedError, UnsupportedStorageVersionError):  # written by a newer HAGHS
+        return True, None
+    except Exception as err:  # a read error
+        return True, err
+    return stored is not None and not isinstance(stored, dict), None
+
+
+def _json_parses(path: str) -> bool:
+    """Whether the file holds valid JSON, parsed as the Store parses it (a missing file has nothing to read)."""
+    try:
+        with open(path, "rb") as file:
+            json_loads(file.read())
+    except FileNotFoundError:
+        return True
+    except ValueError:  # no valid JSON (a JSON decode error is a ValueError)
+        return False
+    return True
 
 
 @callback
