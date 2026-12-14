@@ -7,24 +7,25 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ### Zombies: a context button of a working device is no zombie (#316)
 
-**Score change:** an `unavailable` button is no zombie while another entity
-of the same device and the same integration entry shows that the device is
-still reachable: an enabled entity outside the excluded domains and other
-than a button that either reports a real reading (not `unavailable`, not
-`unknown`, and no connectivity sensor reading `off`) or changed less than the
-regular zombie grace period ago, so a short outage of the device does not
-turn its buttons into zombies at once. A device that is gone (its sensors
-`unavailable` or `unknown`, its online sensor `off`) takes its buttons with
-it once that grace period has passed. Entities another integration attached
-to the device (for example Battery Notes) do not count; ignored entities of
-the same entry do, as the rule is about whether the device is reachable.
-Some integrations turn a button unavailable on purpose while its action does
-not fit the device's current state; example: a Petkit litter box's Pause,
-Continue and Reset buttons are unavailable while no cycle runs. The button
-still counts in the zombie denominator; a button without a device or
-integration entry stays a zombie, and `event` entities are not affected. The
-panel's zombie list, the Excluded list's "would count" and the actions'
-previews follow the same rule.
+**Score change:** an `unavailable` button is no zombie while another entity of
+the same device and the same integration entry shows that the device is still
+reachable: an enabled entity outside the excluded domains and other than a
+button that either reports a real reading (not `unavailable`, not `unknown`,
+and no connectivity sensor reading `off`) or changed less than the regular
+zombie grace period ago, so a short outage of the device does not turn its
+buttons into zombies at once. A device that is gone (its sensors `unavailable`
+or `unknown`, its online sensor `off`) takes its buttons with it once that
+grace period has passed. A sibling that keeps its last value while the device
+is offline still counts as a reading, also when a connectivity sensor of the
+device reads `off`. Entities another integration attached to the device (for
+example Battery Notes) do not count; ignored entities of the same entry do, as
+the rule is about whether the device is reachable. Some integrations turn a
+button unavailable on purpose while its action does not fit the device's
+current state; example: a Petkit litter box's Pause, Continue and Reset
+buttons are unavailable while no cycle runs. The button still counts in the
+zombie denominator; a button without a device or integration entry stays a
+zombie, and `event` entities are not affected. The panel's zombie list, the
+Excluded list's "would count" and the actions' previews follow the same rule.
 Files changed: `custom_components/haghs/coordinator.py`,
 `custom_components/haghs/panel/snapshot.py`,
 `custom_components/haghs/panel/actions_api.py`,
