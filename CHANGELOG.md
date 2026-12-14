@@ -23,9 +23,11 @@ the rule is about whether the device is reachable. Some integrations turn a
 button unavailable on purpose while its action does not fit the device's
 current state; example: a Petkit litter box's Pause, Continue and Reset
 buttons are unavailable while no cycle runs. The button still counts in the
-zombie denominator; a button without a device or integration entry stays a
-zombie, and `event` entities are not affected. The panel's zombie list, the
-Excluded list's "would count" and the actions' previews follow the same rule.
+zombie denominator; a button without a device or integration entry, or whose
+state Home Assistant only restored because the integration no longer provides
+it, stays a zombie, and `event` entities are not affected. The panel's zombie
+list, the Excluded list's "would count" and the actions' previews follow the
+same rule.
 Files changed: `custom_components/haghs/coordinator.py`,
 `custom_components/haghs/panel/snapshot.py`,
 `custom_components/haghs/panel/actions_api.py`,
