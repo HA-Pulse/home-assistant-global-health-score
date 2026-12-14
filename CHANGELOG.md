@@ -13,8 +13,11 @@ longer listed under "Not loaded:"; for an entry that is not loaded the note at
 the top says "Changes are saved at once and take effect at the entry's next
 setup." instead of "recalculate the score"; a failed read of the labels draws
 the page again; the saved settings and the "Not loaded" list are read again
-after a reload of the entry only (every save reloads it), no longer on every
-new result; each entry keeps one save queue, so an entry you leave and pick
+after a reload of the entry only (every save reloads it, also one that passed
+while another panel page was open), no longer on every new result; while an
+entry is setting up or unloading, the "Not loaded" list is read again every 5
+seconds, up to six times, so an entry that is retrying its setup still shows
+there; each entry keeps one save queue, so an entry you leave and pick
 again while a save runs sends its next change after that save, built on what
 it saved; options texts that failed to load are tried again the next time the
 page is drawn. Dialogs: a row button stays off while its dialog is open, also

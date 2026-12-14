@@ -203,8 +203,9 @@ export async function runAction(ctx, action, params, { doc = globalThis.document
   return ran ? result : null;
 }
 
-// The actions running now, by button key, with the button drawn last for each: the page draws its rows anew on every
-// new result while a dialog stays open, and the new button must not start a second run.
+// The actions running now, by HAGHS entry, action and entity, with the button drawn last for each: the page draws its
+// rows anew on every new result while a dialog stays open, and the new button must not start a second run. The entry
+// is part of the key: a run for one entry leaves the same entity's button in another entry's view alone.
 const running = new Map();
 
 function button(ctx, label, action, params, doc) {
@@ -212,8 +213,8 @@ function button(ctx, label, action, params, doc) {
   item.type = "button";
   item.className = "btn small";
   item.textContent = label;
-  const key = `${action}-${params.entity_id}`;
-  item.dataset.focusKey = key;
+  item.dataset.focusKey = `${action}-${params.entity_id}`;
+  const key = `${ctx?.entry?.entry_id ?? ""}\n${action}-${params.entity_id}`;
   if (running.has(key)) {
     item.disabled = true;
     running.set(key, item);

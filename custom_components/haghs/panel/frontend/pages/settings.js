@@ -11,9 +11,10 @@
 // (labels + helper) is saved together and only when both or neither are set; until then the page holds it with its
 // error and sends nothing. The shell draws the page anew on every update, so everything typed or held lives in
 // `ctx.state` (pageState). Each change is an operation (set, add, remove) applied to the saved values when its request
-// is sent; after a reload of the entry (every save reloads it) the page reads the saved values again first, so a change
-// made elsewhere is never undone. Requests name their entry themselves: a change still waiting when the user picks
-// another entry is saved for the entry it was made for, by that entry's one queue.
+// is sent; after a reload of the entry (every save reloads it), also one that passed while another page was shown, the
+// page reads the saved values again first, so a change made elsewhere is never undone. Requests name their entry
+// themselves: a change still waiting when the user picks another entry is saved for the entry it was made for, by that
+// entry's one queue.
 import { el, icon } from "../dom.js";
 import { toError } from "../ws.js";
 
@@ -171,6 +172,11 @@ export function errorText(t, texts, field, code) {
 // entry selector lists loaded entries only, the settings work for these too. An entry that is just setting up or
 // unloading (a reload passes through both) is not counted.
 const PASSING = new Set(["loaded", "setup_in_progress", "unload_in_progress"]);
+// While an entry is setting up or unloading, the list is read again after OTHERS_AGAIN_MS, at most OTHERS_AGAIN times
+// per read the page started: an entry in setup_retry that was read during its retry would else stay off the list.
+const TRANSIENT = new Set(["setup_in_progress", "unload_in_progress"]);
+export const OTHERS_AGAIN_MS = 5_000;
+export const OTHERS_AGAIN = 6;
 
 export function notLoadedEntries(entries, currentId) {
   return (Array.isArray(entries) ? entries : [])
@@ -269,6 +275,7 @@ export function pageState(ctx) {
   const entryId = ctx.entry?.entry_id ?? null;
   state.callWS = (message) => ctx.hass.callWS(message);
   state.redraw = ctx.redraw;
+  state.timers = ctx.timers ?? TIMERS;
   if (state.entryId !== entryId || !state.queue) {
     state.entryId = entryId;
     state.gen = (state.gen ?? 0) + 1;
@@ -284,11 +291,16 @@ export function pageState(ctx) {
     state.open = new Set(); // unfolded descriptions
     state.others = null;
     state.othersStale = false;
+    if (state.othersTimer != null) state.timers.clearTimer(state.othersTimer);
+    state.othersTimer = null; // the next read of the list while an entry sets up or unloads
+    state.othersAgain = 0; // reads of the list since the page last started one
+    state.othersSeq = 0; // only the latest read of the list writes it
     state.stale = false; // the payload may be older than the entry's last reload or save
     state.readError = null; // a failed re-read belongs to the entry it was made for
     state.refreshing = null;
     state.seq = 0; // counts the answers that brought saved values (a read sent before one of them is older)
     state.sawReload = false;
+    state.reloads = undefined; // ctx.reloads at the last drawing
     state.queues ??= new Map(); // entry id -> its ChangeQueue (one request at a time per entry)
     if (!state.queues.has(entryId)) state.queues.set(entryId, newQueue(state, entryId));
     state.queue = state.queues.get(entryId);
@@ -297,11 +309,21 @@ export function pageState(ctx) {
 }
 
 // Follow the entry's reloads (ctx.status): the options change only through a save, and every save reloads a loaded
-// entry, so after a reload the saved values may have changed elsewhere (another tab, the options dialog) and the
-// payload and the "Not loaded" list are read again. A new result without a reload reads nothing.
+// entry, so after a reload the saved values may have changed elsewhere (another tab, the options dialog, an Ignore
+// that created the ignore label) and the payload and the "Not loaded" list are read again. A new result without a
+// reload reads nothing.
+// The shell draws this page only while it is shown, so a reload that starts and ends on another page never shows
+// here as "reloading". `ctx.reloads` (ws.js, SnapshotSource) counts the reloads the source saw on any page, plus each
+// new subscription and reconnect (a reload may have passed unseen then): a count other than the one at the last
+// drawing is a reload too. A count, not the result's rev, so that new results alone still read nothing.
 export function followSource(ctx, state) {
   const reloading = ctx.status === "reloading";
+  const reloads = ctx.reloads ?? null;
   if (reloading) state.sawReload = true;
+  if (reloads !== null) {
+    if (state.reloads !== undefined && reloads !== state.reloads) state.sawReload = true;
+    state.reloads = reloads;
+  }
   if (state.sawReload && !reloading && state.payload) {
     state.stale = true;
     state.othersStale = true;
@@ -539,6 +561,16 @@ export function change(state, key, value, kind = "set", text = undefined) {
 
 // --- Loading -----------------------------------------------------------------------------------------------------
 
+// `ctx.timers` (tests): {setTimer(fn, ms) -> handle, clearTimer(handle)}.
+const TIMERS = Object.freeze({
+  setTimer: (fn, ms) => {
+    const handle = setTimeout(fn, ms);
+    handle?.unref?.(); // Node (the tests) need not wait for it; browsers return a number
+    return handle;
+  },
+  clearTimer: (handle) => clearTimeout(handle),
+});
+
 function language(ctx) {
   return ctx.hass?.locale?.language ?? ctx.hass?.language ?? "en";
 }
@@ -595,13 +627,32 @@ function load(ctx, state) {
   if (state.others === null || state.othersStale) {
     state.others ??= [];
     state.othersStale = false;
-    const gen = state.gen;
-    state.callWS({ type: "config_entries/get", domain: "haghs" }).then((entries) => {
-      if (state.gen !== gen) return;
-      state.others = Array.isArray(entries) ? entries : [];
-      state.redraw?.();
-    }, () => {});
+    state.othersAgain = 0;
+    readOthers(state);
   }
+}
+
+// Read the "Not loaded" list. Seen an entry setting up or unloading: read again after OTHERS_AGAIN_MS (a new read the
+// page starts takes its place), at most OTHERS_AGAIN times in a row; another entry shown meanwhile stops it.
+function readOthers(state) {
+  const gen = state.gen;
+  state.othersSeq += 1;
+  const seq = state.othersSeq;
+  if (state.othersTimer != null) state.timers.clearTimer(state.othersTimer);
+  state.othersTimer = null;
+  state.callWS({ type: "config_entries/get", domain: "haghs" }).then((entries) => {
+    if (state.gen !== gen || state.othersSeq !== seq) return;
+    state.others = Array.isArray(entries) ? entries : [];
+    const passing = state.others.some((item) => item.domain === "haghs" && TRANSIENT.has(item.state));
+    if (passing && state.othersAgain < OTHERS_AGAIN) {
+      state.othersAgain += 1;
+      state.othersTimer = state.timers.setTimer(() => {
+        state.othersTimer = null;
+        if (state.gen === gen && state.othersSeq === seq) readOthers(state);
+      }, OTHERS_AGAIN_MS);
+    }
+    state.redraw?.();
+  }, () => {});
 }
 
 // --- Drawing -----------------------------------------------------------------------------------------------------

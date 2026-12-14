@@ -2,9 +2,10 @@
 // action runs stays disabled (no second run), and the end of the action enables it. 4-8: with more than one ignore
 // label the Ignore dialog says "the chosen label" instead of naming the first. 4-11: when the browser closes the
 // dialog during "Working…" (a second Escape without a click comes without a cancelable `cancel`), it opens again and
-// `done` stays open; the same for the bulk dialog.
+// `done` stays open; the same for the bulk dialog. Review of #314, F3: a run for one HAGHS entry leaves the same
+// action's button for the same entity in another entry's view enabled.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 
 import { openBulkDialog } from "../../custom_components/haghs/panel/frontend/bulk-dialog.js";
 import { openDialog } from "../../custom_components/haghs/panel/frontend/dialogs.js";
@@ -107,4 +108,26 @@ test("4-11: closed by the browser while the bulk run works, the bulk dialog open
   handle.close();
   await handle.done;
   assert.equal(doc.body.children.length, 0);
+});
+
+test("F3: a run for entry A leaves the same entity's button of entry B enabled; A's redrawn button stays disabled", async () => {
+  const doc = fakeDocument();
+  const call = mock.fn(async () => ({
+    ok: false, code: "confirm_required", preview: preview("ignore", { label: HAGHS_IGNORE, labels: [HAGHS_IGNORE] }),
+  }));
+  const base = { hass: { themes: { darkMode: false } }, snapshot: { actions_enabled: { ignore: true } }, t, call };
+  const home = { ...base, entry: { entry_id: "home" } };
+  const cabin = { ...base, entry: { entry_id: "cabin" } };
+  const [first] = zombieActions(ITEM, home, { doc });
+  void first.click();
+  await settle();
+  assert.equal(byTag(doc.body, "dialog").length, 1); // the dialog of entry A is open
+  const [other] = zombieActions(ITEM, cabin, { doc }); // entry B's view draws the same entity
+  assert.equal(other.disabled, false, "a run of another entry must not disable this button");
+  const [redrawn] = zombieActions(ITEM, home, { doc });
+  assert.equal(redrawn.disabled, true, "the same entry stays disabled while its run lasts");
+  await button(doc.body, "Cancel").click();
+  await settle();
+  assert.equal(redrawn.disabled, false);
+  assert.equal(call.mock.callCount(), 1);
 });
