@@ -191,6 +191,13 @@ test("Copy entity ID: the export page's copy; copied, the menu closes with the f
       assert.equal(byClass(item, "eid-label")[0].textContent, "Nope");
       assert.ok(item.classList.contains("failed"));
       assert.equal(byClass(item, "eid")[0].textContent, "sensor.b");
+      // A copy that works after a failed one: the entry reads as before and the menu closes.
+      setNavigator({ clipboard: { writeText } });
+      await item.click();
+      await settle();
+      assert.equal(byClass(item, "eid-label")[0].textContent, "Copy entity ID");
+      assert.equal(item.classList.contains("failed"), false);
+      assert.equal(item.closeMenu.mock.callCount(), 1);
     });
   } finally {
     if (saved) Object.defineProperty(globalThis, "navigator", saved);

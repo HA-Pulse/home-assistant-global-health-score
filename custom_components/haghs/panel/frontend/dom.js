@@ -131,6 +131,8 @@ export function entityIdItem(label, entityId, { focusKey = `copy-${entityId}`, f
       clipboard: globalThis.navigator?.clipboard, doc: globalThis.document, secure: globalThis.isSecureContext,
     });
     if (copied) {
+      caption.textContent = label; // a copy that works after one that did not: the entry reads as before
+      item.classList.remove("failed");
       item.closeMenu?.();
       return;
     }

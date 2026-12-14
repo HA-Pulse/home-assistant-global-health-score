@@ -35,8 +35,8 @@ Every change per release, newest first. A short summary per release with upgrade
   the filters sit in the pill "All reasons", which opens them with their counts. Where
   an exclusion was set is a heading above one card per reason instead of a line on
   every row. Rows show name and device; Undo and Enable are icon buttons (44 px, named
-  with the entity ID for screen readers, for example "Undo: sensor.x"); no ⋯ menu, the
-  entity ID is the row's tooltip. "Would count as zombie" reads "counts as a zombie
+  with the entity ID for screen readers, for example "Undo: sensor.x", as is a link in
+  their place); no ⋯ menu, the entity ID is the row's tooltip. "Would count as zombie" reads "counts as a zombie
   otherwise" (or "counts as a pending update otherwise"), an amber outlined chip on a
   line of its own, only on rows that would count.
 - **Overview:** "Tips without points" under the best next step after a divider;

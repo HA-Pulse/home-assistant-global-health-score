@@ -615,8 +615,10 @@ export function zombieMoreMenu(item, ctx) {
     const copy = entityIdItem(tr(ctx, "panel_action_copy_id"), item.entity_id, { failed: tr(ctx, "panel_copy_failed") });
     copy.setAttribute("role", "menuitem");
     // Closed by the entry itself once the copy worked, with the focus back on ⋯; a failed copy keeps the menu open.
+    const own = menu;
     copy.closeMenu = () => {
-      if (!menu) return; // closed meanwhile (a click elsewhere): the focus stays where the user put it
+      // Closed meanwhile (a click elsewhere), or opened anew while the copy ran: the focus stays where the user put it.
+      if (menu !== own) return;
       close();
       more.focus?.();
     };

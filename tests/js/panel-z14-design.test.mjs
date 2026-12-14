@@ -157,9 +157,12 @@ test("Excluded's filter: a pill 'All reasons ⌄' that opens the reasons with th
   let toggle = byFocus(page, "filter-toggle");
   assert.equal(toggle.textContent, EN.panel_filter_all_reasons);
   assert.equal(iconPath(toggle), ICONS.chevron_down);
-  assert.equal(toggle.getAttribute("aria-haspopup"), "true");
+  // A group of toggle buttons, no menu: the pill controls it (aria-controls), without aria-haspopup.
+  assert.equal(toggle.getAttribute("aria-haspopup"), null);
   assert.equal(toggle.getAttribute("aria-expanded"), "false");
   const list = byClass(page, "filter-list")[0];
+  assert.equal(toggle.getAttribute("aria-controls"), list.id);
+  assert.ok(list.id);
   assert.equal(list.hidden, true);
   assert.equal(list.getAttribute("role"), "group");
   await toggle.click();
@@ -259,4 +262,25 @@ test("the overview: no '// …' line, Coverage's heading outside its card, the d
     assert.deepEqual(tile.children.slice(0, 3).map((node) => node.tag), ["span", "span", "em"], tile.dataset.check);
   }
   assert.match(DISPLAY_STYLES, /\n\.xgroup, \.section-heading, \.list-heading \{ margin: 8px 6px -8px; \}/);
+});
+
+test("Excluded: a link in place of Undo is named with the entity ID; no hit is a message in a card", async () => {
+  await bulkReady();
+  const snapshot = excludedSnapshot();
+  const page = await withDom(() => renderExcluded(pageCtx(snapshot, {})));
+  const rows = byClass(page, "xrow").filter((row) => row.title);
+  const links = rows.flatMap((row) => byClass(row, "acts")[0]?.children.filter((node) => node.tagName === "A")
+    .map((link) => [link, row.title]) ?? []);
+  assert.ok(links.length > 0);
+  for (const [link, entityId] of links) assert.equal(link.getAttribute("aria-label"), `${link.textContent}: ${entityId}`);
+  const none = await withDom(() => renderExcluded(pageCtx(snapshot, { entryId: "e1", query: "no such row anywhere" })));
+  const [message] = byClass(none, "clear");
+  assert.equal(message.parent.className, "card");
+});
+
+test("selecting on Excluded: the lists keep room above the phone's floating bar; the bar is framed", async () => {
+  const { BULK_PAGE_STYLES } = await import("../../custom_components/haghs/panel/frontend/row-actions-bulk.js");
+  assert.match(BULK_PAGE_STYLES, /:host\(\.narrow\) \.card\.selecting, :host\(\.narrow\) \.xlist\.selecting \{ margin-bottom: 72px; \}/);
+  assert.match(BULK_PAGE_STYLES, /\n\.card\.selecting, \.xlist\.selecting \{ overflow: visible; \}/);
+  assert.match(BULK_PAGE_STYLES, /\n\.xlist > \.bulk-bar \{ border: 1px solid var\(--hg-line\); border-radius: 12px; \}/);
 });

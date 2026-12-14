@@ -175,6 +175,10 @@ test("the P7 menu's Copy entry gives the focus back to ⋯ only while its menu i
     copy.closeMenu();
     assert.equal(dots.focus.mock.callCount(), 0);
     await dots.click();
+    // Opened anew while the first copy still ran: that copy's late close leaves the new menu open.
+    copy.closeMenu();
+    assert.equal(byClass(wrap, "hg-irr-menu").length, 1);
+    assert.equal(dots.focus.mock.callCount(), 0);
     const again = byClass(wrap, "eid-item")[0];
     again.closeMenu();
     assert.equal(byClass(wrap, "hg-irr-menu").length, 0);

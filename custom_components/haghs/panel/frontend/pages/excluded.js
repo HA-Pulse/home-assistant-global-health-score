@@ -25,6 +25,8 @@ import { locale } from "./zombies.js";
 
 export const available = true;
 
+const FILTER_LIST_ID = "haghs-excluded-filters";
+
 export function pageState(ctx) {
   const state = ctx.state;
   if (state.entryId !== ctx.entry?.entry_id) {
@@ -109,9 +111,10 @@ function filterMenu(ctx, model, state, page) {
   const toggle = el("button", "btn filter-toggle");
   toggle.type = "button";
   toggle.dataset.focusKey = "filter-toggle";
-  toggle.setAttribute("aria-haspopup", "true");
+  toggle.setAttribute("aria-controls", FILTER_LIST_ID); // a group of toggle buttons, no menu: no aria-haspopup
   toggle.append(el("span", null, label), icon("chevron_down"));
   const seg = el("div", "seg filter-list");
+  seg.id = FILTER_LIST_ID;
   seg.setAttribute("role", "group");
   seg.setAttribute("aria-label", ctx.t("panel_filter_all_reasons"));
   const show = (open) => {
@@ -147,9 +150,16 @@ function filterMenu(ctx, model, state, page) {
   return wrap;
 }
 
+// A message in place of the lists (no hit, beyond the snapshot's limit), in a card like the lists'.
+function messageCard(text) {
+  const card = el("section", "card");
+  card.append(el("div", "clear", text));
+  return card;
+}
+
 function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
-  if (model.beyond) return [el("div", "clear", model.beyond)];
-  if (model.noMatch) return [el("div", "clear", model.noMatchText)];
+  if (model.beyond) return [messageCard(model.beyond)];
+  if (model.noMatch) return [messageCard(model.noMatchText)];
   const nodes = [];
   for (const section of model.sections) {
     // b5 (owner design): where it was set heads its rows once, outside the card; one card per reason.
@@ -221,7 +231,13 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
     actions,
   });
   node.dataset.kind = row.row.kind;
-  if (row.entityId) node.title = row.entityId; // the entity ID as the row's tooltip (no ⋯ on these rows)
+  if (row.entityId) {
+    node.title = row.entityId; // the entity ID as the row's tooltip (no ⋯ on these rows)
+    // A link in place of Undo names it as P4's icon button does ("Open device: sensor.x"), for screen readers.
+    for (const link of actions) {
+      if (link?.tagName === "A") link.setAttribute("aria-label", `${link.textContent}: ${row.entityId}`);
+    }
+  }
   const item = el("li");
   item.append(node);
   return item;
