@@ -5,6 +5,21 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14)
 
+### Docs: corrections from the v2.6.0b4 documentation audit
+
+Documentation and option texts only; no behaviour change. The texts on the
+history click target in the 7-day view, the waits before the "Not loaded" list
+is read again, the best-next-step row, the layout of the list rows, Install…
+with several updates, where "Can't delete" shows, and the description of the
+sidebar option ("best next step") now match the panel. The README says "best
+next step" and shows the overview, zombie and phone pictures of this beta. Two
+sentences of the released v2.6.0b2 notes are corrected in place: Recalculate
+and a settings save need no confirmation.
+Files changed: `CHANGELOG.md`, `README.md`, `docs/panel.md`, `docs/configuration.md`,
+`docs/changelog.md`, `docs/images/panel-overview-dark.png`, `docs/images/panel-zombies.png`,
+`docs/images/panel-phone.png`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`.
+
 ### Panel: settings and action dialogs keep their state
 
 Panel only; scores, counts, attributes, options, the saves and the actions stay
@@ -16,8 +31,8 @@ the page again; the saved settings and the "Not loaded" list are read again
 after a reload of the entry only (every save reloads it, also one that passed
 while another panel page was open), no longer on every new result; while an
 entry is setting up or unloading, the "Not loaded" list is read again while
-Settings is open, first after 5, 10 and 20 seconds, then every minute, for up
-to ten minutes, so an entry that is retrying or hanging in its setup still
+Settings is open, after waits of 5, 10 and 20 seconds, then once a minute, for
+up to ten minutes, so an entry that is retrying or hanging in its setup still
 shows there; each entry keeps one save queue, so an entry you leave and pick
 again while a save runs sends its next change after that save, built on what
 it saved, and a change from before that was not saved shows its error at its
@@ -44,10 +59,11 @@ Panel layout and texts only; scores, gains, counts, attributes and options stay
 as they are (the panel reads them from the snapshot as before). The score card
 says "reachable: N" under the gauge, the score with every deduction fixed
 (`gains.together.score_after`), only when it is above the score. "What helps
-most" becomes "Best next step": the row with the largest gain with one button
-to its list in the panel (zombies, repairs, updates) or, without one, to its
-place in Home Assistant; the other rows are folded under "N more improvements"
-and stay as before. The box "Everything above together" (its value is now the
+most" becomes "Best next step": the row with the largest gain with one link
+button to its list in the panel (zombies, repairs, updates) or, without one, to
+its place in Home Assistant (Install… and Back up now stay on their rows where
+offered); the other rows are folded under "N more improvements" and stay as
+before. The box "Everything above together" (its value is now the
 reachable line) and the section "Already earned" (the Config-Audit bonus shows
 in the pillar's rows and the database line) are gone, with their texts. A row
 or note with a list behind it in the advisor card links to its list page in the
@@ -84,10 +100,11 @@ page shuts it too; the group order is left out without groups. The browser
 still remembers group order and sort as before. A group of one zombie is now a
 plain row with its gain chip (and, by integration or area, the group's name)
 instead of a header with one entry to open. The rows of Zombies, Excluded and
-the lists of repairs, updates and devices share one layout: the name, the
-device ("No device" without one), since when (for example "3 days ago", the
-exact time as tooltip; only where the list has a time), the entity ID small
-below the name, one main action and a ⋯ menu for the rest. Zombies: Ignore,
+the lists of repairs, updates and devices share one layout: the name, its
+details (on Zombies and Excluded the device, "No device" without one; since
+when where the list has a time, for example "3 days ago", the exact time as
+tooltip), the entity ID small below the name where the row has one, one main
+action and a ⋯ menu where there is more. Zombies: Ignore,
 with Disable, Delete… and Open in Home Assistant in ⋯ (Disable opens the same
 dialog as before). Excluded: Undo or Enable as before. Updates: Install… where
 the panel offers it, with Open in Home Assistant in ⋯, else Open in Home
@@ -132,10 +149,11 @@ row with the same sources, each within 15 minutes of the next, become one entry
 "Integrations fluctuating, 24× between 00:29 and 00:44" with the score before
 the first and after the last; a point of the chart inside it jumps to that
 entry. In the 7-day view every hour is a point: it jumps to the hour's first
-move, or to its day when the hour has no move, and on a day without moves to
-the nearest entry in time; in a week without any move the points cannot be
-clicked. Older histories are grouped the same way. The history now also waits
-for a move caused only by failed integrations (alone or with CPU, RAM or I/O),
+move, or to its day when the hour has no move, and on a day without an entry
+in the list to the next newer entry (the next older one when there is none);
+in a week without any move the points cannot be clicked. Older histories are
+grouped the same way. The history now also waits for a move caused only by
+failed integrations (alone or with CPU, RAM or I/O),
 like a load move: it is recorded once it held for longer than 10 minutes (at
 most one hour away), so an integration that fails for a few minutes leaves no
 entry; the score showed it at the time. Any other source with it is recorded
