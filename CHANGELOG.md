@@ -42,7 +42,8 @@ Every change per release, newest first. A short summary per release with upgrade
 - **Overview:** "Tips without points" under the best next step after a divider;
   Coverage under the heading "What HAGHS measures" above its card, each tile a status
   dot, its name and one line, the database tile first and across the row with the
-  database facts and a chevron to the scoring docs.
+  database facts in short ("412.3 MB · 10 days · filter on · audit 5/10", one line, the
+  whole sentence as tooltip) and a chevron to the scoring docs.
 - **Light and dark:** the list cards are the card colour with a divider border; the
   toolbar is a light green tint with white fields in a light theme and a slightly
   lighter neutral surface in a dark one; Coverage's tiles are light grey on the white

@@ -18,7 +18,9 @@ import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
 
 import { integrationTitles } from "../integration-names.js";
-import { conditionalNote, incompleteText, listDomains, listFor, recorderLine, strings } from "../overview-lists.js";
+import {
+  conditionalNote, incompleteText, listDomains, listFor, recorderLine, recorderShort, strings,
+} from "../overview-lists.js";
 import { backState } from "../router.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import {
@@ -511,12 +513,13 @@ function actionNodes(ctx, row, hooks) {
 
 // --- Coverage (SPEC item 7) --------------------------------------------------------------------------------------
 
-// b5 (Z-20261214-14): the database facts of the sensor (size, recorder days, entity filter, Config-Audit bonus) are
-// one line at the database tile, which then takes a full row at the end of the tiles; without that tile the line
+// b5 (Z-20261214-14, owner design): the database facts of the sensor (size, recorder days, entity filter, Config-Audit
+// bonus) are the short line of the database tile, which comes first and takes a full row; without that tile the line
 // follows the tiles.
 function coverageCard(ctx, lists = null) {
   const model = coverageModel(ctx.snapshot, ctx.texts);
   const recorder = recorderLine(lists?.attributes, ctx.texts);
+  const short = recorder ? recorderShort(lists?.attributes, ctx.texts) : null;
   // b5 (owner design): "WHAT HAGHS MEASURES" above the card, outside it; the card holds the tiles only.
   const heading = el("h2", "section-heading", ctx.t("panel_coverage_heading"));
   const card = el("section", "card cov-card");
@@ -528,11 +531,13 @@ function coverageCard(ctx, lists = null) {
   for (const tile of [...model.tiles.filter(isDb), ...model.tiles.filter((tile) => !isDb(tile))]) {
     const box = isDb(tile) ? el("a", "tile-c wide") : el("div", "tile-c");
     box.dataset.check = tile.check;
-    box.title = `${tile.label}: ${tile.detail}`;
-    // Each tile: its dot, its name and one muted line (the database's facts in place of its source when known).
-    const facts = isDb(tile) && tile.dot === "ok" && recorder; // a tile not measured keeps its own line
+    // Each tile: its dot, its name and one muted line. The measured database tile shows its facts in short
+    // ("412.3 MB · 10 days · filter on · audit 5/10", one line), the whole sentence as its tooltip; a tile not
+    // measured keeps its own line.
+    const facts = isDb(tile) && tile.dot === "ok" && short;
+    box.title = facts ? `${tile.label}: ${recorder}` : `${tile.label}: ${tile.detail}`;
     box.append(el("span", `d ${tile.dot}`), el("span", "lb", tile.label),
-      el("em", facts ? "db-facts" : null, facts ? recorder : tile.detail));
+      el("em", facts ? "db-facts" : null, facts ? short : tile.detail));
     if (isDb(tile)) {
       box.href = LINKS.database;
       box.target = "_blank";
@@ -542,7 +547,7 @@ function coverageCard(ctx, lists = null) {
     grid.append(box);
   }
   card.append(grid);
-  if (recorder && !model.tiles.some((tile) => isDb(tile) && tile.dot === "ok")) {
+  if (recorder && !(short && model.tiles.some((tile) => isDb(tile) && tile.dot === "ok"))) {
     card.append(el("div", "note db-facts", recorder));
   }
   if (model.lines.length) {

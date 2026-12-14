@@ -44,8 +44,10 @@ details.more-help > ul.rows { padding-top: 0; }
 .cov em { grid-column: 2; grid-row: 2; font-style: normal; color: var(--hg-fg-2); font-size: 12.5px; overflow-wrap: break-word;
           hyphens: auto; }
 .cov .tile-c > svg { grid-column: 3; grid-row: 1 / span 2; width: 20px; height: 20px; color: var(--hg-fg-2); }
-/* The database tile: first, the full row, its line the database facts, a chevron to the scoring docs. */
+/* The database tile: first, the full row, its line the database facts, a chevron to the scoring docs. The facts
+   stay one line, cut with an ellipsis where they do not fit (the whole sentence is the tile's tooltip). */
 .cov .tile-c.wide { grid-column: 1 / -1; }
+.cov em.db-facts { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 a.tile-c:hover, a.tile-c:focus-visible { outline: 2px solid var(--hg-accent-line); outline-offset: -2px; }
 .seg { display: inline-flex; border: 1px solid var(--hg-line); border-radius: 999px; overflow: hidden; flex-wrap: nowrap; }
 .card-head.wrap { flex-wrap: wrap; }

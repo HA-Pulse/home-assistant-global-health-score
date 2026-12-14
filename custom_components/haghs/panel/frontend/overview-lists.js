@@ -202,6 +202,26 @@ export function recorderLine(attributes, texts) {
   return parts.join(" · ");
 }
 
+// b5 (owner design): the database tile's short line, "412.3 MB · 10 days · filter on · audit 5/10", the parts that
+// are known only (no size, no recorder, no filter, no bonus: left out); null without any. The full sentence
+// (recorderLine) is the tile's tooltip. The size's unit is the symbol MB in every language.
+export function recorderShort(attributes, texts) {
+  if (!attributes) return null;
+  const parts = [];
+  const size = attributes.db_size_mb;
+  if (typeof size === "number" && size > 0) parts.push(`${size.toFixed(1)} MB`);
+  const keep = attributes.recorder_keep_days;
+  const recorder = typeof keep === "number";
+  if (recorder) parts.push(format(texts, keep === 1 ? "panel_db_days_one" : "panel_db_days", { days: keep }));
+  if (recorder && typeof attributes.recorder_filter_active === "boolean") {
+    parts.push(format(texts, attributes.recorder_filter_active ? "panel_db_filter_on" : "panel_db_filter_off"));
+  }
+  if (typeof attributes.config_audit_bonus === "number") {
+    parts.push(format(texts, "panel_db_audit", { bonus: attributes.config_audit_bonus }));
+  }
+  return parts.length ? parts.join(" · ") : null;
+}
+
 // Conditional ignore labels switched on (`conditional_ignore_active`): a note that links to the Excluded page.
 export function conditionalNote(attributes, texts) {
   if (attributes?.conditional_ignore_active !== true) return null;

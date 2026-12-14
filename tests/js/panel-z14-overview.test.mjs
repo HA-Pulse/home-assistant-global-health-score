@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
-import { recorderLine } from "../../custom_components/haghs/panel/frontend/overview-lists.js";
+import { recorderLine, recorderShort } from "../../custom_components/haghs/panel/frontend/overview-lists.js";
 import { render } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
 import * as settings from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
@@ -30,6 +30,7 @@ const ATTRIBUTES = {
   recommendations: "Maintenance: 1 update pending.\nRepairs: 1 open repair issue detected.",
 };
 const DB_LINE = "Database 412.3 MB · recorder keeps 10 days · entity filter on · Config-Audit bonus 5/10";
+const DB_SHORT = "412.3 MB · 10 days · filter on · audit 5/10";
 
 function overview(snapshot, attributes = ATTRIBUTES, narrow = false) {
   const ctx = overviewContext({ state: "81", attributes, snapshot });
@@ -66,10 +67,14 @@ test("the database facts are one line at Coverage's database tile, which comes f
   assert.equal(database.children.at(-1).find((node) => node.tag === "path")[0].attributes.d, ICONS.chevron_right);
   const facts = database.find((node) => node.className === "db-facts");
   assert.equal(facts.length, 1);
-  assert.equal(facts[0].textContent, DB_LINE);
-  assert.equal(facts[0].textContent, recorderLine(ATTRIBUTES, EN));
+  // b5 (owner design): the short form on the tile, one line; the whole sentence is the tile's tooltip.
+  assert.equal(facts[0].textContent, DB_SHORT);
+  assert.equal(facts[0].textContent, recorderShort(ATTRIBUTES, EN));
+  const name = database.find((node) => node.className === "lb")[0].textContent;
+  assert.equal(database.title, `${name}: ${recorderLine(ATTRIBUTES, EN)}`);
   // Only once on the page, and the old "// database and recorder" label is gone with the advisor card.
-  assert.equal(page.find((node) => node.textContent === DB_LINE && node.children.length === 0).length, 1);
+  assert.equal(page.find((node) => node.textContent === DB_SHORT && node.children.length === 0).length, 1);
+  assert.equal(page.find((node) => node.textContent === DB_LINE && node.children.length === 0).length, 0);
   assert.ok(!page.textContent.includes(EN.panel_cap_recorder));
   // The other tiles keep their order and their size.
   const others = tiles.filter((tile) => tile !== database).map((tile) => tile.dataset.check);
@@ -181,4 +186,33 @@ test("without a complete snapshot the advisor card stays: deductions, notes, dat
   assert.ok(advisor.textContent.includes(DB_LINE));
   assert.equal(advisor.find((node) => node.tag === "summary").at(-1).textContent, EN.panel_sensor_text);
   assert.equal(advisor.find((node) => node.className === "foot").length, 0, "no sensor foot");
+});
+
+test("the database tile's short line: only the known parts, in every language; one line with an ellipsis", () => {
+  const full = { db_size_mb: 816, recorder_keep_days: 7, recorder_filter_active: true, config_audit_bonus: 10 };
+  assert.equal(recorderShort(full, EN), "816.0 MB · 7 days · filter on · audit 10/10");
+  assert.equal(recorderShort(full, { ...EN, ...LANGUAGES.de }), "816.0 MB · 7 Tage · Filter aktiv · Prüfung 10/10");
+  // Unknown parts are left out: no size (0 or missing), no recorder (and so no filter), no bonus.
+  assert.equal(recorderShort({ db_size_mb: 0, recorder_keep_days: 1, recorder_filter_active: false }, EN), "1 day · no filter");
+  assert.equal(recorderShort({ db_size_mb: 3.25, recorder_keep_days: null, recorder_filter_active: true }, EN), "3.3 MB");
+  assert.equal(recorderShort({ db_size_mb: 0, recorder_keep_days: null }, EN), null);
+  assert.equal(recorderShort(null, EN), null);
+  const keys = {
+    panel_db_days: ["{days} days", "{days} Tage"], panel_db_days_one: ["{days} day", "{days} Tag"],
+    panel_db_filter_on: ["filter on", "Filter aktiv"], panel_db_filter_off: ["no filter", "kein Filter"],
+    panel_db_audit: ["audit {bonus}/10", "Prüfung {bonus}/10"],
+  };
+  for (const [key, [english, german]] of Object.entries(keys)) {
+    assert.equal(EN[key], english, key);
+    assert.equal(LANGUAGES.de[key], german, key);
+    for (const language of ["en", "ja", "pt-BR"]) assert.equal(LANGUAGES[language][key], english, `${language} ${key}`);
+  }
+  assert.match(DISPLAY_STYLES, /\n\.cov em\.db-facts \{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/);
+  // Without a short line (nothing known but "recorder not found"), the full sentence follows the tiles.
+  const bare = { ...ATTRIBUTES, db_size_mb: 0, recorder_keep_days: null };
+  delete bare.config_audit_bonus;
+  const coverage = coverageOf(overview(structuredClone(sample), bare));
+  assert.equal(coverage.find((node) => node.className === "db-facts").length, 0);
+  assert.deepEqual(coverage.find((node) => node.className === "note db-facts").map((node) => node.textContent),
+    [recorderLine(bare, EN)]);
 });

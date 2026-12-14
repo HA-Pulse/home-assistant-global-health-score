@@ -436,6 +436,11 @@ export const EN = Object.freeze({
   panel_recorder_filter_on: "entity filter on",
   panel_recorder_filter_off: "no entity filter",
   panel_recorder_bonus: "Config-Audit bonus {bonus}/10",
+  panel_db_days: "{days} days",
+  panel_db_days_one: "{days} day",
+  panel_db_filter_on: "filter on",
+  panel_db_filter_off: "no filter",
+  panel_db_audit: "audit {bonus}/10",
 
   panel_range_24h: "24 h",
   panel_history_now: "now",
