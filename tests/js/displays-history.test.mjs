@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  LIST, RANGES, chartModel, errorKey, historyState, moveRows, needsRead, readKey, reasonText,
+  LIST, RANGES, errorKey, historyState, moveRows, needsRead, readKey, reasonText,
 } from "../../custom_components/haghs/panel/frontend/history-model.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { validate } from "./schema.mjs";
@@ -15,7 +15,6 @@ const read = (name) => JSON.parse(readFileSync(new URL(name, dir)));
 const schema = JSON.parse(readFileSync(new URL("../fixtures/panel/schema/history/history.schema.json", import.meta.url)));
 const restart = read("history-restart.json");
 const exclusion = read("history-exclusion.json");
-const DAY = 86_400_000;
 
 test("the history fixtures match their schema", () => {
   assert.deepEqual(readdirSync(dir).sort(), ["history-exclusion.json", "history-restart.json"]);
@@ -58,41 +57,6 @@ test("a settings move and the formula's own sources", () => {
   assert.equal(reasonText({ source: "zombies", before: -4, after: -4, count_before: 2, count_after: 2 }, EN),
     "Zombies −4 → −4");
   assert.deepEqual(moveRows(null, EN), []);
-});
-
-test("the chart: a step line through the points, markers at moves, a dotted restart, ticks for actions", () => {
-  const now = Date.parse("2026-12-10T12:00:00+00:00");
-  const chart = chartModel(exclusion, 30, now, EN, { width: 700, height: 170, locale: "en", timeZone: "UTC" });
-  assert.equal(chart.empty, false);
-  assert.match(chart.path, /^M[\d.]+ [\d.]+ H[\d.]+ V[\d.]+ H680\.0$/);
-  assert.ok(chart.area.endsWith("Z"));
-  assert.deepEqual(chart.yTicks.map((tick) => tick.v), [90, 100]);
-  assert.equal(chart.markers.length, 1);
-  assert.equal(chart.markers[0].exclusion, true);
-  assert.deepEqual(chart.restarts, []);
-  assert.deepEqual(chart.actions.map((action) => action.label), ["Ignore in HAGHS", "Ignore in HAGHS"]);
-  assert.deepEqual(chart.xLabels.map((label) => label.text), ["Nov 10", "Nov 25", "today"]);
-  const restartChart = chartModel(restart, 7, now, EN, { width: 360, height: 180, timeZone: "UTC" });
-  assert.deepEqual(restartChart.restarts.map((line) => line.label), ["restart"]);
-  assert.deepEqual(restartChart.markers.map((marker) => marker.kind), ["move"]);
-  assert.equal(restartChart.xLabels.length, 2); // narrow: no middle label
-  assert.ok(restartChart.markers[0].x < restartChart.restarts[0].x);
-});
-
-test("the chart keeps old points on the left edge and drops what lies before the range", () => {
-  const now = Date.parse("2026-12-10T12:00:00+00:00");
-  const payload = {
-    points: [{ t: new Date(now - 40 * DAY).toISOString(), global: 70 }, { t: new Date(now - DAY).toISOString(), global: 80 }],
-    moves: [{ t: new Date(now - 40 * DAY).toISOString(), kind: "move", from: 60, to: 70, reasons: [] }],
-    actions: [{ id: "a", ts: new Date(now - 40 * DAY).toISOString(), action: "ignore", target: "x", result: "ok" },
-      { id: "b", ts: new Date(now - DAY).toISOString(), action: "disable", target: "y", result: "refused" }],
-  };
-  const chart = chartModel(payload, 7, now, EN);
-  assert.ok(chart.path.startsWith("M30.0 "));
-  assert.deepEqual(chart.markers, []);
-  assert.deepEqual(chart.actions, []); // too old, and a refused action is no marker
-  assert.deepEqual(chart.yTicks.map((tick) => tick.v), [60, 70, 80, 90, 100]);
-  assert.deepEqual(chartModel({ points: [] }, 7, now, EN), { empty: true, width: 700, height: 170 });
 });
 
 test("the page state: one slot per range and entry, a read per newer result", () => {

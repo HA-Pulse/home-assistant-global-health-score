@@ -72,14 +72,15 @@ test("a history younger than an hour: the hint stands under its first point, not
 
 test("a narrow y range gets at least three ticks, step 5 for a range of 10", () => {
   assert.deepEqual(yAxis([97]).ticks, [90, 95, 100]);
-  assert.deepEqual(yAxis([92]).ticks, [90, 95, 100]);
+  assert.deepEqual(yAxis([92]).ticks, [85, 90, 95]);
   assert.deepEqual(yAxis([100]).ticks, [90, 95, 100]);
-  assert.equal(yAxis([92]).low, 90);
-  assert.deepEqual(yAxis([91]).ticks, [80, 90, 100]);
+  assert.equal(yAxis([92]).low, 85);
+  assert.deepEqual(yAxis([91]).ticks, [85, 90, 95]);
   for (let lowest = 0; lowest <= 100; lowest += 1) {
-    const { ticks, low } = yAxis([lowest]);
+    const { ticks, low, high } = yAxis([lowest]);
     assert.ok(ticks.length >= 3, `${lowest}: ${ticks}`);
-    assert.equal(ticks.at(-1), 100);
+    assert.equal(ticks.at(-1), high);
+    assert.equal(ticks.includes(100), high === 100, String(lowest)); // b4: 100 only when the range reaches it
     assert.ok(low <= lowest);
   }
   const chart = chartView(history([point(NOW - 3 * DAY, 96)]), 7, NOW, EN, { timeZone: "UTC" });

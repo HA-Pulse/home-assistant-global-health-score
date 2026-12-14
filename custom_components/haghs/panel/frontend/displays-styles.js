@@ -126,11 +126,10 @@ details.list p { color: var(--hg-fg-2); }
 .chart .lbl { fill: var(--hg-fg-2); font-family: var(--hg-mono); font-size: 10px; }
 .chart .grid.top { stroke: var(--hg-fg-3); stroke-opacity: .45; }
 .chart .line { fill: none; stroke: var(--hg-accent); stroke-width: 2; stroke-linejoin: round; }
-.chart .area { fill: var(--hg-accent-soft); }
-.chart .band { fill: var(--hg-accent-line); opacity: .55; }
 .chart .rs { stroke: var(--hg-fg-2); stroke-dasharray: 3 3; }
 .chart .act { fill: var(--hg-accent-fg); }
 .chart .pt { cursor: pointer; outline: none; }
+.chart .pt.inert { cursor: default; }
 .chart .pt .hit { fill: transparent; }
 .chart .pt .ring { fill: var(--hg-card); stroke: var(--hg-accent); stroke-width: 2; opacity: 0; }
 .chart .pt.restart .ring { stroke: var(--hg-fg-2); }

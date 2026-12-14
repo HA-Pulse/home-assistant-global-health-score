@@ -1,7 +1,8 @@
 // node --test: Q5 (v2.6.0b3) History page: four views (24 h reads the week), the axis starts at the first point with
 // "History since", a step line without a dot per move, markers only for actions and restarts, one aggregate per day
-// for 30 d and 1 y, the year in the labels across a year boundary, the 100 line always (3-5), a title for a move
-// without reasons (3-4), the moves grouped by day (#290), and points that jump to their list entry (click, keys).
+// for 30 d and 1 y, the year in the labels across a year boundary, the 100 line when reached (b4; always, 3-5), a
+// title for a move without reasons (3-4), the moves grouped by day (#290), and points that jump to their list entry
+// (click, keys).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -93,7 +94,7 @@ test("a history shorter than the view starts the axis at its first point with th
   assert.equal(long.xLabels[0].text, "Dec 3");
 });
 
-test("7 days: a step line, no dot per move; markers only for actions and restarts; every move is a point", () => {
+test("7 days: a step line, no dot per move; markers only for actions and restarts; one point per hour (b4)", () => {
   const history = longHistory();
   const chart = chartView(history, 7, NOW, EN, { width: 700, timeZone: "UTC" });
   assert.equal(chart.daily, false);
@@ -101,32 +102,34 @@ test("7 days: a step line, no dot per move; markers only for actions and restart
   assert.equal(chart.path.match(/V/g).length, 5); // five moves in the week
   assert.deepEqual(chart.restarts.map((line) => line.label), ["restart"]);
   assert.deepEqual(chart.actions.map((action) => action.label), ["Ignore in HAGHS"]); // a refused action is none
-  assert.deepEqual(chart.points.map((p) => [p.target, Boolean(p.restart)]), [
-    ["move", false], ["move", false], ["move", false], ["move", true], ["move", false], ["move", false],
+  // b4: one point per hour (168 hours; the clock is on the hour, so no empty hour starts now); the six hours with a
+  // move jump to it.
+  assert.equal(chart.points.length, 168);
+  const moving = chart.points.filter((p) => p.target === "move");
+  assert.deepEqual(moving.map((p) => [p.target, Boolean(p.restart)]), [
+    ["move", false], ["move", false], ["move", false], ["move", false], ["move", false], ["move", false],
   ]);
   const keys = new Set(moveRows(viewPayload(history, 7, NOW), EN, "en", "UTC").map((row) => row.key));
-  for (const p of chart.points) assert.ok(keys.has(p.key), p.key); // each point has its list entry
-  assert.equal(chart.points[0].label, "Dec 7, 07:00: 84 → 80, Zombies");
-  assert.equal(chart.points[3].label, "Dec 8, 12:00: 92 = 92, Home Assistant restarted · score after settling equal");
+  for (const p of moving) assert.ok(keys.has(p.entry), p.entry); // each point has its list entry
+  assert.equal(moving[0].label, "Dec 7, 07:00: average 80 (low 80, high 80), moves: 1");
+  assert.equal(moving[3].label, "Dec 8, 12:00: average 86 (low 86, high 86), moves: 0");
   assert.equal(chart.summary, "Score from 84 to 89 (lowest 80, highest 92); moves: 5, restarts: 1.");
 });
 
-test("30 days and a year: one aggregate per day, band from low to high, line at the end of the day", () => {
+test("30 days and a year: one value per day (time-weighted mean), no band, no fill", () => {
   const history = longHistory();
   const chart = chartView(history, 30, NOW, EN, { width: 700, timeZone: "UTC" });
   assert.equal(chart.daily, true);
-  assert.equal(chart.area, null);
-  // Dec 7: 84 held, then 80, 88, 86: band 80..88, end of day 86.
+  assert.equal(chart.area, undefined);
+  assert.equal(chart.band, undefined);
+  // Dec 7: 84 held until 07:00, then 80, 88 at 10:00, 86 from 11:00: mean 84.75 → 84.8, low 80, high 88.
   const dec7 = chart.points.find((p) => p.day === "2026-12-07");
-  assert.equal(dec7.label, "Dec 7: end of day 86 (low 80, high 88), moves: 3");
+  assert.equal(dec7.label, "Dec 7: average 84.8 (low 80, high 88), moves: 3");
   assert.equal(dec7.target, "day");
   // Days with moves only (Nov 20, Dec 7, Dec 8 with the restart, Dec 9 and Dec 10).
   assert.deepEqual(chart.points.map((p) => p.day), ["2026-11-20", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"]);
-  // 31 day slots (Nov 10 .. Dec 10): one horizontal run per slot, a band only where the day moved.
-  assert.equal(chart.path.match(/H/g).length, 31);
-  assert.equal(chart.band.match(/Z/g).length, 4);
-  const y = (v) => chart.yTicks.find((tick) => tick.v === v)?.y;
-  assert.ok(chart.band.includes(`V${y(80).toFixed(1)}`)); // the band reaches the day's low
+  // 31 day slots (Nov 10 .. Dec 10), runs of equal days joined: 90, 87, 84, 84.8, 86, 88, 90.8.
+  assert.equal(chart.path.match(/H/g).length, 7);
   const year = chartView(history, 365, NOW, EN, { width: 700, timeZone: "UTC" });
   assert.equal(year.daily, true);
   assert.equal(year.hint, "History since Oct 31");
@@ -147,19 +150,19 @@ test("the year is in the labels when the axis crosses a year boundary", () => {
   assert.doesNotMatch(quiet.xLabels.map((label) => label.text).join(" "), /20\d\d/);
 });
 
-test("the 100 line is always a tick, counted down from 100 (3-5)", () => {
-  assert.deepEqual(yAxis([33]).ticks, [20, 40, 60, 80, 100]);
-  assert.deepEqual(yAxis([35]).ticks, [20, 40, 60, 80, 100]);
-  assert.deepEqual(yAxis([55]).ticks, [50, 60, 70, 80, 90, 100]);
+test("the 100 line is a tick when the range reaches 100, and only then (b4; 3-5 before)", () => {
+  assert.deepEqual(yAxis([33]).ticks, [30, 35, 40]);
+  assert.deepEqual(yAxis([35]).ticks, [30, 35, 40]);
+  assert.deepEqual(yAxis([55]).ticks, [50, 55, 60]);
   assert.deepEqual(yAxis([97]).ticks, [90, 95, 100]);
-  assert.deepEqual(yAxis([0]).ticks, [0, 20, 40, 60, 80, 100]);
+  assert.deepEqual(yAxis([0]).ticks, [0, 5, 10]);
   for (let lowest = 0; lowest <= 100; lowest += 1) {
     const { ticks, low } = yAxis([lowest, 100]);
     assert.equal(ticks.at(-1), 100, String(lowest));
     assert.ok(low <= lowest, String(lowest));
   }
   const chart = chartView({ points: [point(NOW - 40 * DAY, 35)], moves: [], actions: [] }, 365, NOW, EN, { timeZone: "UTC" });
-  assert.equal(chart.yTicks.at(-1).v, 100);
+  assert.equal(chart.yTicks.at(-1).v, 40);
   assert.equal(chart.yTicks.at(-1).y, chart.top);
 });
 
@@ -321,24 +324,28 @@ test("the page: views, a described chart, day headers, and a click on a point ju
   const heads = all(root, (node) => node.tagName === "H3");
   assert.ok(heads.length >= 4);
   assert.ok(heads.every((head) => head.className === "day-head" && head.dataset.dayKey));
+  // b4: one point per hour of the week; an hour with a move jumps to its first move.
   const points = all(root, (node) => node.attributes.role === "button");
-  assert.equal(points.length, 6);
+  assert.equal(points.length, 169);
   // One tab stop: the newest point.
-  assert.deepEqual(points.map((node) => node.attributes.tabindex), ["-1", "-1", "-1", "-1", "-1", "0"]);
-  points[0].fire("click");
-  const [entry] = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey === points[0].dataset.focusKey.slice(3));
+  assert.deepEqual(points.map((node) => node.attributes.tabindex), [...Array(168).fill("-1"), "0"]);
+  const moving = points.filter((node) => /moves: [1-9]/.test(node.attributes["aria-label"]));
+  assert.equal(moving.length, 5);
+  const byTo = (to) => moveKey(history.moves.find((m) => m.to === to && m.kind === "move"));
+  moving[0].fire("click");
+  const [entry] = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey === byTo(80));
   assert.equal(entry.focused, 1);
   assert.equal(entry.scrolled, 1);
   assert.ok(entry.classList.contains("hl"));
   // The arrow keys walk the points, Enter jumps.
-  const event = points[5].fire("keydown", { key: "ArrowLeft" });
+  const event = points[168].fire("keydown", { key: "ArrowLeft" });
   assert.equal(event.prevented, true);
-  assert.deepEqual(points.map((node) => node.attributes.tabindex), ["-1", "-1", "-1", "-1", "0", "-1"]);
-  assert.equal(points[4].focused, 1);
-  points[4].fire("keydown", { key: "Enter" });
-  const [fourth] = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey === points[4].dataset.focusKey.slice(3));
-  assert.equal(fourth.focused, 1);
-  points[4].fire("keydown", { key: "Home" });
+  assert.deepEqual(points.map((node) => node.attributes.tabindex), [...Array(167).fill("-1"), "0", "-1"]);
+  assert.equal(points[167].focused, 1);
+  moving[4].fire("keydown", { key: "Enter" });
+  const [newest] = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey === byTo(89));
+  assert.equal(newest.focused, 1);
+  points[167].fire("keydown", { key: "Home" });
   assert.equal(points[0].focused, 1);
 });
 

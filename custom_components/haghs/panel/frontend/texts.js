@@ -432,11 +432,11 @@ export const EN = Object.freeze({
   panel_history_since: "History since {date}",
   panel_history_summary: "Score from {from} to {to} (lowest {low}, highest {high}); moves: {moves}, restarts: {restarts}.",
   panel_history_point_move: "{when}: {delta}, {title}",
-  panel_history_point_day: "{date}: end of day {close} (low {low}, high {high}), moves: {moves}",
+  panel_history_point_day: "{date}: average {value} (low {low}, high {high}), moves: {moves}",
   panel_legend_action: "action in HAGHS",
-  panel_legend_band: "daily low to high, line at the end of the day",
   panel_move_untitled: "Score changed",
   panel_move_untitled_note: "every source shows the same points as before (the change is below their rounding)",
+  panel_move_fluctuating: "{sources} fluctuating, {count}× between {first} and {last}",
 
   panel_bulk_select: "Select",
   panel_bulk_toolbar: "Selected rows",

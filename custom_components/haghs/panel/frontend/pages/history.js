@@ -1,8 +1,8 @@
 // History page (/haghs/history, SPEC item 5, Q5): the global score over 24 hours, 7 days, 30 days or a year (own
 // SVG, no library; geometry in history-chart.js) with markers for the panel's actions and for restarts, then the moves
-// newest first, grouped by day, with their reasons. A point of the chart jumps to its entry in the list (click, tap,
-// or the arrow keys and Enter). Read with `haghs/history/list`; read again when a newer result arrives (a move may
-// have been recorded).
+// newest first, grouped by day, with their reasons (a fluctuation as one entry, b4). A point of the chart jumps to its
+// entry in the list (click, tap, or the arrow keys and Enter). Read with `haghs/history/list`; read again when a newer
+// result arrives (a move may have been recorded).
 import { el, svgEl } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { chartView, dayGroups, viewPayload } from "../history-chart.js";
@@ -124,8 +124,7 @@ function chartNode(chart, label, state) {
     deco.append(svgEl("line", { class: tick.v === 100 ? "grid top" : "grid", x1: chart.left, x2: chart.right, y1: tick.y, y2: tick.y }));
     deco.append(text({ class: "lbl", x: chart.left - 6, y: tick.y + 3, "text-anchor": "end" }, String(tick.v)));
   }
-  if (chart.band) deco.append(svgEl("path", { class: "band", d: chart.band }));
-  if (chart.area) deco.append(svgEl("path", { class: "area", d: chart.area }));
+  // One line, no fill below it and no band (b4): the hourly and daily values already calm it.
   deco.append(svgEl("path", { class: "line", d: chart.path }));
   for (const restart of chart.restarts) {
     deco.append(svgEl("line", { class: "rs", x1: restart.x, x2: restart.x, y1: chart.top, y2: chart.bottom }));
@@ -142,7 +141,7 @@ function chartNode(chart, label, state) {
     mark.append(titleOf(action.label));
     svg.append(mark);
   }
-  svg.append(pointsNode(chart.points, state));
+  svg.append(pointsNode(chart.points, state, chart.hitRadius ?? 11));
   box.append(svg, summary);
   return box;
 }
@@ -150,8 +149,11 @@ function chartNode(chart, label, state) {
 // The points: one tab stop (the newest point, or the one last clicked or reached with the keys while it is still
 // drawn: `state.point` keeps it across redraws), the arrow keys move between them, Enter, Space or a click jumps to
 // the entry in the list. A point shows only under the pointer or with the focus (the line is a step line, not dots).
-function pointsNode(points, state) {
+function pointsNode(drawn, state, hit = 11) {
   const group = svgEl("g", { class: "pts" });
+  // A point that jumps nowhere (an hour of a week without any move listed) is drawn with its title only: no button,
+  // no tab stop.
+  const points = drawn.filter((point) => !point.inert);
   const kept = points.findIndex((point) => point.key === state?.point);
   const stop = kept >= 0 ? kept : points.length - 1;
   const move = (to) => {
@@ -165,7 +167,7 @@ function pointsNode(points, state) {
     });
     node.dataset.focusKey = `pt-${point.key}`;
     node.append(
-      svgEl("circle", { class: "hit", cx: point.x, cy: point.y, r: 11 }),
+      svgEl("circle", { class: "hit", cx: point.x, cy: point.y, r: point.hit ?? hit }),
       svgEl("circle", { class: "ring", cx: point.x, cy: point.y, r: 4.5 }),
       titleOf(point.label),
     );
@@ -191,15 +193,24 @@ function pointsNode(points, state) {
     });
     return node;
   });
-  group.append(...nodes);
+  const inert = drawn.filter((point) => point.inert).map((point) => {
+    const node = svgEl("g", { class: "pt inert" });
+    node.append(
+      svgEl("circle", { class: "hit", cx: point.x, cy: point.y, r: point.hit ?? hit }),
+      svgEl("circle", { class: "ring", cx: point.x, cy: point.y, r: 4.5 }),
+      titleOf(point.label),
+    );
+    return node;
+  });
+  group.append(...nodes, ...inert);
   return group;
 }
 
-// To the list entry of a point (a move, or the day header in the 30-day and year views): scrolled into view, focused
-// and briefly marked.
+// To the list entry of a point (a move or the fluctuation it is part of, the nearest entry, or the day header in the
+// 7-day, 30-day and year views): scrolled into view, focused and briefly marked.
 function jump(node, point) {
   const root = node.getRootNode();
-  const wanted = point.target === "day" ? point.day : point.key;
+  const wanted = point.target === "day" ? point.day : point.entry ?? point.key;
   const attribute = point.target === "day" ? "dayKey" : "moveKey";
   const found = [...root.querySelectorAll(point.target === "day" ? "[data-day-key]" : "[data-move-key]")]
     .find((candidate) => candidate.dataset[attribute] === wanted);
@@ -225,9 +236,8 @@ function titleOf(content) {
 
 function legend(ctx, chart) {
   const box = el("div", "legend");
-  // Only what the view draws: the band (30 d, 1 y), action markers, restart lines.
+  // Only what the view draws: action markers, restart lines.
   const items = [];
-  if (chart.daily) items.push(["▮", "panel_legend_band"]);
   if (chart.actions.length) items.push(["▲", "panel_legend_action"]);
   if (chart.restarts.length) items.push(["┊", "panel_legend_restart"]);
   if (items.length === 0) return el("div", "legend");
