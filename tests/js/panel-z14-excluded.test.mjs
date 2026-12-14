@@ -217,6 +217,19 @@ test("Copy entity ID: the export page's copy; copied, the menu closes with the f
     item.closeMenu();
     assert.equal(list.hidden, true);
     assert.equal(dots.focus.mock.callCount(), 1);
+    // A copy clicked, the menu closed and opened again before it came back: its late close leaves the new one open.
+    await dots.click();
+    await item.dispatch("click");
+    const late = item.closeMenu;
+    await dots.click(); // closed
+    await dots.click(); // open again
+    late();
+    assert.equal(list.hidden, false);
+    assert.equal(dots.focus.mock.callCount(), 1);
+    await item.dispatch("click");
+    item.closeMenu();
+    assert.equal(list.hidden, true);
+    assert.equal(dots.focus.mock.callCount(), 2);
   });
   assert.match(DISPLAY_STYLES, /\.row-menu-list \.eid-item\.failed \.eid-label \{ color: var\(--hg-warn-fg\); \}/);
   assert.equal(EN.panel_copy_failed, "Copying did not work here");

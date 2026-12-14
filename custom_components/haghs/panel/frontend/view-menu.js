@@ -189,8 +189,18 @@ export function rowMenu(ctx, items, focusKey) {
   for (const entry of entries) {
     entry.setAttribute("role", "menuitem");
     // An entry that closes the menu itself when it is done ("Copy entity ID", dom.js) gets the focus back on ⋯.
-    if (entry.dataset?.selfClose !== undefined) entry.closeMenu = () => close(true);
-    else entry.addEventListener("click", () => close());
+    // A copy that ends after the menu was closed and opened again leaves the new opening alone.
+    if (entry.dataset?.selfClose !== undefined) {
+      entry.closeMenu = () => close(true);
+      entry.addEventListener("click", () => {
+        const token = openings;
+        entry.closeMenu = () => {
+          if (token === openings) close(true);
+        };
+      });
+    } else {
+      entry.addEventListener("click", () => close());
+    }
     menu.append(entry);
   }
   wrap.append(button, menu);
@@ -202,6 +212,7 @@ export function rowMenu(ctx, items, focusKey) {
   };
   let roots = [];
   let frame = null;
+  let openings = 0;
   // Each frame: the button moved (a scrollbar drag, keys) or left the page (a redraw): the menu closes.
   function watch(start) {
     const raf = globalThis.requestAnimationFrame;
@@ -226,6 +237,7 @@ export function rowMenu(ctx, items, focusKey) {
     if (focus) button.focus?.();
   }
   function openMenu() {
+    openings += 1;
     menu.hidden = false;
     button.setAttribute("aria-expanded", "true");
     const rect = button.getBoundingClientRect?.();

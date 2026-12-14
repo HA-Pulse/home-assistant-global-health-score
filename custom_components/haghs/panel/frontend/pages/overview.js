@@ -530,7 +530,7 @@ function coverageCard(ctx, lists = null) {
     box.dataset.check = tile.check;
     box.title = `${tile.label}: ${tile.detail}`;
     // Each tile: its dot, its name and one muted line (the database's facts in place of its source when known).
-    const facts = isDb(tile) && recorder;
+    const facts = isDb(tile) && tile.dot === "ok" && recorder; // a tile not measured keeps its own line
     box.append(el("span", `d ${tile.dot}`), el("span", "lb", tile.label),
       el("em", facts ? "db-facts" : null, facts ? recorder : tile.detail));
     if (isDb(tile)) {
@@ -542,7 +542,9 @@ function coverageCard(ctx, lists = null) {
     grid.append(box);
   }
   card.append(grid);
-  if (recorder && !model.tiles.some(isDb)) card.append(el("div", "note db-facts", recorder));
+  if (recorder && !model.tiles.some((tile) => isDb(tile) && tile.dot === "ok")) {
+    card.append(el("div", "note db-facts", recorder));
+  }
   if (model.lines.length) {
     const note = el("div", "note");
     for (const line of model.lines) note.append(el("p", null, line));

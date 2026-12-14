@@ -78,6 +78,16 @@ test("the database facts are one line at Coverage's database tile, which comes f
   assert.match(DISPLAY_STYLES, /\n\.cov \.tile-c\.wide \{ grid-column: 1 \/ -1; \}/);
 });
 
+test("a database tile that is not measured keeps its own line; the facts then follow the tiles", () => {
+  const failed = structuredClone(sample);
+  failed.coverage = failed.coverage.map((tile) => (tile.check === "database" ? { ...tile, status: "failed" } : tile));
+  const coverage = coverageOf(overview(failed));
+  const [database] = coverage.find((node) => node.dataset?.check === "database");
+  assert.equal(database.find((node) => node.tag === "em")[0].className, "");
+  assert.notEqual(database.find((node) => node.tag === "em")[0].textContent, DB_LINE);
+  assert.deepEqual(coverage.find((node) => node.className === "note db-facts").map((node) => node.textContent), [DB_LINE]);
+});
+
 test("without a database tile the line follows the tiles; without the sensor's values there is no line", () => {
   const noTile = structuredClone(sample);
   noTile.coverage = noTile.coverage.filter((tile) => tile.check !== "database");
