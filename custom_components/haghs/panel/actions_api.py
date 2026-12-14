@@ -165,8 +165,7 @@ def _would_count(
         and "integration_health" not in entity_id
         # A context button of a working device (#316); the device pass runs only for an unavailable button.
         and not context_button(
-            state.domain,
-            state.state,
+            state,
             reg_entry.device_id if reg_entry is not None else None,
             reg_entry.config_entry_id if reg_entry is not None else None,
             available_devices

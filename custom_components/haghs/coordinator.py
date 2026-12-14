@@ -326,8 +326,7 @@ def available_devices_once(
 
 
 def context_button(
-    domain: str,
-    state: str,
+    state: State,
     device_id: str | None,
     config_entry_id: str | None,
     available_devices: Collection[DeviceEntry] | Callable[[], Collection[DeviceEntry]],
@@ -341,11 +340,14 @@ def context_button(
     `available_devices` is the result of `devices_with_available_entity`, or a function returning
     it (`available_devices_once`; called only for an unavailable button with a device and entry).
     Buttons never vouch, so the button never vouches for its own device. The button still counts
-    in the zombie denominator.
+    in the zombie denominator. A state Home Assistant only restored (`restored: True`, the
+    integration no longer provides the button) is no context button: it stays a zombie with the
+    reason "not provided".
     """
     if (
-        domain != "button"
-        or state != STATE_UNAVAILABLE
+        state.domain != "button"
+        or state.state != STATE_UNAVAILABLE
+        or state.attributes.get("restored") is True
         or device_id is None
         or config_entry_id is None
     ):
@@ -1949,8 +1951,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if self._is_ignored(entity_id, entity_entry):
                 continue
             if entity_entry is not None and context_button(
-                state.domain,
-                state.state,
+                state,
                 entity_entry.device_id,
                 entity_entry.config_entry_id,
                 available_devices,

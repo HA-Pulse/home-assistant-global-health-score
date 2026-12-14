@@ -292,8 +292,7 @@ def exclusions(
             and coord._past_grace(state, now)
             and "integration_health" not in entity_id  # skipped by the zombie check too
             and not context_button(  # a context button of a working device (#316)
-                state.domain,
-                state.state,
+                state,
                 reg_entry.device_id if reg_entry is not None else None,
                 reg_entry.config_entry_id if reg_entry is not None else None,
                 available_devices,

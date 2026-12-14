@@ -591,3 +591,30 @@ async def test_the_excluded_page_uses_the_regular_grace_of_the_siblings(
     assert rows() == {PAUSE: False, "button.restart": True}
     weight.last_changed = dt_util.utcnow() - timedelta(minutes=10)
     assert rows() == {PAUSE: True, "button.restart": True}
+
+
+# Review round 4: a button the integration no longer provides (state only restored) stays a zombie.
+
+
+async def test_a_restored_button_of_a_working_device_stays_a_zombie(hass: HomeAssistant) -> None:
+    """Home Assistant restored the Pause button's state (`restored: True`, the integration no longer provides it)
+    while the box still reports its weight: it stays a zombie with the reason `not_provided`, in the sensor and in
+    the preview. The Continue button, which the integration provides and greys out, still goes."""
+    box = _litter_box(hass, "4.2")
+    hass.states.async_set(PAUSE, STATE_UNAVAILABLE, {"restored": True})
+    hass.states.get(PAUSE).last_changed = dt_util.utcnow() - timedelta(minutes=30)
+    _entity(hass, "button.litter_box_continue", STATE_UNAVAILABLE, device_id=box)
+    coord = _coordinator(hass)
+    zombie_list, _penalty, count, per_domain = _zombies(coord)
+    assert (sorted(zombie_list), count, per_domain) == (
+        [PAUSE, "sensor.gone"],
+        2,
+        {"button": 1, "sensor": 1},
+    )
+    assert coord._attempt_zombies[PAUSE]["reason"] == "not_provided"
+    assert "button.litter_box_continue" not in coord._attempt_zombies
+    preview_coord = Mock(
+        _past_grace=Mock(return_value=True), _within_regular_grace=Mock(return_value=False)
+    )
+    assert actions_api._would_count(hass, preview_coord, PAUSE) is True
+    assert actions_api._would_count(hass, preview_coord, "button.litter_box_continue") is False
