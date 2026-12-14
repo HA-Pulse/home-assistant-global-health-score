@@ -168,27 +168,56 @@ export function cardHead(ctx, title, total, cap) {
   return head;
 }
 
-// One row: the name (a link where Home Assistant has a page for it), the details below it, the buttons on the right.
-export function listRow(ctx, { name, href, details = [], actions = [], key }) {
-  const row = el("div", "lrow");
+// One row of a list (b4, U2; the same on Zombies, Excluded, repairs, updates and devices): the name with its chips,
+// the details below it (device, since when and the like; a detail is a text or {text, title}, the title a tooltip
+// such as the exact time of a relative one; empty ones are left out) with `tags` (chips) after them, the entity ID
+// small under them, and on the right the row's one main action and its ⋯ menu (`actions`). `lead`: a node before the
+// text (a checkbox while several are selected). `className`: the row's class (the Zombies and Excluded rows keep
+// theirs).
+export function listRow(ctx, {
+  name, details = [], actions = [], key, entityId = null, chips = [], tags = [], lead = null, className = "lrow",
+}) {
+  const row = el("div", className);
   if (key) row.dataset.key = key;
-  const text = el("div", "txt");
-  if (href) {
-    const link = ctx.link(null, href, name);
-    if (key) link.dataset.focusKey = `item-${key}`;
-    text.append(link);
-  } else {
-    text.append(document.createTextNode(name));
+  if (lead) row.append(lead);
+  const text = el("div", "txt item");
+  const title = el("div", "nm");
+  title.append(el("span", "name", name), ...chips.filter(Boolean));
+  text.append(title);
+  const shown = details.filter((detail) => detail && (typeof detail === "string" || detail.text));
+  const shownTags = tags.filter(Boolean);
+  if (shown.length || shownTags.length) {
+    const meta = el("small", "meta");
+    shown.forEach((detail, index) => {
+      if (index > 0) meta.append(document.createTextNode(" · "));
+      if (typeof detail === "string") {
+        meta.append(document.createTextNode(detail));
+        return;
+      }
+      const part = el("span", "since", detail.text);
+      if (detail.title) part.title = detail.title;
+      meta.append(part);
+    });
+    meta.append(...shownTags);
+    text.append(meta);
   }
-  const shown = details.filter(Boolean);
-  if (shown.length) text.append(el("small", null, shown.join(" · ")));
+  if (entityId && entityId !== name) text.append(el("span", "eid", entityId));
   row.append(text);
-  if (actions.length) {
+  const shownActions = actions.filter(Boolean);
+  if (shownActions.length) {
     const box = el("div", "acts");
-    box.append(...actions);
+    box.append(...shownActions);
     row.append(box);
   }
   return row;
+}
+
+// The row's link to its place in Home Assistant ("Open in Home Assistant"), the main action of the repairs and
+// devices rows.
+export function openLink(ctx, href, key) {
+  const link = ctx.link("open-ha", href, ctx.t("panel_fix_open"));
+  if (key) link.dataset.focusKey = `item-${key}`;
+  return link;
 }
 
 // The rows of a list, its empty text ("none" or "not checked") and "n more, see Home Assistant" for a capped list.

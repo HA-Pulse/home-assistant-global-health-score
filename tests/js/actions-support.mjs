@@ -157,6 +157,7 @@ export function fakeDocument() {
     documentElement: new FakeNode("html"),
     defaultView: null,
     createElement: (tag) => new FakeNode(tag),
+    createElementNS: (_ns, tag) => new FakeNode(tag),
   };
   return doc;
 }

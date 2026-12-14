@@ -39,6 +39,50 @@ Files changed: `custom_components/haghs/panel/frontend/pages/overview.js`,
 `tests/js/panel-q4c-overview.test.mjs`, `tests/js/panel-q9.test.mjs`,
 `tests/js/shell-pages.test.mjs`, `docs/panel.md`, `CHANGELOG.md`.
 
+### Panel: one View menu on Zombies, one main action per row
+
+Panel only; scores, counts, attributes, actions and their dialogs stay as they
+are. On the Zombies page the three rows of buttons for grouping, group order
+and sort become one line, for example "View: By integration · Name A to Z",
+that opens the same choices: under the line on a wide screen, as a sheet at
+the bottom on a phone. The button says whether the menu is open, Escape and
+Close shut it and put the focus back on the button, a click elsewhere on the
+page shuts it too; the group order is left out without groups. The browser
+still remembers group order and sort as before. A group of one zombie is now a
+plain row with its gain chip (and, by integration or area, the group's name)
+instead of a header with one entry to open. The rows of Zombies, Excluded and
+the lists of repairs, updates and devices share one layout: the name, the
+device ("No device" without one), since when (for example "3 days ago", the
+exact time as tooltip; only where the list has a time), the entity ID small
+below the name, one main action and a ⋯ menu for the rest. Zombies: Ignore,
+with Disable, Delete… and Open in Home Assistant in ⋯ (Disable opens the same
+dialog as before). Excluded: Undo or Enable as before. Updates: Install… where
+the panel offers it, with Open in Home Assistant in ⋯, else Open in Home
+Assistant. Repairs and devices: Open in Home Assistant (the name is no longer
+the link). Select several stays as it is.
+Files changed: `custom_components/haghs/panel/frontend/view-menu.js` (new),
+`custom_components/haghs/panel/frontend/pages/zombies.js`,
+`custom_components/haghs/panel/frontend/pages/excluded.js`,
+`custom_components/haghs/panel/frontend/pages/repairs.js`,
+`custom_components/haghs/panel/frontend/pages/updates.js`,
+`custom_components/haghs/panel/frontend/pages/devices.js`,
+`custom_components/haghs/panel/frontend/list-pages.js`,
+`custom_components/haghs/panel/frontend/displays.js`,
+`custom_components/haghs/panel/frontend/displays-styles.js`,
+`custom_components/haghs/panel/frontend/dom.js`,
+`custom_components/haghs/panel/frontend/row-actions.js`,
+`custom_components/haghs/panel/frontend/row-actions-irreversible.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/js/panel-b4-lists-view.test.mjs` (new), `tests/js/panel-b4-lists-rows.test.mjs` (new),
+`tests/js/actions-row.test.mjs`, `tests/js/actions-support.mjs`, `tests/js/displays-shell.test.mjs`,
+`tests/js/displays.test.mjs`, `tests/js/panel-290-fixtures.mjs`, `tests/js/panel-290-review-menu.test.mjs`,
+`tests/js/panel-290-search.test.mjs`, `tests/js/panel-q2-menus-dialogs.test.mjs`,
+`tests/js/panel-q2-review.test.mjs`, `tests/js/panel-q3.test.mjs`, `tests/js/panel-q4-lists.test.mjs`,
+`tests/js/panel-q4-rebase.test.mjs`, `tests/js/panel-q4-round2.test.mjs`, `tests/js/panel-q4-round3.test.mjs`,
+`tests/js/panel-q4b-group-order.test.mjs`, `tests/js/panel-q4b-sort.test.mjs`,
+`tests/js/panel-q4c-install.test.mjs`, `tests/js/panel-q4c-pages.test.mjs`, `docs/panel.md`, `CHANGELOG.md`.
+
 ### Panel: the "try again" read is marked as not awaited
 
 The panel's "try again" button starts a new snapshot read without waiting for it;

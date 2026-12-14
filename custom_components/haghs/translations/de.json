@@ -216,6 +216,8 @@
     "panel_group_order_by": "Reihenfolge der Gruppen",
     "panel_group_order_size": "Gruppen nach Größe",
     "panel_group_order_name": "Gruppen nach Name",
+    "panel_view": "Ansicht",
+    "panel_view_summary": "Ansicht: {group} · {sort}",
     "panel_entities_one": "1 Entität",
     "panel_entities_other": "{count} Entitäten",
     "panel_devices_one": "1 Gerät",

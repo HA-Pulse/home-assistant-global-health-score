@@ -1,9 +1,9 @@
 // Devices page (/haghs/devices, Q4c; no tab, reached from the overview's notes on dead devices and devices without
-// entities): both lists of the last calculation as two cards, each device's name linked to its page in Home
-// Assistant, with its area. Information only (no points), read-only.
+// entities): both lists of the last calculation as two cards, each device with its area and "Open in Home Assistant"
+// (its page there; b4). Information only (no points), read-only.
 import { el } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
-import { LIST_STYLES, backLink, cardHead, devicesModel, listBody, listRow } from "../list-pages.js";
+import { LIST_STYLES, backLink, cardHead, devicesModel, listBody, listRow, openLink } from "../list-pages.js";
 
 export const available = true;
 
@@ -23,7 +23,7 @@ export function render(ctx) {
     card.dataset.list = spec.kind;
     card.append(cardHead(ctx, spec.title, part.total, spec.cap));
     card.append(...listBody(ctx, part, spec.none, (row) => listRow(ctx, {
-      key: row.key, name: row.name, href: row.href, details: [row.area],
+      key: row.key, name: row.name, details: [row.area], actions: [openLink(ctx, row.href, row.key)],
     })));
     page.append(card);
   }

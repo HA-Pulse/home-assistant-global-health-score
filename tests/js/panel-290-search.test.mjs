@@ -179,7 +179,9 @@ test("the Excluded page: a search field that redraws only the list; the chips an
     field.value = "freezer";
     field.dispatch("input");
     assert.equal(ctx.state.query, "freezer");
-    assert.deepEqual(items().map((item) => item.textContent.split("sensor.")[0]), [
+    // b4 (U2): the row's name has its own node; the details and the entity ID follow it.
+    const names = (item) => walk(item, (node) => node.className === "name")[0].textContent;
+    assert.deepEqual(items().map(names), [
       "Basement freezer", "Garage freezer power", "Disabled 3",
     ]);
     assert.deepEqual(chips(), before);

@@ -104,7 +104,7 @@ test("integration groups of equal size follow the name shown; the group without 
   const view = zombieView(tiedSnapshot(), EN, { mode: "integration", titles: TITLES });
   assert.deepEqual(view.groups.map((item) => [item.name, item.open]), [
     ["Meteorologisk institutt (Met.no)", true], ["Philips Hue", false], [EN.panel_group_no_integration, false],
-    ["Zigbee Home Automation", false],
+    ["Zigbee Home Automation", true], // b4 (U2): a group of one is always shown, as a plain row
   ]);
   // Without titles the domains decide, as in Python.
   const bare = zombieView(tiedSnapshot(), EN, { mode: "integration", titles: {} });

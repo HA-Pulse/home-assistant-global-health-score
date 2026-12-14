@@ -72,7 +72,9 @@ function zombiesFirst(ctx) {
     set textContent(value) { this._text = String(value); },
     get textContent() { return this._text + this.children.map((child) => child.textContent ?? "").join(""); },
   });
-  globalThis.document = { createElement: node, createTextNode: (text) => ({ textContent: text }) };
+  globalThis.document = {
+    createElement: node, createElementNS: (_ns, tag) => node(tag), createTextNode: (text) => ({ textContent: text }),
+  };
   try {
     const page = renderZombies(ctx);
     const find = (item) => (item.className === "ghead" ? item : (item.children ?? []).map(find).find(Boolean));

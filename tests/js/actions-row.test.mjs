@@ -43,13 +43,14 @@ function context(answers = {}, enabled = ALL_ON) {
 
 const asked = (action, fields) => ({ ok: false, code: "confirm_required", preview: preview(action, fields) });
 
-test("a zombie row gets Ignore and Disable while Python offers them", () => {
+test("a zombie row gets Ignore as its one button while Python offers it (b4: Disable sits in the row's ⋯ menu)", () => {
   const doc = fakeDocument();
   const nodes = zombieActions(ITEM, context(), { doc });
-  assert.deepEqual(nodes.map((item) => item.textContent), ["Ignore", "Disable"]);
-  assert.deepEqual(nodes.map((item) => item.className), ["btn small", "btn small"]);
+  assert.deepEqual(nodes.map((item) => item.textContent), ["Ignore"]);
+  assert.deepEqual(nodes.map((item) => item.className), ["btn small"]);
   assert.deepEqual(zombieActions(ITEM, context({}, { ...ALL_ON, disable: false }), { doc })
     .map((item) => item.textContent), ["Ignore"]);
+  assert.deepEqual(zombieActions(ITEM, context({}, { ...ALL_ON, ignore: false }), { doc }), []);
   assert.deepEqual(zombieActions(ITEM, context({}, {}), { doc }), []);
   assert.deepEqual(zombieActions(ITEM, { snapshot: null }, { doc }), []);
   assert.deepEqual(zombieActions({}, context(), { doc }), []);
@@ -229,20 +230,20 @@ test("an ignore whose recalculation failed (rev null, no reload) refreshes and c
 
 test("a row button stays disabled while its preview or dialog runs: no stacked dialogs (round 2, 4f)", async () => {
   const doc = fakeDocument();
-  const ctx = context({ [`${COMMANDS.disable} false`]: asked("disable") });
-  const [, disable] = zombieActions(ITEM, ctx, { doc });
-  await disable.click();
+  const ctx = context({ [`${COMMANDS.ignore} false`]: asked("ignore", { label: HAGHS_IGNORE, labels: [HAGHS_IGNORE] }) });
+  const [ignore] = zombieActions(ITEM, ctx, { doc }); // b4: Ignore, the row's one button
+  await ignore.click();
   await settle();
-  assert.equal(disable.disabled, true);
-  await disable.click(); // a disabled button: nothing happens
-  await disable.dispatch("click"); // even a click event that gets through opens nothing
+  assert.equal(ignore.disabled, true);
+  await ignore.click(); // a disabled button: nothing happens
+  await ignore.dispatch("click"); // even a click event that gets through opens nothing
   await settle();
   assert.equal(ctx.calls.length, 1);
   assert.equal(byTag(doc.body, "dialog").length, 1);
   await button(doc.body, "Cancel").click();
   await settle();
-  assert.equal(disable.disabled, false);
-  await disable.click();
+  assert.equal(ignore.disabled, false);
+  await ignore.click();
   await settle();
   assert.equal(ctx.calls.length, 2);
 });

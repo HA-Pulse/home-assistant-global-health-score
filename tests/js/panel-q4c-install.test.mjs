@@ -13,7 +13,8 @@ import { byTag, find, withDom } from "./panel-q8-fixtures.mjs";
 import { updatePreview } from "./panel-q2-fixtures.mjs";
 
 const UPDATES = [update("update.a"), update("update.b"), update("update.c")];
-const buttons = (page) => byTag(page, "button");
+// The Install buttons (b4, U2: each row also has its ⋯ menu button).
+const buttons = (page) => byTag(page, "button").filter((button) => button.dataset.focusKey?.startsWith("install-"));
 
 function answering(ctx) {
   ctx.call.mock.mockImplementation(async (type, params) => {

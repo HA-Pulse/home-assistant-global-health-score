@@ -72,6 +72,44 @@ details.more-help > ul.rows { padding-top: 0; }
 .chip.inline { margin-left: 4px; font-size: 10.5px; padding: 1px 7px; }
 .btn.more { margin: 8px 20px 12px; }
 .xrow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 9px 14px; border-radius: 8px; }
+/* b4 (U2): one row layout on Zombies, Excluded and the list pages. Wide: the name with the entity ID small below it,
+   the details (device, since when) in a column of their own, the main action and the ⋯ menu on the right; on phones
+   name, details and entity ID one under the other. */
+.txt.item { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-areas: "nm meta" "eid meta";
+            column-gap: 12px; row-gap: 1px; align-items: center; }
+.txt.item .nm { grid-area: nm; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.txt.item .meta { grid-area: meta; color: var(--hg-fg-2); font-size: 12.5px; }
+.txt.item .eid { grid-area: eid; font-family: var(--hg-mono); font-size: 10.5px; color: var(--hg-fg-2); }
+.txt.item .grp { font-size: 12px; color: var(--hg-fg-2); }
+.txt.item .why-zero { font-size: 11.5px; color: var(--hg-fg-2); }
+.group.single .zrow { padding-left: 20px; border-top: 0; }
+.row-menu, .view-menu { position: relative; display: inline-block; }
+.dots { width: 32px; height: 32px; padding: 4px; border: 0; border-radius: 50%; background: none; cursor: pointer;
+        color: var(--hg-fg-2); display: inline-grid; place-items: center; }
+.dots svg { width: 20px; height: 20px; }
+.dots:hover, .dots:focus-visible { background: var(--hg-bg-2); outline: none; }
+.row-menu-list { position: absolute; right: 0; top: 100%; z-index: 5; min-width: 220px; padding: 6px 0;
+                 background: var(--hg-card); border-radius: 12px; box-shadow: 0 4px 18px rgba(0, 0, 0, .25); }
+.row-menu-list[hidden], .view-panel[hidden] { display: none; }
+.row-menu-list > * { display: block; padding: 10px 16px; color: inherit; text-decoration: none; font-size: 14px; }
+.row-menu-list > *:hover, .row-menu-list > *:focus-visible { background: var(--hg-bg-2); outline: none; }
+/* The View line and its menu: a popover under the line, a sheet at the bottom on phones. */
+.view-toggle { display: inline-flex; align-items: center; gap: 4px; padding-right: 8px; }
+.view-toggle svg { width: 18px; height: 18px; flex: none; }
+.view-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.card.view-open { overflow: visible; }
+.view-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 4; width: min(400px, calc(100vw - 32px));
+              display: grid; gap: 12px; padding: 14px 16px; background: var(--hg-card); color: var(--primary-text-color);
+              border: 1px solid var(--hg-line); border-radius: 12px; box-shadow: 0 4px 18px rgba(0, 0, 0, .25); }
+.view-title { font-weight: 600; font-size: 13.5px; }
+.view-group { display: grid; gap: 6px; }
+.view-label { font-size: 12px; color: var(--hg-fg-2); }
+/* The choices in the menu: two columns that flow into rows (the sort's name order across), wide or narrow. */
+.zombie-filters .view-panel .seg { display: grid; grid-auto-flow: row; grid-template-columns: 1fr 1fr; border-radius: 12px;
+                                   width: 100%; }
+.zombie-filters .view-panel .seg button { text-align: center; }
+.zombie-filters .view-panel .seg.sort button:first-child { grid-column: 1 / -1; }
+.view-close { justify-self: end; }
 .clear.small { font-size: 12.5px; }
 details.list { padding: 0 14px 6px 54px; font-size: 12.5px; }
 details.list summary { padding: 2px 0 4px; color: var(--hg-accent-fg); }
@@ -120,6 +158,10 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 :host(.narrow) .zrow { grid-template-columns: 1fr; padding-left: 20px; }
 :host(.narrow) .zrow .acts, :host(.narrow) .xrow .acts { justify-content: flex-start; }
 :host(.narrow) .xrow { grid-template-columns: 1fr; }
+:host(.narrow) .txt.item { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nm" "meta" "eid"; }
+:host(.narrow) .view-panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 80vh;
+                             overflow-y: auto; border-radius: 16px 16px 0 0;
+                             padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 :host(.narrow) .mv { grid-template-columns: 1fr auto; }
 :host(.narrow) .mv .when { grid-column: 1 / -1; padding: 0; }
 :host(.narrow) .days .mv { grid-template-columns: 44px 1fr auto; }
@@ -151,6 +193,9 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
   .row.help > .gain, .row.help > .chip { grid-column: 2; justify-self: start; }
   .zrow { grid-template-columns: 1fr; padding-left: 20px; }
   .xrow { grid-template-columns: 1fr; }
+  .txt.item { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nm" "meta" "eid"; }
+  .view-panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 80vh; overflow-y: auto;
+                border-radius: 16px 16px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
   .mv { grid-template-columns: 1fr auto; }
   .mv .when { grid-column: 1 / -1; padding: 0; }
   .days .mv { grid-template-columns: 44px 1fr auto; }

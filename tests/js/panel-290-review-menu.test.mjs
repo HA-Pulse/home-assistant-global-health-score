@@ -27,6 +27,7 @@ function setup() {
   const frames = [];
   Object.assign(doc, {
     createElement: (tag) => new LayoutNode(tag, { rect: BUTTON_RECT, root: panelRoot }),
+    createElementNS: (_ns, tag) => new LayoutNode(tag, { rect: BUTTON_RECT, root: panelRoot }),
     documentElement: { clientWidth: 1265, clientHeight: 900 },
   });
   const restore = setGlobals({

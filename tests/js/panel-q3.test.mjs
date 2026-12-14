@@ -116,24 +116,28 @@ test("the dialog stays on 'working' and the row button off until the snapshot af
   const doc = fakeDocument();
   const read = deferred();
   let refreshed = 0;
-  const ctx = context(DISABLE_ANSWERS, () => {
+  // b4: the row's one button is Ignore (Disable sits in the ⋯ menu).
+  const ctx = context({
+    [`${COMMANDS.ignore} false`]: asked("ignore"),
+    [`${COMMANDS.ignore} true`]: { ok: true, log_id: "q1", rev: 9 },
+  }, () => {
     refreshed += 1;
     return read.promise;
   });
-  const [, disable] = zombieActions(ITEM, ctx, { doc });
-  await disable.click();
+  const [ignore] = zombieActions(ITEM, ctx, { doc });
+  await ignore.click();
   await settle();
-  const confirm = button(doc.body, "Disable");
+  const confirm = button(doc.body, "Ignore");
   void confirm.click();
   await settle();
   assert.equal(refreshed, 1);
   assert.equal(doc.body.children.length, 1); // still open while the read runs
   assert.equal(confirm.textContent, EN.panel_dialog_working);
-  assert.equal(disable.disabled, true);
+  assert.equal(ignore.disabled, true);
   read.resolve(null);
   await settle();
   assert.equal(doc.body.children.length, 0);
-  assert.equal(disable.disabled, false);
+  assert.equal(ignore.disabled, false);
 });
 
 test("runAction resolves only after the refresh", async () => {

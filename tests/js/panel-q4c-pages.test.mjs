@@ -76,10 +76,11 @@ test("the repairs page draws title, integration and severity per counted repair 
         ["issues", ["hue", "met", "zha"]], ["title", ["hue", "zha", "met"]],
       ]);
       const rows = rowsOf(page);
+      // b4 (U2): the row's one action, "Open in Home Assistant", after its text.
       assert.deepEqual(rows.map((row) => row.textContent), [
-        "Bridge Living room is offlinePhilips Hue · Critical",
-        "zha: old_firmware/1zha · Error",
-        "met: gonemet",
+        `Bridge Living room is offlinePhilips Hue · Critical${EN.panel_fix_open}`,
+        `zha: old_firmware/1zha · Error${EN.panel_fix_open}`,
+        `met: gonemet${EN.panel_fix_open}`,
       ]);
       assert.deepEqual(linksOf(page).map((link) => link.href), ["/config/repairs", "/config/repairs", "/config/repairs"]);
       const back = byClass(page, "page-back")[0];
@@ -108,7 +109,7 @@ test("repairs: a capped list says how many more; none counted and a check that d
   });
 });
 
-test("devices: dead and empty devices in two cards, each name linked to its device page, with its area", async () => {
+test("devices: dead and empty devices in two cards, each with its area and a link to its device page", async () => {
   assert.equal(devicePath("abc123"), "/config/devices/device/abc123");
   const model = devicesModel(q4cSnapshot());
   assert.deepEqual(model.dead.rows.map((row) => [row.name, row.href, row.area]), [
@@ -119,10 +120,13 @@ test("devices: dead and empty devices in two cards, each name linked to its devi
     const page = renderDevices(listCtx(q4cSnapshot()));
     const cards = find(page, (node) => node.dataset?.list !== undefined);
     assert.deepEqual(cards.map((card) => card.dataset.list), ["dead", "empty"]);
-    assert.deepEqual(rowsOf(cards[0]).map((row) => row.textContent), ["Smart PlugKitchen", "Desk Lamp"]);
+    // b4 (U2): the name plain, "Open in Home Assistant" as the row's one action links to the device page.
+    assert.deepEqual(rowsOf(cards[0]).map((row) => row.textContent),
+      [`Smart PlugKitchen${EN.panel_fix_open}`, `Desk Lamp${EN.panel_fix_open}`]);
     assert.deepEqual(linksOf(cards[1]).map((link) => [link.textContent, link.href]), [
-      ["Old Bridge", "/config/devices/device/dev_bridge"],
+      [EN.panel_fix_open, "/config/devices/device/dev_bridge"],
     ]);
+    assert.deepEqual(byClass(cards[1], "name").map((node) => node.textContent), ["Old Bridge"]);
     assert.ok(cards[0].textContent.includes(EN.panel_devices_dead) && cards[1].textContent.includes(EN.panel_devices_empty));
     assert.ok(page.textContent.includes(EN.panel_devices_note));
     assert.equal(byClass(page, "page-back").length, 1);
@@ -152,14 +156,18 @@ test("updates: the counted updates with their versions; Install per row only wit
     const one = q4cSnapshot({ updates: [update("update.a"), update("update.b", { counted: false })] });
     assert.equal(updatesModel(one, {}).install, false);
     let page = renderUpdates(listCtx(one));
-    assert.deepEqual(rowsOf(page).map((row) => row.textContent), ["a1.0 → 1.1"]);
+    // b4 (U2): the entity ID small below, "Open in Home Assistant" as the row's one action.
+    assert.deepEqual(rowsOf(page).map((row) => row.textContent), [`a1.0 → 1.1update.a${EN.panel_fix_open}`]);
     assert.equal(byTag(page, "button").length, 0, "one counted update: the overview's single Install stays the way");
 
     const two = q4cSnapshot({ updates: [update("update.a"), update("update.b"), update("update.c", { installable: false })] });
     page = renderUpdates(listCtx(two));
+    // b4 (U2): next to Install… the row's ⋯ menu (with Open in Home Assistant).
     assert.deepEqual(byTag(page, "button").map((button) => [button.textContent, button.dataset.focusKey, button.disabled]), [
       [EN.panel_action_install, "install-update.a", false],
+      ["", "more-update.a", false],
       [EN.panel_action_install, "install-update.b", false],
+      ["", "more-update.b", false],
     ]);
     assert.ok(rowsOf(page)[2].textContent.includes(EN.panel_dialog_update_not_installable));
     assert.equal(byFocus(page, "install-update.c"), null);
