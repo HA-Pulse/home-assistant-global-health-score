@@ -5,6 +5,32 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14)
 
+### Panel: settings and action dialogs keep their state
+
+Panel only; scores, counts, attributes, options, the saves and the actions stay
+as they are. Settings: an entry that is just setting up or unloading is no
+longer listed under "Not loaded:"; for an entry that is not loaded the note at
+the top says "Changes are saved at once and take effect at the entry's next
+setup." instead of "recalculate the score"; a failed read of the labels draws
+the page again; the saved settings and the "Not loaded" list are read again
+after a reload of the entry only (every save reloads it), no longer on every
+new result; each entry keeps one save queue, so an entry you leave and pick
+again while a save runs sends its next change after that save, built on what
+it saved; options texts that failed to load are tried again the next time the
+page is drawn. Dialogs: a row button stays off while its dialog is open, also
+when the page draws the row anew (no second run); with more than one ignore
+label the Ignore dialog says "the chosen ignore label" instead of naming the
+first; a second Escape while "Working…" shows no longer closes the dialog or
+the dialog of Select several (it opens again and waits for the result).
+Files changed: `custom_components/haghs/panel/frontend/pages/settings.js`,
+`custom_components/haghs/panel/frontend/row-actions.js`,
+`custom_components/haghs/panel/frontend/dialogs.js`,
+`custom_components/haghs/panel/frontend/bulk-dialog.js`,
+`custom_components/haghs/panel/frontend/texts.js`,
+`custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
+`tests/js/panel-b4-v261-settings.test.mjs` (new), `tests/js/panel-b4-v261-dialogs.test.mjs` (new),
+`tests/js/settings-review.test.mjs`, `tests/js/panel-q6-settings.test.mjs`, `docs/panel.md`, `CHANGELOG.md`.
+
 ### Panel: one best next step and the reachable score on the overview
 
 Panel layout and texts only; scores, gains, counts, attributes and options stay

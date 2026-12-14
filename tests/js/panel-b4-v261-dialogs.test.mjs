@@ -1,0 +1,110 @@
+// node --test: v2.6.1 list, the action dialogs (plan HAGHS-20261214-004). 4-7: a row button drawn anew while its
+// action runs stays disabled (no second run), and the end of the action enables it. 4-8: with more than one ignore
+// label the Ignore dialog says "the chosen label" instead of naming the first. 4-11: when the browser closes the
+// dialog during "Working…" (a second Escape without a click comes without a cancelable `cancel`), it opens again and
+// `done` stays open; the same for the bulk dialog.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { openBulkDialog } from "../../custom_components/haghs/panel/frontend/bulk-dialog.js";
+import { openDialog } from "../../custom_components/haghs/panel/frontend/dialogs.js";
+import {
+  COMMANDS, dialogContent, zombieActions,
+} from "../../custom_components/haghs/panel/frontend/row-actions.js";
+import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
+import { button, byTag, fakeDocument, preview, settle } from "./actions-support.mjs";
+
+const t = (key, values) => format(EN, key, values);
+const ITEM = { entity_id: "sensor.garage_door_battery", name: "Garage door battery" };
+const HAGHS_IGNORE = { label_id: "haghs_ignore", name: "haghs_ignore" };
+const AWAY = { label_id: "away", name: "Away" };
+
+// Whether a promise has settled by now.
+async function settled(promise) {
+  const pending = Symbol("pending");
+  return (await Promise.race([promise, settle().then(() => pending)])) !== pending;
+}
+
+test("4-7: a row button drawn anew while its action runs stays disabled; the end of the action enables it", async () => {
+  const doc = fakeDocument();
+  const calls = [];
+  const ctx = {
+    hass: { themes: { darkMode: false } },
+    snapshot: { actions_enabled: { ignore: true } },
+    t,
+    refresh: () => {},
+    call: async (type, params) => {
+      calls.push({ type, params });
+      if (!params.confirm) {
+        return { ok: false, code: "confirm_required", preview: preview("ignore", { label: HAGHS_IGNORE, labels: [HAGHS_IGNORE] }) };
+      }
+      return { ok: true, log_id: "v1", rev: 2 };
+    },
+  };
+  const [first] = zombieActions(ITEM, ctx, { doc });
+  void first.click();
+  await settle();
+  assert.equal(byTag(doc.body, "dialog").length, 1); // the dialog is open
+  const [redrawn] = zombieActions(ITEM, ctx, { doc }); // the page draws its rows anew on a new result
+  assert.equal(redrawn.disabled, true, "the new button must not start a second run");
+  await redrawn.click();
+  await settle();
+  assert.equal(calls.length, 1);
+  await button(doc.body, "Ignore").click();
+  await settle();
+  assert.equal(doc.body.children.length, 0);
+  assert.equal(redrawn.disabled, false);
+  const [later] = zombieActions(ITEM, ctx, { doc });
+  assert.equal(later.disabled, false);
+  assert.deepEqual(calls.map((call) => `${call.type} ${call.params.confirm}`),
+    [`${COMMANDS.ignore} false`, `${COMMANDS.ignore} true`]);
+});
+
+test("4-8: with more than one ignore label the Ignore dialog says 'the chosen label' and names none", () => {
+  const content = dialogContent("ignore", preview("ignore", { label: HAGHS_IGNORE, labels: [HAGHS_IGNORE, AWAY] }), t);
+  assert.deepEqual(content.lines, ["HAGHS adds the chosen ignore label to this entity and stops counting it."]);
+  assert.equal(content.choice.value, "haghs_ignore");
+  // One ignore label: the dialog names it as before.
+  const single = dialogContent("ignore", preview("ignore", { label: AWAY, labels: [AWAY] }), t);
+  assert.deepEqual(single.lines, ["HAGHS adds the label Away to this entity and stops counting it."]);
+});
+
+test("4-11: closed by the browser during 'Working…', the dialog opens again and done stays open", async () => {
+  const doc = fakeDocument();
+  let answer;
+  const opened = openDialog({
+    title: "Enable", lines: ["x"], confirm: "Enable", cancel: "Cancel", close: "Close", working: "Working…",
+  }, () => new Promise((resolve) => {
+    answer = resolve;
+  }), { doc, dark: false });
+  void button(doc.body, "Enable").click();
+  await settle();
+  assert.equal(button(doc.body, "Working…").disabled, true);
+  opened.dialog.close(); // a second Escape: the browser closes the dialog itself
+  await opened.dialog.dispatch("close");
+  assert.equal(opened.dialog.open, true, "the dialog opens again while the action runs");
+  assert.equal(opened.host.parent, doc.body);
+  assert.equal(await settled(opened.done), false, "done stays open");
+  answer("Enabled. Home Assistant reloads the integration later.");
+  await settle();
+  await button(doc.body, "Close").click();
+  assert.equal(await opened.done, true);
+  assert.equal(doc.body.children.length, 0);
+});
+
+test("4-11: closed by the browser while the bulk run works, the bulk dialog opens again and done stays open", async () => {
+  const doc = fakeDocument();
+  const handle = openBulkDialog("Ignore 3 entities", { doc });
+  handle.busy = true;
+  handle.dialog.close();
+  await handle.dialog.dispatch("close");
+  assert.equal(handle.dialog.open, true, "the dialog opens again while the run works");
+  assert.equal(handle.closed, false);
+  assert.equal(handle.host.parent, doc.body);
+  assert.equal(await settled(handle.done), false, "done stays open");
+  handle.busy = false;
+  handle.close();
+  await handle.done;
+  assert.equal(doc.body.children.length, 0);
+});

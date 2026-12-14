@@ -77,6 +77,17 @@ export function openBulkDialog(title, { doc = globalThis.document, dark = false 
     event.preventDefault?.(); // Escape: like Cancel, never while the run works
     if (!handle.busy) handle.close();
   });
+  // A second Escape without a click in between closes the dialog without a cancelable `cancel` (the browser's close
+  // watcher): while the run works the dialog opens again; otherwise it ends as Cancel would.
+  dialog.addEventListener("close", () => {
+    if (handle.closed) return;
+    if (!handle.busy) {
+      handle.close();
+      return;
+    }
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  });
   doc.body.append(host);
   if (typeof dialog.showModal === "function") dialog.showModal();
   else dialog.setAttribute("open", "");

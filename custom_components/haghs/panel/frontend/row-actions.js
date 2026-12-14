@@ -76,7 +76,8 @@ export function dialogContent(action, preview, t) {
   if (action === "ignore") {
     const labels = preview.labels ?? [];
     const label = preview.label?.name ?? "";
-    let line = t("panel_dialog_ignore_body", { label });
+    // With more than one ignore label the admin picks one below: the line names none of them.
+    let line = labels.length > 1 ? t("panel_dialog_ignore_body_chosen") : t("panel_dialog_ignore_body", { label });
     if (preview.create_label) line = t("panel_dialog_ignore_create");
     else if (preview.adds_ignore_label) line = t("panel_dialog_ignore_reuse", { label });
     const lines = [line];
@@ -202,18 +203,32 @@ export async function runAction(ctx, action, params, { doc = globalThis.document
   return ran ? result : null;
 }
 
+// The actions running now, by button key, with the button drawn last for each: the page draws its rows anew on every
+// new result while a dialog stays open, and the new button must not start a second run.
+const running = new Map();
+
 function button(ctx, label, action, params, doc) {
   const item = doc.createElement("button");
   item.type = "button";
   item.className = "btn small";
   item.textContent = label;
-  item.dataset.focusKey = `${action}-${params.entity_id}`;
-  // One dialog per button: it stays disabled from the click until the preview or the action has ended.
-  item.addEventListener("click", () => {
-    if (item.disabled) return;
+  const key = `${action}-${params.entity_id}`;
+  item.dataset.focusKey = key;
+  if (running.has(key)) {
     item.disabled = true;
+    running.set(key, item);
+  }
+  // One dialog per button: it stays disabled from the click until the preview or the action has ended, also when
+  // the row is drawn anew meanwhile (the end enables the button drawn last).
+  item.addEventListener("click", () => {
+    if (item.disabled || running.has(key)) return;
+    item.disabled = true;
+    running.set(key, item);
     void runAction(ctx, action, params, { doc }).finally(() => {
+      const shown = running.get(key);
+      running.delete(key);
       item.disabled = false;
+      if (shown) shown.disabled = false;
     });
   });
   return item;
