@@ -12,11 +12,12 @@ history click target in the 7-day view, the waits before the "Not loaded" list
 is read again, the best-next-step row, the layout of the list rows, Install…
 with several updates, where "Can't delete" shows, and the description of the
 sidebar option ("best next step") now match the panel. The README says "best
-next step" and shows the overview and zombie pictures of this beta. Two
+next step" and shows the overview, zombie and phone pictures of this beta. Two
 sentences of the released v2.6.0b2 notes are corrected in place: Recalculate
 and a settings save need no confirmation.
 Files changed: `CHANGELOG.md`, `README.md`, `docs/panel.md`, `docs/configuration.md`,
 `docs/changelog.md`, `docs/images/panel-overview-dark.png`, `docs/images/panel-zombies.png`,
+`docs/images/panel-phone.png`,
 `custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`.
 
 ### Panel: settings and action dialogs keep their state
@@ -208,6 +209,7 @@ Files changed: `custom_components/haghs/panel/__init__.py`,
 `tests/js/shell-router.test.mjs`, `tests/js/panel-icons.test.mjs` (new),
 `tests/test_panel_iconset.py` (new), `docs/panel.md`,
 `docs/images/panel-overview-dark.png`, `docs/images/panel-zombies.png`,
+`docs/images/panel-phone.png`,
 `docs/images/panel-phone.png`, `CHANGELOG.md`.
 
 ### Panel: the "More" menu on the last rows, search in Excluded (#290)
