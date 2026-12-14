@@ -22,12 +22,20 @@ import { byClass, byFocus, byTag, find, t, withDom } from "./panel-q8-fixtures.m
 
 const ALL = PAGES.map((page) => page.id);
 const rowsOf = (page) => byClass(page, "lrow");
-// b5 (Z-20261214-14): every update row has a ⋯ menu with "Copy entity ID"; the buttons outside these menus are the
-// row's own (Install…).
-const ownButtons = (root) => {
+// b5 (Z-20261214-14): every update row has a ⋯ menu with "Copy entity ID". Where no row has Install…, these are the
+// page's only buttons: every one inside a row's `.row-menu`, per row (`keys`, in order) exactly its ⋯ and its copy
+// entry, and no Install… by focus key or by name.
+function assertOnlyMenuButtons(root, keys, message = undefined) {
+  const buttons = byTag(root, "button");
   const inMenus = new Set(byClass(root, "row-menu").flatMap((menu) => byTag(menu, "button")));
-  return byTag(root, "button").filter((button) => !inMenus.has(button));
-};
+  assert.ok(buttons.every((button) => inMenus.has(button)), message ?? "every button sits in a row's ⋯ menu");
+  assert.deepEqual(buttons.map((button) => [button.className, button.textContent, button.dataset.focusKey]),
+    keys.flatMap((key) => [["dots", "", `more-${key}`], ["eid-item", `${EN.panel_action_copy_id}${key}`, `copy-${key}`]]),
+    message);
+  assert.equal(buttons.length, keys.length * 2, message);
+  for (const key of keys) assert.equal(byFocus(root, `install-${key}`), null, message);
+  assert.ok(!buttons.some((button) => button.textContent === EN.panel_action_install), message);
+}
 const linksOf = (node) => byTag(node, "a").filter((link) => !link.classList.contains("page-back"));
 
 test("the list pages have their own URL, no tab, wait for the snapshot, and Back returns to the overview", () => {
@@ -169,7 +177,7 @@ test("updates: the counted updates with their versions; Install per row only wit
     // (two lines at most); the ID is the row's ⋯ menu ("Copy entity ID").
     assert.deepEqual(rowsOf(page).map((row) => row.textContent),
       [`a1.0 → 1.1${EN.panel_fix_open}${EN.panel_action_copy_id}update.a`]);
-    assert.equal(ownButtons(page).length, 0, "one counted update: the overview's single Install stays the way");
+    assertOnlyMenuButtons(page, ["update.a"], "one counted update: the overview's single Install stays the way");
 
     const two = q4cSnapshot({ updates: [update("update.a"), update("update.b"), update("update.c", { installable: false })] });
     page = renderUpdates(listCtx(two));
@@ -189,7 +197,7 @@ test("updates: the counted updates with their versions; Install per row only wit
     assert.ok(linksOf(page).some((link) => link.href === "/config/updates"));
 
     const off = q4cSnapshot({ updates: [update("update.a"), update("update.b")], enabled: { install_update: false } });
-    assert.equal(ownButtons(renderUpdates(listCtx(off))).length, 0, "no Install while the snapshot does not allow it");
+    assertOnlyMenuButtons(renderUpdates(listCtx(off)), ["update.a", "update.b"], "no Install while the snapshot does not allow it");
     const none = q4cSnapshot({ updates: [] });
     assert.ok(renderUpdates(listCtx(none)).textContent.includes(EN.panel_updates_empty));
   });
@@ -200,7 +208,7 @@ test("updates without P7's module show the list without buttons", async () => {
   await withDom(async () => {
     const page = renderUpdates(listCtx(q4cSnapshot({ updates: [update("update.a"), update("update.b")] })));
     assert.equal(rowsOf(page).length, 2);
-    assert.equal(ownButtons(page).length, 0);
+    assertOnlyMenuButtons(page, ["update.a", "update.b"]);
   });
   await loadP7();
 });
