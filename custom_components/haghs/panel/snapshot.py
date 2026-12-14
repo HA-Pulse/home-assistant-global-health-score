@@ -22,7 +22,12 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
 from ..const import CONF_IGNORED_INTEGRATION_ENTRIES
-from ..coordinator import zombie_domain, zombie_state
+from ..coordinator import (
+    context_button,
+    devices_with_available_entity,
+    zombie_domain,
+    zombie_state,
+)
 from ..exclusions import Exclusion
 from ..scoring import (
     APPLICATION_SOURCES,
@@ -266,6 +271,7 @@ def exclusions(
     set_by_haghs = log.active_targets() if log is not None else set()
     items: list[dict[str, Any]] = []
     grouped: dict[tuple[str, str], dict[str, Any]] = {}
+    available_devices = devices_with_available_entity(hass, ent_reg)  # once, as the zombie check
 
     def label_name(label_id: str | None) -> str | None:
         label = label_reg.async_get_label(label_id) if label_id else None
@@ -273,11 +279,18 @@ def exclusions(
 
     def would_count(entity_id: str) -> bool:
         state = hass.states.get(entity_id)
+        reg_entry = ent_reg.async_get(entity_id)
         return (
             state is not None
             and zombie_state(state.domain, state.state)  # the zombie check's own state rule
             and coord._past_grace(state, now)
             and "integration_health" not in entity_id  # skipped by the zombie check too
+            and not context_button(  # a context button of a working device (#316)
+                state.domain,
+                state.state,
+                reg_entry.device_id if reg_entry is not None else None,
+                available_devices,
+            )
         )
 
     def row(

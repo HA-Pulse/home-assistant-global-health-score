@@ -5,6 +5,23 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14)
 
+### Zombies: a context button of a working device is no zombie (#316)
+
+**Score change:** an `unavailable` button is no zombie while its device still
+has another enabled entity whose state is not `unavailable` (`unknown` counts
+as available). Some integrations turn a button unavailable on purpose while
+its action does not fit the device's current state; example: a Petkit litter
+box's Pause, Continue and Reset buttons are unavailable while no cycle runs.
+The button still counts in the zombie denominator; a button without a device,
+or of a device without another available entity, stays a zombie, and `event`
+entities are not affected. The panel's zombie list, the Excluded list's
+"would count" and the actions' previews follow the same rule.
+Files changed: `custom_components/haghs/coordinator.py`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/actions_api.py`, `script/docs_attributes.py`,
+`docs/attributes.md`, `docs/scoring.md`,
+`tests/test_zombie_context_buttons.py` (new), `CHANGELOG.md`.
+
 ### Docs: corrections from the v2.6.0b4 documentation audit
 
 Documentation and option texts only; no behaviour change. The texts on the
@@ -528,7 +545,12 @@ automations, scripts, scenes, `person`, `zone`, `sun`, the helpers
 connected (`alarm_control_panel`, `climate`, `cover`, `device_tracker`, `fan`,
 `humidifier`, `lawn_mower`, `light`, `lock`, `media_player`, `remote`, `siren`,
 `switch`, `vacuum`, `valve`, `water_heater`). Example: an unknown sensor no
-longer counts; an unavailable event entity now counts. The zombie share is
+longer counts; an unavailable event entity now counts. **New zombies after
+the update:** since v2.6.0b3 `unavailable` counts in every domain outside the
+excluded list, so buttons, event entities, selects, numbers and similar that
+were not looked at before can now show up. First check the integration, the
+device and the entity; if the state is expected, ignore the entity with the
+ignore label. The zombie share is
 taken of every entity outside the excluded domains, so `zombie_count`, the
 zombie points, `zombie_entities` and the other zombie attributes, the
 unregistered list, the panel's zombie and Excluded lists and the actions'

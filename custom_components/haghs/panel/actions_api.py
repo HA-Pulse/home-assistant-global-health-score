@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import attr
@@ -40,7 +41,12 @@ from ..const import (
     DEFAULT_IGNORE_LABEL_NAME,
     DOMAIN,
 )
-from ..coordinator import zombie_domain, zombie_state
+from ..coordinator import (
+    context_button,
+    devices_with_available_entity,
+    zombie_domain,
+    zombie_state,
+)
 from ..scoring import Change, apply_change, gain
 from . import actions
 from .actions import (
@@ -130,10 +136,19 @@ def _would_count(
     state = hass.states.get(entity_id)
     if state is None:
         return None  # a disabled entity has no state: unknown until it runs again
+    ent_reg = er.async_get(hass)
+    reg_entry = ent_reg.async_get(entity_id)
     return (
         zombie_state(state.domain, state.state)  # the zombie check's own state rule
         and coord._past_grace(state, dt_util.utcnow())
         and "integration_health" not in entity_id
+        # A context button of a working device (#316); the device pass runs only for an unavailable button.
+        and not context_button(
+            state.domain,
+            state.state,
+            reg_entry.device_id if reg_entry is not None else None,
+            partial(devices_with_available_entity, hass, ent_reg),
+        )
     )
 
 
