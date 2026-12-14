@@ -203,9 +203,10 @@ export async function runAction(ctx, action, params, { doc = globalThis.document
   return ran ? result : null;
 }
 
-// The actions running now, by HAGHS entry, action and entity, with the button drawn last for each: the page draws its
-// rows anew on every new result while a dialog stays open, and the new button must not start a second run. The entry
-// is part of the key: a run for one entry leaves the same entity's button in another entry's view alone.
+// The actions running now, by HAGHS entry, action and entity, with every button drawn for that key during the run:
+// the page draws its rows anew on every new result while a dialog stays open (one drawing may even show the same
+// button twice), and no new button may start a second run; the end enables them all. The entry is part of the key: a
+// run for one entry leaves the same entity's button in another entry's view alone.
 const running = new Map();
 
 function button(ctx, label, action, params, doc) {
@@ -217,19 +218,19 @@ function button(ctx, label, action, params, doc) {
   const key = `${ctx?.entry?.entry_id ?? ""}\n${action}-${params.entity_id}`;
   if (running.has(key)) {
     item.disabled = true;
-    running.set(key, item);
+    running.get(key).add(item);
   }
   // One dialog per button: it stays disabled from the click until the preview or the action has ended, also when
-  // the row is drawn anew meanwhile (the end enables the button drawn last).
+  // the row is drawn anew meanwhile (the end enables every button drawn for it).
   item.addEventListener("click", () => {
     if (item.disabled || running.has(key)) return;
     item.disabled = true;
-    running.set(key, item);
+    running.set(key, new Set([item]));
     void runAction(ctx, action, params, { doc }).finally(() => {
-      const shown = running.get(key);
+      const drawn = running.get(key) ?? new Set();
       running.delete(key);
       item.disabled = false;
-      if (shown) shown.disabled = false;
+      for (const other of drawn) other.disabled = false;
     });
   });
   return item;

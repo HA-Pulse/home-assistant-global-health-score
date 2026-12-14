@@ -3,7 +3,8 @@
 // label the Ignore dialog says "the chosen label" instead of naming the first. 4-11: when the browser closes the
 // dialog during "Working…" (a second Escape without a click comes without a cancelable `cancel`), it opens again and
 // `done` stays open; the same for the bulk dialog. Review of #314, F3: a run for one HAGHS entry leaves the same
-// action's button for the same entity in another entry's view enabled.
+// action's button for the same entity in another entry's view enabled. Round 2, R3: every button drawn for a running
+// action is enabled at its end, also when one drawing shows the same button twice.
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
@@ -130,4 +131,24 @@ test("F3: a run for entry A leaves the same entity's button of entry B enabled; 
   await settle();
   assert.equal(redrawn.disabled, false);
   assert.equal(call.mock.callCount(), 1);
+});
+
+test("R3: every button drawn for a running action is enabled at its end, also two from one drawing", async () => {
+  const doc = fakeDocument();
+  const call = mock.fn(async () => ({
+    ok: false, code: "confirm_required", preview: preview("ignore", { label: HAGHS_IGNORE, labels: [HAGHS_IGNORE] }),
+  }));
+  const ctx = {
+    hass: { themes: { darkMode: false } }, snapshot: { actions_enabled: { ignore: true } }, t, call,
+    entry: { entry_id: "home" },
+  };
+  const [first] = zombieActions(ITEM, ctx, { doc });
+  void first.click();
+  await settle();
+  const [one] = zombieActions(ITEM, ctx, { doc }); // one drawing shows the same entity twice
+  const [two] = zombieActions(ITEM, ctx, { doc });
+  assert.deepEqual([one.disabled, two.disabled], [true, true]);
+  await button(doc.body, "Cancel").click();
+  await settle();
+  assert.deepEqual([first.disabled, one.disabled, two.disabled], [false, false, false]);
 });

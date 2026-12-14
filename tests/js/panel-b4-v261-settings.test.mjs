@@ -5,13 +5,17 @@
 // entry, kept when the user leaves the entry and picks it again (never two saves of one entry at a time, none lost or
 // sent twice). 5-13: a failed translation load is tried again at the next drawing. Review of #314: F1, a reload that
 // started and ended while another page was shown still makes the next save read the saved values first; F2, an entry
-// read while it sets up or unloads makes the page read the "Not loaded" list again a few times.
+// read while it sets up or unloads makes the page read the "Not loaded" list again a few times. Round 2: R1, a change
+// queued on an earlier visit of the entry reads the saved values itself instead of failing with this visit's re-read;
+// R2, its error or refusal shows at the fields of this visit; R4, the list is read again with growing waits for up to
+// ten minutes while an entry sets up; R5, a waiting read stops once Settings is left and the list is read when it is
+// drawn again.
 // (shared stand-ins in settings-support.mjs).
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import {
-  OTHERS_AGAIN, OTHERS_AGAIN_MS, change, notLoadedEntries, pageState, render,
+  OTHERS_AGAIN, OTHERS_AGAIN_MS, OTHERS_FOR_MS, change, notLoadedEntries, pageState, render,
 } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { SnapshotSource } from "../../custom_components/haghs/panel/frontend/ws.js";
 import { manualTimers } from "./panel-q2-fixtures.mjs";
@@ -325,4 +329,143 @@ test("F2: the list is read again at most OTHERS_AGAIN times, and never for an en
   await tick();
   assert.equal(other.fake.reads("config_entries/get"), 3);
   assert.equal(first.state.entryId, "b");
+});
+
+// --- Round 2 of #314 ----------------------------------------------------------------------------------------------
+
+// options/get answers at once, except the reads listed in `held` (1-based count of options/get reads): those wait
+// until the test answers them (`answer(n, error)`).
+function heldReads(fake, held) {
+  const waiting = new Map();
+  let count = 0;
+  const callWS = (message) => {
+    if (message.type !== "haghs/options/get") return fake.callWS(message);
+    count += 1;
+    if (!held.includes(count)) return fake.callWS(message);
+    fake.sent.push(message);
+    return new Promise((resolve, reject) => waiting.set(count, { resolve, reject }));
+  };
+  const answer = (n, error) => waiting.get(n).reject(error);
+  return { hass: { language: "en", states: {}, callWS }, answer };
+}
+
+test("R1: a change queued on an earlier visit is sent on its own read, not failed by this visit's re-read", async () => {
+  const fake = server();
+  fake.hold = true;
+  // Reads: 1 the first visit, 2 the other entry, 3 the second visit's load, 4 its re-read after a reload (fails),
+  // 5 the item's own.
+  const { hass, answer } = heldReads(fake, [4]);
+  const home = context(fake, { hass, reloads: 1 });
+  render(home);
+  await tick();
+  const state = pageState(home);
+  change(state, "ignore_labels", "x", "add");
+  change(state, "ignore_labels", "a", "add"); // waits behind "x"
+  await tick();
+  assert.equal(fake.sets().length, 1);
+  render({ ...home, entry: { entry_id: "other", title: "Other" } });
+  await tick();
+  render(home); // back to the entry: a new visit
+  await tick();
+  render({ ...home, reloads: 2 }); // the entry reloaded: this visit reads its saved values again (read 4 waits)
+  await tick();
+  fake.release(); // "x" is saved; "a" is next
+  await tick();
+  answer(4, { code: "home_assistant_error", message: "lost" }); // this visit's re-read fails
+  await tick();
+  assert.deepEqual(fake.sets(), [{ ignore_labels: ["x"] }, { ignore_labels: ["x", "a"] }]);
+  fake.release();
+  await tick();
+  assert.deepEqual(fake.stored.ignore_labels, ["x", "a"]);
+  assert.equal(state.readError.code, "home_assistant_error", "this visit's own read error stays for its banner");
+});
+
+test("R2: a refusal of a save from an earlier visit shows at the fields of this visit", async () => {
+  const fake = server();
+  fake.hold = true;
+  const home = context(fake);
+  render(home);
+  await tick();
+  const state = pageState(home);
+  change(state, "stale_threshold_hours", 0);
+  change(state, "ignore_labels", "x", "add"); // waits behind the refused value
+  await tick();
+  render({ ...home, entry: { entry_id: "other", title: "Other" } });
+  await tick();
+  render(home);
+  await tick();
+  change(state, "ignore_labels", "y", "add"); // this visit saves the list itself
+  await tick();
+  fake.release({
+    format: "haghs-options/1", ok: false, values: { ...fake.stored },
+    errors: { stale_threshold_hours: "invalid_stale_threshold", base: "invalid_format" },
+  });
+  await tick();
+  assert.deepEqual(state.status.stale_threshold_hours, { kind: "error", code: "invalid_stale_threshold", server: true });
+  assert.equal(state.baseError, "invalid_format", "a refusal without a field shows above the fields");
+  assert.match(render(home).text, /Enter a whole number of hours from 1 to 8760\./);
+  assert.deepEqual(state.status.ignore_labels, { kind: "saving" }, "this visit's own save keeps its status");
+});
+
+test("R2: a failed command of a save from an earlier visit shows at its field in this visit", async () => {
+  const fake = server();
+  fake.hold = true;
+  const home = context(fake);
+  render(home);
+  await tick();
+  const state = pageState(home);
+  change(state, "ignore_labels", "x", "add");
+  await tick();
+  render({ ...home, entry: { entry_id: "other", title: "Other" } });
+  await tick();
+  render(home);
+  await tick();
+  fake.release({ code: "busy", message: "Another action for this entry is still running." });
+  await tick();
+  assert.deepEqual(state.status.ignore_labels,
+    { kind: "error", code: "busy", message: null }); // as toError gives it: the text comes from the code
+});
+
+test("R4: while an entry stays in setup_in_progress the list is read again with growing waits, up to ten minutes", async () => {
+  const { fake, hass } = entriesServer([[entry("home", "loaded"), entry("b", "setup_in_progress")]]);
+  const timers = manualTimers();
+  const ctx = context(fake, { hass, timers });
+  render(ctx);
+  await tick();
+  const waits = [];
+  for (let round = 0; round < 20 && timers.pending.size; round += 1) {
+    waits.push(...[...timers.pending.values()].map((timer) => timer.ms));
+    timers.fire();
+    await tick();
+  }
+  assert.deepEqual(waits, [5_000, 10_000, 20_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000,
+    60_000]);
+  assert.ok(waits.reduce((sum, ms) => sum + ms, 0) <= OTHERS_FOR_MS);
+  assert.equal(fake.reads("config_entries/get"), 1 + waits.length);
+  assert.equal(timers.pending.size, 0);
+});
+
+test("R5: a waiting read of the list stops once Settings is left; the next drawing of Settings reads it", async () => {
+  const shownEntry = entry("home", "loaded");
+  const { fake, hass } = entriesServer([
+    [shownEntry, entry("b", "setup_in_progress")],
+    [shownEntry, entry("b", "setup_retry")],
+  ]);
+  const timers = manualTimers();
+  const redraw = mock.fn();
+  const ctx = context(fake, { hass, timers, redraw });
+  const page = render(ctx);
+  await tick();
+  assert.equal(timers.pending.size, 1);
+  page.isConnected = false; // the shell draws another page: Settings' node is gone
+  const redraws = redraw.mock.callCount();
+  timers.fire();
+  await tick();
+  assert.equal(fake.reads("config_entries/get"), 1, "no read while another page shows");
+  assert.equal(redraw.mock.callCount(), redraws, "another page is not drawn again");
+  assert.equal(timers.pending.size, 0);
+  render(ctx); // back on Settings
+  await tick();
+  assert.equal(fake.reads("config_entries/get"), 2);
+  assert.deepEqual(notLoadedEntries(pageState(ctx).others, "home"), [{ entry_id: "b", title: "B" }]);
 });

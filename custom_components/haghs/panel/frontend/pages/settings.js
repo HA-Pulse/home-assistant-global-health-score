@@ -172,11 +172,20 @@ export function errorText(t, texts, field, code) {
 // entry selector lists loaded entries only, the settings work for these too. An entry that is just setting up or
 // unloading (a reload passes through both) is not counted.
 const PASSING = new Set(["loaded", "setup_in_progress", "unload_in_progress"]);
-// While an entry is setting up or unloading, the list is read again after OTHERS_AGAIN_MS, at most OTHERS_AGAIN times
-// per read the page started: an entry in setup_retry that was read during its retry would else stay off the list.
+// While an entry is setting up or unloading, the list is read again: an entry in setup_retry that was read during its
+// retry would else stay off the list, and so would one whose setup hangs. The waits grow (OTHERS_WAITS, then every
+// OTHERS_EVERY_MS) for at most OTHERS_FOR_MS after each read the page started; OTHERS_AGAIN reads fit in that time.
 const TRANSIENT = new Set(["setup_in_progress", "unload_in_progress"]);
-export const OTHERS_AGAIN_MS = 5_000;
-export const OTHERS_AGAIN = 6;
+export const OTHERS_WAITS = Object.freeze([5_000, 10_000, 20_000]);
+export const OTHERS_AGAIN_MS = OTHERS_WAITS[0];
+export const OTHERS_EVERY_MS = 60_000;
+export const OTHERS_FOR_MS = 600_000;
+export const othersWait = (round) => OTHERS_WAITS[round] ?? OTHERS_EVERY_MS;
+export const OTHERS_AGAIN = (() => {
+  let round = 0;
+  for (let waited = othersWait(0); waited <= OTHERS_FOR_MS; waited += othersWait(round)) round += 1;
+  return round;
+})();
 
 export function notLoadedEntries(entries, currentId) {
   return (Array.isArray(entries) ? entries : [])
@@ -294,6 +303,7 @@ export function pageState(ctx) {
     if (state.othersTimer != null) state.timers.clearTimer(state.othersTimer);
     state.othersTimer = null; // the next read of the list while an entry sets up or unloads
     state.othersAgain = 0; // reads of the list since the page last started one
+    state.othersWaited = 0; // the time those reads waited
     state.othersSeq = 0; // only the latest read of the list writes it
     state.stale = false; // the payload may be older than the entry's last reload or save
     state.readError = null; // a failed re-read belongs to the entry it was made for
@@ -356,21 +366,50 @@ export function refresh(state, gen = state.gen) {
 }
 
 // An answer for this entry that belongs to an earlier visit of it (the user left the entry and picked it again while
-// the save ran): the fields of this visit never showed it, but the saved values may have changed, so a read sent
-// before it is dropped and the next send reads first.
-function earlierVisit(state) {
+// the save ran): the saved values may have changed, so a read sent before it is dropped and the next send reads
+// first. A change that was not saved says so at its fields in this visit (or above them for a field the form does
+// not show), as settle does, so the user never takes it as saved; a field this visit is saving again keeps "saving"
+// and gets the answer of its own change.
+function earlierVisit(state, item, result, error) {
   state.seq += 1;
   state.stale = true;
+  if (error || !result?.ok) {
+    const busy = new Set(state.items.flatMap((other) => other.keys));
+    const keys = item.keys.filter((key) => !busy.has(key));
+    if (error) {
+      for (const key of keys) {
+        state.status[key] = { kind: "error", code: error.code, message: error.message };
+        delete state.tried[key];
+      }
+    } else {
+      const names = new Set([...(state.payload?.schema ?? []).map((field) => field.name), ...item.keys]);
+      const refused = [];
+      for (const [key, code] of Object.entries(result?.errors ?? {})) {
+        if (!names.has(key)) state.baseError = code;
+        else {
+          refused.push(key);
+          if (!busy.has(key)) state.status[key] = { kind: "error", code, server: true };
+        }
+      }
+      for (const key of keys) {
+        if (refused.includes(key)) continue;
+        state.status[key] = refused.length
+          ? { kind: "error", code: "blocked", field: refused[0], server: true }
+          : { kind: "error", code: state.baseError ?? "invalid_format", server: true };
+      }
+    }
+  }
   state.redraw?.();
 }
 
 // The one queue of an entry. Items carry the visit (`gen`) they were made in. A send uses the page's payload only
-// while the page shows this entry, in the same visit before and after the read, with a payload (an entry picked again
-// may still be loading it); otherwise it reads the entry's saved values itself.
+// while the page shows this entry, in the visit the item was made in, before and after the read, with a payload (an
+// entry picked again may still be loading it); otherwise it reads the entry's saved values itself. An item of an
+// earlier visit never waits for or fails with this visit's re-read: its change is sent on what its own read finds.
 function newQueue(state, entryId) {
   const send = async (item) => {
     let values;
-    const gen = state.entryId === entryId && state.payload ? state.gen : null;
+    const gen = state.entryId === entryId && state.payload && state.gen === item.gen ? state.gen : null;
     if (gen !== null && (state.stale || state.refreshing)) await refresh(state, gen);
     // Checked after the read: another entry may have been picked while it ran, and its payload is not this one's.
     if (gen !== null && state.gen === gen) {
@@ -388,7 +427,7 @@ function newQueue(state, entryId) {
   return new ChangeQueue(send, (item, result, error) => {
     if (state.entryId !== entryId) return; // another entry meanwhile: it reads its own saved values
     if (state.gen !== item.gen) {
-      earlierVisit(state);
+      earlierVisit(state, item, result, error);
       return;
     }
     settle(state, item, result, error);
@@ -398,7 +437,7 @@ function newQueue(state, entryId) {
     // again (the answer may have saved them).
     if (state.entryId !== entryId) return;
     if (state.gen !== item.gen) {
-      earlierVisit(state);
+      earlierVisit(state, item, null, { code: "page" });
       return;
     }
     state.items = state.items.filter((other) => other !== item);
@@ -628,12 +667,20 @@ function load(ctx, state) {
     state.others ??= [];
     state.othersStale = false;
     state.othersAgain = 0;
+    state.othersWaited = 0;
     readOthers(state);
   }
 }
 
-// Read the "Not loaded" list. Seen an entry setting up or unloading: read again after OTHERS_AGAIN_MS (a new read the
-// page starts takes its place), at most OTHERS_AGAIN times in a row; another entry shown meanwhile stops it.
+// Whether the page drawn last is still on screen. The shell has no hook for leaving a page: it removes the page's node
+// when another page (or none) shows, so a node that is no longer connected means Settings was left.
+function shown(state) {
+  return state.node?.isConnected !== false;
+}
+
+// Read the "Not loaded" list. Seen an entry setting up or unloading: read again after a growing wait (othersWait; a
+// new read the page starts takes its place), for at most OTHERS_FOR_MS. Another entry shown meanwhile stops it; so
+// does leaving Settings, which then reads the list again when it is drawn next (nothing redraws another page).
 function readOthers(state) {
   const gen = state.gen;
   state.othersSeq += 1;
@@ -644,14 +691,18 @@ function readOthers(state) {
     if (state.gen !== gen || state.othersSeq !== seq) return;
     state.others = Array.isArray(entries) ? entries : [];
     const passing = state.others.some((item) => item.domain === "haghs" && TRANSIENT.has(item.state));
-    if (passing && state.othersAgain < OTHERS_AGAIN) {
+    const wait = othersWait(state.othersAgain);
+    if (passing && state.othersWaited + wait <= OTHERS_FOR_MS) {
       state.othersAgain += 1;
+      state.othersWaited += wait;
       state.othersTimer = state.timers.setTimer(() => {
         state.othersTimer = null;
-        if (state.gen === gen && state.othersSeq === seq) readOthers(state);
-      }, OTHERS_AGAIN_MS);
+        if (state.gen !== gen || state.othersSeq !== seq) return;
+        if (shown(state)) readOthers(state);
+        else state.othersStale = true;
+      }, wait);
     }
-    state.redraw?.();
+    if (shown(state)) state.redraw?.();
   }, () => {});
 }
 
@@ -667,6 +718,7 @@ export function render(ctx) {
     state.drawing = false;
   });
   const page = el("div", "page settings-page");
+  state.node = page; // the shell shows this node until it draws the page again or another page (shown)
   const banner = el("div", "banner info settings-banner");
   // The gear of the integration opens this page only for a loaded entry; for one that is not loaded Home Assistant
   // keeps the options dialog behind it. Saving recalculates only a loaded entry; the others use the change at their

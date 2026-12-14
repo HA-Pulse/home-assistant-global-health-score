@@ -15,11 +15,13 @@ setup." instead of "recalculate the score"; a failed read of the labels draws
 the page again; the saved settings and the "Not loaded" list are read again
 after a reload of the entry only (every save reloads it, also one that passed
 while another panel page was open), no longer on every new result; while an
-entry is setting up or unloading, the "Not loaded" list is read again every 5
-seconds, up to six times, so an entry that is retrying its setup still shows
-there; each entry keeps one save queue, so an entry you leave and pick
+entry is setting up or unloading, the "Not loaded" list is read again while
+Settings is open, first after 5, 10 and 20 seconds, then every minute, for up
+to ten minutes, so an entry that is retrying or hanging in its setup still
+shows there; each entry keeps one save queue, so an entry you leave and pick
 again while a save runs sends its next change after that save, built on what
-it saved; options texts that failed to load are tried again the next time the
+it saved, and a change from before that was not saved shows its error at its
+field; options texts that failed to load are tried again the next time the
 page is drawn. Dialogs: a row button stays off while its dialog is open, also
 when the page draws the row anew (no second run); with more than one ignore
 label the Ignore dialog says "the chosen ignore label" instead of naming the
@@ -29,6 +31,8 @@ Files changed: `custom_components/haghs/panel/frontend/pages/settings.js`,
 `custom_components/haghs/panel/frontend/row-actions.js`,
 `custom_components/haghs/panel/frontend/dialogs.js`,
 `custom_components/haghs/panel/frontend/bulk-dialog.js`,
+`custom_components/haghs/panel/frontend/ws.js`,
+`custom_components/haghs/panel/frontend/haghs-panel.js`,
 `custom_components/haghs/panel/frontend/texts.js`,
 `custom_components/haghs/strings.json`, `custom_components/haghs/translations/*.json`,
 `tests/js/panel-b4-v261-settings.test.mjs` (new), `tests/js/panel-b4-v261-dialogs.test.mjs` (new),
