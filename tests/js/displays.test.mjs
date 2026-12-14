@@ -31,7 +31,7 @@ test("help: the rows in Python's order with text, points, way to fix and gain", 
   assert.equal(zombies.text, "4 zombie entities");
   assert.equal(zombies.points, "−20 application points");
   assert.deepEqual(zombies.fix, { page: "zombies", label: "Open the zombie list" });
-  assert.equal(zombies.group, "biggest group: test_platform (4) +12");
+  assert.equal(zombies.group, "biggest group: test_platform (4)");
   assert.equal(zombies.blocked, null);
   assert.deepEqual(repairs.fix, { href: "/config/repairs", label: "Settings › System › Repairs" });
   assert.deepEqual(updates.fix, { href: "/config/updates", label: "Settings › Updates" });

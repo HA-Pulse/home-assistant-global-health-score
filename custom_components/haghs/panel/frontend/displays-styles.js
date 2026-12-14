@@ -21,6 +21,8 @@ details.more-help > ul.rows { padding-top: 0; }
    coverage and advisor full width below; on a phone stacked as before. */
 .overview-top { display: grid; gap: 16px; min-width: 0; }
 .overview-top > .card { min-width: 0; }
+/* Z-20261214-10: on a phone the pillar tiles and the formula follow the best next step as a card of their own. */
+.card.pillars .split { margin-top: 18px; }
 :host(:not(.narrow)) main:has(.overview-top) { max-width: 1040px; }
 :host(:not(.narrow)) .overview-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 .note { padding: 10px 20px 14px; font-size: 12px; color: var(--hg-fg-2); line-height: 1.45; }

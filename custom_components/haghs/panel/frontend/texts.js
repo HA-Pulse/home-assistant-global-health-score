@@ -136,7 +136,7 @@ export const EN = Object.freeze({
   panel_help_points_application: "{points} application points",
   panel_help_volatile: "changes with load",
   panel_help_open_zombies: "Open the zombie list",
-  panel_help_biggest_group: "biggest group: {name} ({count}) {gain}",
+  panel_help_biggest_group: "biggest group: {name} ({count})",
   panel_help_note: "Each gain is computed alone with the score formula (weights 40/60, cap 99, whole points). Gains of several rows do not always add up; \"reachable\" under the score is the exact value.",
   panel_help_note_short: "How the gains are computed",
   panel_help_empty: "Nothing to gain right now: no deduction.",

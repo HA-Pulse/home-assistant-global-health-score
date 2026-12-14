@@ -75,8 +75,8 @@ function biggestGroup(snapshot, texts, titles = {}, locale = undefined) {
   const group = integrationGroupOrder(snapshot?.zombies?.groups?.integration, titles, locale)[0];
   if (!group || typeof group.count !== "number" || group.count < 2) return null;
   const name = group.key ? integrationName(titles, group.key) : group.name ?? format(texts, "panel_group_no_integration");
-  const gain = typeof group.gain === "number" ? gainText(group.gain) : "";
-  return format(texts, "panel_help_biggest_group", { name, count: group.count, gain }).trim();
+  // No gain in the text: the row's chip already shows it (Z-20261214-10, "doppelte Zahlen verwirren").
+  return format(texts, "panel_help_biggest_group", { name, count: group.count }).trim();
 }
 
 // "What helps most" (SPEC item 1), titled "Best next step" since b4: the rows as Python sorted them (gain, then
