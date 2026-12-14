@@ -151,8 +151,9 @@ the first and after the last; a point of the chart inside it jumps to that
 entry. In the 7-day view every hour is a point: it jumps to the hour's first
 move, or to its day when the hour has no move, and on a day without an entry
 in the list to the next newer entry (the next older one when there is none);
-in a week without any move the points cannot be clicked. Older histories are grouped the same way. The history now also waits
-for a move caused only by failed integrations (alone or with CPU, RAM or I/O),
+in a week without any move the points cannot be clicked. Older histories are
+grouped the same way. The history now also waits for a move caused only by
+failed integrations (alone or with CPU, RAM or I/O),
 like a load move: it is recorded once it held for longer than 10 minutes (at
 most one hour away), so an integration that fails for a few minutes leaves no
 entry; the score showed it at the time. Any other source with it is recorded
@@ -209,7 +210,6 @@ Files changed: `custom_components/haghs/panel/__init__.py`,
 `tests/js/shell-router.test.mjs`, `tests/js/panel-icons.test.mjs` (new),
 `tests/test_panel_iconset.py` (new), `docs/panel.md`,
 `docs/images/panel-overview-dark.png`, `docs/images/panel-zombies.png`,
-`docs/images/panel-phone.png`,
 `docs/images/panel-phone.png`, `CHANGELOG.md`.
 
 ### Panel: the "More" menu on the last rows, search in Excluded (#290)
