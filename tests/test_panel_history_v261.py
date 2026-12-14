@@ -469,3 +469,81 @@ async def test_an_unreadable_history_not_read_in_this_run_logs_one_warning_on_re
     assert [r.getMessage() for r in _haghs_warnings(caplog)] == [
         f"{KEPT}{hass.config.path('.storage', KEY)}"
     ]
+
+
+# --- round 3 of the review: no second removal, only a recorded result ends a failing run, one registration warning --
+
+
+async def test_a_remove_hook_failing_in_its_removal_is_not_repeated_by_the_fallback(
+    hass: HomeAssistant, hass_ws_client, hass_storage, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The history module's hook reached the removal of the file and that failed (a read-only file system): one
+    ERROR from the hook, and the fallback does not try the same removal again (RED on 9867e8d: a second removal and
+    a second log line, a WARNING from the fallback)."""
+    hass_storage[KEY] = {**READABLE, "key": KEY}
+    entry = _entry(hass)
+    await _client(hass, hass_ws_client)
+    await _set_up(hass, entry)
+    assert ENTRY_ID in hass.data[history.DATA_HISTORY]
+    caplog.clear()
+    failing = AsyncMock(side_effect=OSError("read-only file system"))
+    with patch.object(panel.HistoryStore, "async_remove", failing):
+        await _remove(hass, entry)
+    failing.assert_awaited_once_with()
+    assert hass.config_entries.async_get_entry(ENTRY_ID) is None
+    (record,) = [
+        r
+        for r in caplog.records
+        if r.name.startswith("custom_components.haghs") and r.levelno >= logging.ERROR
+    ]
+    assert record.getMessage() == "HAGHS panel: async_remove_entry of package module history failed"
+    assert record.exc_info is not None
+    assert isinstance(record.exc_info[1], OSError)
+    assert _haghs_warnings(caplog) == []
+    assert hass.data[panel.DATA_HISTORY_REMOVAL_REACHED] == set()
+
+
+async def test_a_cycle_that_records_nothing_keeps_a_failure_at_debug(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A failure, then a cycle taken without an error that records nothing (still settling after the start), then
+    the failure again: DEBUG, not a second ERROR; only a recorded result ends the run (RED on 9867e8d: every cycle
+    without an error reset the flag)."""
+    found = await fresh(hass)
+    settling = history.Settling(boot=cycle(0, 90).t, window=timedelta(hours=1))
+    results = [RuntimeError("one"), cycle(5, 90), RuntimeError("two")]
+    with (
+        patch.object(history, "cycle_of", Mock(side_effect=results)),
+        patch.object(history, "settling_of", Mock(return_value=settling)),
+        caplog.at_level(logging.DEBUG, logger=history.__name__),
+    ):
+        for rev in range(1, len(results) + 1):
+            history._async_observe(hass, found, Mock(result_rev=rev))
+    records = [r for r in caplog.records if RECORD_FAILED in r.getMessage()]
+    assert [r.levelname for r in records] == ["ERROR", "DEBUG"]
+    assert [str(r.exc_info[1]) for r in records if r.exc_info] == ["one", "two"]
+    assert found.points == []
+    assert found.runtime.record_failing is True
+
+
+async def test_a_failed_registration_warns_once_per_process(
+    hass: HomeAssistant, hass_ws_client, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Another panel owns /haghs: two entries and a reload meet the same failure three times; one WARNING, the
+    repeats at debug level, each with its traceback (RED on 9867e8d: a WARNING for every setup and reload)."""
+    await _client(hass, hass_ws_client)
+    frontend.async_register_built_in_panel(
+        hass, "iframe", "Other", "mdi:web", frontend_url_path="haghs", config={"url": "/x"}
+    )
+    with caplog.at_level(logging.DEBUG, logger=panel.__name__):
+        first = await _loaded_entry(hass)
+        await _loaded_entry(hass)
+        psi_sync, psi_async, disk = _patches()
+        with psi_sync, psi_async, disk:
+            assert await hass.config_entries.async_reload(first.entry_id)
+            await hass.async_block_till_done()
+    assert (_panel(hass) or {}).get("component_name") == "iframe"
+    records = [r for r in caplog.records if "could not be registered" in r.getMessage()]
+    assert [r.levelname for r in records] == ["WARNING", "DEBUG", "DEBUG"]
+    assert all(r.exc_info is not None for r in records)
+    assert hass.data[panel.DATA_PANEL].registration_warned is True

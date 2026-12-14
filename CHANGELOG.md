@@ -135,7 +135,8 @@ with one warning in the log. A recording error that repeats every cycle is
 logged as an error once, then at debug level until a result is recorded again.
 Files changed: `custom_components/haghs/panel/__init__.py`,
 `custom_components/haghs/panel/history.py`,
-`tests/test_panel_history_v261.py` (new), `docs/panel.md`, `CHANGELOG.md`.
+`tests/test_panel_history_v261.py` (new), `docs/panel.md`, `docs/changelog.md`,
+`CHANGELOG.md`.
 
 ### Panel: the "try again" read is marked as not awaited
 

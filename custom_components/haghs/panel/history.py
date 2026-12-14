@@ -706,13 +706,15 @@ def _async_observe(
         # Only actions of the window can come again: the rest of the used ones is forgotten.
         runtime.used_actions &= {entry.get("id") for entry in window}
         actions = [entry for entry in window if entry.get("id") not in runtime.used_actions]
-        history.observe(cycle, settling_of(coord), excluded=excluded, actions=actions)
+        recorded = history.observe(cycle, settling_of(coord), excluded=excluded, actions=actions)
         if runtime.first_cycle_at is None:
             runtime.first_cycle_at = cycle.t
         runtime.previous_counted = cycle.counted
         # Still settling: keep what left the counted set, so the cycle that ends the settling can classify it.
         runtime.gone_while_settling = gone if runtime.restart_pending else frozenset()
-        runtime.record_failing = False
+        # Only a recorded result ends a failing run (a cycle that records nothing, e.g. settling, does not).
+        if recorded:
+            runtime.record_failing = False
     except Exception:  # the history must never break the coordinator's listeners
         # The same failure every cycle: one error, then debug until a result is recorded again.
         if runtime.record_failing:

@@ -69,7 +69,8 @@ class HistoryStore(Store[dict[str, Any]]):
         self, old_major_version: int, old_minor_version: int, old_data: dict[str, Any]
     ) -> dict[str, Any]:
         if old_major_version > self.version:
-            # Written by a newer HAGHS (a downgrade): not readable here.
+            # Written by a newer HAGHS (a downgrade): not readable here. Home Assistant's Store refuses a newer major
+            # before the migration already (UnsupportedStorageVersionError); this only guards a Store without that.
             raise NotImplementedError(f"history version {old_major_version}")
         return old_data  # minor versions only add fields
 
@@ -82,6 +83,9 @@ class _PanelState:
     watching_entries: bool = False  # listens for a HAGHS entry being disabled (once per process)
     commands_registered: bool = False  # the WebSocket commands (once per process)
     registered: bool = False  # the panel at /haghs is HAGHS's own
+    registration_warned: bool = (
+        False  # a failed registration was logged at warning level (once per process)
+    )
     version: str = ""
     icon: str = PANEL_ICON_FALLBACK  # the sidebar icon: the logo once the icon set is loaded
     # entry_id -> show the sidebar item, in setup order
@@ -90,6 +94,8 @@ class _PanelState:
 
 
 DATA_PANEL: HassKey[_PanelState] = HassKey(f"{DOMAIN}_panel")
+# The history store keys whose removal was reached (`async_remove_history_store`): the fallback never repeats it.
+DATA_HISTORY_REMOVAL_REACHED: HassKey[set[str]] = HassKey(f"{DOMAIN}_panel_history_removal_reached")
 
 
 def _files_hash(directory: Path) -> str:
@@ -214,11 +220,14 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     try:
         _async_register(hass, state)
     except Exception:
-        _LOGGER.warning(
+        # One warning per process; every further setup or reload of an entry meets the same failure: debug.
+        _LOGGER.log(
+            logging.DEBUG if state.registration_warned else logging.WARNING,
             "HAGHS panel: The panel could not be registered at /%s; the history keeps recording",
             PANEL_URL_PATH,
             exc_info=True,
         )
+        state.registration_warned = True
     await _async_package_hooks(hass, "async_setup_entry", entry)
 
     @callback
@@ -293,18 +302,26 @@ async def async_remove_entry_data(hass: HomeAssistant, entry: ConfigEntry) -> No
         _LOGGER.warning(
             "HAGHS panel: The action log of the deleted entry could not be removed", exc_info=True
         )
+    key = HISTORY_STORE_KEY.format(entry_id=entry.entry_id)
+    reached = hass.data.setdefault(DATA_HISTORY_REMOVAL_REACHED, set())
+    reached.discard(key)
     # Each hook in its own try/except (`_async_package_hooks`).
     done = await _async_package_hooks(hass, "async_remove_entry", entry.entry_id)
-    if "history" in done:
+    # The history module removed or kept its file, or its hook failed in that removal: never tried a second time.
+    finished = "history" in done or key in reached
+    reached.discard(key)
+    if finished:
         return
-    # The history module was never imported in this run (the entry's setup failed) or its hook failed: its file goes
-    # anyway, unless this version cannot read it.
+    # The history module was never imported in this run (the entry's setup failed) or its hook failed before the
+    # removal: its file goes anyway, unless this version cannot read it.
     try:
         await _async_remove_history_file(hass, entry.entry_id)
     except Exception:  # never blocks the removal
         _LOGGER.warning(
             "HAGHS panel: The history of the deleted entry could not be removed", exc_info=True
         )
+    finally:
+        reached.discard(key)
 
 
 async def _async_remove_history_file(hass: HomeAssistant, entry_id: str) -> None:
@@ -326,6 +343,7 @@ async def async_remove_history_store(
 
     `read_only` is the history's own verdict when it read the file in this run; otherwise the file is checked here.
     """
+    hass.data.setdefault(DATA_HISTORY_REMOVAL_REACHED, set()).add(store.key)
     error: Exception | None = None
     if read_only is None:
         read_only, error = await _async_history_unreadable(hass, store)

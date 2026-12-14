@@ -122,8 +122,11 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         panel.async_entry_removed(hass, entry)
         try:
             await panel.async_remove_entry_data(hass, entry)
-        except Exception:  # a leftover log file must never block the removal
-            _LOGGER.warning("HAGHS: Could not remove the panel action log", exc_info=True)
+        except Exception:  # a leftover panel file must never block the removal
+            _LOGGER.warning(
+                "HAGHS: Could not remove the panel action log or history of the deleted entry",
+                exc_info=True,
+            )
     for issue in IssueIds:
         ir.async_delete_issue(hass, DOMAIN, entry_issue_id(issue, entry.entry_id))
     # The "no backup detected" time of the deleted entry (#254); a later entry starts its own.
