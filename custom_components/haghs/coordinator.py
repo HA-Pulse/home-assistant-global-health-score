@@ -257,27 +257,40 @@ def zombie_state(domain: str, state: str) -> bool:
 DeviceEntry = tuple[str, str]
 
 
+def reports_a_reading(state: State) -> bool:
+    """The entity reports a real reading (#316): neither `unavailable` nor `unknown`, and no connectivity
+    binary_sensor reading `off` (both mean the device is offline)."""
+    if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return False
+    return not (
+        state.domain == "binary_sensor"
+        and state.attributes.get("device_class") == "connectivity"
+        and state.state == STATE_OFF
+    )
+
+
 def devices_with_available_entity(
     hass: HomeAssistant,
     ent_reg: er.EntityRegistry,
-    in_grace: Callable[[State], bool] | None = None,
+    recently_changed: Callable[[State], bool] | None = None,
 ) -> set[DeviceEntry]:
-    """(device id, config entry id) of every device with an available entity of that entry (#316).
+    """(device id, config entry id) of every device with an entity of that entry that vouches for it (#316).
 
-    One pass over the state machine. Only enabled registered entities of the zombie domains count
-    (an `update` entity or a helper never vouches for a device), each for its own integration entry,
-    so an entity another integration attached to the device (for example Battery Notes) does not
-    count for the device's own buttons. `unknown` counts as available: the entity is reachable. An
-    `unavailable` entity still inside its grace window (`in_grace`, the zombie check's own rule)
-    counts too, so a short outage of the device does not turn its context buttons into zombies at
-    once. Ignored and hidden entities count: the rule is about reachability, not about scoring.
-    Entities without a state (disabled) or without a config entry never count.
+    One pass over the state machine. A sibling vouches when it is a registered, enabled entity with a config entry,
+    in a zombie domain (an `update` entity or a helper never does) but not a button (another context button says
+    nothing about the device), and it either reports a real reading (`reports_a_reading`) or changed less than the
+    regular zombie grace period ago (`recently_changed`, the coordinator's `_within_regular_grace`), so a short
+    outage does not turn a long-unavailable context button into a zombie at once. Each sibling counts for its own
+    entry only, so an entity another integration attached to the device (for example Battery Notes) does not count
+    for the device's buttons. Ignored and hidden siblings count: the rule is about reachability, not about scoring.
     """
     found: set[DeviceEntry] = set()
     for state in hass.states.async_all():
-        if not zombie_domain(state.domain):
+        if not zombie_domain(state.domain) or state.domain == "button":
             continue
-        if state.state == STATE_UNAVAILABLE and (in_grace is None or not in_grace(state)):
+        if not reports_a_reading(state) and (
+            recently_changed is None or not recently_changed(state)
+        ):
             continue
         entry = ent_reg.async_get(state.entity_id)
         if (
@@ -294,7 +307,7 @@ def devices_with_available_entity(
 def available_devices_once(
     hass: HomeAssistant,
     ent_reg: er.EntityRegistry,
-    in_grace: Callable[[State], bool] | None = None,
+    recently_changed: Callable[[State], bool] | None = None,
 ) -> Callable[[], set[DeviceEntry]]:
     """`devices_with_available_entity`, computed on the first call only and then reused.
 
@@ -305,7 +318,7 @@ def available_devices_once(
 
     def devices() -> set[DeviceEntry]:
         if not cache:
-            cache.append(devices_with_available_entity(hass, ent_reg, in_grace))
+            cache.append(devices_with_available_entity(hass, ent_reg, recently_changed))
         return cache[0]
 
     return devices
@@ -326,8 +339,8 @@ def context_button(
     or config entry, or whose device has no other available entity of its entry, stays a zombie.
     `available_devices` is the result of `devices_with_available_entity`, or a function returning
     it (`available_devices_once`; called only for an unavailable button with a device and entry).
-    The button itself is past its grace when this is asked, so it never vouches for its own
-    device. The button still counts in the zombie denominator.
+    Buttons never vouch, so the button never vouches for its own device. The button still counts
+    in the zombie denominator.
     """
     if (
         domain != "button"
@@ -1840,6 +1853,11 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         return (now - effective_seen).total_seconds() >= grace_seconds
 
+    def _within_regular_grace(self, state: State, now: datetime) -> bool:
+        """The state changed less than the regular zombie grace period ago, with the boot floor of
+        `_past_grace` and never the battery window: a sibling that still vouches for its device (#316)."""
+        return (now - self._effective_seen(state)).total_seconds() < self._zombie_grace_seconds
+
     def _calc_zombies(
         self,
     ) -> tuple[
@@ -1903,12 +1921,12 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # diluted. Counted in the same pass as detection.
         zombie_domain_total = 0
 
-        def in_grace(sibling: State) -> bool:
-            return not self._past_grace(sibling, now)
+        def recently_changed(sibling: State) -> bool:
+            return self._within_regular_grace(sibling, now)
 
         # Devices that still have an available entity (#316): one complete pass,
         # run on the first context-button decision below, if any.
-        available_devices = available_devices_once(self.hass, ent_reg, in_grace)
+        available_devices = available_devices_once(self.hass, ent_reg, recently_changed)
 
         for state in self.hass.states.async_all():
             if not zombie_domain(state.domain):

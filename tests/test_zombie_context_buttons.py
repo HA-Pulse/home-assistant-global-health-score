@@ -1,11 +1,11 @@
 """Zombies: an unavailable button of a working device is no zombie (#316).
 
 Some integrations make a button unavailable on purpose while its action does not fit the device's current state
-(Petkit: a litter box's Pause/Continue/Reset only while a cycle runs). Such a button is no zombie while its device
-still has another enabled entity of the same integration entry, in a zombie domain, whose state is not
-`unavailable` or is `unavailable` but still inside its grace window (`unknown` counts as available; ignored siblings
-count). It still counts in the denominator. A button without a device or entry, or whose device has no other
-available entity of its entry, stays a zombie; `event` entities keep the rule of variant B. The panel (zombie page, Excluded rows, action preview and target
+(Petkit: a litter box's Pause/Continue/Reset only while a cycle runs). Such a button is no zombie while another
+enabled entity of its device and integration entry, in a zombie domain and not a button, reports a real reading
+(not `unavailable`, not `unknown`, no connectivity sensor `off`) or changed less than the regular grace period ago;
+ignored siblings count. It still counts in the denominator. A button without a device or entry, or of a device where
+no such entity is left, stays a zombie; `event` entities keep the rule of variant B. The panel (zombie page, Excluded rows, action preview and target
 checks) gives the same answer as the sensor.
 
 New symbols of the change are only reached inside the tests, so the guard tests also run on dev.
@@ -66,6 +66,7 @@ def _entity(
     entry_id: str | None = None,
     minutes: float = 30,
     disabled: bool = False,
+    attributes: dict[str, Any] | None = None,
 ) -> None:
     """A registered entity whose state last changed ``minutes`` ago; ``state`` None leaves it without a state. An
     entity of a device belongs to the Petkit entry unless ``entry_id`` names another one."""
@@ -82,7 +83,7 @@ def _entity(
     )
     assert entry.entity_id == entity_id
     if state is not None:
-        hass.states.async_set(entity_id, state)
+        hass.states.async_set(entity_id, state, attributes or {})
         hass.states.get(entity_id).last_changed = dt_util.utcnow() - timedelta(minutes=minutes)
 
 
@@ -111,14 +112,12 @@ def _litter_box(hass: HomeAssistant, sibling_state: str | None, **sibling: Any) 
 # 1, 2: the button of a working device is no zombie
 
 
-@pytest.mark.parametrize(
-    "sibling_state", ["on", "4.2", STATE_UNKNOWN], ids=["on", "value", "unknown"]
-)
+@pytest.mark.parametrize("sibling_state", ["on", "4.2"], ids=["on", "value"])
 async def test_button_of_a_working_device_is_no_zombie(
     hass: HomeAssistant, sibling_state: str
 ) -> None:
-    """The device still has an available entity (also `unknown`: it is reachable): the button is no zombie, the
-    count drops by one (dev: 2) and the denominator stays 3 (button, sibling, sensor.gone)."""
+    """The device still has an entity with a reading: the button is no zombie, the count drops by one (dev: 2) and
+    the denominator stays 3 (button, sibling, sensor.gone). An `unknown` sibling: see the round-2 tests."""
     _litter_box(hass, sibling_state)
     coord = _coordinator(hass)
     zombie_list, penalty, count, per_domain = _zombies(coord)
@@ -341,7 +340,9 @@ async def test_excluded_rows_and_the_preview_say_would_not_count(
 
 async def test_the_preview_is_a_zombie_again_once_the_device_stops(hass: HomeAssistant) -> None:
     """The preview reads the device now: once the weight sensor is unavailable too, the button would count."""
-    coord = Mock(_past_grace=Mock(return_value=True))
+    coord = Mock(
+        _past_grace=Mock(return_value=True), _within_regular_grace=Mock(return_value=False)
+    )
     _litter_box(hass, "4.2")
     assert actions_api._would_count(hass, coord, PAUSE) is False
     hass.states.async_set("sensor.litter_box_weight", STATE_UNAVAILABLE)
@@ -469,3 +470,101 @@ async def test_without_a_config_entry_nothing_vouches(hass: HomeAssistant) -> No
     coord = _coordinator(hass)
     zombie_list, _penalty, count, _per_domain = _zombies(coord)
     assert (zombie_list, count) == ([PAUSE], 1)
+
+
+# Review round 2: a sibling vouches only with a real reading (not `unknown`, no connectivity `off`) or a change
+# inside the regular grace (never the battery window); buttons never vouch; one `now` per preview.
+
+
+def _box_with(hass: HomeAssistant, entity_id: str, state: str, **sibling: Any) -> None:
+    """The Pause button unavailable for 30 minutes and one sibling of the same entry."""
+    box = _device(hass, "Litter box")
+    _entity(hass, PAUSE, STATE_UNAVAILABLE, device_id=box.id)
+    _entity(hass, entity_id, state, device_id=box.id, **sibling)
+
+
+async def test_an_unknown_sibling_past_the_grace_does_not_vouch(hass: HomeAssistant) -> None:
+    """A cloud device that went offline: its sensor reads `unknown` for 30 minutes. That is no reading, so the
+    button is a zombie."""
+    _box_with(hass, "sensor.litter_box_weight", STATE_UNKNOWN)
+    zombie_list, _penalty, count, _per_domain = _zombies(_coordinator(hass))
+    assert (zombie_list, count) == ([PAUSE], 1)
+
+
+@pytest.mark.parametrize(("online", "zombie"), [("off", True), ("on", False)])
+async def test_a_connectivity_sensor_vouches_only_while_on(
+    hass: HomeAssistant, online: str, zombie: bool
+) -> None:
+    """The device's online sensor (connectivity) reading `off` for 30 minutes says the device is offline: the
+    button is a zombie; reading `on` it vouches."""
+    _box_with(
+        hass, "binary_sensor.litter_box_online", online, attributes={"device_class": "connectivity"}
+    )
+    zombie_list, _penalty, count, _per_domain = _zombies(_coordinator(hass))
+    assert (zombie_list, count) == (([PAUSE], 1) if zombie else ([], 0))
+
+
+async def test_a_battery_sibling_uses_the_regular_grace(hass: HomeAssistant) -> None:
+    """A battery sensor unavailable for 10 minutes: past the regular 5 minutes, so it no longer vouches, although
+    its own battery window (60 minutes) has not ended."""
+    _box_with(
+        hass,
+        "sensor.litter_box_battery",
+        STATE_UNAVAILABLE,
+        minutes=10,
+        attributes={"device_class": "battery"},
+    )
+    zombie_list, _penalty, count, _per_domain = _zombies(_coordinator(hass))
+    assert (zombie_list, count) == ([PAUSE], 1)
+
+
+async def test_another_button_does_not_vouch(hass: HomeAssistant) -> None:
+    """Another button of the device that turned unavailable 2 minutes ago says nothing about the device: the Pause
+    button is a zombie (the fresh one waits for its own grace)."""
+    _box_with(hass, "button.litter_box_reset", STATE_UNAVAILABLE, minutes=2)
+    zombie_list, _penalty, count, _per_domain = _zombies(_coordinator(hass))
+    assert (zombie_list, count) == ([PAUSE], 1)
+
+
+async def test_an_unknown_sibling_that_just_changed_still_vouches(hass: HomeAssistant) -> None:
+    """A sensor that turned `unknown` 2 minutes ago is inside the regular grace: it still vouches, the button is
+    no zombie yet."""
+    _box_with(hass, "sensor.litter_box_weight", STATE_UNKNOWN, minutes=2)
+    zombie_list, _penalty, count, _per_domain = _zombies(_coordinator(hass))
+    assert (zombie_list, count) == ([], 0)
+
+
+async def test_a_bulk_preview_uses_one_now_like_the_cycle(
+    hass: HomeAssistant, hass_ws_client, freezer
+) -> None:
+    """The Pause button has been unavailable for 299 seconds (one second inside the 5-minute grace), its only
+    sibling for 30 minutes. The cycle at this moment does not count the button. A bulk preview that takes longer
+    (the clock moves 2 seconds while it checks) still judges the target and its siblings at the one moment it
+    started, so its Unignore row agrees: it would not count."""
+    from custom_components.haghs.panel import actions_bulk
+    from tests.test_panel import _patches
+    from tests.test_panel_actions_api import _setup
+    from tests.test_panel_api import _client
+    from tests.test_panel_q8_support import preview
+
+    psi_sync, psi_async, disk = (
+        _patches()
+    )  # the clock stays frozen at the start (the client's token is valid)
+    with psi_sync, psi_async, disk:
+        client = await _client(hass, hass_ws_client)
+        entry = await _setup(hass, zombies=())
+        box = pf._device(hass, "litter_box")
+        pf.zombie(hass, PAUSE, device_id=box.id, labels={"haghs_ignore"})
+        hass.states.get(PAUSE).last_changed = dt_util.utcnow() - timedelta(seconds=299)
+        pf.zombie(hass, "sensor.litter_box_weight", device_id=box.id, hours=0.5)
+        cycle_list, *_ = _coordinator(hass)._calc_zombies()
+        check = actions_bulk._Bulk.check
+
+        async def slow_check(bulk_self: Any, context: Any) -> str:
+            freezer.tick(timedelta(seconds=2))
+            return await check(bulk_self, context)
+
+        with patch.object(actions_bulk._Bulk, "check", slow_check):
+            found = await preview(client, entry, "undo", [PAUSE])
+    assert PAUSE not in cycle_list
+    assert [(row["entity_id"], row["would_count"]) for row in found["eligible"]] == [(PAUSE, False)]

@@ -272,11 +272,12 @@ def exclusions(
     items: list[dict[str, Any]] = []
     grouped: dict[tuple[str, str], dict[str, Any]] = {}
 
-    def in_grace(sibling: State) -> bool:
-        return not coord._past_grace(sibling, now)
+    def recently_changed(sibling: State) -> bool:
+        return coord._within_regular_grace(sibling, now)
 
-    # Devices with an available entity (#316): one pass, only once a would-count check needs it.
-    available_devices = available_devices_once(hass, ent_reg, in_grace)
+    # Devices with a sibling that vouches (#316): one pass, only once a would-count check needs it; the same `now`
+    # as the targets' own grace.
+    available_devices = available_devices_once(hass, ent_reg, recently_changed)
 
     def label_name(label_id: str | None) -> str | None:
         label = label_reg.async_get_label(label_id) if label_id else None
