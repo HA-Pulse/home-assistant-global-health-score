@@ -161,15 +161,17 @@ test("no 'together' box and no 'already earned' section, their texts gone from e
 
 const cardTitle = (node) => node.find((child) => child.className === "t")[0]?.textContent;
 
-test("desktop: score and best next step share one wrapper (two columns off narrow), order score, step, coverage, advisor",
+test("desktop: score and best next step share one wrapper (two columns off narrow), order score, step, coverage (b5: no advisor)",
   () => {
     const { page } = overview(snapshotWith());
     const blocks = page.children.filter((node) => node.tag !== "style");
-    assert.deepEqual(blocks.map((node) => node.className), ["overview-top", "card", "card"]);
-    const [top, coverage, advisor] = blocks;
+    // b5 (Z-20261214-14): the advisor card is dissolved (its notes under the best next step, the database line at
+    // Coverage, the sensor's ID in Settings).
+    assert.deepEqual(blocks.map((node) => node.className), ["overview-top", "card"]);
+    const [top, coverage] = blocks;
     assert.deepEqual(top.children.map(cardTitle), [EN.panel_score_title, EN.panel_help_title]);
     assert.equal(cardTitle(coverage), EN.panel_coverage_title);
-    assert.equal(cardTitle(advisor), EN.panel_advisor);
+    assert.ok(!page.find((node) => node.className === "t").some((node) => node.textContent === EN.panel_advisor));
     // Without a complete snapshot there is no best next step: the score card stands alone, no wrapper.
     const alone = overview({ ...snapshotWith(), complete: false }).page.children.filter((node) => node.tag !== "style");
     assert.deepEqual(alone.map(cardTitle), [EN.panel_score_title, EN.panel_advisor]);

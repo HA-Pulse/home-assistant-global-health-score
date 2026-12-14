@@ -11,7 +11,7 @@
 // offers) and sends back what it showed; the server checks everything again. The dialogs live in their own shadow
 // root on document.body, so a redraw of the page never closes one. Until P4's shared dialog component is merged this
 // module has its own minimal dialog.
-import { anchorMoved, el, icon, scrollRoots } from "./dom.js";
+import { anchorMoved, el, entityIdItem, icon, scrollRoots } from "./dom.js";
 import { EN } from "./texts.js";
 import { format } from "./view-model.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
@@ -256,7 +256,7 @@ const MENU_STYLES = `
   border: 1px solid var(--divider-color, rgba(0,0,0,.2)); background: transparent; color: var(--primary-text-color, #212121); }
 .hg-irr-act > button:hover, .hg-irr-act > button:focus-visible { background: var(--secondary-background-color, #f3f4f5); }
 .hg-irr-more > button { font: inherit; border: 0; background: none; color: var(--secondary-text-color, #5f6368);
-  cursor: pointer; width: 32px; height: 32px; padding: 4px; border-radius: 50%; display: inline-grid; place-items: center; }
+  cursor: pointer; width: 44px; height: 44px; padding: 12px; border-radius: 50%; display: inline-grid; place-items: center; }
 .hg-irr-more > button svg { width: 20px; height: 20px; }
 .hg-irr-more > button:hover, .hg-irr-more > button:focus-visible { background: var(--secondary-background-color, #f3f4f5);
   outline: none; }
@@ -270,6 +270,9 @@ const MENU_STYLES = `
 .hg-irr-menu button:hover:not(:disabled), .hg-irr-menu button:focus-visible { background: var(--secondary-background-color, #f3f4f5); outline: none; }
 .hg-irr-menu button:disabled { cursor: default; opacity: .6; }
 .hg-irr-menu small { display: block; font-size: 12px; color: var(--secondary-text-color, #5f6368); margin-top: 2px; white-space: normal; }
+.hg-irr-menu .eid-item { border-top: 1px solid var(--divider-color, rgba(0,0,0,.12)); }
+.hg-irr-menu .eid-item .eid { display: block; margin-top: 2px; font-size: 12px; overflow-wrap: anywhere;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; color: var(--secondary-text-color, #5f6368); }
 `;
 
 export function openDialog(title) {
@@ -606,6 +609,11 @@ export function zombieMoreMenu(item, ctx) {
       if (entry.note) node.append(el("small", null, tr(ctx, entry.note, entry.values)));
       menu.append(node);
     }
+    // b5 (Z-20261214-14): the entity ID, out of the row, as the menu's last entry ("Copy entity ID").
+    const copy = entityIdItem(tr(ctx, "panel_action_copy_id"), item.entity_id);
+    copy.setAttribute("role", "menuitem");
+    copy.addEventListener("click", () => close());
+    menu.append(copy);
     wrap.append(menu);
     placeMenu(menu, more);
     more.setAttribute("aria-expanded", "true");

@@ -6,8 +6,10 @@
 // Install… where it is offered, else "Open in Home Assistant" (the update's own dialog there); next to Install… that
 // link sits in the row's ⋯ menu (view-menu.js, rowMenu). One install at a time: while the dialog
 // is open or Home Assistant reports an install running, every Install button waits and says why. A missing P7 module
-// or an install the snapshot does not allow means no buttons.
-import { el } from "../dom.js";
+// or an install the snapshot does not allow means no buttons. b5 (Z-20261214-14): at most two lines per row; the
+// entity ID sits in the ⋯ menu next to Install… ("Copy entity ID"); a row whose one action is "Open in Home Assistant"
+// has no ⋯ (the update's own dialog there shows the ID).
+import { el, entityIdItem } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import {
   LIST_STYLES, UPDATES_PATH, backLink, cardHead, installKey, listBody, listRow, updatesModel,
@@ -92,13 +94,13 @@ export function render(ctx) {
     if (install) buttons += 1;
     const open = ctx.moreInfo("open-ha", row.key, ctx.t("panel_fix_open"), UPDATES_PATH);
     open.dataset.focusKey = `open-${row.key}`;
+    const copy = install ? entityIdItem(ctx.t("panel_action_copy_id"), row.key) : null;
     return listRow(ctx, {
       key: row.key,
       name: row.name,
-      entityId: row.key,
       details: [row.versions, row.installable ? null : ctx.t("panel_dialog_update_not_installable")],
       actions: install
-        ? [installButton(ctx, state, irreversible, row, model.busy), ...rowMenu(ctx, [open], `more-${row.key}`)]
+        ? [installButton(ctx, state, irreversible, row, model.busy), ...rowMenu(ctx, [open, copy], `more-${row.key}`)]
         : [open],
     });
   };

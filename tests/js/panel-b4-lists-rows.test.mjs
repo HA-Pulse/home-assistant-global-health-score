@@ -85,12 +85,12 @@ test("a group of one is a plain row: no header, nothing to open, its gain chip a
     assert.equal(byClass(single, "ghead").length, 0);
     const rows = byClass(single, "zrow");
     assert.deepEqual(rows.map((node) => node.dataset.entityId), ["sensor.h1"]);
-    // On the row: the group's name (the integration, which the row does not show otherwise), why it gains nothing and
-    // its chip.
+    // On the row: the group's name (the integration, which the row does not show otherwise). b5 (Z-20261214-14): a
+    // group that gains nothing shows neither "+0" nor why.
     assert.equal(textOf(rows[0], "grp"), "hue");
-    assert.equal(textOf(rows[0], "why-zero"), format(EN, "panel_blocked_deduction_cap"));
-    assert.equal(byClass(rows[0], "gain")[0].className, "gain zero");
-    assert.equal(textOf(rows[0], "gain"), "+0");
+    assert.equal(textOf(rows[0], "why-zero"), null);
+    assert.equal(byClass(rows[0], "gain").length, 0);
+    assert.ok(!rows[0].textContent.includes("+0"));
     // By device the row shows its device already: no group name twice.
     const byDevice = renderZombies(pageCtx(snapshot, { mode: "device" }));
     const [deviceRow] = byClass(byClass(byDevice, "single")[0], "zrow");
@@ -100,7 +100,7 @@ test("a group of one is a plain row: no header, nothing to open, its gain chip a
   resetRowHooks();
 });
 
-test("a zombie row: name, device, why, since (relative, exact as tooltip), entity ID; Ignore and ⋯ only", async () => {
+test("a zombie row: name, device, why, since (relative, exact as tooltip); entity ID in ⋯ (b5); Ignore and ⋯ only", async () => {
   await loadHooks();
   const since = new Date(Date.now() - 3 * DAY - 60_000).toISOString();
   const items = [
@@ -113,7 +113,8 @@ test("a zombie row: name, device, why, since (relative, exact as tooltip), entit
     const page = renderZombies(pageCtx(snapshot, {}));
     const [kitchen, plug] = byClass(page, "zrow");
     assert.equal(textOf(kitchen, "name"), "Kitchen motion");
-    assert.equal(textOf(kitchen, "eid"), "binary_sensor.kitchen_motion");
+    // b5 (Z-20261214-14): two lines at most, the entity ID left the row for its ⋯ menu.
+    assert.equal(byClass(byClass(kitchen, "txt")[0], "eid").length, 0);
     assert.equal(textOf(kitchen, "meta"), `Kitchen sensor · ${EN.panel_reason_unavailable} · 3 days ago${EN.panel_chip_removable}`);
     const exact = format(EN, "panel_zombie_since", { date: displays.shortDate(since, "en", "UTC") });
     assert.equal(byClass(kitchen, "since")[0].title, exact);
@@ -148,9 +149,12 @@ test("the zombie ⋯ menu: Disable, Delete…, Open in Home Assistant; keyboard 
     await dots.click();
     assert.equal(dots.getAttribute("aria-expanded"), "true");
     const entries = byTag(wrap, "button").filter((node) => node.getAttribute("role") === "menuitem");
+    // b5 (Z-20261214-14): the entity ID, out of the row, as the last entry ("Copy entity ID").
     assert.deepEqual(entries.map((node) => node.textContent),
-      [EN.panel_action_disable, EN.panel_action_delete_entity, EN.panel_fix_open]);
+      [EN.panel_action_disable, EN.panel_action_delete_entity, EN.panel_fix_open,
+        `${EN.panel_action_copy_id}${item.entity_id}`]);
     assert.equal(entries[2].className, "", "Open in Home Assistant is no destructive entry");
+    assert.equal(entries[3].className, "eid-item", "Copy entity ID is no destructive entry");
     let stopped = 0;
     await wrap.dispatch("keydown", { key: "Escape", stopPropagation: () => { stopped += 1; } });
     assert.equal(byClass(wrap, "hg-irr-menu").length, 0);
@@ -167,7 +171,7 @@ test("the zombie ⋯ menu: Disable, Delete…, Open in Home Assistant; keyboard 
   });
 });
 
-test("Excluded rows: name, device, where it was set, entity ID below; Undo as the one action, no ⋯", async () => {
+test("Excluded rows (b5): name and device, the reason as group heading, Undo as icon button, the entity ID in ⋯", async () => {
   await loadHooks();
   const row = (entityId, fields) => ({
     kind: "label", via: "entity", entity_id: entityId, entity_ids: [entityId], name: "Freezer", label_id: "ignore",
@@ -180,13 +184,19 @@ test("Excluded rows: name, device, where it was set, entity ID below; Undo as th
     const page = renderExcluded(pageCtx(snapshot, {}));
     const [freezer, lost] = byClass(page, "xrow");
     assert.equal(textOf(freezer, "name"), "Freezer");
-    assert.equal(textOf(freezer, "eid"), "sensor.freezer");
-    assert.equal(textOf(freezer, "meta"),
-      "Freezer plug · label Ignore on the entity · in Home Assistant" + EN.panel_chip_would_count);
-    assert.equal(textOf(lost, "meta"), `${EN.panel_group_no_device} · label Ignore on the entity · in Home Assistant`);
+    assert.equal(byClass(byClass(freezer, "txt")[0], "eid").length, 0);
+    assert.equal(textOf(freezer, "meta"), "Freezer plug" + EN.panel_chip_would_count);
+    assert.equal(textOf(lost, "meta"), EN.panel_group_no_device);
+    // Where it was set heads both rows once.
+    assert.deepEqual(byClass(page, "xreason").map((node) => node.textContent),
+      ["label Ignore on the entity · in Home Assistant"]);
     const acts = byClass(freezer, "acts")[0];
-    assert.deepEqual(acts.children.map((node) => node.textContent), [EN.panel_action_undo]);
-    assert.equal(byClass(page, "dots").length + byClass(page, "hg-irr-more").length, 0);
+    assert.deepEqual(acts.children.map((node) => node.className), ["icon-act", "row-menu"]);
+    assert.equal(acts.children[0].textContent, EN.panel_action_undo);
+    assert.equal(acts.children[0].getAttribute("aria-label"), EN.panel_action_undo);
+    assert.equal(textOf(acts.children[1], "eid"), "sensor.freezer");
+    assert.equal(byClass(page, "dots").length, 2);
+    assert.equal(byClass(page, "hg-irr-more").length, 0);
   });
   resetRowHooks();
 });
@@ -215,13 +225,16 @@ test("Excluded: a disabled device or integration entry with one entity shows no 
       const [device, entry] = byClass(page, "xrow");
       assert.deepEqual([device.dataset.kind, entry.dataset.kind], ["disabled_device", "disabled_config_entry"]);
       assert.equal(textOf(device, "name"), "Old Hub");
-      assert.equal(textOf(device, "meta"), EN.panel_origin_disabled_device);
-      assert.equal(textOf(device, "eid"), EN.panel_entities_one);
+      // b5 (Z-20261214-14): the reason heads the group, the count of entities is the row's detail.
+      assert.equal(textOf(device, "meta"), EN.panel_entities_one);
+      assert.equal(textOf(device, "eid"), null);
       assert.deepEqual(byClass(device, "acts")[0].children.map((node) => [node.textContent, node.href]),
         [[EN.panel_undo_open_device, "/config/devices/device/device_old_hub"]]);
       assert.equal(textOf(entry, "name"), "Disabled hub");
-      assert.equal(textOf(entry, "meta"), EN.panel_origin_disabled_config_entry);
-      assert.equal(textOf(entry, "eid"), EN.panel_entities_one);
+      assert.equal(textOf(entry, "meta"), EN.panel_entities_one);
+      assert.equal(textOf(entry, "eid"), null);
+      assert.deepEqual(byClass(page, "xreason").map((node) => node.textContent),
+        [EN.panel_origin_disabled_device, EN.panel_origin_disabled_config_entry]);
       assert.deepEqual(byClass(entry, "acts")[0].children.map((node) => [node.textContent, node.href]),
         [[EN.panel_undo_open_integration, "/config/integrations/integration/test_platform"]]);
       assert.ok(!page.textContent.includes(EN.panel_group_no_device), "no \"No device\" on these rows");
@@ -286,13 +299,14 @@ test("updates: entity ID below the name; Install… with ⋯ (Open in Home Assis
   });
 });
 
-test("the row layout: name, details and entity ID in columns on wide screens, one under the other on phones", () => {
+test("the row layout (b5): name and details one under the other on every width, at most two lines", () => {
   const rule = (css, selector) => {
     const start = css.indexOf(`${selector} {`);
     assert.ok(start >= 0, `rule ${selector} exists`);
     return css.slice(start, css.indexOf("}", start) + 1).replace(/\s+/g, " ");
   };
-  assert.match(rule(DISPLAY_STYLES, ".txt.item"), /grid-template-areas: "nm meta" "eid meta";/);
+  // b5 (Z-20261214-14): no column of details beside the name any more on wide screens (b4: "nm meta" "eid meta").
+  assert.match(rule(DISPLAY_STYLES, ".txt.item"), /grid-template-areas: "nm" "meta" "eid";/);
   assert.match(rule(DISPLAY_STYLES, ":host(.narrow) .txt.item"), /grid-template-areas: "nm" "meta" "eid";/);
   const phone = DISPLAY_STYLES.slice(DISPLAY_STYLES.indexOf("@media (max-width: 480px) {"));
   assert.match(rule(phone, ".txt.item"), /grid-template-areas: "nm" "meta" "eid";/);
@@ -475,11 +489,14 @@ test("Excluded: a device detail only where the row's kind has one; \"No device\"
       const rows = byClass(page, "xrow");
       const byKind = Object.fromEntries(rows.map((node) => [node.dataset.kind, node]));
       assert.deepEqual(Object.keys(byKind).sort(), ["core_lag_ignored", "core_lag_skipped"]);
-      assert.equal(textOf(byKind.core_lag_skipped, "meta"),
-        EN.panel_origin_core_lag_skipped + EN.panel_chip_would_count_update);
-      assert.equal(textOf(byKind.core_lag_skipped, "eid"), "update.home_assistant_core_update");
+      // b5 (Z-20261214-14): where it was set heads the rows; the entity ID sits in the row's ⋯ menu.
+      assert.equal(textOf(byKind.core_lag_skipped, "meta"), EN.panel_chip_would_count_update);
+      assert.equal(byClass(byClass(byKind.core_lag_skipped, "txt")[0], "eid").length, 0);
+      assert.equal(textOf(byClass(byKind.core_lag_skipped, "row-menu")[0], "eid"), "update.home_assistant_core_update");
       assert.equal(textOf(byKind.core_lag_ignored, "meta"),
-        `${EN.panel_group_no_device} · ${EN.panel_origin_core_lag_ignored}${EN.panel_chip_would_count_update}`);
+        `${EN.panel_group_no_device}${EN.panel_chip_would_count_update}`);
+      assert.deepEqual(byClass(page, "xreason").map((node) => node.textContent),
+        [EN.panel_origin_core_lag_skipped, EN.panel_origin_core_lag_ignored]);
     });
     resetRowHooks();
   });

@@ -170,8 +170,9 @@ export function cardHead(ctx, title, total, cap) {
 
 // One row of a list (b4, U2; the same on Zombies, Excluded, repairs, updates and devices): the name with its chips,
 // the details below it (device, since when and the like; a detail is a text or {text, title}, the title a tooltip
-// such as the exact time of a relative one; empty ones are left out) with `tags` (chips) after them, the entity ID
-// small under them, and on the right the row's one main action and its ⋯ menu (`actions`). `lead`: a node before the
+// such as the exact time of a relative one; empty ones are left out) with `tags` (chips) after them, and on the
+// right the row's one main action and its ⋯ menu (`actions`). b5: at most these two lines; the lists put the entity
+// ID into the ⋯ menu (dom.js, entityIdItem) and pass no `entityId` (a third line, kept for a caller that needs it). `lead`: a node before the
 // text (a checkbox while several are selected). `className`: the row's class (the Zombies and Excluded rows keep
 // theirs).
 export function listRow(ctx, {
@@ -210,6 +211,15 @@ export function listRow(ctx, {
     row.append(box);
   }
   return row;
+}
+
+// b5 (Z-20261214-14): the toolbar of a list page, the same on every list with a search or a filter (Zombies,
+// Excluded, History): search, filter or sort and Select in a tinted, framed area of their own above the list card
+// (displays-styles.js, .list-toolbar). It keeps the class `filters` of the bar it replaces.
+export function listToolbar(...children) {
+  const bar = el("div", "filters list-toolbar");
+  bar.append(...children.filter(Boolean));
+  return bar;
 }
 
 // The row's link to its place in Home Assistant ("Open in Home Assistant"), the main action of the repairs and

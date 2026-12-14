@@ -1,7 +1,9 @@
 // HAGHS panel styles. Page and card colours, text and font come from the Home Assistant theme; HAGHS adds only the
-// emerald accent (R7: warning and error colours are the theme's own; one exception, S3: the status word in the light
-// theme uses amber 700 #b45309 for WCAG AA, the dark theme keeps the theme's warning colour) and, in dark mode, the
-// glow (R8).
+// emerald accent (R7: warning and error colours are the theme's own; one exception, S3: text in the warning colour in
+// the light theme uses a dark amber for WCAG AA, the dark theme keeps the theme's warning colour) and, in dark mode,
+// the glow (R8). b5 (Z-20261214-15): green and amber text in the light theme are one step darker (#046c4e, #9a4507),
+// so they keep 4.5:1 on the card, the page, the toolbar tint and the light green chips; surfaces, borders and text
+// colours stay the theme's own variables (HA has no variable for the emerald accent or a dark amber).
 export const STYLES = `
 :host {
   display: block;
@@ -16,13 +18,18 @@ export const STYLES = `
   --hg-bg-2: var(--secondary-background-color, #f3f4f5);
   --hg-track: var(--divider-color, #e6e8ea);
   --hg-accent: #059669;
-  --hg-accent-fg: #047857;
+  --hg-accent-fg: #046c4e;
   --hg-accent-soft: rgba(16, 185, 129, .10);
   --hg-accent-line: rgba(5, 150, 105, .30);
   --hg-warn: var(--warning-color, #ffa600);
-  /* Text in the warning colour (the status word): HA's default #ffa600 is 2:1 on a light card, amber 700 is AA. */
-  --hg-warn-fg: #b45309;
+  /* Text in the warning colour (the status word, "counts as a zombie otherwise"): HA's default #ffa600 is 2:1 on a
+     light card; this dark amber is 6.5:1 on white and 5.2:1 on HA's light grey. */
+  --hg-warn-fg: #9a4507;
   --hg-crit: var(--error-color, #db4437);
+  /* b5 (Z-20261214-15): the lists' toolbar, a light green tint over the page with a greenish border; its fields and
+     buttons sit on the card colour (white in HA's light theme). */
+  --hg-toolbar-bg: rgba(5, 150, 105, .07);
+  --hg-toolbar-line: rgba(5, 150, 105, .35);
   --hg-glow: none;
   --hg-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
@@ -33,6 +40,8 @@ export const STYLES = `
   --hg-accent-line: rgba(16, 185, 129, .32);
   --hg-glow: drop-shadow(0 0 8px #10b981);
   --hg-warn-fg: var(--hg-warn);
+  --hg-toolbar-bg: rgba(16, 185, 129, .08);
+  --hg-toolbar-line: rgba(16, 185, 129, .30);
 }
 * { box-sizing: border-box; }
 .toolbar {
@@ -143,7 +152,8 @@ a.row:hover, a.row:focus-visible { background: var(--hg-bg-2); outline: none; }
 .row.note { grid-template-columns: 28px 1fr; }
 .ic { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; border: 1px solid; }
 .ic svg { width: 14px; height: 14px; }
-.ic.warn { border-color: var(--hg-warn); color: var(--hg-warn); }
+/* b5 (Z-20261214-15): the dark amber in the light theme (3:1 for the icon on the card), the theme's warning colour in dark. */
+.ic.warn { border-color: var(--hg-warn-fg); color: var(--hg-warn-fg); }
 .ic.crit { border-color: var(--hg-crit); color: var(--hg-crit); }
 .ic.tip { background: var(--hg-accent-soft); border-color: var(--hg-accent-line); color: var(--hg-accent-fg); }
 .ic.info { background: var(--hg-bg-2); border-color: var(--hg-line); color: var(--hg-fg-2); }
@@ -247,6 +257,10 @@ a.vchip { padding: 3px 10px; }
 .switch:checked { background: var(--hg-accent); box-shadow: none; }
 .switch:checked::after { left: 22px; background: #fff; }
 @media (prefers-reduced-motion: no-preference) { .switch::after { transition: left .15s; } }
+/* b5: the entry's score sensor, under the settings (the overview's advisor card named it before). */
+.settings-sensor { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 0 4px; font-size: 12px;
+                   color: var(--hg-fg-2); }
+.settings-sensor .eid { font-family: var(--hg-mono); font-size: 11.5px; overflow-wrap: anywhere; }
 .settings.narrow { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .settings.narrow .settings-nav { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
   /* Scroll hint: the chip row fades out at its right edge, so a cut chip shows that the row scrolls. The spacer

@@ -23,9 +23,11 @@ export const ICONS = {
   // The list rows' menus (b4): mdi-dots-horizontal for a row's other actions, mdi-chevron-down for the View menu.
   dots: "M4 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0zm6 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0zm6 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0z",
   chevron_down: "M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z",
+  // b5: the Excluded row's Undo and Enable as an icon button (mdi-undo).
+  undo: "M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62A7.9 7.9 0 0 1 12.5 9.5c3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z",
 };
 export const FILLED = new Set([
-  "menu", "home", "zombie", "eye_off", "history", "cog", "download", "recalculate", "back", "dots", "chevron_down",
+  "menu", "home", "zombie", "eye_off", "history", "cog", "download", "recalculate", "back", "dots", "chevron_down", "undo",
 ]);
 // Filled icons whose cut-outs are drawn with the even-odd rule (the others wind their holes for nonzero).
 export const EVENODD = new Set(["zombie"]);
@@ -101,4 +103,43 @@ export function scrollRoots(node) {
 // The button moved since the menu opened (more than a pixel either way): the page scrolled under the fixed menu.
 export function anchorMoved(start, now, tolerance = 1) {
   return Math.abs(now.top - start.top) > tolerance || Math.abs(now.left - start.left) > tolerance;
+}
+
+// Copies `text` to the clipboard: with the Clipboard API where the page may use it (a secure context), else through a
+// hidden text area and the browser's copy command (Home Assistant opened over plain http). Resolves true when copied.
+// Nothing leaves the browser.
+export async function copyText(text, doc = globalThis.document) {
+  try {
+    const clipboard = globalThis.navigator?.clipboard;
+    if (typeof clipboard?.writeText === "function") {
+      await clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // not allowed here: the copy command below
+  }
+  try {
+    const area = doc.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    Object.assign(area.style, { position: "fixed", top: "0", left: "0", opacity: "0" });
+    doc.body.append(area);
+    area.select();
+    const copied = doc.execCommand?.("copy") === true;
+    area.remove();
+    return copied;
+  } catch {
+    return false;
+  }
+}
+
+// b5 (Z-20261214-14): the entry of a row's ⋯ menu that holds the row's entity ID, out of the row itself: "Copy entity
+// ID" with the ID in monospace below; a click copies the ID (copyText). The menu gives it its role.
+export function entityIdItem(label, entityId) {
+  const item = el("button", "eid-item");
+  item.type = "button";
+  item.dataset.focusKey = `copy-${entityId}`;
+  item.append(el("span", "eid-label", label), el("span", "eid", entityId));
+  item.addEventListener("click", () => void copyText(entityId));
+  return item;
 }

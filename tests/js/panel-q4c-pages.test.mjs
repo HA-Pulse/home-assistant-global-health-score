@@ -156,8 +156,9 @@ test("updates: the counted updates with their versions; Install per row only wit
     const one = q4cSnapshot({ updates: [update("update.a"), update("update.b", { counted: false })] });
     assert.equal(updatesModel(one, {}).install, false);
     let page = renderUpdates(listCtx(one));
-    // b4 (U2): the entity ID small below, "Open in Home Assistant" as the row's one action.
-    assert.deepEqual(rowsOf(page).map((row) => row.textContent), [`a1.0 → 1.1update.a${EN.panel_fix_open}`]);
+    // b4 (U2): "Open in Home Assistant" as the row's one action. b5 (Z-20261214-14): no entity ID line under the name
+    // (two lines at most; HA's dialog behind "Open in Home Assistant" shows the ID).
+    assert.deepEqual(rowsOf(page).map((row) => row.textContent), [`a1.0 → 1.1${EN.panel_fix_open}`]);
     assert.equal(byTag(page, "button").length, 0, "one counted update: the overview's single Install stays the way");
 
     const two = q4cSnapshot({ updates: [update("update.a"), update("update.b"), update("update.c", { installable: false })] });
@@ -166,8 +167,10 @@ test("updates: the counted updates with their versions; Install per row only wit
     assert.deepEqual(byTag(page, "button").map((button) => [button.textContent, button.dataset.focusKey, button.disabled]), [
       [EN.panel_action_install, "install-update.a", false],
       ["", "more-update.a", false],
+      [`${EN.panel_action_copy_id}update.a`, "copy-update.a", false], // b5: the entity ID in the ⋯ menu
       [EN.panel_action_install, "install-update.b", false],
       ["", "more-update.b", false],
+      [`${EN.panel_action_copy_id}update.b`, "copy-update.b", false],
     ]);
     assert.ok(rowsOf(page)[2].textContent.includes(EN.panel_dialog_update_not_installable));
     assert.equal(byFocus(page, "install-update.c"), null);

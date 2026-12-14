@@ -5,6 +5,35 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-15)
 
+### Panel: calmer lists and no advisor card (b5)
+
+- **No advisor card** with a complete calculation: its notes without points and the
+  sensor's "Recommendations" sit under "Best next step", the database line (size,
+  recorder days, entity filter, Config-Audit bonus) in the database tile under
+  Coverage, and the score sensor's entity ID on the Settings page ("Score sensor").
+  The line "No notes without points right now." is gone; without a complete
+  calculation the advisor card stays as before, without the sensor ID.
+- **Toolbar:** on Zombies, Excluded and History the search, filters, View and Select
+  stand in their own tinted, framed area above the list card. Rows have at most two
+  lines and one main action; the entity ID moved from the row into the ⋯ menu as
+  "Copy entity ID" (copies in the browser, changes nothing; on Updates for rows with
+  Install…).
+- **Zombies:** no "+0" chip and no "less than one point after rounding" text; a gain
+  chip only from one point on, the gain of all zombies in the page header. Grouped by
+  device, a row leaves its device to the heading.
+- **Excluded:** where an exclusion was set is a heading with its count instead of a
+  line on every row; Undo and Enable are icon buttons (44 px, named for screen
+  readers); "would count as zombie" reads "counts as a zombie otherwise" (and "counts
+  as a pending update otherwise").
+- **Light theme:** the list card is the card colour with a divider border, the
+  toolbar a light green tint with white fields; green text is #046c4e and amber text
+  #9a4507 in a light theme (at least 4.5:1). The ⋯ buttons are 44 px targets.
+
+Files: `panel/frontend/pages/{overview,settings,zombies,excluded,updates,history}.js`,
+`panel/frontend/{displays,displays-styles,styles,dom,list-pages,row-actions,row-actions-irreversible,texts}.js`,
+`strings.json`, `translations/*.json`, `docs/panel.md`. No change to the score, the
+sensor, its attributes, the snapshot or any WebSocket command.
+
 ### Panel: best next step right under the score on a phone
 
 On a phone the overview shows "Best next step" right under the gauge and "reachable",

@@ -1,22 +1,25 @@
 // Excluded page (/haghs/excluded, SPEC item 4): what is disabled or ignored and why, read-only from the snapshot's
-// `exclusions`: filters by kind with their counts, one section per kind, per row its name, entity ID, where it was
-// set (label, pattern, helper, HAGHS or Home Assistant) and "would count as zombie", in the row layout of the Zombies
-// page (b4: name, device, entity ID small below, the one action on the right). The Undo and Enable buttons of
-// single entities come from P4's optional hook (`row-actions.js`, exclusionActions); what is not one entity's own
-// setting links to the place where it is changed (device, area, integration, the settings; SPEC §14 decision 3).
+// `exclusions`: filters by kind with their counts, one section per kind, per row its name and device, in the row
+// layout of the Zombies page. b5 (Z-20261214-14): where it was set ("label Ignore on the entity · in Home Assistant")
+// heads the rows of the same reason once instead of standing in every row; "counts as a zombie otherwise" is the
+// row's chip; the entity ID sits in the row's ⋯ menu ("Copy entity ID"); filters, search and Select stand in their
+// own toolbar above the list card. The Undo and Enable buttons of single entities come from P4's optional hook
+// (`row-actions.js`, exclusionActions) as icon buttons; what is not one entity's own setting links to the place where
+// it is changed (device, area, integration, the settings; SPEC §14 decision 3).
 // A search field (#290) narrows every row of the snapshot by name, entity ID, device or integration, together with
 // the chosen filter. An integration matches by its domain, the frontend's own title and the title the Zombies page
 // heads its groups with (integration-names.js). Q8: "Select" picks several single-entity exclusions for one bulk
 // Undo (bulk-page.js); link rows keep their link and get no checkbox.
 import { bulkPage } from "../bulk-page.js";
-import { el } from "../dom.js";
+import { el, entityIdItem } from "../dom.js";
 import { PAGE_SIZE, excludedView, settingsLink } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { integrationTitles } from "../integration-names.js";
 import { integrationNames, rowDomains, searchField } from "../list-filter.js";
-import { listRow } from "../list-pages.js";
+import { listRow, listToolbar } from "../list-pages.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import { selectable } from "../selection.js";
+import { rowMenu } from "../view-menu.js";
 import { available as settingsAvailable } from "./settings.js";
 import { locale } from "./zombies.js";
 
@@ -60,7 +63,6 @@ export function render(ctx) {
     return page;
   }
 
-  const filters = el("div", "filters");
   const seg = el("div", "seg");
   seg.setAttribute("role", "group");
   for (const filter of model.filters) {
@@ -95,14 +97,14 @@ export function render(ctx) {
       body.replaceChildren(...listNodes(ctx, next, state, hooks, hookCtx, selecting));
     },
   });
-  filters.append(seg, search);
-  if (bulk) filters.append(bulk.selectButton());
-  card.append(filters);
+  const filters = listToolbar(seg, search, bulk ? bulk.selectButton() : null);
+  page.append(filters); // above the list card (the card follows below)
   const selecting = bulk?.on ? bulk : null;
   let bar = null;
   if (selecting) {
     card.classList.add("selecting");
-    card.addEventListener("keydown", (event) => selecting.keydown(event));
+    // Escape in the list or in the toolbar above it (search, View, Select) leaves the selection mode, as before b5.
+    for (const node of [card, filters]) node.addEventListener("keydown", (event) => selecting.keydown(event));
     selecting.match(model.matching);
     bar = selecting.bar(state.query);
     card.append(bar);
@@ -120,9 +122,14 @@ function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
   const nodes = [];
   for (const section of model.sections) {
     nodes.push(el("div", "section-label", section.tag));
-    const list = el("ul", "rows");
-    for (const row of section.rows) list.append(rowNode(ctx, row, hooks, hookCtx, bulk));
-    nodes.push(list);
+    // b5: one heading per reason, its rows below it (the reason no longer stands in every row).
+    for (const group of section.groups) {
+      const heading = el("h3", "xgroup");
+      heading.append(el("span", "xreason", group.origin), el("span", "xcount", String(group.rows.length)));
+      const list = el("ul", "rows");
+      for (const row of group.rows) list.append(rowNode(ctx, row, hooks, hookCtx, bulk));
+      nodes.push(heading, list);
+    }
   }
   if (model.more > 0) {
     const more = el("button", "btn small more", ctx.t("panel_show_more", { count: model.more }));
@@ -142,8 +149,10 @@ function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
 // entry and a Core version skipped in HA get none: no device detail on them, not "No device".
 const DEVICE_KINDS = new Set(["label", "conditional_label", "pattern", "disabled_entity", "core_lag_ignored"]);
 
-// One row (b4, U2, the layout of the Zombies rows): name, device for one entity's row ("No device" without one; only
-// for the kinds in DEVICE_KINDS), where it was set and "would count", the entity ID (or "n entities") small below, the undo on the right as before.
+// One row (b4, U2, the layout of the Zombies rows; b5 at most two lines): the name, then the device for one entity's
+// row ("No device" without one; only for the kinds in DEVICE_KINDS) or "n entities" / "integration entry", and
+// "counts as a zombie otherwise"; on the right the undo (P4's icon button or the link to its place) and the ⋯ menu
+// with the entity ID. Where it was set heads the group (listNodes).
 function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
   const check = bulk && selectable("excluded", row.row);
   const classes = ["xrow"];
@@ -172,11 +181,14 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
     link.dataset.focusKey = `undo-${row.row.kind}-${row.undo.entityId}`;
     actions = [link];
   }
+  if (!bulk && row.entityId) {
+    const copy = entityIdItem(ctx.t("panel_action_copy_id"), row.entityId);
+    actions = [...actions, ...rowMenu(ctx, [copy], `more-${row.row.kind}-${row.entityId}-${row.row.label_id ?? ""}`)];
+  }
   const node = listRow(ctx, {
     className: classes.join(" "),
     name: row.name,
-    entityId: row.id,
-    details: [device, row.origin],
+    details: [device, row.detail],
     tags: [row.wouldCount ? el("span", "chip inline warn", row.wouldCount) : null],
     lead,
     actions,

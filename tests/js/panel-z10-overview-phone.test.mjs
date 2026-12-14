@@ -38,8 +38,9 @@ const parts = (card) => ["card-head", "gauge", "reach", "split", "foot"].filter(
 test("phone: gauge with reachable, then the best next step, then the pillar tiles and the formula", () => {
   const page = overview(structuredClone(sample), true);
   const blocks = blocksOf(page);
-  assert.deepEqual(blocks.map((node) => node.className), ["overview-top", "card", "card"]);
-  const [top, coverage, advisor] = blocks;
+  // b5 (Z-20261214-14): no advisor card after Coverage any more.
+  assert.deepEqual(blocks.map((node) => node.className), ["overview-top", "card"]);
+  const [top, coverage] = blocks;
   assert.deepEqual(top.children.map((node) => node.className), ["card gauge-only", "card", "card pillars"]);
   const [score, help, pillars] = top.children;
   assert.equal(title(score), EN.panel_score_title);
@@ -58,7 +59,7 @@ test("phone: gauge with reachable, then the best next step, then the pillar tile
   assert.deepEqual(pillars.style.props, score.style.props); // the same band colours as the gauge card
   assert.equal(typeof pillars.style.props["--band"], "string");
   assert.equal(title(coverage), EN.panel_coverage_title);
-  assert.equal(title(advisor), EN.panel_advisor);
+  assert.equal(blocks.some((node) => title(node) === EN.panel_advisor), false);
   assert.match(DISPLAY_STYLES, /\n\.card\.pillars \.split \{ margin-top: 18px; \}/);
   // The gauge card keeps the space below "reachable" that the tiles gave it.
   assert.match(DISPLAY_STYLES, /\n\.card\.gauge-only \.gauge \{ padding-bottom: 18px; \}/);

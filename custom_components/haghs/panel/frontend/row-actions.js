@@ -7,6 +7,7 @@
 //
 // ctx: {hass, snapshot, call(type, params) -> Promise (rejects with {code, message}), refresh(), t(key, values)}.
 import { DialogError, openDialog, openErrorDialog } from "./dialogs.js";
+import { ICONS } from "./dom.js";
 import { EN } from "./texts.js";
 import { format, isDarkColor } from "./view-model.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
@@ -210,11 +211,34 @@ export async function runAction(ctx, action, params, { doc = globalThis.document
 // entity's button of another entry, or for another label, alone.
 const running = new Map();
 
-function button(ctx, label, action, params, doc) {
+// b5 (Z-20261214-14): the Excluded row's Undo and Enable as an icon button (44 px, the label as aria-label, tooltip
+// and hidden text, so screen readers and the text of the button stay "Undo" or "Enable").
+function iconContent(item, label, doc) {
+  item.className = "icon-act";
+  item.setAttribute("aria-label", label);
+  item.title = label;
+  const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("fill", "currentColor");
+  const path = doc.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", ICONS.undo);
+  svg.append(path);
+  const text = doc.createElement("span");
+  text.className = "sr-only";
+  text.textContent = label;
+  item.append(svg, text);
+}
+
+function button(ctx, label, action, params, doc, iconOnly = false) {
   const item = doc.createElement("button");
   item.type = "button";
-  item.className = "btn small";
-  item.textContent = label;
+  if (iconOnly) {
+    iconContent(item, label, doc);
+  } else {
+    item.className = "btn small";
+    item.textContent = label;
+  }
   item.dataset.focusKey = `${action}-${params.entity_id}`;
   const key = [ctx?.entry?.entry_id ?? "", action, params.entity_id, params.label_id ?? ""].join("\n");
   if (running.has(key)) {
@@ -254,10 +278,10 @@ export function exclusionActions(row, ctx, { doc = globalThis.document } = {}) {
   if (!entityId || (row.entity_ids?.length ?? 1) !== 1 || !undo) return [];
   const t = textOf(ctx);
   if (undo.kind === "remove_label" && undo.label_id && enabled(ctx, "unignore")) {
-    return [button(ctx, t("panel_action_undo"), "unignore", { entity_id: entityId, label_id: undo.label_id }, doc)];
+    return [button(ctx, t("panel_action_undo"), "unignore", { entity_id: entityId, label_id: undo.label_id }, doc, true)];
   }
   if (undo.kind === "enable_entity" && enabled(ctx, "enable")) {
-    return [button(ctx, t("panel_action_enable"), "enable", { entity_id: entityId }, doc)];
+    return [button(ctx, t("panel_action_enable"), "enable", { entity_id: entityId }, doc, true)];
   }
   return [];
 }

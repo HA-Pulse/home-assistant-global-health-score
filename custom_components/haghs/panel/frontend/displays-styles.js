@@ -67,29 +67,31 @@ details.more-help > ul.rows { padding-top: 0; }
 .ghead .sub { color: var(--hg-fg-2); font-size: 12px; }
 .ghead .end { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .ghead .why-zero { font-size: 11.5px; color: var(--hg-fg-2); }
-.zrow { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 8px 20px 8px 42px; align-items: center;
+.zrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 6px 20px 6px 42px; align-items: center;
         border-top: 1px solid var(--hg-line); }
 .zrow .txt, .xrow .txt { overflow-wrap: anywhere; }
 .why { font-family: var(--hg-mono); font-size: 10.5px; color: var(--hg-fg-2); margin-left: 4px; }
-.acts { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.acts { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; justify-content: flex-end; }
 .acts a { color: var(--hg-accent-fg); text-decoration: none; font-size: 13px; }
-.chip.warn { color: var(--primary-text-color); border-color: var(--hg-warn); }
-.chip.inline { margin-left: 4px; font-size: 10.5px; padding: 1px 7px; }
+/* "counts as a zombie otherwise": text in the warning colour (dark amber in light, AA on the card), on the card colour. */
+.chip.warn { color: var(--hg-warn-fg); background: var(--hg-card); border-color: var(--hg-warn-fg); }
+.chip.inline { margin-left: 4px; font-size: 10.5px; padding: 1px 7px; display: inline-block; }
 .btn.more { margin: 8px 20px 12px; }
-.xrow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 9px 14px; border-radius: 8px; }
-/* b4 (U2): one row layout on Zombies, Excluded and the list pages. Wide: the name with the entity ID small below it,
-   the details (device, since when) in a column of their own, the main action and the ⋯ menu on the right; on phones
-   name, details and entity ID one under the other. */
-.txt.item { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-areas: "nm meta" "eid meta";
+.xrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 14px;
+        border-radius: 8px; }
+/* b4 (U2): one row layout on Zombies, Excluded and the list pages, the main action and the ⋯ menu on the right. b5
+   (Z-20261214-14): at most two lines on every width, the name above its details (device, since when); the entity ID
+   lives in the ⋯ menu (its area stays for a caller that still passes one). */
+.txt.item { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "nm" "meta" "eid";
             column-gap: 12px; row-gap: 1px; align-items: center; }
 .txt.item .nm { grid-area: nm; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
-.txt.item .meta { grid-area: meta; color: var(--hg-fg-2); font-size: 12.5px; }
+.txt.item .meta { grid-area: meta; color: var(--hg-fg-2); font-size: 12.5px; margin-top: 1px; }
 .txt.item .eid { grid-area: eid; font-family: var(--hg-mono); font-size: 10.5px; color: var(--hg-fg-2); }
 .txt.item .grp { font-size: 12px; color: var(--hg-fg-2); }
 .txt.item .why-zero { font-size: 11.5px; color: var(--hg-fg-2); }
 .group.single .zrow { padding-left: 20px; border-top: 0; }
 .row-menu, .view-menu { position: relative; display: inline-block; }
-.dots { width: 32px; height: 32px; padding: 4px; border: 0; border-radius: 50%; background: none; cursor: pointer;
+.dots { width: 44px; height: 44px; padding: 12px; border: 0; border-radius: 50%; background: none; cursor: pointer;
         color: var(--hg-fg-2); display: inline-grid; place-items: center; }
 .dots svg { width: 20px; height: 20px; }
 .dots:hover, .dots:focus-visible { background: var(--hg-bg-2); outline: none; }
@@ -98,6 +100,45 @@ details.more-help > ul.rows { padding-top: 0; }
 .row-menu-list[hidden], .view-panel[hidden] { display: none; }
 .row-menu-list > * { display: block; padding: 10px 16px; color: inherit; text-decoration: none; font-size: 14px; }
 .row-menu-list > *:hover, .row-menu-list > *:focus-visible { background: var(--hg-bg-2); outline: none; }
+.row-menu-list > button { width: 100%; font: inherit; font-size: 14px; text-align: left; border: 0; background: none;
+                          cursor: pointer; }
+/* b5: "Copy entity ID" with the ID below it, after a divider. */
+.row-menu-list .eid-item { border-top: 1px solid var(--hg-line); }
+.row-menu-list .eid-item:first-child { border-top: 0; }
+.row-menu-list .eid-item .eid { display: block; margin-top: 2px; font-family: var(--hg-mono); font-size: 12px;
+                                color: var(--hg-fg-2); overflow-wrap: anywhere; }
+/* b5 (Z-20261214-14): the Excluded row's Undo or Enable, an icon in a 44 px round hit area. */
+.icon-act { width: 44px; height: 44px; padding: 11px; border: 1px solid transparent; border-radius: 50%; background: none;
+            color: var(--hg-accent-fg); cursor: pointer; display: inline-grid; place-items: center; flex: none; }
+.icon-act svg { width: 22px; height: 22px; }
+.icon-act:hover:not(:disabled), .icon-act:focus-visible { background: var(--hg-accent-soft); border-color: var(--hg-accent-line);
+                                                         outline: none; }
+.icon-act:disabled { opacity: .45; cursor: default; }
+/* Touch screens: every text action of a list row is at least 44 px high. */
+@media (pointer: coarse) {
+  .acts > .btn, .acts > a, .acts .hg-irr-act > button { min-height: 44px; display: inline-flex; align-items: center; }
+}
+/* b5 (Z-20261214-14, -15): the toolbar of the lists (Zombies, Excluded, History): search, filter or View and Select in
+   a tinted, framed area of its own above the list card, its fields and buttons on the card colour. It stays above the
+   card, so the open View menu lies over the list. */
+.filters.list-toolbar { position: relative; z-index: 3; padding: 12px 14px; background: var(--hg-toolbar-bg);
+                        border: 1px solid var(--hg-toolbar-line); border-radius: var(--ha-card-border-radius, 16px); }
+.list-toolbar .search, .list-toolbar .btn, .list-toolbar .seg { background: var(--hg-card); }
+.list-toolbar .search { border-color: var(--hg-toolbar-line); }
+.list-toolbar .seg button[aria-pressed="true"] { background: var(--hg-accent-soft); }
+/* The list card under it: the card colour with a fine border in the divider colour (white on HA's light grey page). */
+.list-toolbar + .card { background: var(--hg-card); border: 1px solid var(--hg-line); }
+/* b5: the Excluded rows of one reason under one heading. */
+.xgroup { margin: 0; padding: 10px 22px 0; display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; font-weight: 500;
+          color: var(--hg-fg-2); }
+.xgroup .xreason { min-width: 0; overflow-wrap: anywhere; }
+.xgroup .xcount { font-family: var(--hg-mono); font-size: 11px; font-weight: 400; }
+.xgroup + ul.rows { padding-top: 0; }
+/* b5: the database facts at Coverage's database tile, which takes the full width then. */
+.cov .tile-c.wide { grid-column: 1 / -1; }
+.cov .db-facts { flex-basis: 100%; color: var(--hg-fg-2); font-size: 11.5px; line-height: 1.4; }
+.note.db-facts { padding-top: 0; }
+.card-head .gain { font-size: 11px; }
 /* The View line and its menu: a popover under the line, a sheet at the bottom on phones. */
 .view-toggle { display: inline-flex; align-items: center; gap: 4px; padding-right: 8px; }
 .view-toggle svg { width: 18px; height: 18px; flex: none; }
@@ -159,9 +200,10 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 :host(.narrow) .row.help { grid-template-columns: 28px 1fr; }
 /* The gain chip and the "earned" chip go under the text, as wide as their text (not into the 28px badge column). */
 :host(.narrow) .row.help > .gain, :host(.narrow) .row.help > .chip { grid-column: 2; justify-self: start; }
-:host(.narrow) .zrow { grid-template-columns: 1fr; padding-left: 20px; }
-:host(.narrow) .zrow .acts, :host(.narrow) .xrow .acts { justify-content: flex-start; }
-:host(.narrow) .xrow { grid-template-columns: 1fr; }
+/* b5: on phones too the one main action and ⋯ stay right of the two lines (an icon, a short word and ⋯). */
+:host(.narrow) .zrow { grid-template-columns: minmax(0, 1fr) auto; padding-left: 20px; }
+:host(.narrow) .zrow .acts, :host(.narrow) .xrow .acts { justify-content: flex-end; }
+:host(.narrow) .xrow { grid-template-columns: minmax(0, 1fr) auto; }
 :host(.narrow) .txt.item { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nm" "meta" "eid"; }
 :host(.narrow) .view-panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 80vh;
                              overflow-y: auto; border-radius: 16px 16px 0 0;
@@ -195,8 +237,8 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
   details.list { padding-left: 50px; padding-right: 12px; }
   .row.help { grid-template-columns: 28px 1fr; }
   .row.help > .gain, .row.help > .chip { grid-column: 2; justify-self: start; }
-  .zrow { grid-template-columns: 1fr; padding-left: 20px; }
-  .xrow { grid-template-columns: 1fr; }
+  .zrow { grid-template-columns: minmax(0, 1fr) auto; padding-left: 20px; }
+  .xrow { grid-template-columns: minmax(0, 1fr) auto; }
   .txt.item { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nm" "meta" "eid"; }
   .view-panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 80vh; overflow-y: auto;
                 border-radius: 16px 16px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }

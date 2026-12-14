@@ -29,8 +29,9 @@ test("S4 (b4): the ⋯ menu lists Disable first, then the deletes, then Open in 
     const more = byTag(wrap, "BUTTON")[0];
     await more.click();
     const items = all(wrap, (node) => node.attributes?.role === "menuitem").map((node) => node.textContent);
+    // b5 (Z-20261214-14): then the entity ID ("Copy entity ID"), which left the row.
     assert.deepEqual(items, [EN.panel_action_disable, EN.panel_action_delete_entity, EN.panel_action_delete_device,
-      EN.panel_fix_open]);
+      EN.panel_fix_open, `${EN.panel_action_copy_id}${zombie().entity_id}`]);
   });
 });
 
@@ -41,14 +42,14 @@ test("S4 (b4): a zombie with nothing to delete still gets ⋯ with Disable and O
     const [plain] = P7.zombieMoreMenu(nothing, ctx);
     await byTag(plain, "BUTTON")[0].click();
     assert.deepEqual(all(plain, (node) => node.attributes?.role === "menuitem").map((node) => node.textContent),
-      [EN.panel_action_disable, EN.panel_fix_open]);
+      [EN.panel_action_disable, EN.panel_fix_open, `${EN.panel_action_copy_id}${nothing.entity_id}`]); // b5: + the ID
     // A delete HA does not allow still shows, greyed out with its reason.
     const [wrap] = P7.zombieMoreMenu(zombie({ removable: false, removable_reason: "still_provided", device_id: null }),
       ctx);
     await byTag(wrap, "BUTTON")[0].click();
     const items = all(wrap, (node) => node.attributes?.role === "menuitem");
-    assert.equal(items.length, 3);
-    assert.deepEqual(items.map((node) => node.disabled), [false, true, false]);
+    assert.equal(items.length, 4); // b5 (Z-20261214-14): Disable, the greyed delete, Open, Copy entity ID
+    assert.deepEqual(items.map((node) => node.disabled), [false, true, false, false]);
     assert.ok(items[1].textContent.startsWith(EN.panel_action_delete_entity));
     // Without an entity there is nothing to act on: no ⋯.
     assert.deepEqual(P7.zombieMoreMenu({}, ctx), []);

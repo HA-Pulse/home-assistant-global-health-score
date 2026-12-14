@@ -771,7 +771,20 @@ export function render(ctx) {
   const layout = el("div", ctx.narrow ? "settings narrow" : "settings");
   layout.append(sectionNav(ctx, state, id), sectionCard(ctx, state, id));
   page.append(layout);
+  const sensor = sensorLine(ctx);
+  if (sensor) page.append(sensor);
   return page;
+}
+
+// b5 (Z-20261214-14): the entry's score sensor, which the overview's advisor card named in its foot before.
+export function sensorLine(ctx) {
+  const entityId = ctx.stateObj?.entity_id ?? ctx.entry?.entity_id;
+  if (typeof entityId !== "string" || !entityId) return null;
+  const line = el("div", "settings-sensor");
+  const id = el("span", "eid");
+  id.append(el("span", "dot"), el("span", null, entityId));
+  line.append(el("span", null, ctx.t("panel_settings_sensor")), id);
+  return line;
 }
 
 function fieldLabel(state, key) {
