@@ -114,7 +114,8 @@ Assistant itself, the entries inside the list do. The folded rows of "Best next
 step" keep their own links. The updates list without counted updates says
 "No counted updates pending.". On a desktop the score card and "Best next step"
 sit side by side, coverage and the advisor card full width below; on a phone
-the cards stay stacked in the same order.
+the cards are stacked (since the entry "Panel: best next step right under the
+score on a phone" above, "Best next step" comes before the pillar tiles).
 Files changed: `custom_components/haghs/panel/frontend/pages/overview.js`,
 `custom_components/haghs/panel/frontend/displays.js`,
 `custom_components/haghs/panel/frontend/displays-styles.js`,

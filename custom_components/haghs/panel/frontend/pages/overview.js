@@ -164,9 +164,10 @@ export function render(ctx) {
 // (head, gauge, pillar tiles, formula), "gauge" (head and gauge) or "pillars" (the tiles and the formula, a card
 // without a head of its own); a phone draws the best next step between the two parts (Z-20261214-10).
 function scoreCard(ctx, model, helped = false, part = "all") {
-  const card = el("section", { all: "card", gauge: "card gauge-only", pillars: "card pillars" }[part] ?? "card");
-  // The pillar card has no head of its own: it is named after the score card it belongs to.
-  if (part === "pillars") card.setAttribute("aria-label", ctx.t("panel_score_title"));
+  // The pillar card has no head of its own: a plain block, no second named region next to the score card's.
+  const card = part === "pillars"
+    ? el("div", "card pillars")
+    : el("section", part === "gauge" ? "card gauge-only" : "card");
   card.style.setProperty("--band", BAND_COLOR[model.band] ?? "var(--hg-crit)");
   // The status word in the colour of the gauge arc while the score needs attention (SPEC r3, Deniz 2026-12-10).
   card.style.setProperty("--band-text", statusWordColor(model.band));

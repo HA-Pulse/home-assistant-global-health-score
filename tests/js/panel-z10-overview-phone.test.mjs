@@ -47,9 +47,11 @@ test("phone: gauge with reachable, then the best next step, then the pillar tile
   assert.equal(score.find((child) => child.className === "reach")[0].textContent, "reachable: 100");
   assert.equal(title(help), EN.panel_help_title);
   assert.equal(title(pillars), undefined);
-  // No head of its own: the pillar card is named after the score card for screen readers; the gauge card has no
-  // extra name (its head names it).
-  assert.equal(pillars.attributes["aria-label"], EN.panel_score_title);
+  // No head of its own: the pillar card is a plain block (no second region named like the score card), the gauge
+  // card stays the score card's section.
+  assert.equal(pillars.tag, "div");
+  assert.equal(pillars.attributes["aria-label"], undefined);
+  assert.equal(score.tag, "section");
   assert.equal(score.attributes["aria-label"], undefined);
   assert.deepEqual(parts(pillars), ["split", "foot"]);
   assert.equal(pillars.find((child) => child.className === "tile").length, 2);
