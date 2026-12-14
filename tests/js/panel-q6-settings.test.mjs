@@ -98,7 +98,7 @@ test("the banner names the gear for a loaded entry only (Home Assistant keeps th
   const other = await loaded(server(), { listed: false });
   const page = render(other.ctx);
   const banner = page.all((node) => String(node.className).includes("settings-banner"))[0];
-  assert.equal(banner.text.trim(), EN.panel_settings_banner);
+  assert.equal(banner.text.trim(), EN.panel_settings_banner_not_loaded); // its own note (v2.6.1 item 5-4)
   assert.doesNotMatch(page.text, new RegExp(EN.panel_settings_gear));
 });
 

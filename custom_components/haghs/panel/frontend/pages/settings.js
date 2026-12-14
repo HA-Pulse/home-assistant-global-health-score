@@ -11,9 +11,10 @@
 // (labels + helper) is saved together and only when both or neither are set; until then the page holds it with its
 // error and sends nothing. The shell draws the page anew on every update, so everything typed or held lives in
 // `ctx.state` (pageState). Each change is an operation (set, add, remove) applied to the saved values when its request
-// is sent; after a new result or a reload of the entry the page reads the saved values again first, so a change made
-// elsewhere is never undone. Requests name their entry themselves: a change still waiting when the user picks another
-// entry is saved for the entry it was made for.
+// is sent; after a reload of the entry (every save reloads it), also one that passed while another page was shown, the
+// page reads the saved values again first, so a change made elsewhere is never undone. Requests name their entry
+// themselves: a change still waiting when the user picks another entry is saved for the entry it was made for, by that
+// entry's one queue.
 import { el, icon } from "../dom.js";
 import { toError } from "../ws.js";
 
@@ -168,10 +169,27 @@ export function errorText(t, texts, field, code) {
 }
 
 // The HAGHS entries that are not loaded and not disabled (`config_entries/get`), except the one shown: the panel's
-// entry selector lists loaded entries only, the settings work for these too.
+// entry selector lists loaded entries only, the settings work for these too. An entry that is just setting up or
+// unloading (a reload passes through both) is not counted.
+const PASSING = new Set(["loaded", "setup_in_progress", "unload_in_progress"]);
+// While an entry is setting up or unloading, the list is read again: an entry in setup_retry that was read during its
+// retry would else stay off the list, and so would one whose setup hangs. The waits grow (OTHERS_WAITS, then every
+// OTHERS_EVERY_MS) for at most OTHERS_FOR_MS after each read the page started; OTHERS_AGAIN reads fit in that time.
+const TRANSIENT = new Set(["setup_in_progress", "unload_in_progress"]);
+export const OTHERS_WAITS = Object.freeze([5_000, 10_000, 20_000]);
+export const OTHERS_AGAIN_MS = OTHERS_WAITS[0];
+export const OTHERS_EVERY_MS = 60_000;
+export const OTHERS_FOR_MS = 600_000;
+export const othersWait = (round) => OTHERS_WAITS[round] ?? OTHERS_EVERY_MS;
+export const OTHERS_AGAIN = (() => {
+  let round = 0;
+  for (let waited = othersWait(0); waited <= OTHERS_FOR_MS; waited += othersWait(round)) round += 1;
+  return round;
+})();
+
 export function notLoadedEntries(entries, currentId) {
   return (Array.isArray(entries) ? entries : [])
-    .filter((item) => item.domain === "haghs" && item.disabled_by === null && item.state !== "loaded")
+    .filter((item) => item.domain === "haghs" && item.disabled_by === null && !PASSING.has(item.state))
     .filter((item) => item.entry_id !== currentId)
     .map((item) => ({ entry_id: item.entry_id, title: item.title || item.entry_id }));
 }
@@ -259,12 +277,14 @@ export function itemChanges(values, item) {
 // --- Page state ---------------------------------------------------------------------------------------------------
 
 // ctx.state (kept per page by the shell). Per entry: the payload, drafts, held pair operations, the items sent or
-// waiting and the status per field; another entry starts afresh. Translations and labels are kept.
+// waiting and the status per field; another entry starts afresh. Translations, labels and the save queue of each
+// entry are kept: an entry picked again sends through its own queue, behind a save still running from before.
 export function pageState(ctx) {
   const state = ctx.state;
   const entryId = ctx.entry?.entry_id ?? null;
   state.callWS = (message) => ctx.hass.callWS(message);
   state.redraw = ctx.redraw;
+  state.timers = ctx.timers ?? TIMERS;
   if (state.entryId !== entryId || !state.queue) {
     state.entryId = entryId;
     state.gen = (state.gen ?? 0) + 1;
@@ -280,30 +300,45 @@ export function pageState(ctx) {
     state.open = new Set(); // unfolded descriptions
     state.others = null;
     state.othersStale = false;
-    state.stale = false; // the payload may be older than the entry's last result or reload
+    if (state.othersTimer != null) state.timers.clearTimer(state.othersTimer);
+    state.othersTimer = null; // the next read of the list while an entry sets up or unloads
+    state.othersAgain = 0; // reads of the list since the page last started one
+    state.othersWaited = 0; // the time those reads waited
+    state.othersSeq = 0; // only the latest read of the list writes it
+    state.stale = false; // the payload may be older than the entry's last reload or save
     state.readError = null; // a failed re-read belongs to the entry it was made for
     state.refreshing = null;
     state.seq = 0; // counts the answers that brought saved values (a read sent before one of them is older)
-    state.rev = undefined;
     state.sawReload = false;
-    state.queue = newQueue(state, entryId, state.gen);
+    state.reloads = undefined; // ctx.reloads at the last drawing
+    state.queues ??= new Map(); // entry id -> its ChangeQueue (one request at a time per entry)
+    if (!state.queues.has(entryId)) state.queues.set(entryId, newQueue(state, entryId));
+    state.queue = state.queues.get(entryId);
   }
   return state;
 }
 
-// Follow the entry's results (ctx.snapshot.rev) and reloads (ctx.status): after either, the saved values may have
-// changed elsewhere (another tab, the options dialog), so the payload and the "Not loaded" list are read again.
+// Follow the entry's reloads (ctx.status): the options change only through a save, and every save reloads a loaded
+// entry, so after a reload the saved values may have changed elsewhere (another tab, the options dialog, an Ignore
+// that created the ignore label) and the payload and the "Not loaded" list are read again. A new result without a
+// reload reads nothing.
+// The shell draws this page only while it is shown, so a reload that starts and ends on another page never shows
+// here as "reloading". `ctx.reloads` (ws.js, SnapshotSource) counts the reloads the source saw on any page, plus each
+// new subscription and reconnect (a reload may have passed unseen then): a count other than the one at the last
+// drawing is a reload too. A count, not the result's rev, so that new results alone still read nothing.
 export function followSource(ctx, state) {
   const reloading = ctx.status === "reloading";
-  const rev = ctx.snapshot?.rev ?? null;
+  const reloads = ctx.reloads ?? null;
   if (reloading) state.sawReload = true;
-  const moved = rev !== null && state.rev !== undefined && rev !== state.rev;
-  if ((moved || (state.sawReload && !reloading)) && state.payload) {
+  if (reloads !== null) {
+    if (state.reloads !== undefined && reloads !== state.reloads) state.sawReload = true;
+    state.reloads = reloads;
+  }
+  if (state.sawReload && !reloading && state.payload) {
     state.stale = true;
     state.othersStale = true;
-    state.sawReload = reloading;
+    state.sawReload = false;
   }
-  if (rev !== null) state.rev = rev;
 }
 
 // Read the payload again (one read at a time). A read that started before an answer with saved values is older
@@ -330,31 +365,83 @@ export function refresh(state, gen = state.gen) {
   return state.refreshing;
 }
 
-function newQueue(state, entryId, gen) {
+// An answer for this entry that belongs to an earlier visit of it (the user left the entry and picked it again while
+// the save ran): the saved values may have changed, so a read sent before it is dropped and the next send reads
+// first. A change that was not saved says so at its fields in this visit (or above them for a field the form does
+// not show), as settle does, so the user never takes it as saved; a field this visit is saving again keeps "saving"
+// and gets the answer of its own change, and a field holding a text typed in this visit and not sent yet keeps that
+// text without an error (the old change's error is not about it).
+function earlierVisit(state, item, result, error) {
+  state.seq += 1;
+  state.stale = true;
+  if (error || !result?.ok) {
+    const busy = new Set(state.items.flatMap((other) => other.keys));
+    const free = (key) => !busy.has(key) && !Object.hasOwn(state.drafts, key);
+    const keys = item.keys.filter(free);
+    if (error) {
+      for (const key of keys) {
+        state.status[key] = { kind: "error", code: error.code, message: error.message };
+        delete state.tried[key];
+      }
+    } else {
+      const names = new Set([...(state.payload?.schema ?? []).map((field) => field.name), ...item.keys]);
+      const refused = [];
+      for (const [key, code] of Object.entries(result?.errors ?? {})) {
+        if (!names.has(key)) state.baseError = code;
+        else {
+          refused.push(key);
+          if (free(key)) state.status[key] = { kind: "error", code, server: true };
+        }
+      }
+      for (const key of keys) {
+        if (refused.includes(key)) continue;
+        state.status[key] = refused.length
+          ? { kind: "error", code: "blocked", field: refused[0], server: true }
+          : { kind: "error", code: state.baseError ?? "invalid_format", server: true };
+      }
+    }
+  }
+  state.redraw?.();
+}
+
+// The one queue of an entry. Items carry the visit (`gen`) they were made in. A send uses the page's payload only
+// while the page shows this entry, in the visit the item was made in, before and after the read, with a payload (an
+// entry picked again may still be loading it); otherwise it reads the entry's saved values itself. An item of an
+// earlier visit never waits for or fails with this visit's re-read: its change is sent on what its own read finds.
+function newQueue(state, entryId) {
   const send = async (item) => {
     let values;
-    if (state.gen === gen && (state.stale || state.refreshing)) await refresh(state, gen);
+    const gen = state.entryId === entryId && state.payload && state.gen === item.gen ? state.gen : null;
+    if (gen !== null && (state.stale || state.refreshing)) await refresh(state, gen);
     // Checked after the read: another entry may have been picked while it ran, and its payload is not this one's.
-    if (state.gen === gen) {
+    if (gen !== null && state.gen === gen) {
       // The saved values could not be read again: never send a change built from the old ones (it could undo a
       // change made meanwhile in another tab or the options dialog). The item fails like a command error and can
       // be sent again; the next send reads first.
       if (state.readError) throw state.readError;
       values = state.payload?.values ?? {};
     } else {
-      // Another entry shows meanwhile: read this entry's saved values for its own change.
+      // Another entry or visit shows meanwhile: read this entry's saved values for its own change.
       values = (await state.callWS({ type: GET, entry_id: entryId }))?.values ?? {};
     }
     return state.callWS({ type: SET, entry_id: entryId, changes: itemChanges(values, item) });
   };
   return new ChangeQueue(send, (item, result, error) => {
-    if (state.gen !== gen) return; // another entry meanwhile: the answer belongs to the old one
+    if (state.entryId !== entryId) return; // another entry meanwhile: it reads its own saved values
+    if (state.gen !== item.gen) {
+      earlierVisit(state, item, result, error);
+      return;
+    }
     settle(state, item, result, error);
     state.redraw?.();
   }, (item) => {
     // Handling the answer failed on the page: the item's fields say so, and the next send reads the saved values
     // again (the answer may have saved them).
-    if (state.gen !== gen) return;
+    if (state.entryId !== entryId) return;
+    if (state.gen !== item.gen) {
+      earlierVisit(state, item, null, { code: "page" });
+      return;
+    }
     state.items = state.items.filter((other) => other !== item);
     state.stale = true;
     for (const key of item.keys) {
@@ -462,7 +549,7 @@ export function save(state, item) {
   const keys = item.pair ? [...PAIR] : [...new Set(item.ops.map((op) => op.key))];
   const sent = item.sent ?? Object.fromEntries(keys.filter((key) => Object.hasOwn(state.drafts, key))
     .map((key) => [key, state.drafts[key]]));
-  const queued = { ...item, keys, sent };
+  const queued = { ...item, keys, sent, gen: state.gen };
   for (const [key, status] of Object.entries(state.status)) if (status.kind === "saved") delete state.status[key];
   state.baseError = null;
   for (const key of keys) state.status[key] = { kind: "saving" };
@@ -515,6 +602,16 @@ export function change(state, key, value, kind = "set", text = undefined) {
 
 // --- Loading -----------------------------------------------------------------------------------------------------
 
+// `ctx.timers` (tests): {setTimer(fn, ms) -> handle, clearTimer(handle)}.
+const TIMERS = Object.freeze({
+  setTimer: (fn, ms) => {
+    const handle = setTimeout(fn, ms);
+    handle?.unref?.(); // Node (the tests) need not wait for it; browsers return a number
+    return handle;
+  },
+  clearTimer: (handle) => clearTimeout(handle),
+});
+
 function language(ctx) {
   return ctx.hass?.locale?.language ?? ctx.hass?.language ?? "en";
 }
@@ -552,7 +649,10 @@ function load(ctx, state) {
         if (state.textsFor !== lang) return;
         state.texts = optionTexts(result?.resources);
         state.redraw?.();
-      }, () => {}); // field names stay as keys; saving works all the same
+      }, () => {
+        // Field names stay as keys and saving works all the same; the next drawing of the page tries again.
+        if (state.textsFor === lang) state.textsFor = undefined;
+      });
   }
   if (state.labels === undefined) {
     state.labels = null;
@@ -561,19 +661,51 @@ function load(ctx, state) {
       state.redraw?.();
     }, () => {
       state.labels = []; // the chips show label ids
+      state.redraw?.();
     });
   }
-  // The "Not loaded" list: read for each entry shown and again after each result or reload of that entry.
+  // The "Not loaded" list: read for each entry shown and again after each reload of that entry.
   if (state.others === null || state.othersStale) {
     state.others ??= [];
     state.othersStale = false;
-    const gen = state.gen;
-    state.callWS({ type: "config_entries/get", domain: "haghs" }).then((entries) => {
-      if (state.gen !== gen) return;
-      state.others = Array.isArray(entries) ? entries : [];
-      state.redraw?.();
-    }, () => {});
+    state.othersAgain = 0;
+    state.othersWaited = 0;
+    readOthers(state);
   }
+}
+
+// Whether the page drawn last is still on screen. The shell has no hook for leaving a page: it removes the page's node
+// when another page (or none) shows, so a node that is no longer connected means Settings was left.
+function shown(state) {
+  return state.node?.isConnected !== false;
+}
+
+// Read the "Not loaded" list. Seen an entry setting up or unloading: read again after a growing wait (othersWait; a
+// new read the page starts takes its place), for at most OTHERS_FOR_MS. Another entry shown meanwhile stops it; so
+// does leaving Settings, which then reads the list again when it is drawn next (nothing redraws another page).
+function readOthers(state) {
+  const gen = state.gen;
+  state.othersSeq += 1;
+  const seq = state.othersSeq;
+  if (state.othersTimer != null) state.timers.clearTimer(state.othersTimer);
+  state.othersTimer = null;
+  state.callWS({ type: "config_entries/get", domain: "haghs" }).then((entries) => {
+    if (state.gen !== gen || state.othersSeq !== seq) return;
+    state.others = Array.isArray(entries) ? entries : [];
+    const passing = state.others.some((item) => item.domain === "haghs" && TRANSIENT.has(item.state));
+    const wait = othersWait(state.othersAgain);
+    if (passing && state.othersWaited + wait <= OTHERS_FOR_MS) {
+      state.othersAgain += 1;
+      state.othersWaited += wait;
+      state.othersTimer = state.timers.setTimer(() => {
+        state.othersTimer = null;
+        if (state.gen !== gen || state.othersSeq !== seq) return;
+        if (shown(state)) readOthers(state);
+        else state.othersStale = true;
+      }, wait);
+    }
+    if (shown(state)) state.redraw?.();
+  }, () => {});
 }
 
 // --- Drawing -----------------------------------------------------------------------------------------------------
@@ -588,11 +720,13 @@ export function render(ctx) {
     state.drawing = false;
   });
   const page = el("div", "page settings-page");
+  state.node = page; // the shell shows this node until it draws the page again or another page (shown)
   const banner = el("div", "banner info settings-banner");
   // The gear of the integration opens this page only for a loaded entry; for one that is not loaded Home Assistant
-  // keeps the options dialog behind it.
+  // keeps the options dialog behind it. Saving recalculates only a loaded entry; the others use the change at their
+  // next setup.
   const intro = ctx.listed
-    ? `${ctx.t("panel_settings_banner")} ${ctx.t("panel_settings_gear")}` : ctx.t("panel_settings_banner");
+    ? `${ctx.t("panel_settings_banner")} ${ctx.t("panel_settings_gear")}` : ctx.t("panel_settings_banner_not_loaded");
   banner.append(icon("cog"), el("span", null, intro));
   page.append(banner);
   if (!ctx.listed) {

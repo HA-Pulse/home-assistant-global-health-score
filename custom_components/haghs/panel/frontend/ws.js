@@ -83,6 +83,9 @@ export const NOT_LOADED_AFTER_MS = 60_000;
 
 // status: "idle" (no entry), "loading" (no snapshot yet), "ok", "reloading" (the entry reloads; the last snapshot
 // stays), "error" (`error` says why; a snapshot read before stays). `offline` while the connection is lost.
+// `reloads` only grows: one for each reload event (`{rev: null}`), each new subscription and each reconnect (a reload
+// may have passed unseen meanwhile). The shell draws only the page shown; a page that must know of a reload that
+// passed while another page was shown compares it (Settings, followSource).
 // `timers` (tests): {set(fn, ms) -> handle, clear(handle)} for the not-loaded timeout.
 export class SnapshotSource {
   constructor(onChange = () => {}, timers = null) {
@@ -107,7 +110,7 @@ export class SnapshotSource {
     this._again = false;
     this._againWaiting = null; // {promise, resolve} of the callers waiting for that one more read
     this._offlineListeners = null;
-    this.state = { status: "idle", snapshot: null, error: null, offline: false };
+    this.state = { status: "idle", snapshot: null, error: null, offline: false, reloads: 0 };
   }
 
   // Follow `hass` (a new object on every state change) and the entry; a new entry or connection subscribes anew.
@@ -122,7 +125,7 @@ export class SnapshotSource {
       this._set({ status: "idle", snapshot: null, error: null, offline: false });
       return;
     }
-    this._set({ status: "loading", snapshot: null, error: null, offline: false });
+    this._set({ status: "loading", snapshot: null, error: null, offline: false, reloads: this.state.reloads + 1 });
     this._watchConnection(connection);
     const generation = this._generation;
     let subscribed;
@@ -224,7 +227,8 @@ export class SnapshotSource {
   _watchConnection(connection) {
     if (typeof connection.addEventListener !== "function") return;
     const down = () => this._set({ offline: true });
-    const up = () => this._set({ offline: false }); // the re-subscription brings the current rev
+    // The re-subscription brings the current rev; a reload while offline sent no `{rev: null}` here.
+    const up = () => this._set({ offline: false, reloads: this.state.reloads + 1 });
     connection.addEventListener("disconnected", down);
     connection.addEventListener("ready", up);
     this._offlineListeners = [connection, down, up];
@@ -234,7 +238,8 @@ export class SnapshotSource {
     if (generation !== this._generation) return;
     this._eventRev = event?.rev ?? null;
     if (this._eventRev === null) {
-      this._set({ status: this.state.snapshot ? "reloading" : "loading", error: null });
+      const status = this.state.snapshot ? "reloading" : "loading";
+      this._set({ status, error: null, reloads: this.state.reloads + 1 });
       this._startNotLoaded(generation);
       return;
     }

@@ -76,7 +76,8 @@ export function dialogContent(action, preview, t) {
   if (action === "ignore") {
     const labels = preview.labels ?? [];
     const label = preview.label?.name ?? "";
-    let line = t("panel_dialog_ignore_body", { label });
+    // With more than one ignore label the admin picks one below: the line names none of them.
+    let line = labels.length > 1 ? t("panel_dialog_ignore_body_chosen") : t("panel_dialog_ignore_body", { label });
     if (preview.create_label) line = t("panel_dialog_ignore_create");
     else if (preview.adds_ignore_label) line = t("panel_dialog_ignore_reuse", { label });
     const lines = [line];
@@ -202,18 +203,35 @@ export async function runAction(ctx, action, params, { doc = globalThis.document
   return ran ? result : null;
 }
 
+// The actions running now, by HAGHS entry, action, entity and label (an Undo removes one label of an entity), with
+// every button drawn for that key during the run: the page draws its rows anew on every new result while a dialog
+// stays open (one drawing may even show the same button twice), and no new button may start a second run; the end
+// enables them all. Entry and label are part of the key: a run for one entry, or for one label, leaves the same
+// entity's button of another entry, or for another label, alone.
+const running = new Map();
+
 function button(ctx, label, action, params, doc) {
   const item = doc.createElement("button");
   item.type = "button";
   item.className = "btn small";
   item.textContent = label;
   item.dataset.focusKey = `${action}-${params.entity_id}`;
-  // One dialog per button: it stays disabled from the click until the preview or the action has ended.
-  item.addEventListener("click", () => {
-    if (item.disabled) return;
+  const key = [ctx?.entry?.entry_id ?? "", action, params.entity_id, params.label_id ?? ""].join("\n");
+  if (running.has(key)) {
     item.disabled = true;
+    running.get(key).add(item);
+  }
+  // One dialog per button: it stays disabled from the click until the preview or the action has ended, also when
+  // the row is drawn anew meanwhile (the end enables every button drawn for it).
+  item.addEventListener("click", () => {
+    if (item.disabled || running.has(key)) return;
+    item.disabled = true;
+    running.set(key, new Set([item]));
     void runAction(ctx, action, params, { doc }).finally(() => {
+      const drawn = running.get(key) ?? new Set();
+      running.delete(key);
       item.disabled = false;
+      for (const other of drawn) other.disabled = false;
     });
   });
   return item;

@@ -2,7 +2,8 @@
 // way is sent; a refused field in another section is named with its section; a change made elsewhere (another tab)
 // is never undone by a list or the pair built from an old copy; a command error lets the same draft be sent again;
 // a change queued behind a refused one carries only its own delta; the "Not loaded" list is read again after each
-// result or reload. A minimal stand-in for `document` draws the page where the test looks at it.
+// reload (since v2.6.1 item 5-11 not after a new result alone: options change only through a save, which reloads).
+// A minimal stand-in for `document` draws the page where the test looks at it.
 // (shared stand-ins in settings-support.mjs).
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -13,6 +14,12 @@ import {
 import { context, fixture, loaded, server, tick } from "./settings-support.mjs";
 
 const [LABELS, HELPER] = PAIR;
+
+// A reload of the entry as the page sees it (the save in another tab or the options dialog reloads it).
+function reloaded(ctx, state) {
+  followSource({ ...ctx, status: "reloading" }, state);
+  followSource({ ...ctx, status: "ok" }, state);
+}
 
 test("review 1: a pair set back while its save is still on its way is sent as well", async () => {
   const fake = server();
@@ -67,11 +74,11 @@ test("review 2: a refused field in another section is named with its section and
   assert.equal(state.status.storage_type, undefined);
 });
 
-test("review 3: a change from another tab after a new result is kept: lists are built from the values read again", async () => {
+test("review 3: a change from another tab after its reload is kept: lists are built from the values read again", async () => {
   const fake = server();
   const { ctx, state } = await loaded(fake);
   fake.stored = { ...fake.stored, ignore_labels: ["a"], [LABELS]: ["x"], [HELPER]: "switch.away" }; // another tab
-  followSource({ ...ctx, snapshot: { rev: 2 } }, state);
+  reloaded(ctx, state);
   assert.equal(state.stale, true);
   change(state, "ignore_labels", "b", "add");
   await tick();
@@ -100,7 +107,7 @@ test("PR review: a failed re-read never lets a list change be built from the old
   const fake = server();
   const { ctx, state } = await loaded(fake);
   fake.stored = { ...fake.stored, ignore_labels: ["a"] }; // another tab, meanwhile
-  followSource({ ...ctx, snapshot: { rev: 2 } }, state);
+  reloaded(ctx, state);
   assert.equal(state.stale, true);
   const callWS = fake.callWS;
   let failReads = 1;
@@ -146,7 +153,7 @@ test("PR review r3: a re-read that keeps failing is not repeated by itself; a ba
   assert.ok(state.payload);
   failReads = true;
   const reads = fake.reads("haghs/options/get");
-  followSource({ ...ctx, snapshot: { rev: 2 } }, state); // a new result: the payload is read again
+  reloaded(ctx, state); // a reload: the payload is read again
   ctx.redraw();
   await tick(20);
   assert.equal(fake.reads("haghs/options/get"), reads + 1); // one read, no loop while the error lasts
@@ -166,7 +173,7 @@ test("PR review r3: a re-read that keeps failing is not repeated by itself; a ba
 test("PR review r4: picking another entry while a change waits for its re-read builds the change from its own entry", async () => {
   const fake = server({ ...fixture("options-default").values, ignore_labels: ["a", "b"] });
   const { ctx, state } = await loaded(fake);
-  followSource({ ...ctx, snapshot: { rev: 2 } }, state); // a new result: the next change reads first
+  reloaded(ctx, state); // a reload: the next change reads first
   assert.equal(state.stale, true);
   const callWS = fake.callWS;
   let releaseRead;
@@ -201,7 +208,7 @@ test("PR review r4: picking another entry while a change waits for its re-read b
 test("PR review r4: a failed re-read on one entry does not block saving on the next one", async () => {
   const fake = server();
   const { ctx, state } = await loaded(fake);
-  followSource({ ...ctx, snapshot: { rev: 2 } }, state);
+  reloaded(ctx, state);
   const callWS = fake.callWS;
   state.callWS = async (message) => {
     if (message.type === "haghs/options/get" && message.entry_id === "home") {
@@ -283,7 +290,7 @@ test("review 5: a change queued behind a refused one carries only its own delta"
   assert.deepEqual(fake.sets().slice(2), [{ update_interval: 5 }, { ignore_labels: ["y", "z"] }]);
 });
 
-test("review 7: the Not loaded list is read again after each new result and after a reload", async () => {
+test("review 7: the Not loaded list is read again after each reload, not after a new result alone", async () => {
   const fake = server();
   const { ctx } = await loaded(fake);
   assert.equal(fake.reads("config_entries/get"), 1);
@@ -292,9 +299,9 @@ test("review 7: the Not loaded list is read again after each new result and afte
   assert.equal(fake.reads("config_entries/get"), 1); // nothing new
   render({ ...ctx, snapshot: { rev: 2 } });
   await tick();
-  assert.equal(fake.reads("config_entries/get"), 2);
+  assert.equal(fake.reads("config_entries/get"), 1); // a new result without a reload (v2.6.1 item 5-11)
   render({ ...ctx, snapshot: { rev: 2 }, status: "reloading" });
   render({ ...ctx, snapshot: { rev: 1 }, status: "ok" });
   await tick();
-  assert.equal(fake.reads("config_entries/get"), 3);
+  assert.equal(fake.reads("config_entries/get"), 2);
 });

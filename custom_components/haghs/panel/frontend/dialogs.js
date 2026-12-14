@@ -132,7 +132,9 @@ export function openDialog(content, onConfirm, { doc = globalThis.document, dark
     finish = resolve;
   });
   let ran = false;
+  let closed = false;
   const close = () => {
+    closed = true;
     if (dialog.open && typeof dialog.close === "function") dialog.close();
     host.remove();
     finish(ran);
@@ -143,6 +145,17 @@ export function openDialog(content, onConfirm, { doc = globalThis.document, dark
   dialog.addEventListener("cancel", (event) => {
     event.preventDefault?.(); // Escape: closes like Cancel, never while the action runs
     if (!busy) close();
+  });
+  // A second Escape without a click in between closes the dialog without a cancelable `cancel` (the browser's close
+  // watcher): while the action runs the dialog opens again; otherwise it ends as Cancel or Close would.
+  dialog.addEventListener("close", () => {
+    if (closed) return;
+    if (!busy) {
+      close();
+      return;
+    }
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
   });
   confirm.addEventListener("click", async () => {
     if (busy) return;
