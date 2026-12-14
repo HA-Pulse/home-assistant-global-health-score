@@ -530,13 +530,20 @@ async def test_an_unknown_sibling_that_just_changed_still_vouches(hass: HomeAssi
     assert (zombie_list, count) == ([], 0)
 
 
+@pytest.mark.parametrize(
+    ("button_seconds", "sibling_seconds"),
+    [(299, 1800), (1800, 299)],
+    ids=["target_inside_grace", "sibling_inside_grace"],
+)
 async def test_a_bulk_preview_uses_one_now_like_the_cycle(
-    hass: HomeAssistant, hass_ws_client, freezer
+    hass: HomeAssistant, hass_ws_client, freezer, button_seconds: int, sibling_seconds: int
 ) -> None:
-    """The Pause button has been unavailable for 299 seconds (one second inside the 5-minute grace), its only
-    sibling for 30 minutes. The cycle at this moment does not count the button. A bulk preview that takes longer
-    (the clock moves 2 seconds while it checks) still judges the target and its siblings at the one moment it
-    started, so its Unignore row agrees: it would not count."""
+    """One second inside the 5-minute grace at the start: either the Pause button itself (unavailable for 299
+    seconds, its only sibling for 30 minutes), or its only sibling (unavailable for 299 seconds, so it still vouches,
+    while the button is past its own grace). The cycle at this moment does not count the button. A bulk preview that
+    takes longer (the clock moves 2 seconds while it checks) still judges the target and its siblings at the one
+    moment it started, so its Unignore row agrees: it would not count. With a clock per row the sibling would be past
+    its grace and the second case would count."""
     from custom_components.haghs.panel import actions_bulk
     from tests.test_panel import _patches
     from tests.test_panel_actions_api import _setup
@@ -551,8 +558,11 @@ async def test_a_bulk_preview_uses_one_now_like_the_cycle(
         entry = await _setup(hass, zombies=())
         box = pf._device(hass, "litter_box")
         pf.zombie(hass, PAUSE, device_id=box.id, labels={"haghs_ignore"})
-        hass.states.get(PAUSE).last_changed = dt_util.utcnow() - timedelta(seconds=299)
-        pf.zombie(hass, "sensor.litter_box_weight", device_id=box.id, hours=0.5)
+        hass.states.get(PAUSE).last_changed = dt_util.utcnow() - timedelta(seconds=button_seconds)
+        pf.zombie(hass, "sensor.litter_box_weight", device_id=box.id)
+        hass.states.get("sensor.litter_box_weight").last_changed = dt_util.utcnow() - timedelta(
+            seconds=sibling_seconds
+        )
         cycle_list, *_ = _coordinator(hass)._calc_zombies()
         check = actions_bulk._Bulk.check
 
