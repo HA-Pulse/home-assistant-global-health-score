@@ -40,13 +40,17 @@ test("phone: gauge with reachable, then the best next step, then the pillar tile
   const blocks = blocksOf(page);
   assert.deepEqual(blocks.map((node) => node.className), ["overview-top", "card", "card"]);
   const [top, coverage, advisor] = blocks;
-  assert.deepEqual(top.children.map((node) => node.className), ["card", "card", "card pillars"]);
+  assert.deepEqual(top.children.map((node) => node.className), ["card gauge-only", "card", "card pillars"]);
   const [score, help, pillars] = top.children;
   assert.equal(title(score), EN.panel_score_title);
   assert.deepEqual(parts(score), ["card-head", "gauge", "reach"]);
   assert.equal(score.find((child) => child.className === "reach")[0].textContent, "reachable: 100");
   assert.equal(title(help), EN.panel_help_title);
   assert.equal(title(pillars), undefined);
+  // No head of its own: the pillar card is named after the score card for screen readers; the gauge card has no
+  // extra name (its head names it).
+  assert.equal(pillars.attributes["aria-label"], EN.panel_score_title);
+  assert.equal(score.attributes["aria-label"], undefined);
   assert.deepEqual(parts(pillars), ["split", "foot"]);
   assert.equal(pillars.find((child) => child.className === "tile").length, 2);
   assert.deepEqual(pillars.style.props, score.style.props); // the same band colours as the gauge card
@@ -54,6 +58,8 @@ test("phone: gauge with reachable, then the best next step, then the pillar tile
   assert.equal(title(coverage), EN.panel_coverage_title);
   assert.equal(title(advisor), EN.panel_advisor);
   assert.match(DISPLAY_STYLES, /\n\.card\.pillars \.split \{ margin-top: 18px; \}/);
+  // The gauge card keeps the space below "reachable" that the tiles gave it.
+  assert.match(DISPLAY_STYLES, /\n\.card\.gauge-only \.gauge \{ padding-bottom: 18px; \}/);
 });
 
 test("desktop and unknown width: one score card with gauge, tiles and formula beside the best next step", () => {
@@ -63,6 +69,8 @@ test("desktop and unknown width: one score card with gauge, tiles and formula be
     assert.deepEqual(top.children.map((node) => node.className), ["card", "card"]);
     const [score, help] = top.children;
     assert.deepEqual(parts(score), ["card-head", "gauge", "reach", "split", "foot"]);
+    assert.equal(score.className, "card");
+    assert.equal(score.attributes["aria-label"], undefined);
     assert.equal(title(help), EN.panel_help_title);
   }
 });
@@ -85,4 +93,7 @@ test("the biggest group names its integration and count, the gain stays in the r
     assert.match(texts.panel_help_biggest_group, /\{name\} \(\{count\}\)$/);
   }
   assert.equal(LANGUAGES.de.panel_help_biggest_group, "größte Gruppe: {name} ({count})");
+  // An older cached translation that still has the placeholder never shows "{gain}" or the gain.
+  const old = { ...EN, panel_help_biggest_group: "biggest group: {name} ({count}) {gain}" };
+  assert.equal(helpModel(structuredClone(sample), old).rows[0].group, "biggest group: test_platform (4)");
 });

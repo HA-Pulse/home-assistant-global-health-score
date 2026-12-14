@@ -140,10 +140,10 @@ export function render(ctx) {
     const lists = listContext(ctx, state);
     page.append(el("style", null, DISPLAY_STYLES));
     if (own) {
-      // b4 U1: score and best next step side by side on a desktop (displays-styles.js), stacked on a phone; the
-      // order stays score, best next step, coverage, advisor for phones and screen readers. On a phone (HA's narrow)
-      // the best next step sits right under the gauge, before the pillar tiles and the formula (Z-20261214-10), so
-      // the score card is drawn as two cards around it.
+      // b4 U1: score and best next step side by side on a desktop (displays-styles.js), stacked on a phone. On a
+      // phone (HA's narrow) the best next step sits right under the gauge, before the pillar tiles and the formula
+      // (Z-20261214-10): the score card is drawn as two cards around it, so phones and screen readers get gauge,
+      // best next step, pillars, coverage, advisor; a desktop keeps score, best next step, coverage, advisor.
       const top = el("div", "overview-top");
       if (ctx.narrow) {
         top.append(scoreCard(ctx, model, own, "gauge"), helpCard(ctx, help, model.band, lists),
@@ -164,7 +164,9 @@ export function render(ctx) {
 // (head, gauge, pillar tiles, formula), "gauge" (head and gauge) or "pillars" (the tiles and the formula, a card
 // without a head of its own); a phone draws the best next step between the two parts (Z-20261214-10).
 function scoreCard(ctx, model, helped = false, part = "all") {
-  const card = el("section", part === "pillars" ? "card pillars" : "card");
+  const card = el("section", { all: "card", gauge: "card gauge-only", pillars: "card pillars" }[part] ?? "card");
+  // The pillar card has no head of its own: it is named after the score card it belongs to.
+  if (part === "pillars") card.setAttribute("aria-label", ctx.t("panel_score_title"));
   card.style.setProperty("--band", BAND_COLOR[model.band] ?? "var(--hg-crit)");
   // The status word in the colour of the gauge arc while the score needs attention (SPEC r3, Deniz 2026-12-10).
   card.style.setProperty("--band-text", statusWordColor(model.band));

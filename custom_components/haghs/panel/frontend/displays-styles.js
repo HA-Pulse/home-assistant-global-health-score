@@ -18,11 +18,14 @@ details.more-help { padding: 0 0 4px; color: var(--primary-text-color); }
 details.more-help > summary { padding: 6px 22px; color: var(--hg-fg-2); }
 details.more-help > ul.rows { padding-top: 0; }
 /* b4 U1: on a desktop (HA's narrow off, the breakpoint of tabs and bottom bar) score and best next step side by side,
-   coverage and advisor full width below; on a phone stacked as before. */
+   coverage and advisor full width below; on a phone stacked: the gauge card, the best next step, the pillar card
+   (Z-20261214-10), then coverage and advisor. */
 .overview-top { display: grid; gap: 16px; min-width: 0; }
 .overview-top > .card { min-width: 0; }
-/* Z-20261214-10: on a phone the pillar tiles and the formula follow the best next step as a card of their own. */
+/* Z-20261214-10: on a phone the pillar tiles and the formula follow the best next step as a card of their own; the
+   gauge card keeps the space below "reachable" that the tiles gave it. */
 .card.pillars .split { margin-top: 18px; }
+.card.gauge-only .gauge { padding-bottom: 18px; }
 :host(:not(.narrow)) main:has(.overview-top) { max-width: 1040px; }
 :host(:not(.narrow)) .overview-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 .note { padding: 10px 20px 14px; font-size: 12px; color: var(--hg-fg-2); line-height: 1.45; }
