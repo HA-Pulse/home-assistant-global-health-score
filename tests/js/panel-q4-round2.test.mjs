@@ -110,7 +110,7 @@ test("integration groups of equal size follow the name shown; the group without 
   const bare = zombieView(tiedSnapshot(), EN, { mode: "integration", titles: {} });
   assert.deepEqual(bare.groups.map((item) => item.name), ["hue", "met", EN.panel_group_no_integration, "zha"]);
   // The overview's biggest group is the first the Zombies page shows.
-  assert.equal(helpModel(tiedSnapshot(), EN, {}, TITLES).rows[0].group, "biggest group: Meteorologisk institutt (Met.no) (2) +1");
+  assert.equal(helpModel(tiedSnapshot(), EN, {}, TITLES).rows[0].group, "biggest group: Meteorologisk institutt (Met.no) (2)");
 });
 
 test("an unmeasured database size is said neutrally, without claiming an external database", () => {

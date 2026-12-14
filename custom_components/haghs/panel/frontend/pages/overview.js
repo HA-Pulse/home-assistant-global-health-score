@@ -140,10 +140,17 @@ export function render(ctx) {
     const lists = listContext(ctx, state);
     page.append(el("style", null, DISPLAY_STYLES));
     if (own) {
-      // b4 U1: score and best next step side by side on a desktop (displays-styles.js), stacked on a phone; the
-      // order stays score, best next step, coverage, advisor for phones and screen readers.
+      // b4 U1: score and best next step side by side on a desktop (displays-styles.js), stacked on a phone. On a
+      // phone (HA's narrow) the best next step sits right under the gauge, before the pillar tiles and the formula
+      // (Z-20261214-10): the score card is drawn as two cards around it, so phones and screen readers get gauge,
+      // best next step, pillars, coverage, advisor; a desktop keeps score, best next step, coverage, advisor.
       const top = el("div", "overview-top");
-      top.append(scoreCard(ctx, model, own), helpCard(ctx, help, model.band, lists));
+      if (ctx.narrow) {
+        top.append(scoreCard(ctx, model, own, "gauge"), helpCard(ctx, help, model.band, lists),
+          scoreCard(ctx, model, own, "pillars"));
+      } else {
+        top.append(scoreCard(ctx, model, own), helpCard(ctx, help, model.band, lists));
+      }
       page.append(top, coverageCard(ctx));
     } else {
       page.append(scoreCard(ctx, model, own));
@@ -153,12 +160,24 @@ export function render(ctx) {
   return page;
 }
 
-// `helped`: with a complete snapshot the gauge adds "reachable: N" (b4 U1) when N is above the score.
-function scoreCard(ctx, model, helped = false) {
-  const card = el("section", "card");
+// `helped`: with a complete snapshot the gauge adds "reachable: N" (b4 U1) when N is above the score. `part`: "all"
+// (head, gauge, pillar tiles, formula), "gauge" (head and gauge) or "pillars" (the tiles and the formula, a card
+// without a head of its own); a phone draws the best next step between the two parts (Z-20261214-10).
+function scoreCard(ctx, model, helped = false, part = "all") {
+  // The pillar card has no head of its own: a plain block, no second named region next to the score card's.
+  const card = part === "pillars"
+    ? el("div", "card pillars")
+    : el("section", part === "gauge" ? "card gauge-only" : "card");
   card.style.setProperty("--band", BAND_COLOR[model.band] ?? "var(--hg-crit)");
   // The status word in the colour of the gauge arc while the score needs attention (SPEC r3, Deniz 2026-12-10).
   card.style.setProperty("--band-text", statusWordColor(model.band));
+  if (part !== "pillars") gaugePart(ctx, model, helped, card);
+  if (part !== "gauge") pillarsPart(ctx, model, card);
+  return card;
+}
+
+// The score card's head and the gauge with "reachable: N", appended to `card`.
+function gaugePart(ctx, model, helped, card) {
   const head = el("div", "card-head");
   head.append(el("span", "t", ctx.t("panel_score_title")), el("span", "cap", ctx.t("panel_cap_score")));
   card.append(head);
@@ -189,7 +208,10 @@ function scoreCard(ctx, model, helped = false) {
   const reachable = helped ? reachableScore(ctx.snapshot, model.score) : null;
   if (reachable !== null) gauge.append(el("div", "reach", ctx.t("panel_score_reachable", { score: reachable })));
   card.append(gauge);
+}
 
+// The pillar tiles and the formula line, appended to `card`.
+function pillarsPart(ctx, model, card) {
   const split = el("div", "split");
   for (const tile of model.tiles) split.append(pillarTile(ctx, tile));
   card.append(split);
@@ -200,7 +222,6 @@ function scoreCard(ctx, model, helped = false) {
     foot.append(el("span", "formula", formula));
     card.append(foot);
   }
-  return card;
 }
 
 function pillarTile(ctx, tile) {

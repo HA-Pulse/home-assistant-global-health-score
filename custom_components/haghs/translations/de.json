@@ -172,7 +172,7 @@
     "panel_help_points_application": "{points} Anwendungspunkte",
     "panel_help_volatile": "ändert sich mit der Last",
     "panel_help_open_zombies": "Zombieliste öffnen",
-    "panel_help_biggest_group": "größte Gruppe: {name} ({count}) {gain}",
+    "panel_help_biggest_group": "größte Gruppe: {name} ({count})",
     "panel_help_note": "Jeder Gewinn ist einzeln mit der Score-Formel gerechnet (Gewichte 40/60, Obergrenze 99, ganze Punkte). Gewinne mehrerer Zeilen ergeben zusammen nicht immer die Summe; „erreichbar“ unter dem Score ist der genaue Wert.",
     "panel_help_note_short": "So werden die Gewinne gerechnet",
     "panel_help_empty": "Gerade gibt es nichts zu holen: kein Abzug.",

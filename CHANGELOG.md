@@ -5,6 +5,17 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-15)
 
+### Panel: best next step right under the score on a phone
+
+On a phone the overview shows "Best next step" right under the gauge and "reachable",
+before the Hardware and Application tiles and the formula, which follow as a card of
+their own; on a desktop the score card stays one card beside it. The zombie row's
+"biggest group" line names the integration and its count only; the gain stays in the
+row's chip (it showed twice). Files: `panel/frontend/pages/overview.js`,
+`panel/frontend/displays.js`, `panel/frontend/displays-styles.js`,
+`panel/frontend/texts.js`, `strings.json`, `translations/*.json`, `docs/panel.md`.
+No change to the score, the sensor or its attributes.
+
 ### Zombies: a context button of a working device is no zombie (#316)
 
 **Score change:** an `unavailable` button is no zombie while another entity of
@@ -103,7 +114,8 @@ Assistant itself, the entries inside the list do. The folded rows of "Best next
 step" keep their own links. The updates list without counted updates says
 "No counted updates pending.". On a desktop the score card and "Best next step"
 sit side by side, coverage and the advisor card full width below; on a phone
-the cards stay stacked in the same order.
+the cards are stacked (since the entry "Panel: best next step right under the
+score on a phone" above, "Best next step" comes before the pillar tiles).
 Files changed: `custom_components/haghs/panel/frontend/pages/overview.js`,
 `custom_components/haghs/panel/frontend/displays.js`,
 `custom_components/haghs/panel/frontend/displays-styles.js`,
