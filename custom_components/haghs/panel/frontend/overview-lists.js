@@ -202,16 +202,28 @@ export function recorderLine(attributes, texts) {
   return parts.join(" · ");
 }
 
+// A database size with one decimal in the panel's language; a language the browser does not know falls back to
+// English.
+function sizeNumber(size, locale) {
+  const options = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
+  try {
+    return new Intl.NumberFormat(locale, options).format(size);
+  } catch {
+    return new Intl.NumberFormat("en", options).format(size);
+  }
+}
+
 // b5 (owner design): the database tile's short line, "412.3 MB · 10 days · filter on · audit 5/10": the parts of the
 // full sentence (recorderLine) in short and in the same cases, so it never drops a fact the sentence states: a size
 // that is not measured ("size not measured") and a missing recorder ("recorder not found") stay; no filter without a
 // recorder, no bonus when it is unknown. null on a sensor without these attributes (like recorderLine). The full
-// sentence is the tile's tooltip. The size's unit is the symbol MB in every language.
-export function recorderShort(attributes, texts) {
+// sentence is the tile's tooltip. The size's unit is the symbol MB in every language; the number is written the way
+// the panel's language writes it (`locale`: "412,3 MB" in German), with one decimal.
+export function recorderShort(attributes, texts, locale = "en") {
   if (!attributes || !("db_size_mb" in attributes || "recorder_keep_days" in attributes)) return null;
   const parts = [];
   const size = attributes.db_size_mb;
-  if (typeof size === "number") parts.push(size > 0 ? `${size.toFixed(1)} MB` : format(texts, "panel_db_size_none"));
+  if (typeof size === "number") parts.push(size > 0 ? `${sizeNumber(size, locale)} MB` : format(texts, "panel_db_size_none"));
   const keep = attributes.recorder_keep_days;
   const recorder = typeof keep === "number";
   parts.push(recorder

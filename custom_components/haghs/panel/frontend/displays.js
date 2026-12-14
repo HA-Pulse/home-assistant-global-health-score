@@ -269,11 +269,14 @@ export function groupOrderModes(texts) {
   return GROUP_ORDERS.map((order) => ({ order, label: format(texts, groupOrderLabelKey(order)) }));
 }
 
-export function matches(item, query) {
+export function matches(item, query, titles = {}) {
   const text = String(query ?? "").trim().toLowerCase();
   if (!text) return true;
-  // b5 (owner design, "Search name or device"): the device's name too.
-  return [item.name, item.entity_id, item.device_name].some((value) => String(value ?? "").toLowerCase().includes(text));
+  // b5 (owner design, "Search name or device"): the device's name too, and the integration (its domain and the name
+  // shown, `titles` by domain), which a zombie without a device shows in its place when grouped by area or not at all.
+  const integration = item.integration ? [item.integration, integrationName(titles, item.integration)] : [];
+  return [item.name, item.entity_id, item.device_name, ...integration]
+    .some((value) => String(value ?? "").toLowerCase().includes(text));
 }
 
 export function zombieRow(item, texts, locale, timeZone) {
@@ -346,7 +349,7 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
   };
   const sort = validSort(view.sort);
   const groupOrder = validGroupOrder(view.groupOrder);
-  const found = sortZombies(items.filter((item) => matches(item, query)), sort);
+  const found = sortZombies(items.filter((item) => matches(item, query, view.titles ?? {})), sort);
   const page = (key, list) => {
     const limit = shown[key] ?? PAGE_SIZE;
     return { rows: list.slice(0, limit).map((item) => zombieRow(item, texts, locale, timeZone)), more: Math.max(0, list.length - limit) };

@@ -29,6 +29,10 @@ export const available = true;
 
 const FILTER_LIST_ID = "haghs-excluded-filters";
 
+// The open filter list's click listener on the document (one Excluded page is drawn at a time): removed when the list
+// closes and when the page draws its filter menu anew, so a list left behind by a redraw never acts again.
+let detachOutside = null;
+
 export function pageState(ctx) {
   const state = ctx.state;
   if (state.entryId !== ctx.entry?.entry_id) {
@@ -90,7 +94,7 @@ export function render(ctx) {
       body.replaceChildren(...(bar ? [bar] : []), ...listNodes(ctx, next, state, hooks, hookCtx, selecting));
     },
   });
-  const filters = listToolbar(searchBox(search), filterMenu(ctx, model, state, page),
+  const filters = listToolbar(searchBox(search), filterMenu(ctx, model, state),
     bulk ? bulk.selectButton() : null);
   page.append(filters); // above the lists (their cards follow below)
   const selecting = bulk?.on ? bulk : null;
@@ -110,8 +114,9 @@ export function render(ctx) {
 }
 
 // The filter as a menu pill (owner design 2026-12-14): "All reasons ⌄" (or the chosen filter's name) opens the list
-// of filters with their counts; a choice, Escape, the pill again or a click elsewhere on the page closes it.
-function filterMenu(ctx, model, state, page) {
+// of filters with their counts; a choice, Escape, the pill again or a click anywhere else closes it (also on Home
+// Assistant's sidebar or header: the listener sits on the document while the list is open, as rowMenu's does).
+function filterMenu(ctx, model, state) {
   const wrap = el("div", "filter-menu");
   const current = model.filters.find((filter) => filter.on) ?? model.filters[0];
   const label = !current || current.id === "all" ? ctx.t("panel_filter_all_reasons") : current.label;
@@ -128,6 +133,15 @@ function filterMenu(ctx, model, state, page) {
     state.filterOpen = open;
     seg.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
+    detachOutside?.();
+    detachOutside = null;
+    if (!open) return;
+    const doc = globalThis.document;
+    const outside = (event) => {
+      if (!event.composedPath?.().includes(wrap)) show(false);
+    };
+    doc?.addEventListener?.("click", outside, true);
+    detachOutside = () => doc?.removeEventListener?.("click", outside, true);
   };
   show(state.filterOpen === true);
   for (const filter of model.filters) {
@@ -138,7 +152,7 @@ function filterMenu(ctx, model, state, page) {
     button.addEventListener("click", () => {
       state.filter = filter.id;
       state.shown = PAGE_SIZE;
-      state.filterOpen = false;
+      show(false); // closed, and its listener on the document gone, before the page draws anew
       ctx.redraw();
     });
     seg.append(button);
@@ -149,9 +163,6 @@ function filterMenu(ctx, model, state, page) {
     event.stopPropagation?.();
     show(false);
     toggle.focus?.();
-  });
-  page.addEventListener("click", (event) => {
-    if (!seg.hidden && !event.composedPath?.().includes(wrap)) show(false);
   });
   wrap.append(toggle, seg);
   return wrap;
@@ -168,12 +179,13 @@ function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
   if (model.beyond) return [messageCard(model.beyond)];
   if (model.noMatch) return [messageCard(model.noMatchText)];
   const nodes = [];
+  const keys = new Map(); // the ⋯ keys drawn so far (rowKey)
   for (const section of model.sections) {
     // b5 (owner design): where it was set heads its rows once, outside the card; one card per reason.
     for (const group of section.groups) {
       const card = el("section", "card xcard");
       const list = el("ul", "rows");
-      for (const row of group.rows) list.append(rowNode(ctx, row, hooks, hookCtx, bulk));
+      for (const row of group.rows) list.append(rowNode(ctx, row, hooks, hookCtx, bulk, keys));
       card.append(list);
       nodes.push(el("h3", "xgroup", group.origin), card);
     }
@@ -196,12 +208,24 @@ function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
 // entry and a Core version skipped in HA get none: no device detail on them, not "No device".
 const DEVICE_KINDS = new Set(["label", "conditional_label", "pattern", "disabled_entity", "core_lag_ignored"]);
 
+// The focus key of an Excluded row's ⋯ and its copy entry: the reason (kind, via, label) and the entity, then what
+// tells two rows of one entity and reason apart (the pattern, the helper of a conditional label, the target); rows
+// that are still alike get their place among them ("-2", "-3"), counted in `keys` over one drawing.
+function rowKey(item, keys) {
+  const base = [item.kind, item.via ?? "", item.entity_id ?? "", item.label_id ?? ""].join("-");
+  const apart = item.pattern ?? item.helper ?? item.target_id ?? null;
+  const key = apart ? `${base}-${apart}` : base;
+  const seen = (keys.get(key) ?? 0) + 1;
+  keys.set(key, seen);
+  return seen > 1 ? `${key}-${seen}` : key;
+}
+
 // One row (b4, U2; b5 owner design): the name, then the device for one entity's row ("No device" without one; only
 // for the kinds in DEVICE_KINDS) or "n entities" / "integration entry", and only where it would count otherwise the
 // chip "counts as a zombie otherwise" on a line of its own; on the right the undo (P4's icon button, its name with the
 // entity ID, or the link to its place) and, on a row of one entity, the ⋯ menu with "Copy entity ID" (also where
 // the row has no action). The entity ID is also the row's tooltip. Where it was set heads the group (listNodes).
-function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
+function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map()) {
   const check = bulk && selectable("excluded", row.row);
   const classes = ["xrow"];
   let lead = null;
@@ -231,8 +255,8 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null) {
   }
   if (!bulk && row.entityId) {
     // The ⋯ menu with "Copy entity ID" on every row of one entity, as on Zombies and Updates (a tooltip alone is
-    // out of reach on touch); its keys carry the reason, since one entity can have several rows.
-    const key = `${row.row.kind}-${row.row.via ?? ""}-${row.entityId}-${row.row.label_id ?? ""}`;
+    // out of reach on touch); its keys tell the rows apart (rowKey), since one entity can have several rows.
+    const key = rowKey(row.row, keys);
     const copy = entityIdItem(ctx.t("panel_action_copy_id"), row.entityId,
       { focusKey: `copy-${key}`, failed: ctx.t("panel_copy_failed") });
     actions = [...actions, ...rowMenu(ctx, [copy], `more-${key}`)];

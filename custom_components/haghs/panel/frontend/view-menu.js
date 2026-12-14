@@ -238,6 +238,8 @@ export function rowMenu(ctx, items, focusKey) {
   }
   function openMenu() {
     openings += 1;
+    // An entry kept from the last opening ("Copy entity ID" after a failed copy) reads as drawn again.
+    for (const entry of entries) entry.resetCopy?.();
     menu.hidden = false;
     button.setAttribute("aria-expanded", "true");
     const rect = button.getBoundingClientRect?.();

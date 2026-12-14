@@ -176,12 +176,25 @@ test("Excluded's filter: a pill 'All reasons ⌄' that opens the reasons with th
   await byClass(page, "filter-menu")[0].dispatch("keydown", { key: "Escape", stopPropagation: () => {} });
   assert.equal(list.hidden, true);
   assert.equal(focused, 1);
-  // A click elsewhere on the page closes it; a click inside does not.
-  await toggle.click();
-  await page.dispatch("click", { composedPath: () => [toggle, byClass(page, "filter-menu")[0], page] });
-  assert.equal(list.hidden, false);
-  await page.dispatch("click", { composedPath: () => [page] });
-  assert.equal(list.hidden, true);
+  // A click elsewhere on the page closes it; a click inside does not. Review of #322: the listener sits on the
+  // document while the list is open (capture), so it hears clicks outside the page too (z14-pr322).
+  const listeners = [];
+  const saved = globalThis.document;
+  globalThis.document = {
+    addEventListener: (type, listener, capture) => listeners.push({ type, listener, capture }),
+    removeEventListener: (type, listener) => listeners.splice(listeners.findIndex((item) => item.listener === listener), 1),
+  };
+  try {
+    await toggle.click();
+    assert.deepEqual(listeners.map((item) => [item.type, item.capture]), [["click", true]]);
+    listeners[0].listener({ composedPath: () => [toggle, byClass(page, "filter-menu")[0], page] });
+    assert.equal(list.hidden, false);
+    listeners[0].listener({ composedPath: () => [page] });
+    assert.equal(list.hidden, true);
+    assert.equal(listeners.length, 0, "closed, the listener is gone");
+  } finally {
+    globalThis.document = saved;
+  }
   // A choice sets the filter and closes the list; the pill names it.
   await toggle.click();
   const choice = list.children.find((node) => node.dataset.focusKey !== "filter-all");

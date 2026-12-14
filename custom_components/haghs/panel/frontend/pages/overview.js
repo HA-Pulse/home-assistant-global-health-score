@@ -519,7 +519,7 @@ function actionNodes(ctx, row, hooks) {
 function coverageCard(ctx, lists = null) {
   const model = coverageModel(ctx.snapshot, ctx.texts);
   const recorder = recorderLine(lists?.attributes, ctx.texts);
-  const short = recorder ? recorderShort(lists?.attributes, ctx.texts) : null;
+  const short = recorder ? recorderShort(lists?.attributes, ctx.texts, language(ctx)) : null;
   // b5 (owner design): "WHAT HAGHS MEASURES" above the card, outside it; the card holds the tiles only.
   const heading = el("h2", "section-heading", ctx.t("panel_coverage_heading"));
   const card = el("section", "card cov-card");

@@ -120,7 +120,8 @@ export function anchorMoved(start, now, tolerance = 1) {
 // Clipboard API in a secure context, else a selection and the browser's copy command, iOS included, focus and scroll
 // kept); copied, the menu closes (`closeMenu`, set by the menu); not copied, the menu stays open and the entry says
 // so (`failed`), the ID still shown below. `focusKey`: unique per row where one entity has several rows. The menu
-// gives the entry its role.
+// gives the entry its role. `resetCopy()` puts the entry back as it was drawn (caption, no `failed`): at the start of
+// each click and whenever a menu that keeps the entry (view-menu.js, rowMenu) opens again.
 export function entityIdItem(label, entityId, { focusKey = `copy-${entityId}`, failed = null } = {}) {
   const item = el("button", "eid-item");
   item.type = "button";
@@ -128,7 +129,12 @@ export function entityIdItem(label, entityId, { focusKey = `copy-${entityId}`, f
   item.dataset.selfClose = "";
   const caption = el("span", "eid-label", label);
   item.append(caption, el("span", "eid", entityId));
+  item.resetCopy = () => {
+    caption.textContent = label;
+    item.classList.remove("failed");
+  };
   item.addEventListener("click", async () => {
+    item.resetCopy();
     const copied = await copyText(entityId, {
       clipboard: globalThis.navigator?.clipboard, doc: globalThis.document, secure: globalThis.isSecureContext,
     });

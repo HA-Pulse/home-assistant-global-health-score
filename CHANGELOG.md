@@ -24,18 +24,19 @@ Every change per release, newest first. A short summary per release with upgrade
   the ⋯ menu as "Copy entity ID" on Zombies, on every Updates row and on every
   Excluded row of one entity (copies in the
   browser, changes nothing; where the browser refuses, the entry says so and the ID
-  stays shown).
+  stays shown, until the menu opens again).
 - **Zombies:** no "+0" chip and no "less than one point after rounding" text; a gain
   chip only from one point on. The line under the title reads "4 of 64 entities · cost
   12 points" (the gain of fixing all of them, from one point on); below one point it
   keeps the application points the zombies take ("−20 application points"). Each row starts with
   an amber dot (the checkbox while selecting); its second line names the device, or
   without one its integration (grouped by area or as one list). The search also finds
-  a zombie by its device's name. The View pill shows "By integration · Name A to Z".
+  a zombie by its device's name and by its integration (domain or name shown). The View pill shows "By integration · Name A to Z".
   Grouped by device, a row leaves its device to the heading.
 - **Excluded:** titled "Excluded" with the total and "Not counted in the score · grouped
   by reason" ("11 entries · …"); the filters sit in the pill "All reasons", which opens
-  them with their counts (closed again for another HAGHS entry). Where
+  them with their counts (a click anywhere else closes them; closed again for another
+  HAGHS entry). Where
   an exclusion was set is a heading above one card per reason instead of a line on
   every row. Rows show name and device; Undo (an arrow back) and Enable (an eye) are icon
   buttons (44 px, named with the entity ID for screen readers, for example "Undo:
@@ -47,7 +48,8 @@ Every change per release, newest first. A short summary per release with upgrade
   Coverage under the heading "What HAGHS measures" above its card, each tile a status
   dot, its name and one line, the database tile first and across the row with the
   database facts in short ("412.3 MB · 10 days · filter on · audit 5/10", one line, the
-  whole sentence as tooltip; "size not measured" and "recorder not found" stay) and a
+  whole sentence as tooltip; "size not measured" and "recorder not found" stay; the size
+  written as in the panel's language, "412,3 MB" in German) and a
   chevron to the scoring docs.
 - **Light and dark:** the list cards are the card colour with a divider border; the
   toolbar is a light green tint with white fields in a light theme and a slightly
