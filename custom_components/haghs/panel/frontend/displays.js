@@ -79,19 +79,17 @@ function biggestGroup(snapshot, texts, titles = {}, locale = undefined) {
   return format(texts, "panel_help_biggest_group", { name, count: group.count, gain }).trim();
 }
 
-// "What helps most" (SPEC item 1): the rows as Python sorted them (gain, then points), each with its text, its
-// points on its pillar, the way to fix, the gain chip or why it gains nothing; the "together" line; what the score
-// holds already (the bonus). `values`: placeholders per source (the dates of "backup_missing"); `titles`: the
-// integration names for the biggest zombie group; `locale`: the panel's language, for ties as on the Zombies page.
+// "What helps most" (SPEC item 1), titled "Best next step" since b4: the rows as Python sorted them (gain, then
+// points), each with its text, its points on its pillar, the way to fix, the gain chip or why it gains nothing. The
+// first row is the best next step, the others fold away (overview.js). `values`: placeholders per source (the dates
+// of "backup_missing"); `titles`: the integration names for the biggest zombie group; `locale`: the panel's
+// language, for ties as on the Zombies page.
 export function helpModel(snapshot, texts, values = {}, titles = {}, locale = undefined) {
   if (!snapshot || typeof snapshot !== "object") return { state: "none" };
   if (snapshot.complete !== true) return { state: "incomplete" };
   const gains = snapshot.gains ?? {};
   const rows = Array.isArray(gains.rows) ? gains.rows : [];
-  const held = Array.isArray(gains.held) ? gains.held : [];
-  if (rows.length === 0) {
-    return { state: "empty", held: heldRows(held, texts, values) };
-  }
+  if (rows.length === 0) return { state: "empty" };
   const result = rows.map((row) => {
     const zero = row.gain === 0;
     return {
@@ -111,26 +109,15 @@ export function helpModel(snapshot, texts, values = {}, titles = {}, locale = un
       blocked: blockedText(texts, row),
     };
   });
-  const together = gains.together && typeof gains.together.gain === "number" && rows.length > 1
-    ? {
-      from: snapshot.scores?.global,
-      to: gains.together.score_after,
-      chip: gainText(gains.together.gain),
-      zero: gains.together.gain === 0,
-      blocked: blockedText(texts, gains.together),
-    }
-    : null;
-  return { state: "rows", rows: result, together, held: heldRows(held, texts, values) };
+  return { state: "rows", rows: result };
 }
 
-function heldRows(held, texts, values) {
-  return advisorRows(held, texts, values).map((row) => ({
-    source: row.source,
-    tag: row.tag,
-    text: row.text,
-    points: format(texts, `panel_help_points_${row.pillar}`, { points: pointsLabel(row.points) }),
-    chip: format(texts, "panel_help_kept"),
-  }));
+// The score reachable when every deduction is fixed (b4 U1): Python's `gains.together.score_after` of a complete
+// snapshot, only when it is above the score shown; else null (at 100, without a deduction, or nothing to gain).
+export function reachableScore(snapshot, score) {
+  if (!snapshot || typeof snapshot !== "object" || snapshot.complete !== true) return null;
+  const after = snapshot.gains?.together?.score_after;
+  return typeof after === "number" && typeof score === "number" && after > score ? after : null;
 }
 
 // --- Coverage (SPEC item 7) --------------------------------------------------------------------------------------

@@ -9,10 +9,20 @@ export const DISPLAY_STYLES = `
 .txt a:hover, .txt a:focus-visible { text-decoration: underline; outline: none; }
 .txt .sep::before { content: " · "; }
 .txt .acts { display: inline-flex; gap: 4px; vertical-align: middle; margin-left: 6px; }
-.total { margin: 2px 20px 14px; padding: 10px 12px; border: 1px dashed var(--hg-accent-line); border-radius: 10px;
-         display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; flex-wrap: wrap; }
-.total .v { font-family: var(--hg-mono); white-space: nowrap; }
-.total .v b { color: var(--hg-accent-fg); margin-left: 8px; font-weight: 600; }
+/* b4 U1: "reachable: N" under the gauge, the best next step's button, the other rows folded. */
+.reach { margin-top: 2px; font-family: var(--hg-mono); font-size: 11px; color: var(--hg-fg-2); }
+.txt .step { display: block; margin-top: 6px; }
+.txt .step a.btn { display: inline-block; color: var(--primary-text-color); }
+.txt .step a.btn:hover, .txt .step a.btn:focus-visible { text-decoration: none; }
+details.more-help { padding: 0 0 4px; color: var(--primary-text-color); }
+details.more-help > summary { padding: 6px 22px; color: var(--hg-fg-2); }
+details.more-help > ul.rows { padding-top: 0; }
+/* b4 U1: on a desktop (HA's narrow off, the breakpoint of tabs and bottom bar) score and best next step side by side,
+   coverage and advisor full width below; on a phone stacked as before. */
+.overview-top { display: grid; gap: 16px; min-width: 0; }
+.overview-top > .card { min-width: 0; }
+:host(:not(.narrow)) main:has(.overview-top) { max-width: 1040px; }
+:host(:not(.narrow)) .overview-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 .note { padding: 10px 20px 14px; font-size: 12px; color: var(--hg-fg-2); line-height: 1.45; }
 .note p { margin: 0 0 4px; }
 .cov { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; padding: 12px 20px 8px; }

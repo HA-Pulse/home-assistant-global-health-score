@@ -42,22 +42,23 @@ function completeSnapshot() {
 
 const linksTo = (page, href) => byTag(page, "a").filter((link) => link.href === href);
 
-test("What helps most: the repairs and updates rows link to their list page before HA's page, Back returns here",
+test("Best next step: the repairs button and the folded updates row link to their list page, Back returns here",
   async () => {
     await loadP7(null);
     await withPageDom(async () => {
       const page = render(overviewCtx(completeSnapshot()));
       const repairs = linksTo(page, "/haghs/repairs?entry=e1");
       const updates = linksTo(page, "/haghs/updates?entry=e1");
+      // b4: the best next step (repairs, first of equal gains) has one button to its list page.
       assert.deepEqual(repairs.map((link) => [link.textContent, link.dataset.focusKey]), [
-        [EN.panel_help_open_repairs, "help-list-repairs"],
+        [EN.panel_help_open_repairs, "help-step-repairs"],
       ]);
       assert.deepEqual(updates.map((link) => [link.textContent, link.dataset.focusKey]), [
         [EN.panel_help_open_updates, "help-list-updates"],
       ]);
       for (const link of [...repairs, ...updates]) assert.deepEqual(link.back, { page: "overview", search: "?entry=e1" });
-      // HA's own pages stay as the next link.
-      assert.equal(linksTo(page, "/config/repairs").length, 1);
+      // The folded row keeps HA's own page as the next link; the button takes its place on the best next step.
+      assert.equal(linksTo(page, "/config/repairs").length, 0);
       assert.equal(linksTo(page, "/config/updates").length, 1);
     });
   });
@@ -73,7 +74,7 @@ test("the notes on dead devices and devices without entities open the devices pa
 });
 
 test("without a complete snapshot the advisor's repairs and updates rows open the list pages; without any snapshot "
-  + "every row keeps its link into Home Assistant", async () => {
+  + "a row with a list keeps only its expander, the others their link into Home Assistant", async () => {
   await loadP7(null);
   await withPageDom(async () => {
     const snapshot = completeSnapshot();
@@ -84,9 +85,11 @@ test("without a complete snapshot the advisor's repairs and updates rows open th
 
     page = render(overviewCtx(null));
     assert.equal(byTag(page, "a").filter((link) => link.href.startsWith("/haghs/")).length, 0);
-    assert.deepEqual(linksTo(page, "/config/repairs").map((link) => link.dataset.focusKey), ["row-repairs"]);
+    // b4 D2: repairs and the device notes have their lists from the sensor, so no HA link on the row; updates have
+    // no list without a snapshot and keep theirs.
+    assert.deepEqual(linksTo(page, "/config/repairs").map((link) => link.dataset.focusKey), []);
+    assert.deepEqual(linksTo(page, "/config/updates").map((link) => link.dataset.focusKey), ["row-updates"]);
     const notes = byTag(page, "a").filter((link) => link.dataset.focusKey?.startsWith("note-"));
-    // HA's device list for two dead devices, the device page for the one empty device (view-model deviceLink).
-    assert.deepEqual(notes.map((link) => link.href), ["/config/devices/dashboard", "/config/devices/device/b"]);
+    assert.deepEqual(notes.map((link) => link.href), []);
   });
 });

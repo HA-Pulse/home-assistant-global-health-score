@@ -39,28 +39,24 @@ test("help: the rows in Python's order with text, points, way to fix and gain", 
   assert.equal(cpu.points, "−2.5 hardware points");
   assert.equal(cpu.volatile, true);
   assert.deepEqual(cpu.fix, { href: "/config/hardware", label: "Settings › System › Hardware" });
-  assert.deepEqual(model.together, { from: 81, to: 100, chip: "+19", zero: false, blocked: null });
-  assert.deepEqual(model.held, []);
+  // b4: no "together" box and no "already earned" rows (the reachable score sits in the score card).
+  assert.deepEqual(Object.keys(model), ["state", "rows"]);
 });
 
-test("help: one row has no 'together' line; the bonus is held already", () => {
+test("help: one row; the bonus is no row (b4: no 'together' box, no 'already earned' section)", () => {
   const model = helpModel(cap99, EN);
   assert.equal(model.state, "rows");
   assert.equal(model.rows.length, 1);
   assert.equal(model.rows[0].text, "1 zombie entity");
   assert.equal(model.rows[0].group, null); // a group of one is no "biggest group"
-  assert.equal(model.together, null);
-  assert.deepEqual(model.held, [{
-    source: "config_bonus", tag: "// config bonus", text: "Config audit bonus earned",
-    points: "+10 application points", chip: "earned",
-  }]);
+  assert.deepEqual(Object.keys(model), ["state", "rows"]);
 });
 
 test("help: no snapshot, an incomplete one, and one without deductions", () => {
   assert.deepEqual(helpModel(null, EN), { state: "none" });
   assert.deepEqual(helpModel(incomplete, EN), { state: "incomplete" });
   const clean = { ...sample, gains: { rows: [], together: null, held: [] } };
-  assert.deepEqual(helpModel(clean, EN), { state: "empty", held: [] });
+  assert.deepEqual(helpModel(clean, EN), { state: "empty" });
 });
 
 test("help: +0 rows say why, the cap at 99 names what holds it", () => {
@@ -75,8 +71,7 @@ test("help: +0 rows say why, the cap at 99 names what holds it", () => {
   assert.equal(model.rows[0].blocked,
     "+0 while zombies, repairs or overdue watched entities hold the cap at 99 · held by Zombies, Repairs");
   assert.equal(model.rows[1].blocked, "+0: less than one point after rounding");
-  assert.equal(model.together.zero, true);
-  assert.match(model.together.blocked, /held by Zombies$/);
+  assert.equal("together" in model, false); // b4: the "together" box and its reason are gone
   assert.equal(blockedText(EN, { gain: 2, blocked_by: "cap_99" }), null);
   assert.equal(gainText(0), "+0");
   assert.equal(fixLabel(EN, "/config/somewhere"), "Open in Home Assistant");

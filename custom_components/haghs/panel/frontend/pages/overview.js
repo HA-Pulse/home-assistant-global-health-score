@@ -5,9 +5,12 @@
 // there is one. Q4: the rows and notes with a list behind them (failed integration entries, repairs, updates, stale
 // and the informational notes) open it in place; the advisor card ends with the database and
 // recorder values. Q4c: the repairs and updates rows and the notes on dead devices and devices without entities lead to
-// their list pages (/haghs/repairs, /haghs/updates, /haghs/devices), drawn from the snapshot.
+// their list pages (/haghs/repairs, /haghs/updates, /haghs/devices), drawn from the snapshot. b4 (U1, D2): the score
+// card adds "reachable: N"; "What helps most" becomes "Best next step" (the row with the largest gain and one button,
+// the other rows folded); every advisor row with a list behind it pairs its list page (where there is one) with the
+// expander and never links into Home Assistant itself (the folded "Best next step" rows keep their own links).
 import { el, icon, svgEl } from "../dom.js";
-import { coverageModel, helpModel } from "../displays.js";
+import { coverageModel, helpModel, reachableScore } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
 
@@ -27,8 +30,10 @@ const SOURCE_ICON = { updates: "refresh", core_lag: "refresh", repairs: "wrench"
 const HELP_ICON = { ...SOURCE_ICON, zombies: "zombie" };
 const BAND_COLOR = { healthy: "var(--hg-accent)", attention: "var(--hg-warn)", critical: "var(--hg-crit)" };
 const KIND_ICON = { tip: "bulb", info: "info" };
-// Q4c: the list page behind a row or note, and the label of its link in "What helps most".
-const LIST_PAGES = { repairs: "repairs", updates: "updates", dead_devices: "devices", empty_devices: "devices" };
+// Q4c: the list page behind a row or note, and the label of its link in "What helps most" (b4 D2: zombies too).
+const LIST_PAGES = {
+  zombies: "zombies", repairs: "repairs", updates: "updates", dead_devices: "devices", empty_devices: "devices",
+};
 const LIST_LABELS = { repairs: "panel_help_open_repairs", updates: "panel_help_open_updates" };
 
 // The URL of the list page behind a row or note; null without one or without a snapshot (the list pages draw from
@@ -55,6 +60,7 @@ export function pageState(ctx) {
     state.expanded.clear();
     state.listsOpen.clear();
     state.sensorTextOpen = false;
+    state.helpMoreOpen = false;
   }
   return state;
 }
@@ -132,14 +138,23 @@ export function render(ctx) {
     const help = helpFor(ctx);
     const own = help.state === "rows" || help.state === "empty";
     const lists = listContext(ctx, state);
-    page.append(el("style", null, DISPLAY_STYLES), scoreCard(ctx, model));
-    if (own) page.append(helpCard(ctx, help, model.band, lists), coverageCard(ctx));
+    page.append(el("style", null, DISPLAY_STYLES));
+    if (own) {
+      // b4 U1: score and best next step side by side on a desktop (displays-styles.js), stacked on a phone; the
+      // order stays score, best next step, coverage, advisor for phones and screen readers.
+      const top = el("div", "overview-top");
+      top.append(scoreCard(ctx, model, own), helpCard(ctx, help, model.band, lists));
+      page.append(top, coverageCard(ctx));
+    } else {
+      page.append(scoreCard(ctx, model, own));
+    }
     page.append(advisorCard(ctx, model, state, own, lists));
   }
   return page;
 }
 
-function scoreCard(ctx, model) {
+// `helped`: with a complete snapshot the gauge adds "reachable: N" (b4 U1) when N is above the score.
+function scoreCard(ctx, model, helped = false) {
   const card = el("section", "card");
   card.style.setProperty("--band", BAND_COLOR[model.band] ?? "var(--hg-crit)");
   // The status word in the colour of the gauge arc while the score needs attention (SPEC r3, Deniz 2026-12-10).
@@ -171,6 +186,8 @@ function scoreCard(ctx, model) {
   wrap.append(svg, readout);
   const gauge = el("div", "gauge");
   gauge.append(wrap);
+  const reachable = helped ? reachableScore(ctx.snapshot, model.score) : null;
+  if (reachable !== null) gauge.append(el("div", "reach", ctx.t("panel_score_reachable", { score: reachable })));
   card.append(gauge);
 
   const split = el("div", "split");
@@ -253,12 +270,13 @@ function listNode(ctx, source, lists) {
 }
 
 // The clickable part of an advisor row: a skipped Core version (C-2) opens the Core update entity's dialog, where the
-// skip shows and can be cleared; Q4c: repairs, updates and the device notes open their list page, which links on into
-// Home Assistant; anything else follows its own link (or is plain text).
-function advisorRowNode(ctx, row, className, note) {
+// skip shows and can be cleared; Q4c: zombies (b4), repairs, updates and the device notes open their list page, which
+// links on into Home Assistant. b4 D2: an advisor row with a list behind it (`listed`) never links into Home Assistant
+// (the items of its list do); anything else follows its own link (or is plain text).
+function advisorRowNode(ctx, row, className, note, listed = false) {
   const entityId = row.moreInfo ? skippedCoreEntity(ctx.snapshot) : null;
   const listHref = entityId ? null : listPageHref(ctx, row.source);
-  const href = listHref ?? row.href;
+  const href = listHref ?? (listed ? null : row.href);
   let node;
   if (entityId) node = ctx.moreInfo(className, entityId, undefined, row.href);
   else if (listHref) node = pageLink(ctx, className, listHref);
@@ -269,7 +287,8 @@ function advisorRowNode(ctx, row, className, note) {
 
 function advisorRow(ctx, row, kind, note = false, lists = null) {
   const className = note ? "row note" : "row";
-  const node = advisorRowNode(ctx, row, className, note);
+  const details = listNode(ctx, row.source, lists);
+  const node = advisorRowNode(ctx, row, className, note, details !== null);
   const badge = el("span", `ic ${kind}`);
   badge.append(icon(KIND_ICON[kind] ?? SOURCE_ICON[row.source] ?? "alert"));
   const text = el("span", "txt");
@@ -280,7 +299,6 @@ function advisorRow(ctx, row, kind, note = false, lists = null) {
   if (!note) node.append(el("span", row.bonus ? "chip bonus" : "chip", row.chip));
   const item = el("li");
   item.append(node);
-  const details = listNode(ctx, row.source, lists);
   if (details) item.append(details);
   return item;
 }
@@ -344,8 +362,10 @@ function sensorTextDetails(ctx, model, state) {
   return details;
 }
 
-// --- What helps most (SPEC item 1) -------------------------------------------------------------------------------
+// --- Best next step (SPEC item 1, b4 U1) -------------------------------------------------------------------------
 
+// The row with the largest gain (Python sends them ordered by gain) with its button; the other rows folded under
+// "N more improvements"; the note on how the gains are computed.
 function helpCard(ctx, help, scoreBand, lists = null) {
   const card = el("section", "card");
   const head = el("div", "card-head");
@@ -353,48 +373,54 @@ function helpCard(ctx, help, scoreBand, lists = null) {
   card.append(head);
   if (help.state === "empty") {
     card.append(el("div", "clear", ctx.t("panel_help_empty")));
-  } else {
-    const hooks = rowHooks(ctx.redraw);
-    const kind = rowKind({ points: -1 }, scoreBand);
-    const list = el("ul", "rows");
-    for (const row of help.rows) list.append(helpRow(ctx, row, kind, hooks, lists));
-    card.append(list);
-    if (help.together) {
-      const total = el("div", "total");
-      total.append(el("span", null, ctx.t("panel_help_together")));
-      const value = el("span", "v", `${help.together.from ?? "–"} → ${help.together.to}`);
-      value.append(el("b", null, help.together.chip));
-      total.append(value);
-      card.append(total);
-      if (help.together.blocked) card.append(el("div", "note", help.together.blocked));
-    }
+    return card;
   }
-  if (help.held.length) {
-    card.append(el("div", "section-label", ctx.t("panel_cap_held")));
-    const list = el("ul", "rows");
-    for (const row of help.held) {
-      const node = el("div", "row help");
-      const badge = el("span", "ic tip");
-      badge.append(icon("bulb"));
-      const text = el("span", "txt");
-      text.append(el("span", "tag", row.tag), document.createTextNode(row.text), el("small", null, row.points));
-      node.append(badge, text, el("span", "chip", row.chip));
-      const item = el("li");
-      item.append(node);
-      list.append(item);
-    }
-    card.append(list);
-  }
-  if (help.state === "rows") {
-    card.append(infoNote(ctx.t("panel_help_note_short"), ctx.t("panel_help_note"), ctx.t("panel_info_more"),
-      { key: "help" }));
-  }
+  const hooks = rowHooks(ctx.redraw);
+  const kind = rowKind({ points: -1 }, scoreBand);
+  const [best, ...rest] = help.rows;
+  const list = el("ul", "rows");
+  list.append(helpRow(ctx, best, kind, hooks, lists, true));
+  card.append(list);
+  if (rest.length) card.append(moreHelp(ctx, rest, kind, hooks, lists));
+  card.append(infoNote(ctx.t("panel_help_note_short"), ctx.t("panel_help_note"), ctx.t("panel_info_more"),
+    { key: "help" }));
   return card;
 }
 
+// The other rows, as before, folded until opened (kept open across redraws).
+function moreHelp(ctx, rows, kind, hooks, lists) {
+  const state = ctx.state;
+  const details = el("details", "more-help");
+  details.open = state.helpMoreOpen === true;
+  details.addEventListener("toggle", () => {
+    state.helpMoreOpen = details.open;
+  });
+  const key = rows.length === 1 ? "panel_help_more_one" : "panel_help_more_other";
+  const summary = el("summary", null, ctx.t(key, { count: rows.length }));
+  summary.dataset.focusKey = "help-more";
+  details.append(summary);
+  const list = el("ul", "rows");
+  for (const row of rows) list.append(helpRow(ctx, row, kind, hooks, lists));
+  details.append(list);
+  return details;
+}
+
+// The button of the best next step: its panel list (repairs, updates, zombies), else its place in Home Assistant;
+// null when it has neither.
+function stepLink(ctx, row) {
+  const listHref = Object.hasOwn(LIST_LABELS, row.source) ? listPageHref(ctx, row.source) : null;
+  let link = null;
+  if (listHref) link = pageLink(ctx, "btn small", listHref, ctx.t(LIST_LABELS[row.source]));
+  else if (row.fix?.page) link = ctx.link("btn small", ctx.href(row.fix.page), row.fix.label);
+  else if (row.fix?.href) link = ctx.link("btn small", row.fix.href, row.fix.label);
+  if (link) link.dataset.focusKey = `help-step-${row.source}`;
+  return link;
+}
+
 // One row: badge, tag, text; below it the points on its pillar, "changes with load", P7's buttons, the way to fix,
-// the biggest zombie group and why it gains nothing; the gain chip on the right.
-function helpRow(ctx, row, kind, hooks, lists = null) {
+// the biggest zombie group and why it gains nothing; the gain chip on the right. `best`: the best next step, whose
+// one button (stepLink) takes the place of the links to its list and to Home Assistant.
+function helpRow(ctx, row, kind, hooks, lists = null, best = false) {
   const node = el("div", "row help");
   node.dataset.source = row.source;
   const badge = el("span", `ic ${kind}`);
@@ -405,13 +431,14 @@ function helpRow(ctx, row, kind, hooks, lists = null) {
   if (row.volatile) parts.push(document.createTextNode(ctx.t("panel_help_volatile")));
   parts.push(...actionNodes(ctx, row, hooks));
   // Q4c: "Open the repairs list" / "Open the updates list", like "Open the zombie list", before HA's own page.
-  const listHref = Object.hasOwn(LIST_LABELS, row.source) ? listPageHref(ctx, row.source) : null;
+  const listHref = !best && Object.hasOwn(LIST_LABELS, row.source) ? listPageHref(ctx, row.source) : null;
   if (listHref) {
     const link = pageLink(ctx, null, listHref, ctx.t(LIST_LABELS[row.source]));
     link.dataset.focusKey = `help-list-${row.source}`;
     parts.push(link);
   }
-  const href = row.fix?.page ? ctx.href(row.fix.page) : row.fix?.href;
+  const fixHref = row.fix?.page ? ctx.href(row.fix.page) : row.fix?.href;
+  const href = best ? null : fixHref;
   if (href) {
     const link = ctx.link(null, href, row.fix.label);
     link.dataset.focusKey = `help-${row.source}`;
@@ -425,6 +452,12 @@ function helpRow(ctx, row, kind, hooks, lists = null) {
     small.append(part);
   });
   text.append(small);
+  const step = best ? stepLink(ctx, row) : null;
+  if (step) {
+    const box = el("span", "step");
+    box.append(step);
+    text.append(box);
+  }
   node.append(badge, text, el("span", row.zero ? "gain zero" : "gain", row.chip));
   const item = el("li");
   item.append(node);

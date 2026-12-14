@@ -53,13 +53,13 @@ function declaration(css, selector) {
 
 // --- Texts ---------------------------------------------------------------------------------------------------------
 
-test("What helps most: the bonus is 'already earned' with an 'earned' chip (en, de)", () => {
-  assert.equal(EN.panel_cap_held, "// already earned");
-  assert.equal(EN.panel_help_kept, "earned");
-  assert.equal(GERMAN.panel_cap_held, "// bereits erreicht");
-  assert.equal(GERMAN.panel_help_kept, "erreicht");
+test("b4: the 'already earned' section and its texts are gone (en, de); a bonus alone leaves nothing to gain", () => {
+  for (const key of ["panel_cap_held", "panel_help_kept"]) {
+    assert.equal(key in EN, false, key);
+    assert.equal(key in GERMAN, false, key);
+  }
   const snapshot = { complete: true, gains: { rows: [], held: [{ source: "config_bonus", pillar: "application", points: 10 }] } };
-  assert.deepEqual(helpModel(snapshot, EN).held.map((row) => row.chip), ["earned"]);
+  assert.deepEqual(helpModel(snapshot, EN), { state: "empty" });
 });
 
 test("the sensor's text is titled 'Recommendations' (en) and 'Empfehlungen' (de)", () => {
