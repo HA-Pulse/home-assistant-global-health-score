@@ -9,13 +9,14 @@
 // queued on an earlier visit of the entry reads the saved values itself instead of failing with this visit's re-read;
 // R2, its error or refusal shows at the fields of this visit; R4, the list is read again with growing waits for up to
 // ten minutes while an entry sets up; R5, a waiting read stops once Settings is left and the list is read when it is
-// drawn again.
+// drawn again. Round 3: an earlier visit's answer that fails on the page, and a refusal of one key of a two-key item,
+// show at the fields of this visit; an earlier visit's error never lands on a field holding a text typed now.
 // (shared stand-ins in settings-support.mjs).
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import {
-  OTHERS_AGAIN, OTHERS_AGAIN_MS, OTHERS_FOR_MS, change, notLoadedEntries, pageState, render,
+  OTHERS_AGAIN, OTHERS_AGAIN_MS, OTHERS_FOR_MS, PAIR, change, notLoadedEntries, pageState, render,
 } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { SnapshotSource } from "../../custom_components/haghs/panel/frontend/ws.js";
 import { manualTimers } from "./panel-q2-fixtures.mjs";
@@ -468,4 +469,82 @@ test("R5: a waiting read of the list stops once Settings is left; the next drawi
   await tick();
   assert.equal(fake.reads("config_entries/get"), 2);
   assert.deepEqual(notLoadedEntries(pageState(ctx).others, "home"), [{ entry_id: "b", title: "B" }]);
+});
+
+// --- Round 3 of #314 ----------------------------------------------------------------------------------------------
+
+// Entry "home", a save of it waiting, then "other" and back to "home": the state of the second visit.
+async function secondVisit(fake, overrides = {}, edit = (state) => change(state, "ignore_labels", "x", "add")) {
+  fake.hold = true;
+  const home = context(fake, overrides);
+  render(home);
+  await tick();
+  const state = pageState(home);
+  edit(state);
+  await tick();
+  render({ ...home, entry: { entry_id: "other", title: "Other" } });
+  await tick();
+  render(home);
+  await tick();
+  return { home, state };
+}
+
+test("Round 3: an earlier visit's answer that fails on the page shows the page error at its field", async () => {
+  const fake = server();
+  let fail = false;
+  const redraw = mock.fn(() => {
+    if (!fail) return;
+    fail = false;
+    throw new Error("drawing failed");
+  });
+  const logged = mock.method(console, "error", mock.fn());
+  try {
+    const { state } = await secondVisit(fake, { redraw });
+    fail = true; // drawing after the answer fails once
+    fake.release();
+    await tick();
+    assert.deepEqual(state.status.ignore_labels, { kind: "error", code: "page", message: undefined });
+    assert.equal(logged.mock.callCount(), 1);
+  } finally {
+    logged.mock.restore();
+  }
+});
+
+test("Round 3: a refusal of one key of an earlier visit's pair marks the other key 'blocked'", async () => {
+  const fake = server();
+  const { state } = await secondVisit(fake, {}, (first) => {
+    change(first, PAIR[0], "away", "add");
+    change(first, PAIR[1], "input_boolean.away"); // the pair is complete: one item with both keys
+  });
+  fake.release({
+    format: "haghs-options/1", ok: false, values: { ...fake.stored },
+    errors: { [PAIR[1]]: "entity_not_found" },
+  });
+  await tick();
+  assert.deepEqual(state.status[PAIR[1]], { kind: "error", code: "entity_not_found", server: true });
+  assert.deepEqual(state.status[PAIR[0]], { kind: "error", code: "blocked", field: PAIR[1], server: true });
+});
+
+test("Round 3: an earlier visit's failed save leaves a field with a text typed now without an error", async () => {
+  const fake = server();
+  const { state } = await secondVisit(fake, {}, (first) => change(first, "update_interval", 90));
+  state.drafts.update_interval = "120"; // typed in this visit, not sent yet
+  fake.release({ code: "busy", message: "Another action for this entry is still running." });
+  await tick();
+  assert.equal(state.status.update_interval, undefined);
+  assert.equal(state.drafts.update_interval, "120");
+  // A refusal of that field, or "blocked" for it, does not land there either.
+  const refused = server();
+  const second = await secondVisit(refused, {}, (first) => {
+    change(first, PAIR[0], "away", "add");
+    change(first, PAIR[1], "input_boolean.away");
+  });
+  second.state.drafts[PAIR[1]] = "input_boolean.typed";
+  refused.release({
+    format: "haghs-options/1", ok: false, values: { ...refused.stored },
+    errors: { [PAIR[1]]: "entity_not_found" },
+  });
+  await tick();
+  assert.equal(second.state.status[PAIR[1]], undefined);
+  assert.deepEqual(second.state.status[PAIR[0]], { kind: "error", code: "blocked", field: PAIR[1], server: true });
 });

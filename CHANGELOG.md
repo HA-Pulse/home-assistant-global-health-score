@@ -21,7 +21,7 @@ to ten minutes, so an entry that is retrying or hanging in its setup still
 shows there; each entry keeps one save queue, so an entry you leave and pick
 again while a save runs sends its next change after that save, built on what
 it saved, and a change from before that was not saved shows its error at its
-field; options texts that failed to load are tried again the next time the
+field (unless you have typed new text there); options texts that failed to load are tried again the next time the
 page is drawn. Dialogs: a row button stays off while its dialog is open, also
 when the page draws the row anew (no second run); with more than one ignore
 label the Ignore dialog says "the chosen ignore label" instead of naming the

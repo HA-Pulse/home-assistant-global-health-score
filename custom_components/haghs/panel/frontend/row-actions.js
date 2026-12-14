@@ -203,10 +203,11 @@ export async function runAction(ctx, action, params, { doc = globalThis.document
   return ran ? result : null;
 }
 
-// The actions running now, by HAGHS entry, action and entity, with every button drawn for that key during the run:
-// the page draws its rows anew on every new result while a dialog stays open (one drawing may even show the same
-// button twice), and no new button may start a second run; the end enables them all. The entry is part of the key: a
-// run for one entry leaves the same entity's button in another entry's view alone.
+// The actions running now, by HAGHS entry, action, entity and label (an Undo removes one label of an entity), with
+// every button drawn for that key during the run: the page draws its rows anew on every new result while a dialog
+// stays open (one drawing may even show the same button twice), and no new button may start a second run; the end
+// enables them all. Entry and label are part of the key: a run for one entry, or for one label, leaves the same
+// entity's button of another entry, or for another label, alone.
 const running = new Map();
 
 function button(ctx, label, action, params, doc) {
@@ -215,7 +216,7 @@ function button(ctx, label, action, params, doc) {
   item.className = "btn small";
   item.textContent = label;
   item.dataset.focusKey = `${action}-${params.entity_id}`;
-  const key = `${ctx?.entry?.entry_id ?? ""}\n${action}-${params.entity_id}`;
+  const key = [ctx?.entry?.entry_id ?? "", action, params.entity_id, params.label_id ?? ""].join("\n");
   if (running.has(key)) {
     item.disabled = true;
     running.get(key).add(item);

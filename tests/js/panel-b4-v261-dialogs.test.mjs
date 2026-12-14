@@ -4,14 +4,15 @@
 // dialog during "Working…" (a second Escape without a click comes without a cancelable `cancel`), it opens again and
 // `done` stays open; the same for the bulk dialog. Review of #314, F3: a run for one HAGHS entry leaves the same
 // action's button for the same entity in another entry's view enabled. Round 2, R3: every button drawn for a running
-// action is enabled at its end, also when one drawing shows the same button twice.
+// action is enabled at its end, also when one drawing shows the same button twice. Round 3: an Undo of one label
+// leaves the Undo of another label of the same entity enabled.
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { openBulkDialog } from "../../custom_components/haghs/panel/frontend/bulk-dialog.js";
 import { openDialog } from "../../custom_components/haghs/panel/frontend/dialogs.js";
 import {
-  COMMANDS, dialogContent, zombieActions,
+  COMMANDS, dialogContent, exclusionActions, zombieActions,
 } from "../../custom_components/haghs/panel/frontend/row-actions.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
@@ -151,4 +152,28 @@ test("R3: every button drawn for a running action is enabled at its end, also tw
   await button(doc.body, "Cancel").click();
   await settle();
   assert.deepEqual([first.disabled, one.disabled, two.disabled], [false, false, false]);
+});
+
+test("Round 3: an Undo of one label leaves the Undo of another label of the same entity enabled", async () => {
+  const doc = fakeDocument();
+  const call = mock.fn(async () => ({
+    ok: false, code: "confirm_required", preview: preview("unignore", { label: HAGHS_IGNORE, labels: [HAGHS_IGNORE] }),
+  }));
+  const ctx = {
+    hass: { themes: { darkMode: false } }, snapshot: { actions_enabled: { unignore: true } }, t, call,
+    entry: { entry_id: "home" },
+  };
+  const row = (labelId) => ({ entity_id: ITEM.entity_id, undo: { kind: "remove_label", label_id: labelId } });
+  const [ignore] = exclusionActions(row("haghs_ignore"), ctx, { doc });
+  void ignore.click();
+  await settle();
+  assert.equal(byTag(doc.body, "dialog").length, 1);
+  const [away] = exclusionActions(row("away"), ctx, { doc }); // the same entity excluded by a second label
+  assert.equal(away.disabled, false, "another label's Undo is another action");
+  const [redrawn] = exclusionActions(row("haghs_ignore"), ctx, { doc });
+  assert.equal(redrawn.disabled, true, "the running Undo drawn anew stays disabled");
+  await button(doc.body, "Cancel").click();
+  await settle();
+  assert.deepEqual([ignore.disabled, redrawn.disabled, away.disabled], [false, false, false]);
+  assert.equal(call.mock.callCount(), 1);
 });

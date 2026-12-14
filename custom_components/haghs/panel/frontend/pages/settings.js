@@ -369,13 +369,15 @@ export function refresh(state, gen = state.gen) {
 // the save ran): the saved values may have changed, so a read sent before it is dropped and the next send reads
 // first. A change that was not saved says so at its fields in this visit (or above them for a field the form does
 // not show), as settle does, so the user never takes it as saved; a field this visit is saving again keeps "saving"
-// and gets the answer of its own change.
+// and gets the answer of its own change, and a field holding a text typed in this visit and not sent yet keeps that
+// text without an error (the old change's error is not about it).
 function earlierVisit(state, item, result, error) {
   state.seq += 1;
   state.stale = true;
   if (error || !result?.ok) {
     const busy = new Set(state.items.flatMap((other) => other.keys));
-    const keys = item.keys.filter((key) => !busy.has(key));
+    const free = (key) => !busy.has(key) && !Object.hasOwn(state.drafts, key);
+    const keys = item.keys.filter(free);
     if (error) {
       for (const key of keys) {
         state.status[key] = { kind: "error", code: error.code, message: error.message };
@@ -388,7 +390,7 @@ function earlierVisit(state, item, result, error) {
         if (!names.has(key)) state.baseError = code;
         else {
           refused.push(key);
-          if (!busy.has(key)) state.status[key] = { kind: "error", code, server: true };
+          if (free(key)) state.status[key] = { kind: "error", code, server: true };
         }
       }
       for (const key of keys) {
