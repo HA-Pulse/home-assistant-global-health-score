@@ -126,7 +126,7 @@ test("the toolbar: a search box with the magnifier, the filter or View pill, Sel
     await bulkReady();
     // Review of #322 (round 2): the placeholder stays the owner design's; screen readers hear all the search covers.
     for (const [render, spoken] of [
-      [() => renderZombies(pageCtx(snapshotOf("snapshot-sample"), {})), "Search name, device or entity ID"],
+      [() => renderZombies(pageCtx(snapshotOf("snapshot-sample"), {})), "Search name, device, entity ID or integration"],
       [() => renderExcluded(pageCtx(excludedSnapshot(), {})), "Search name, device, entity ID or integration"],
     ]) {
       const page = await withDom(render);

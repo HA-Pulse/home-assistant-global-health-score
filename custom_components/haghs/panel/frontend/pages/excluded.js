@@ -75,6 +75,9 @@ export function render(ctx) {
   page.append(el("style", null, DISPLAY_STYLES),
     pageHead(ctx.t("panel_tab_excluded"), [total, ctx.t("panel_excluded_sub")].filter(Boolean).join(" · ")));
   if (model.empty) {
+    // No toolbar without exclusions (the last one undone while the filter list was open): the list is closed and its
+    // listener on the document goes, as when the page is left.
+    leave(state);
     const card = el("section", "card");
     card.append(el("div", "clear", ctx.t("panel_excluded_empty")));
     page.append(card);
@@ -143,7 +146,7 @@ function filterMenu(ctx, model, state, raise = () => {}) {
   const seg = el("div", "seg filter-list");
   seg.id = FILTER_LIST_ID;
   seg.setAttribute("role", "group");
-  seg.setAttribute("aria-label", ctx.t("panel_filter_all_reasons"));
+  seg.setAttribute("aria-label", ctx.t("panel_filter_by_reason")); // the group's own name, not one of its choices
   const show = (open) => {
     state.filterOpen = open;
     seg.hidden = !open;
@@ -203,7 +206,7 @@ function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
       const list = el("ul", "rows");
       for (const row of group.rows) list.append(rowNode(ctx, row, hooks, hookCtx, bulk, keys));
       card.append(list);
-      nodes.push(el("h3", "xgroup", group.origin), card);
+      nodes.push(el("h2", "xgroup", group.origin), card); // under the page's h1, like the other lists' headings
     }
   }
   if (model.more > 0) {

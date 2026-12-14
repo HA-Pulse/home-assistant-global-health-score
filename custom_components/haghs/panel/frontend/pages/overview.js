@@ -535,7 +535,8 @@ function coverageCard(ctx, lists = null) {
     // ("412.3 MB · 10 days · filter on · audit 5/10", one line), the whole sentence as its tooltip; a tile not
     // measured keeps its own line.
     const facts = isDb(tile) && tile.dot === "ok" && short;
-    box.title = facts ? `${tile.label}: ${recorder}` : `${tile.label}: ${tile.detail}`;
+    // The tooltip keeps where the size comes from ("size sensor", "found automatically") before the whole sentence.
+    box.title = facts ? `${tile.label}: ${[tile.detail, recorder].filter(Boolean).join(" · ")}` : `${tile.label}: ${tile.detail}`;
     box.append(el("span", `d ${tile.dot}`), el("span", "lb", tile.label),
       el("em", facts ? "db-facts" : null, facts ? short : tile.detail));
     if (isDb(tile)) {

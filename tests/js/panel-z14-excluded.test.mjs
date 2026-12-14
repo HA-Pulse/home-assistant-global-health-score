@@ -91,8 +91,9 @@ test("rows of one reason under one heading outside their card; each row name and
     const headings = byClass(page, "xgroup");
     // The heading names where it was set, without a count (owner design), and is no part of a card.
     assert.deepEqual(headings.map((node) => [node.tagName, node.textContent]), [
-      ["H3", "label Ignore on the entity · in Home Assistant"],
-      ["H3", "label Ignore on the area"],
+      // Review of #322 (round 3): h2 under the page's h1, like the other lists' headings.
+      ["H2", "label Ignore on the entity · in Home Assistant"],
+      ["H2", "label Ignore on the area"],
     ]);
     const list = byClass(page, "xlist")[0];
     assert.deepEqual(list.children.map((node) => node.className), ["xgroup", "card xcard", "xgroup", "card xcard"]);

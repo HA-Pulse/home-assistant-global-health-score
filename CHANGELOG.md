@@ -19,7 +19,7 @@ Every change per release, newest first. A short summary per release with upgrade
   above their cards in small capitals. On Zombies, Excluded and History the search,
   filters, View and Select stand in their own framed area above the list cards: the
   search across the full width with a magnifier ("Search name or device"; screen readers
-  hear all it covers: "Search name, device or entity ID", on Excluded "… or integration"), below it the
+  hear all it covers: "Search name, device, entity ID or integration"), below it the
   filter or View pill on the left and Select with a checkbox icon on the right. Rows
   have at most two lines and one main action; the entity ID moved from the row into
   the ⋯ menu as "Copy entity ID" on Zombies, on every Updates row and on every
@@ -37,8 +37,9 @@ Every change per release, newest first. A short summary per release with upgrade
 - **Excluded:** titled "Excluded" with the total and "Not counted in the score · grouped
   by reason" ("11 entries · …"); the filters sit in the pill "All reasons", which opens
   them with their counts (a click anywhere else closes them; closed again for another
-  HAGHS entry). Where
-  an exclusion was set is a heading above one card per reason instead of a line on
+  HAGHS entry or when the last exclusion is undone; screen readers hear the list as
+  "Filter by reason"). Where
+  an exclusion was set is a second-level heading above one card per reason instead of a line on
   every row. Rows show name and device; Undo (an arrow back) and Enable (an eye) are icon
   buttons (44 px, named with the entity ID for screen readers, for example "Undo:
   sensor.x", as is a link in their place); the ⋯ menu holds "Copy entity ID", also on a
@@ -49,7 +50,8 @@ Every change per release, newest first. A short summary per release with upgrade
   Coverage under the heading "What HAGHS measures" above its card, each tile a status
   dot, its name and one line, the database tile first and across the row with the
   database facts in short ("412.3 MB · 10 days · filter on · audit 5/10", one line, the
-  whole sentence as tooltip; "size not measured" and "recorder not found" stay; the size
+  size's source ("size sensor", "found automatically") and the whole sentence as tooltip;
+  "size not measured" and "recorder not found" stay; the size
   written as in the panel's language, "412,3 MB" in German); the tile opens the scoring
   docs in a new tab (screen readers hear "opens in a new tab").
 - **Light and dark:** the list cards are the card colour with a divider border; the

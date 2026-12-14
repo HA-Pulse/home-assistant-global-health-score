@@ -139,7 +139,8 @@ test("leaving Excluded with the filter list open: closed on return, no listener 
 
 test("search fields: the owner design's placeholder, the full set for screen readers, in every language", async () => {
   expectKeys({
-    panel_search_label: ["Search name, device or entity ID", "Name, Gerät oder Entitäts-ID suchen"],
+    // Round 3: Zombies' search matches the integration too (z14-pr322-r3).
+    panel_search_label: ["Search name, device, entity ID or integration", "Name, Gerät, Entitäts-ID oder Integration suchen"],
     panel_excluded_search_label: ["Search name, device, entity ID or integration", "Name, Gerät, Entitäts-ID oder Integration suchen"],
   });
   assert.equal(EN.panel_search, "Search name or device");

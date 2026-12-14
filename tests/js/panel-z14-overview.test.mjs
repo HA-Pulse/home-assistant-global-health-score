@@ -74,7 +74,8 @@ test("the database facts are one line at Coverage's database tile, which comes f
   assert.equal(facts[0].textContent, DB_SHORT);
   assert.equal(facts[0].textContent, recorderShort(ATTRIBUTES, EN));
   const name = database.find((node) => node.className === "lb")[0].textContent;
-  assert.equal(database.title, `${name}: ${recorderLine(ATTRIBUTES, EN)}`);
+  // Review of #322 (round 3): the size's source ("found automatically") stays, before the whole sentence.
+  assert.equal(database.title, `${name}: ${EN.panel_coverage_detail_db_auto} · ${recorderLine(ATTRIBUTES, EN)}`);
   // Only once on the page, and the old "// database and recorder" label is gone with the advisor card.
   assert.equal(page.find((node) => node.textContent === DB_SHORT && node.children.length === 0).length, 1);
   assert.equal(page.find((node) => node.textContent === DB_LINE && node.children.length === 0).length, 0);
@@ -223,6 +224,8 @@ test("the database tile's short line: the full line's parts in short, in every l
   const [database] = coverage.find((node) => node.dataset?.check === "database");
   assert.deepEqual(coverage.find((node) => node.className === "db-facts").map((node) => node.textContent),
     ["size not measured · recorder not found"]);
-  assert.ok(database.title.endsWith(`: ${recorderLine(bare, EN)}`), database.title);
+  // Round 3: the size's source first, then the whole sentence (exact).
+  const label = database.find((node) => node.className === "lb")[0].textContent;
+  assert.equal(database.title, `${label}: ${EN.panel_coverage_detail_db_auto} · ${recorderLine(bare, EN)}`);
   assert.equal(coverage.find((node) => node.className === "note db-facts").length, 0);
 });
