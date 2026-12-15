@@ -541,21 +541,25 @@ class EntryHistory:
                     exc_info=error,
                 )
             elif isinstance(stored, dict):
-                self.points = [p for p in stored.get("points") or [] if _valid_point(p)]
-                self.moves = [_clean_move(m) for m in stored.get("moves") or [] if _valid_move(m)]
-                baseline = stored.get("baseline")
-                if isinstance(baseline, list):
-                    self._baseline = deductions_of(b for b in baseline if isinstance(b, dict))
-                self._baseline_items = _valid_items(stored.get("baseline_items"))
-                measured = stored.get("baseline_measured")
-                if isinstance(measured, list) and all(isinstance(name, str) for name in measured):
-                    self._baseline_measured = frozenset(measured)
-                boot = stored.get("boot")
-                self._boot = boot if isinstance(boot, str) else None
-                options = stored.get("options")
-                self._options = options if isinstance(options, str) else None
+                self._restore(stored)
             self._prune(dt_util.utcnow())
             self._loaded = True
+
+    def _restore(self, stored: dict[str, Any]) -> None:
+        """Take over the valid parts of a stored history (invalid points, moves and fields are left out)."""
+        self.points = [p for p in stored.get("points") or [] if _valid_point(p)]
+        self.moves = [_clean_move(m) for m in stored.get("moves") or [] if _valid_move(m)]
+        baseline = stored.get("baseline")
+        if isinstance(baseline, list):
+            self._baseline = deductions_of(b for b in baseline if isinstance(b, dict))
+        self._baseline_items = _valid_items(stored.get("baseline_items"))
+        measured = stored.get("baseline_measured")
+        if isinstance(measured, list) and all(isinstance(name, str) for name in measured):
+            self._baseline_measured = frozenset(measured)
+        boot = stored.get("boot")
+        self._boot = boot if isinstance(boot, str) else None
+        options = stored.get("options")
+        self._options = options if isinstance(options, str) else None
 
     def _data(self) -> dict[str, Any]:
         return {

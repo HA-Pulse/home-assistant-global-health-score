@@ -331,7 +331,8 @@ function moveNode(row, when, ctx) {
     const members = Array.isArray(row.keys) && row.keys.length ? row.keys : [row.key];
     let open = members.some((key) => opened.has(key) === true);
     const detail = el("small", "detail", row.detail);
-    detail.id = `hg-mv-detail-${detailCount += 1}`;
+    detailCount += 1;
+    detail.id = `hg-mv-detail-${detailCount}`;
     detail.hidden = !open;
     const toggle = el("button", "more-btn", ctx.t("panel_history_details"));
     toggle.type = "button";

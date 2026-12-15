@@ -161,22 +161,35 @@ function phrases(reason, texts) {
   const said = events(reason, texts);
   if (said.length) return said;
   const source = reason.source;
-  if (NAMED.has(source)) {
-    const before = Number.isInteger(reason.count_before) ? reason.count_before : 0;
-    const after = Number.isInteger(reason.count_after) ? reason.count_after : 0;
-    const diff = after - before;
-    if (diff !== 0) {
-      const count = Math.abs(diff);
-      return [format(texts, `panel_event_${source}_${diff > 0 ? "more" : "fewer"}_${count === 1 ? "one" : "other"}`, { count })];
-    }
-    if (source === "zombies" && typeof reason.before === "number" && typeof reason.after === "number"
-      && reason.after !== reason.before) {
-      return [format(texts, `panel_event_zombies_${reason.after < reason.before ? "worse" : "better"}`)];
-    }
-  } else if (DIRECTED.has(source) && typeof reason.before === "number" && typeof reason.after === "number") {
-    return [format(texts, `panel_event_${source}_${step(reason)}`)];
+  let phrase = null;
+  if (NAMED.has(source)) phrase = countPhrase(reason, texts);
+  else if (DIRECTED.has(source) && numeric(reason)) phrase = format(texts, `panel_event_${source}_${step(reason)}`);
+  return [phrase ?? format(texts, `panel_source_${source}`)];
+}
+
+// Both points of a reason are numbers.
+function numeric(reason) {
+  return typeof reason.before === "number" && typeof reason.after === "number";
+}
+
+function countOf(value) {
+  return Number.isInteger(value) ? value : 0;
+}
+
+// A source that lists what it counts, without names: how many more or fewer; a zombie share that moved with the
+// same count says which way. Null when neither applies.
+function countPhrase(reason, texts) {
+  const source = reason.source;
+  const diff = countOf(reason.count_after) - countOf(reason.count_before);
+  if (diff !== 0) {
+    const count = Math.abs(diff);
+    const way = diff > 0 ? "more" : "fewer";
+    return format(texts, `panel_event_${source}_${way}_${count === 1 ? "one" : "other"}`, { count });
   }
-  return [format(texts, `panel_source_${source}`)];
+  if (source === "zombies" && numeric(reason) && reason.after !== reason.before) {
+    return format(texts, `panel_event_zombies_${reason.after < reason.before ? "worse" : "better"}`);
+  }
+  return null;
 }
 
 // The hardware sources averaged over the measured components (b5): a reason marked `components_changed` moved because
@@ -299,11 +312,20 @@ function changesOf(move, side) {
   return changes.sort((a, b) => a.source.localeCompare(b.source));
 }
 
+// The order sort() uses without a compare function (UTF-16 code units), written out: these lists are only compared,
+// so any fixed order works, and this one keeps the order of earlier versions.
+function byCodeUnit(a, b) {
+  const left = String(a);
+  const right = String(b);
+  if (left < right) return -1;
+  return left > right ? 1 : 0;
+}
+
 // The same changes: by item key when both sides carry keys (two entries titled "Home" are two items), else by name
 // (moves recorded before the keys were stored).
 function sameChanges(a, b) {
   const field = [...a, ...b].every((change) => change.keys) ? "keys" : "names";
-  const shape = (changes) => JSON.stringify(changes.map((change) => [change.source, [...change[field]].sort(), change.count]));
+  const shape = (changes) => JSON.stringify(changes.map((change) => [change.source, [...change[field]].sort(byCodeUnit), change.count]));
   return shape(a) === shape(b);
 }
 
@@ -454,7 +476,7 @@ function groupNames(group) {
         });
       }
     }
-    const key = [...items].sort().join("\u0001");
+    const key = [...items].sort(byCodeUnit).join("\u0001");
     if (shared !== null && key !== shared) return { names: [], count: 0 };
     shared = key;
   }
