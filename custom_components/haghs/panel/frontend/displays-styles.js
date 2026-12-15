@@ -247,7 +247,7 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 .mv .head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .mv .line { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
             color: var(--primary-text-color); }
-.mv .more-btn { flex: none; background: none; border: 0; padding: 2px 4px; margin: -2px 0; font: inherit; font-size: 11.5px;
+.mv .more-btn { flex: none; background: none; border: 0; padding: 6px 8px; margin: -6px -4px; font: inherit; font-size: 11.5px;
                 color: var(--hg-accent-fg); cursor: pointer; border-radius: 4px; }
 .mv .more-btn:hover { text-decoration: underline; }
 .mv .more-btn:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }

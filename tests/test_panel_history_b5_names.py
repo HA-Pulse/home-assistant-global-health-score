@@ -892,6 +892,37 @@ async def test_a_keep_alive_after_a_count_change_takes_the_new_list(hass: HomeAs
     assert "removed" not in reason
 
 
+async def test_a_keep_alive_takes_the_new_list_of_a_source_without_a_deduction_entry(
+    hass: HomeAssistant,
+) -> None:
+    """A source whose points round to 0 has no deduction entry, so no count on either side: the keep-alive keeps its
+    old list only while the number of items stayed. A list that grew is taken as it is, so a later move carries no
+    swap for it (the new item came before the keep-alive, not with that move)."""
+    a = {"sensor.a": "A"}
+    ab = {**a, "sensor.b": "B"}
+    found = await fresh(hass)
+    found.observe(named(0, 80, {}, {"stale": a}), SETTLED, excluded=False)
+    keep_alive = 24 * 60 + 10
+    assert found.observe(named(keep_alive, 80, {}, {"stale": ab}), SETTLED, excluded=False) is True
+    assert found.moves == []
+    assert found.observe(
+        named(keep_alive + 5, 78, {"disk": (-2.0, None)}, {"stale": ab}), SETTLED, excluded=False
+    )
+    assert [r["source"] for r in found.moves[-1]["reasons"]] == ["disk"]
+    assert "swaps" not in found.moves[-1]
+    # The same number of other items is still a swap that comes along with the next move.
+    found = await fresh(hass)
+    found.observe(named(0, 80, {}, {"stale": a}), SETTLED, excluded=False)
+    assert found.observe(named(keep_alive, 80, {}, {"stale": {"sensor.b": "B"}}), SETTLED, excluded=False)
+    assert found.observe(
+        named(keep_alive + 5, 78, {"disk": (-2.0, None)}, {"stale": {"sensor.b": "B"}}),
+        SETTLED,
+        excluded=False,
+    )
+    (swap,) = found.moves[-1]["swaps"]
+    assert (swap["source"], swap["added"], swap["removed"]) == ("stale", ["B"], ["A"])
+
+
 def test_the_export_keeps_a_reason_that_is_no_swap() -> None:
     """Only a names-only reason is left out of the export; a partial reason keeps its picked fields as before."""
     from custom_components.haghs.panel import export

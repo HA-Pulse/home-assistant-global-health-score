@@ -168,7 +168,20 @@ test("a swap of names with the same count (its own field) says both in one line"
     [reason("cpu", i % 2 ? -5 : 0, i % 2 ? 0 : -5)]), i === 2 ? [swap] : undefined);
   const runRows = rows([0, 1, 2, 3, 4, 5].map(cpu).reverse());
   assert.equal(runRows.length, 1);
-  assert.equal(runRows[0].title, "CPU fluctuating, 6× in 10 min");
+  // It is not lost there either: it rides along at the end of the fluctuation's line and stands under its details.
+  assert.equal(runRows[0].title,
+    "CPU fluctuating, 6× in 10 min · New zombie: Hall light · No longer a zombie: Kitchen light");
+  assert.equal(runRows[0].detail,
+    "between 10:00 and 10:10 · New zombie: Hall light · No longer a zombie: Kitchen light");
+  // Two moves of one fluctuation carrying the same swap words say them once in the line.
+  const twice = rows([0, 1, 2, 3, 4, 5].map((i) => (i === 4 ? swapped(cpu(i), [swap]) : cpu(i))).reverse());
+  assert.equal(twice[0].title,
+    "CPU fluctuating, 6× in 10 min · New zombie: Hall light · No longer a zombie: Kitchen light");
+  // A short outage keeps it too: at the end of its line, and under its details with the move that carries it.
+  const brief = rows([swapped(back(at("10:04")), [swap]), failed(at("10:00"))]);
+  assert.equal(brief.length, 1);
+  assert.equal(brief[0].title, "Tuya briefly failed (4 min) · New zombie: Hall light · No longer a zombie: Kitchen light");
+  assert.ok(brief[0].detail.endsWith("New zombie: Hall light · No longer a zombie: Kitchen light"));
 });
 
 test("a fluctuation over 90 minutes counts hours, over 48 hours days", () => {

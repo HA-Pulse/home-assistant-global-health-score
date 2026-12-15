@@ -796,13 +796,15 @@ class EntryHistory:
         if keep_items:
             # The keep-alive keeps a source's list while its count stayed (a swap since then is not lost, also when the
             # points moved with the zombie share's denominator); a source whose count changed takes the new list, so
-            # names and counts stay in step.
+            # names and counts stay in step. The number of items must have stayed too: a source without a deduction
+            # entry (its points round to 0) has no count on either side, and its list may have grown or shrunk.
             items = {
                 **items,
                 **{
                     source: kept
                     for source, kept in self._baseline_items.items()
                     if source in items
+                    and len(kept) == len(items[source])
                     and self._baseline.get(source, (0, None))[1]
                     == cycle.deductions.get(source, (0, None))[1]
                 },

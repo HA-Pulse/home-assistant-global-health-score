@@ -501,15 +501,17 @@ function fluctuationRow(group, texts, locale, timeZone) {
   const title = format(texts, "panel_move_fluctuating", {
     name, count: group.length, duration: duration(oldest.t, newest.t, texts), sources: name, first, last,
   });
-  const detail = format(texts, "panel_move_fluctuating_times", { first, last });
+  const times = format(texts, "panel_move_fluctuating_times", { first, last });
+  // A swap one of its moves carries rides along at the end of the line and stands under the details, as for one move.
+  const swapDetails = oldestFirst(group).flatMap((move) => swapsOf(move).map((reason) => reasonText(reason, texts)));
   return {
     key: fluctuationKey(group),
     keys: group.map(moveKey),
     t: oldest.t,
     when: shortDate(oldest.t, locale, timeZone) ?? "",
     kind: "move",
-    title,
-    detail,
+    title: [title, ...swappedOf(group, texts)].join(" · "),
+    detail: [times, ...swapDetails].join(" · "),
     delta: `${oldest.from} → ${newest.to}`,
     dir: direction(oldest.from, newest.to),
     faded: false,
@@ -517,13 +519,24 @@ function fluctuationRow(group, texts, locale, timeZone) {
   };
 }
 
+// The moves of a group (stored newest first) from the oldest on.
+function oldestFirst(group) {
+  return [...group].reverse();
+}
+
+// The swaps the moves of a group carry, in their words, oldest first and each wording once: they ride along at the
+// end of the group's line (b5), as at the end of one move's line (moveTitle); they never explain the group.
+function swappedOf(group, texts) {
+  return [...new Set(oldestFirst(group).flatMap((move) => swapsOf(move).flatMap((reason) => events(reason, texts))))];
+}
+
 // One entry for a short outage (b5): "Tuya briefly failed (4 min)", from the score before the drop to the score after
 // the return, listed at the drop; its details give both moves' reasons with their times.
 function briefRow(group, texts, locale, timeZone) {
   const [newer, older] = group;
-  const title = changesOf(older, "added").map((change) => format(texts, `panel_event_${change.source}_brief`, {
+  const title = [...changesOf(older, "added").map((change) => format(texts, `panel_event_${change.source}_brief`, {
     names: nameList(change.names, change.count, texts), minutes: minutes(older.t, newer.t),
-  })).join(" · ");
+  })), ...swappedOf(group, texts)].join(" · ");
   const detail = [older, newer].map((move) => `${clock(move.t, locale, timeZone)} ${
     detailsOf(move, texts).join(" · ")}`);
   return {

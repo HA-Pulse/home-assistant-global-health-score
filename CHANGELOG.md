@@ -95,7 +95,8 @@ watched stale entities (store `haghs.history.<entry_id>` minor version 2: `added
 a short outage or a fluctuation pairs two entries with the same title as two items, the lists of the last point
 as `baseline_items`, failed integrations by entry from the list the coordinator now keeps with its count
 (`cycle_failed_entries`, no attribute); repairs stored as `domain/issue_id`, shown as "domain: issue_id" by the panel; `components_changed` (with `load`) or
-`components_unknown` (only on the first move after the update) on a CPU, RAM,
+`components_unknown` (the components known on one side only: the first move after the update, or a result without
+measured components next to a point with them, or the other way round) on a CPU, RAM,
 I/O or Disk reason, the measured components of the last point as `baseline_measured`);
 moves recorded before keep the general text, and the first
 move after the update has no names yet. The export leaves the names and the mark out. Files:
