@@ -464,7 +464,8 @@ async def test_the_history_is_saved_and_read_back(hass: HomeAssistant, hass_stor
     found.observe(cycle(5, 90, {"updates": (-10, 2)}), SETTLED, excluded=False)
     await found.async_flush()
     stored = hass_storage[history.history_key(ENTRY)]
-    assert (stored["version"], stored["minor_version"]) == (1, 1)
+    # b5: minor version 2 (the baseline keeps the item lists of the last point; reasons may carry names).
+    assert (stored["version"], stored["minor_version"]) == (1, 2)
     assert stored["data"]["boot"] == BOOT.isoformat()
     again = EntryHistory(hass, ENTRY)
     await again.async_load()

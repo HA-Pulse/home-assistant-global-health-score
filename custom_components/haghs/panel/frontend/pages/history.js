@@ -1,13 +1,15 @@
 // History page (/haghs/history, SPEC item 5, Q5): the global score over 24 hours, 7 days, 30 days or a year (own
 // SVG, no library; geometry in history-chart.js) with markers for the panel's actions and for restarts, then the moves
-// newest first, grouped by day, with their reasons (a fluctuation as one entry, b4). A point of the chart jumps to its
-// entry in the list (click, tap, or the arrow keys and Enter). Read with `haghs/history/list`; read again when a newer
-// result arrives (a move may have been recorded).
+// newest first, grouped by day (a fluctuation as one entry, b4; a short outage as one entry, b5). Each entry is one
+// line, what happened with the score change at its end; its reasons and points are behind "Details" (b5), opened by a
+// click, a tap or Enter and kept open across redraws. A point of the chart jumps to its entry in the list (click, tap,
+// or the arrow keys and Enter). Read with `haghs/history/list`; read again when a newer result arrives (a move may
+// have been recorded).
 import { el, svgEl } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { chartView, dayGroups, viewPayload } from "../history-chart.js";
 import {
-  LIST, VIEWS, errorKey, historyState, moveRows, needsRead, readDays, readKey, unknownRows,
+  LIST, VIEWS, errorKey, historyState, moveKey, moveRows, needsRead, readDays, readKey, unknownRows,
 } from "../history-model.js";
 import { hookContext, rowHooks } from "../row-hooks.js";
 import { locale } from "./zombies.js";
@@ -52,6 +54,7 @@ export function render(ctx) {
     page.append(card);
     return page;
   }
+  pruneOpen(state);
   const timeZone = ctx.hass?.config?.time_zone;
   const now = Date.now();
   const chart = chartView(slot.payload, state.days, now, ctx.texts, {
@@ -62,7 +65,7 @@ export function render(ctx) {
   if (rows.length === 0) {
     card.append(el("div", "clear", ctx.t("panel_history_empty")));
   } else {
-    card.append(dayList(dayGroups(rows, now, locale(ctx), timeZone)));
+    card.append(dayList(dayGroups(rows, now, locale(ctx), timeZone), ctx));
   }
   const unknown = unknownList(
     unknownRows(slot.payload, state.days, Date.now(), ctx.texts, locale(ctx), timeZone),
@@ -74,6 +77,16 @@ export function render(ctx) {
   card.append(el("div", "note", ctx.t("panel_history_limit")));
   page.append(card);
   return page;
+}
+
+// The open "Details" keep only moves of a loaded range (any of `state.data`): a move that left every range or was
+// pruned is forgotten, one only outside the range on screen stays open for when that range is shown again.
+function pruneOpen(state) {
+  const present = new Set();
+  for (const slot of Object.values(state.data ?? {})) {
+    for (const move of Array.isArray(slot?.payload?.moves) ? slot.payload.moves : []) present.add(moveKey(move));
+  }
+  for (const key of state.openDetails) if (!present.has(key)) state.openDetails.delete(key);
 }
 
 // One read per range and result; an answer for an entry that is no longer shown is dropped.
@@ -254,14 +267,14 @@ function legend(ctx, chart) {
 }
 
 // The moves grouped by day (#290): a header per day, then its moves newest first with their time of day.
-function dayList(groups) {
+function dayList(groups, ctx) {
   const box = el("div", "days");
   for (const group of groups) {
     const head = el("h3", "day-head", group.label);
     head.dataset.dayKey = group.key;
     head.tabIndex = -1;
     const list = el("ul", "moves");
-    for (const row of group.rows) list.append(moveNode(row, row.clock));
+    for (const row of group.rows) list.append(moveNode(row, row.clock, ctx));
     box.append(head, list);
   }
   return box;
@@ -294,14 +307,54 @@ export function unknownList(rows, hooks, hookCtx) {
   return list.children.length ? list : null;
 }
 
-function moveNode(row, when = row.when) {
+let detailCount = 0;
+
+// One entry: its time, one line of what happened (cut with an ellipsis where it does not fit, the whole text as its
+// tooltip), the score change; with reasons a "Details" button (aria-expanded) that opens them below without drawing
+// the page again and lets the line wrap. Which entries are open is kept in the page state (`openDetails`, set by
+// `historyState`); `ctx` (the page context: texts and state) is required.
+function moveNode(row, when, ctx) {
   const item = el("li", row.faded ? "mv restart" : "mv");
   item.dataset.kind = row.kind;
   item.dataset.moveKey = row.key;
   item.tabIndex = -1;
   const body = el("div", "txt");
-  body.append(document.createTextNode(row.title));
-  if (row.detail) body.append(el("small", null, row.detail));
-  item.append(el("span", "when", when), body, el("span", `delta ${row.dir}`, row.delta));
+  const head = el("div", "head");
+  const line = el("span", "line", row.title);
+  line.title = row.title;
+  head.append(line);
+  body.append(head);
+  if (row.detail) {
+    const opened = ctx.state.openDetails;
+    // Kept by the entry's moves, not its key: an open entry stays open when a move joins it (a drop that becomes
+    // "briefly failed", a run that becomes a fluctuation). Focus follows its first move.
+    const members = Array.isArray(row.keys) && row.keys.length ? row.keys : [row.key];
+    let open = members.some((key) => opened.has(key) === true);
+    const detail = el("small", "detail", row.detail);
+    detailCount += 1;
+    detail.id = `hg-mv-detail-${detailCount}`;
+    detail.hidden = !open;
+    const toggle = el("button", "more-btn", ctx.t("panel_history_details"));
+    toggle.type = "button";
+    toggle.dataset.focusKey = `details-${members.at(-1)}`;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute("aria-controls", detail.id);
+    // Open, the line wraps too: on a phone the whole text (every name) is readable, not only the tooltip.
+    if (open) item.classList.add("open");
+    toggle.addEventListener("click", () => {
+      open = !open;
+      detail.hidden = !open;
+      if (open) item.classList.add("open");
+      else item.classList.remove("open");
+      toggle.setAttribute("aria-expanded", String(open));
+      for (const key of members) {
+        if (open) opened.add(key);
+        else opened.delete(key);
+      }
+    });
+    head.append(toggle);
+    body.append(detail);
+  }
+  item.append(el("span", "when", when ?? row.when), body, el("span", `delta ${row.dir}`, row.delta));
   return item;
 }

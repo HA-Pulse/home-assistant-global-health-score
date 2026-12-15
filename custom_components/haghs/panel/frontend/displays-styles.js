@@ -239,7 +239,21 @@ details.list p { color: var(--hg-fg-2); }
 .legend { display: flex; gap: 14px; padding: 0 20px 10px; font-size: 11.5px; color: var(--hg-fg-2); flex-wrap: wrap; }
 .legend .sym { font-family: var(--hg-mono); margin-right: 4px; }
 ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
-.mv { display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--hg-line); align-items: start; }
+.mv { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--hg-line); align-items: start; }
+/* b5: one line per entry, cut with an ellipsis on a phone; the reasons only under "Details". Theme colours where HA
+   has one (light and dark); the Details button uses the panel's accent text colour, because HA's --primary-color
+   (#03a9f4) is 2.6:1 on a light card: #047857 is 5.5:1 on #fff (5.0:1 on the highlighted row), #34d399 8.9:1 on
+   #1c1c1c (7.4:1 highlighted). */
+.mv .head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.mv .line { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            color: var(--primary-text-color); }
+.mv .more-btn { flex: none; background: none; border: 0; padding: 6px 8px; margin: -6px -4px; font: inherit; font-size: 11.5px;
+                color: var(--hg-accent-fg); cursor: pointer; border-radius: 4px; }
+.mv .more-btn:hover { text-decoration: underline; }
+.mv .more-btn:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }
+.mv .detail { display: block; margin-top: 4px; font-size: 12px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+.mv .detail[hidden] { display: none; }
+.mv.open .line { white-space: normal; overflow-wrap: anywhere; }
 .mv .when { font-family: var(--hg-mono); font-size: 11px; color: var(--hg-fg-2); padding-top: 2px; }
 .mv .delta { font-family: var(--hg-mono); font-size: 12.5px; white-space: nowrap; }
 .mv .delta.up { color: var(--hg-accent-fg); }
@@ -249,7 +263,7 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 .mv.hl, .day-head.hl { background: var(--hg-accent-soft); transition: background .3s; }
 .day-head { margin: 0; padding: 12px 20px 6px; font-size: 12px; font-weight: 500; color: var(--hg-fg-2);
   font-family: var(--hg-mono); letter-spacing: .02em; border-radius: 6px; }
-.days .mv { grid-template-columns: 52px 1fr auto; }
+.days .mv { grid-template-columns: 52px minmax(0, 1fr) auto; }
 :host(.narrow) .row.help { grid-template-columns: 28px 1fr; }
 /* The gain chip and the "earned" chip go under the text, as wide as their text (not into the 28px badge column). */
 :host(.narrow) .row.help > .gain, :host(.narrow) .row.help > .chip { grid-column: 2; justify-self: start; }
@@ -271,9 +285,9 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 :host(.narrow) .view-panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 80vh;
                              overflow-y: auto; border-radius: 16px 16px 0 0;
                              padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
-:host(.narrow) .mv { grid-template-columns: 1fr auto; }
+:host(.narrow) .mv { grid-template-columns: minmax(0, 1fr) auto; }
 :host(.narrow) .mv .when { grid-column: 1 / -1; padding: 0; }
-:host(.narrow) .days .mv { grid-template-columns: 44px 1fr auto; }
+:host(.narrow) .days .mv { grid-template-columns: 44px minmax(0, 1fr) auto; }
 :host(.narrow) .days .mv .when { grid-column: auto; padding-top: 2px; }
 :host(.narrow) .cov { grid-template-columns: 1fr 1fr; }
 :host(.narrow) .filters .seg { display: grid; grid-auto-flow: row; grid-template-columns: 1fr 1fr; border-radius: 12px;
@@ -307,9 +321,9 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
   .txt.item { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nm" "meta" "eid"; }
   .view-panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 80vh; overflow-y: auto;
                 border-radius: 16px 16px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
-  .mv { grid-template-columns: 1fr auto; }
+  .mv { grid-template-columns: minmax(0, 1fr) auto; }
   .mv .when { grid-column: 1 / -1; padding: 0; }
-  .days .mv { grid-template-columns: 44px 1fr auto; }
+  .days .mv { grid-template-columns: 44px minmax(0, 1fr) auto; }
   .days .mv .when { grid-column: auto; padding-top: 2px; }
   .cov { grid-template-columns: 1fr 1fr; }
 }

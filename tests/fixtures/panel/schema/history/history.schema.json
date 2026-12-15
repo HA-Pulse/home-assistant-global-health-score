@@ -89,6 +89,129 @@
           "integer",
           "null"
          ]
+        },
+        "added": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "added_count": {
+         "type": "integer"
+        },
+        "added_keys": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "removed": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "removed_count": {
+         "type": "integer"
+        },
+        "removed_keys": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "components_changed": {
+         "type": "boolean"
+        },
+        "components_unknown": {
+         "type": "boolean"
+        },
+        "load": {
+         "type": "string",
+         "enum": [
+          "worse",
+          "better"
+         ]
+        }
+       },
+       "required": [
+        "source",
+        "before",
+        "after",
+        "count_before",
+        "count_after"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "swaps": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "source": {
+         "type": "string"
+        },
+        "before": {
+         "type": "number"
+        },
+        "after": {
+         "type": "number"
+        },
+        "count_before": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "count_after": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "added": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "added_count": {
+         "type": "integer"
+        },
+        "added_keys": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "removed": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "removed_count": {
+         "type": "integer"
+        },
+        "removed_keys": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "components_changed": {
+         "type": "boolean"
+        },
+        "components_unknown": {
+         "type": "boolean"
+        },
+        "load": {
+         "type": "string",
+         "enum": [
+          "worse",
+          "better"
+         ]
         }
        },
        "required": [

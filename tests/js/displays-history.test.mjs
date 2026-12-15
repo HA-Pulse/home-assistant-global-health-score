@@ -29,15 +29,29 @@ test("moves newest first: a restart is faded and says it is no move, a plain mov
   assert.deepEqual(rows.map((row) => [row.when, row.kind, row.title, row.detail, row.delta, row.dir, row.faded]), [
     ["Dec 8, 10:00", "restart", "Home Assistant restarted · score after settling equal", "not counted as a move",
       "86 = 86", "equal", true],
-    ["Dec 8, 09:12", "move", "Updates", "Updates 0 → −5 (count 0 → 1)", "89 → 86", "down", false],
+    // b5: the fixture (a real run) names the update that came; the points stay in the detail.
+    ["Dec 8, 09:12", "move", "Update available: update.mosquitto 2.0.20", "Updates 0 → −5 (count 0 → 1)", "89 → 86",
+      "down", false],
   ]);
+  // Without names (a move recorded before b5) the source as before.
+  const old = { ...restart, moves: restart.moves.map((move) => ({
+    ...move, reasons: move.reasons.map(({ added, added_count, ...reason }) => reason),
+  })) };
+  // b5 (every line says what happened): one more counted update, by the counts.
+  assert.equal(moveRows(old, EN, "en", "UTC")[1].title, "1 more update counted");
 });
 
 test("a rise by excluding is marked and says the devices are still offline", () => {
   const [row] = moveRows(exclusion, EN, "en", "UTC");
   assert.equal(row.kind, "exclusion");
-  assert.equal(row.title, "Rise by excluding");
+  // b5: the fixture (a real run) names the zombies that went (the entity IDs: the test entities have no names).
+  assert.equal(row.title,
+    "Rise by excluding · 3 no longer zombies: sensor.smart_plug_energy, sensor.smart_plug_power, sensor.smart_plug_voltage");
   assert.equal(row.detail, "Zombies −10 → −3 (count 4 → 1) · not a repair: the devices are still offline");
+  const old = { ...exclusion, moves: exclusion.moves.map((move) => ({
+    ...move, reasons: move.reasons.map(({ removed, removed_count, ...reason }) => reason),
+  })) };
+  assert.equal(moveRows(old, EN, "en", "UTC")[0].title, "Rise by excluding · 3 zombies fewer");
   assert.equal(row.delta, "94 → 98");
   assert.equal(row.dir, "up");
 });
@@ -51,7 +65,7 @@ test("a settings move and the formula's own sources", () => {
     ] },
   ] };
   const rows = moveRows(payload, EN, "en", "UTC");
-  assert.equal(rows[0].title, "Repairs"); // the cap is a reason, not the title
+  assert.equal(rows[0].title, "1 new repair"); // the cap is a reason, not the title (b5: what happened, by the counts)
   assert.equal(rows[0].detail, "Cap at 99 −1 → 0 · Repairs 0 → −5 (count 0 → 1)");
   assert.equal(rows[1].title, "Settings changed");
   assert.equal(reasonText({ source: "zombies", before: -4, after: -4, count_before: 2, count_after: 2 }, EN),

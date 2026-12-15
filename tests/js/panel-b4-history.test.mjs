@@ -214,11 +214,12 @@ test("three plain moves of the same sources within 15 minutes are one entry; two
   const flapping = [move(at("00:29"), 88, 85), move(at("00:35"), 85, 88), move(at("00:44"), 88, 85)];
   const [row, ...rest] = moveRows({ moves: flapping }, EN, "en", "UTC");
   assert.deepEqual(rest, []);
-  assert.equal(row.title, "Integrations fluctuating, 3× between 00:29 and 00:44");
+  // b5: one format, "{name} fluctuating, {count}× in {duration}"; the times moved to the details.
+  assert.equal(row.title, "Integrations fluctuating, 3× in 15 min");
   assert.equal(row.delta, "88 → 85");
   assert.equal(row.dir, "down");
   assert.equal(row.kind, "move");
-  assert.equal(row.detail, "");
+  assert.equal(row.detail, "between 00:29 and 00:44");
   assert.equal(row.count, 3);
   assert.equal(row.t, flapping[0].t); // listed at its first move
   assert.equal(row.key, `fluct:${moveKey(flapping[0])}`);
@@ -226,7 +227,8 @@ test("three plain moves of the same sources within 15 minutes are one entry; two
   // 24 flips in 15 minutes: one entry, from the first move's score to the last one's.
   const many = Array.from({ length: 24 }, (_, index) => move(at("00:29") + index * 39_000, index % 2 ? 85 : 88, index % 2 ? 88 : 85));
   const [long] = moveRows({ moves: many }, EN, "en", "UTC");
-  assert.equal(long.title, "Integrations fluctuating, 24× between 00:29 and 00:43");
+  assert.equal(long.title, "Integrations fluctuating, 24× in 15 min"); // b5: 00:29 to 00:43:57
+  assert.equal(long.detail, "between 00:29 and 00:43");
   assert.equal(long.delta, "88 → 88");
   assert.equal(long.dir, "equal");
 });
@@ -238,7 +240,7 @@ test("a gap over 15 minutes, other sources and other kinds split a fluctuation",
   assert.deepEqual(moveRows({ moves: gap }, EN, "en", "UTC").map((row) => [row.title, row.delta]), [
     ["Integrations", "90 → 88"],
     ["Integrations", "88 → 90"],
-    ["Integrations fluctuating, 3× between 00:00 and 00:30", "90 → 88"],
+    ["Integrations fluctuating, 3× in 30 min", "90 → 88"], // b5: one format
   ]);
   // Other sources in between: no three in a row.
   const mixed = [move(at("00:00"), 90, 88), move(at("00:05"), 88, 90), move(at("00:10"), 90, 85, { sources: ["zombies"] }),
@@ -264,14 +266,17 @@ test("a gap over 15 minutes, other sources and other kinds split a fluctuation",
 });
 
 test("the fluctuation words in every language file, and the old band legend gone", () => {
-  assert.equal(EN.panel_move_fluctuating, "{sources} fluctuating, {count}× between {first} and {last}");
+  // b5: one format for every fluctuation, the times under the details.
+  assert.equal(EN.panel_move_fluctuating, "{name} fluctuating, {count}× in {duration}");
+  assert.equal(EN.panel_move_fluctuating_times, "between {first} and {last}");
   assert.equal(EN.panel_history_point_day, "{date}: average {value} (low {low}, high {high}), moves: {moves}");
   assert.equal("panel_legend_band" in EN, false);
   for (const name of ["en", "de", "ja", "pt-BR"]) {
     const texts = JSON.parse(readFileSync(new URL(`../../custom_components/haghs/translations/${name}.json`, import.meta.url)));
     const panel = texts.common ?? texts;
     const found = JSON.stringify(panel);
-    assert.match(found, /"panel_move_fluctuating":"\{sources\} [^"]*\{count\}× [^"]*\{first\}[^"]*\{last\}"/, name);
+    assert.match(found, /"panel_move_fluctuating":"\{name\} [^"]*\{count\}× [^"]*\{duration\}[^"]*"/, name);
+    assert.match(found, /"panel_move_fluctuating_times":"[^"]*\{first\}[^"]*\{last\}"/, name);
     assert.doesNotMatch(found, /panel_legend_band/, name);
   }
 });
@@ -358,7 +363,8 @@ test("a click on a point inside a fluctuation jumps to the fluctuation entry; an
   const root = await atNow(() => renderPage(1, payload));
   const items = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey);
   assert.deepEqual(items.map((item) => item.dataset.moveKey), [moveKey(later), group]);
-  assert.match(items[1].textContent, /Integrations fluctuating, 3× between 09:29 and 09:4488 → 85$/);
+  // b5: one format; the times behind Details.
+  assert.match(items[1].textContent, /Integrations fluctuating, 3× in 15 minDetailsbetween 09:29 and 09:4488 → 85$/);
   const points = all(root, (node) => node.attributes.role === "button");
   assert.equal(points.length, 4);
   points[1].fire("click");
@@ -434,13 +440,14 @@ test("the fluctuation's times with an unknown time zone or locale: never empty, 
     const flapping = [move(at("00:29"), 88, 85), move(at("00:35"), 85, 88), move(at("00:44"), 88, 85)];
     for (let round = 0; round < 2; round += 1) {
       const [row] = fresh.moveRows({ moves: flapping }, EN, "en", "Mars/Olympus_Mons");
-      assert.match(row.title, /^Integrations fluctuating, 3× between \d\d:\d\d and \d\d:\d\d$/);
+      // b5: the times moved from the title to the details.
+      assert.match(row.detail, /^between \d\d:\d\d and \d\d:\d\d$/);
     }
     assert.equal(warnings.length, 1, warnings.join("\n"));
     assert.match(warnings[0], /Mars\/Olympus_Mons/);
     // An unknown locale: English times (in the browser's zone, as the chart's fallback), never empty.
     const [row] = fresh.moveRows({ moves: flapping }, EN, "not a locale!", "UTC");
-    assert.match(row.title, /^Integrations fluctuating, 3× between \d\d:29 and \d\d:44$/);
+    assert.match(row.detail, /^between \d\d:29 and \d\d:44$/);
   } finally {
     console.warn = original;
   }

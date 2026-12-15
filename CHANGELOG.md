@@ -66,6 +66,47 @@ Files: `panel/frontend/pages/{overview,settings,zombies,excluded,updates,repairs
 `strings.json`, `translations/*.json`, `docs/panel.md`. No change to the score, the
 sensor, its attributes, the snapshot or any WebSocket command.
 
+### Panel: readable history lines
+
+The History page says what happened instead of how it was computed: "Tuya failed",
+"Tuya back", "Update available: Home Assistant Core Update 2026.12.3", "2 new
+zombies: Kitchen light, Porch" (at most three names, then "+N more"), one line per
+entry with the score change at its end. The points per source, the caps and floor of
+the formula and the notes moved behind **Details** on each line (a button, opened by
+click, tap or Enter). A drop and the return of the same failed integrations or open repairs within 15
+minutes are one entry ("Tuya briefly failed (12 min)"; zombies, stale entities and
+updates count only after their grace, so theirs stay two lines); a fluctuation names what fluctuates in
+one format ("Tuya fluctuating, 6× in 21 min", without names "CPU fluctuating, 6× in
+21 min"; the times moved under Details). Every other line says which way its source
+went: "CPU load high", "CPU load normal again", "Backup overdue", "Backup up to date
+again", "Database above its size limit", "Core update overdue (3+ months)", "1 more
+integration failed" (older moves, by their counts); the caps and floor of the
+formula never get a line of their own (only they: "Score changed"); CPU, RAM, I/O or
+Disk points that moved because the set of measured components changed read "Measured
+hardware components changed" (with "CPU load higher" when that load moved too); a
+fluctuation over 90 minutes counts hours ("7 h"), over 48 hours days; an open
+Details entry stays open when a move joins it. A swap of names with the same count
+("New zombie: Hall light · No longer a zombie: Kitchen light") comes along with the
+next move, stored in a `swaps` field of the move (not among its reasons, so an older
+version reading the file ignores it). From this version on the history stores the
+names with each move of zombies, failed integrations, counted updates, repairs and
+watched stale entities (store `haghs.history.<entry_id>` minor version 2: `added`,
+`removed`, `added_count`, `removed_count` on a reason, with `added_keys` and
+`removed_keys`, the item keys of the names (entity ID, config entry ID, repair ID), so
+a short outage or a fluctuation pairs two entries with the same title as two items, the lists of the last point
+as `baseline_items`, failed integrations by entry from the list the coordinator now keeps with its count
+(`cycle_failed_entries`, no attribute); repairs stored as `domain/issue_id`, shown as "domain: issue_id" by the panel; `components_changed` (with `load`) or
+`components_unknown` (the components known on one side only: the first move after the update, or a result without
+measured components next to a point with them, or the other way round) on a CPU, RAM,
+I/O or Disk reason, the measured components of the last point as `baseline_measured`);
+moves recorded before keep the general text, and the first
+move after the update has no names yet. The export leaves the names and the mark out. Files:
+`coordinator.py` (keeps the counted failed entries), `panel/history.py`,
+`panel/frontend/history-model.js`,
+`panel/frontend/pages/history.js`, `panel/frontend/displays-styles.js`,
+`panel/frontend/texts.js`, `strings.json`, `translations/*.json`, `docs/panel.md`.
+No change to the score, the sensor, its attributes or the recommendations.
+
 ### Panel: best next step right under the score on a phone
 
 On a phone the overview shows "Best next step" right under the gauge and "reachable",
