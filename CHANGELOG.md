@@ -5,6 +5,15 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-15)
 
+### Panel: the devices note names the row's action (b5)
+
+- The note on the Devices page said "Each name opens the device in Home Assistant"; since
+  b4 the name is plain text and "Open in Home Assistant" on the row opens the device page.
+  The note now says so, and it shows only while one of the two lists shows a device (not
+  when both are empty or not checked). Text only, the score does not change.
+- Files: `panel/frontend/pages/devices.js`, `panel/frontend/list-pages.js` (comment),
+  `panel/frontend/texts.js`, `strings.json`, `translations/*.json`.
+
 ### Panel: calmer lists and no advisor card (b5)
 
 - **No advisor card** with a complete calculation: its notes without points and the

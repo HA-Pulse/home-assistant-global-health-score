@@ -694,7 +694,7 @@
     "panel_devices_empty": "Geräte ohne Entitäten",
     "panel_cap_empty": "// keine einzige Entität",
     "panel_devices_empty_none": "Keine Geräte ohne Entitäten.",
-    "panel_devices_note": "Nur zur Information: Diese Geräte kosten keine Punkte. Jeder Name öffnet das Gerät in Home Assistant.",
+    "panel_devices_note": "Nur zur Information: Diese Geräte kosten keine Punkte. „In Home Assistant öffnen“ öffnet die Seite eines Geräts dort.",
     "panel_list_not_checked": "In der letzten Berechnung nicht geprüft, siehe Abdeckung in der Übersicht.",
     "panel_help_open_repairs": "Reparaturliste öffnen",
     "panel_help_open_updates": "Liste der Aktualisierungen öffnen"

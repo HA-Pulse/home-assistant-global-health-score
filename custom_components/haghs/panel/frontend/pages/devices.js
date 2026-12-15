@@ -30,6 +30,8 @@ export function render(ctx) {
     })));
     page.append(card);
   }
-  card.append(el("div", "note", ctx.t("panel_devices_note")));
+  // The note under the last card, as before, but only while one of the lists shows a device: it explains the rows and
+  // their action (H-20261214-21); with both lists empty or not checked there is nothing to explain.
+  if (SECTIONS.some((spec) => !model[spec.kind].empty)) card.append(el("div", "note", ctx.t("panel_devices_note")));
   return page;
 }
