@@ -25,15 +25,15 @@ Every change per release, newest first. A short summary per release with upgrade
 - **Page heads and toolbar** (owner design 2026-12-14): Zombies, Excluded, Updates,
   Repairs and Devices start with a large title outside any card, all but Devices with
   one line below it (no monospace "// …" captions on these pages and the overview;
-  History keeps its "// moves with reasons"); list headings stand
-  above their cards in small capitals. On Zombies and Excluded the search, the
-  filter or View pill and Select, on History the range, stand in their own framed area
-  above the list cards: on Zombies and Excluded the search across the full width with a magnifier ("Search name or device"; screen readers
-  hear all it covers: "Search name, device, entity ID or integration"), below it the
-  filter or View pill on the left and Select with a checkbox icon on the right. Rows
-  show the name, one line of details and one main action (an Excluded row that would
-  count otherwise adds its chip on a line of its own); the entity ID moved from the row into
-  the ⋯ menu as "Copy entity ID" on Zombies, on every Updates row and on every
+  History keeps its "// moves with reasons"); list headings stand above their cards in
+  small capitals. On Zombies and Excluded the search, the filter or View pill and
+  Select, on History the range, stand in their own framed area above the list cards:
+  on Zombies and Excluded the search across the full width with a magnifier ("Search
+  name or device"; screen readers hear all it covers: "Search name, device, entity ID
+  or integration"), below it the filter or View pill on the left and Select with a
+  checkbox icon on the right. Rows show the name, one line of details and one main
+  action (an Excluded row that would count otherwise adds its chip on a line of its
+  own); the entity ID moved from the row into the ⋯ menu as "Copy entity ID" on Zombies, on every Updates row and on every
   Excluded row of one entity (copies in the
   browser, changes nothing; where the browser refuses, the entry says so and the ID
   stays shown, until the menu opens again).
@@ -52,8 +52,9 @@ Every change per release, newest first. A short summary per release with upgrade
   HAGHS entry or when the last exclusion is undone; screen readers hear the list as
   "Filter by reason"). Where
   an exclusion was set is a second-level heading above one card per reason instead of a line on
-  every row. Rows show name and device (an ignored integration entry "integration entry", a
-  skipped Core version its name only); Undo (an arrow back) and Enable (an eye) are icon
+  every row. Rows show name and device (an ignored integration entry "integration
+  entry"; a skipped Core version, and a disabled device or integration entry without
+  listed entities, its name only); Undo (an arrow back) and Enable (an eye) are icon
   buttons (44 px, named with the entity ID for screen readers, for example "Undo:
   sensor.x", as is a link in their place); the ⋯ menu holds "Copy entity ID", also on a
   row without an action, and the entity ID is the row's tooltip. "Would count as zombie" reads "counts as a zombie
