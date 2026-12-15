@@ -5,6 +5,14 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14)
 
+### Docs: README pictures of the panel from b5
+
+The three panel pictures in the README (overview, zombie list and phone) show the
+panel of this beta: the page heads, the toolbar and the list cards, and "Tips
+without points" under the best next step. The README text is unchanged.
+Files changed: `docs/images/panel-overview-dark.png`, `docs/images/panel-zombies.png`,
+`docs/images/panel-phone.png`, `CHANGELOG.md`.
+
 ### Panel: the devices note names the row's action (b5)
 
 - The note on the Devices page said "Each name opens the device in Home Assistant"; since
