@@ -75,6 +75,9 @@ from .api import async_entry_context
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
 
+# Reading the names of a result failed before in this run (cycle_of): the first failure warns, repeats log at DEBUG.
+_NAMES_FAILED: set[bool] = set()
+
 _LOGGER = logging.getLogger(__name__)
 
 HISTORY_FORMAT = "haghs-history/1"
@@ -886,11 +889,16 @@ def cycle_of(coord: HaghsDataUpdateCoordinator) -> Cycle | None:
     }
     try:
         items = items_of(coord)
-    except (
-        Exception
-    ):  # names are a help: without them the cycle is still recorded, with reasons without names
-        _LOGGER.debug(
-            "HAGHS: The panel history could not read the names of a result", exc_info=True
+    except Exception:  # names are a help: the cycle is still recorded, its reasons without names
+        # Not an expected state (a changed result shape or attribute type): WARNING with the traceback the first
+        # time in this run, DEBUG for repeats. Without names this move and the next one read with the general
+        # wording ("1 more integration failed"), as moves recorded before b5.
+        level = logging.DEBUG if _NAMES_FAILED else logging.WARNING
+        _NAMES_FAILED.add(True)
+        _LOGGER.log(
+            level,
+            "HAGHS: The panel history could not read the names of a result; this move is recorded without names",
+            exc_info=True,
         )
         items = {}
     return Cycle(

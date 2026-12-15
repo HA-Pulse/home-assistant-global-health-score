@@ -475,8 +475,13 @@ async def test_a_capped_list_is_unknown_never_partial(hass: HomeAssistant) -> No
     assert history.items_of(coord) == {}
 
 
-async def test_a_failure_reading_names_still_records_the_cycle(hass: HomeAssistant) -> None:
-    """The names are a help: when reading them fails, the cycle is taken without them."""
+async def test_a_failure_reading_names_still_records_the_cycle(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The names are a help: when reading them fails, the cycle is taken without them. The first failure in a run
+    warns with the traceback, a repeat logs at DEBUG only."""
+    monkeypatch.setattr(history, "_NAMES_FAILED", set())
+    caplog.set_level("DEBUG", logger="custom_components.haghs.panel.history")
     coord = Mock(
         data={"global_score": 80},
         score_inputs=Mock(complete=True, hardware=100.0),
@@ -485,10 +490,17 @@ async def test_a_failure_reading_names_still_records_the_cycle(hass: HomeAssista
         result_at=T0,
         result_started_at=None,
     )
+    message = "HAGHS: The panel history could not read the names of a result; this move is recorded without names"
     with patch.object(history, "items_of", Mock(side_effect=RuntimeError("boom"))):
         found = history.cycle_of(coord)
+        again = history.cycle_of(coord)
     assert found == Cycle(t=T0, score=80, hardware=100.0, application=100, deductions={})
     assert found.items == {}
+    assert again == found
+    assert again.items == {}
+    logged = [r for r in caplog.records if r.getMessage() == message]
+    assert [r.levelname for r in logged] == ["WARNING", "DEBUG"]
+    assert all(r.exc_info is not None and isinstance(r.exc_info[1], RuntimeError) for r in logged)
 
 
 # --- A real entry: the score and its attributes stay, the move is named ------------------------------------------------
