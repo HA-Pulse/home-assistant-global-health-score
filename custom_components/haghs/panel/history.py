@@ -32,6 +32,16 @@ reload is no restart (Home Assistant's start time is unchanged). A recalculation
 decision 10): it only shows a change that already happened. Plus one keep-alive point a day, so the chart reaches
 today. Newest 500 moves, nothing older than 365 days; the Store version carries migrations.
 
+Names (b5, store minor version 2): a reason of a source that lists what it counts (`NAMED_SOURCES`: zombies, failed
+integrations, counted updates, repairs, watched stale entities) also says what changed for it between the last point
+and this cycle: ``added`` and ``removed``, the display names of what came and went (at most `NAMES_CAP` each, sorted
+by name) with ``added_count`` and ``removed_count``, the full numbers. A field is there only when its count is above 0
+and both sides are known: the item lists of the last point are kept with the baseline (``baseline_items``, a source
+with more than `BASELINE_ITEMS_CAP` items is left out), and a source whose list in the cycle is capped (fewer items
+than its count) is unknown. An unknown side gives no names, never a guess: a move recorded before b5, the first move
+after the update to b5 and a source above the cap keep the reason without names. The names are read from the result
+the coordinator already computed (read-only); they change neither the score, the moves, their kinds nor the debounce.
+
 The panel reads it with `haghs/history/list` (`days` 7, 30 or 365) together with the panel actions of the action
 log as markers; the export reads it through `async_report_history`. Never an attribute, never the recorder.
 """
@@ -43,7 +53,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -69,7 +79,8 @@ _LOGGER = logging.getLogger(__name__)
 
 HISTORY_FORMAT = "haghs-history/1"
 HISTORY_VERSION = 1
-HISTORY_MINOR_VERSION = 1
+# Minor 2 (b5): the baseline carries the item lists of the last point, reasons may carry names (see the docstring).
+HISTORY_MINOR_VERSION = 2
 HISTORY_DAYS = (7, 30, 365)
 MAX_MOVES = 500
 # Points are one per move plus one keep-alive a day: 500 + 366 bound them already; this only guards the store.
@@ -92,6 +103,19 @@ FORMULA_SOURCES = frozenset({"cap_100", "cap_99", "floor_0"})
 DEBOUNCE = timedelta(minutes=10)
 # A load-only score that keeps changing without any value holding is recorded once it stayed away this long.
 DEBOUNCE_MAX = timedelta(hours=1)
+# The sources whose result lists what they count (b5): their reasons can name what changed.
+NAMED_SOURCES = ("zombies", "integrations", "updates", "repairs", "stale")
+# The hardware sources whose points are their gap to 100 divided by the number of measured components: when that set
+# changes, their points move without any load changing (b5: such a reason says so, `components_changed`).
+AVERAGED_SOURCES = frozenset({"cpu", "ram", "io", "disk"})
+# A component's own gap to 100 (its points times the number averaged) that moved by at least this much moved by load
+# too, not only by the new average. `score_deductions` rounds points to 1 decimal (error at most 0.05), so a gap is off
+# by at most 0.05 x 4 = 0.2 per side, 0.4 between both: below 0.5, rounding alone never reads as load.
+LOAD_TOLERANCE = 0.5
+# At most this many names per reason and direction (the counts stay complete): the store stays small.
+NAMES_CAP = 3
+# A source with more items than this at the last point is not kept with the baseline (its next reason has no names).
+BASELINE_ITEMS_CAP = 100
 # Panel actions that exclude something (P4) and the panel's options change (P5), as the action log names them.
 _EXCLUDING_ACTIONS = frozenset({"ignore", "disable"})
 _SETTING_ACTIONS = frozenset({"options"})
@@ -108,6 +132,10 @@ def history_key(entry_id: str) -> str:
     return HISTORY_STORE_KEY.format(entry_id=entry_id)
 
 
+class HistoryUnreadable(Exception):
+    """The stored history is no history this version can read (its file is left as it is)."""
+
+
 class _HistoryStore(Store[dict[str, Any]]):
     """The history file; a later format version converts the stored data here (migration through the version)."""
 
@@ -117,7 +145,14 @@ class _HistoryStore(Store[dict[str, Any]]):
         if old_major_version > HISTORY_VERSION:
             # Written by a newer HAGHS (a downgrade): not readable here.
             raise NotImplementedError(f"history version {old_major_version}")
-        return old_data  # minor versions only add fields
+        if not isinstance(old_data, dict):
+            # Not a history: never migrated, because Home Assistant writes a migrated file back at once; the load
+            # fails, so the file stays as it is (data-loss guard, `EntryHistory.async_load`).
+            raise HistoryUnreadable(f"history data of type {type(old_data).__name__}")
+        # Minor versions only add fields. 1 -> 2 (b5): the moves stay as they are (a reason without names stays
+        # valid); without ``baseline_items`` the item lists of the last point are unknown, so the next move has no
+        # names, and the point it records starts them.
+        return old_data
 
 
 @dataclass(frozen=True)
@@ -134,6 +169,10 @@ class Cycle:
     counted: frozenset[str] = frozenset()
     # when the cycle of this result started (None: unknown, its end ``t`` stands in)
     started: datetime | None = None
+    # b5: source -> {item key: display name} for the sources of `NAMED_SOURCES` whose complete list is known
+    items: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    # b5: the hardware components that were measured (averaged); None: unknown
+    measured: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -169,25 +208,112 @@ def deductions_of(entries: Iterable[Mapping[str, Any]]) -> dict[str, tuple[float
     return result
 
 
-def reasons(
-    before: Mapping[str, tuple[float, int | None]], after: Mapping[str, tuple[float, int | None]]
+def _names(keys: Iterable[str], items: Mapping[str, str]) -> tuple[list[str], list[str]]:
+    """The display names of ``keys`` and the keys themselves in the same order, sorted by name (then key), at most
+    `NAMES_CAP`."""
+    ordered = sorted(keys, key=lambda key: (items[key].casefold(), items[key], key))[:NAMES_CAP]
+    return [items[key] for key in ordered], ordered
+
+
+def _with_names(
+    reason: dict[str, Any], before: Mapping[str, str], after: Mapping[str, str]
+) -> dict[str, Any]:
+    """The reason with what came (``added``) and went (``removed``) between both item lists; only non-empty ones.
+    Next to the names their item keys (``added_keys``, ``removed_keys``: entity ID, config entry ID, repair
+    "domain/issue_id"), so the panel pairs a short outage by item, not by a display name two items may share."""
+    for side, found, items in (
+        ("added", set(after) - set(before), after),
+        ("removed", set(before) - set(after), before),
+    ):
+        if found:
+            reason[side], reason[f"{side}_keys"] = _names(found, items)
+            reason[f"{side}_count"] = len(found)
+    return reason
+
+
+def _with_components(
+    reason: dict[str, Any], before: frozenset[str] | None, after: frozenset[str] | None
+) -> None:
+    """Mark an averaged hardware reason (b5): ``components_unknown`` when the measured components are known on one
+    side only: on the first move after the update to b5 (a minor-1 store has no ``baseline_measured``), and whenever
+    a complete cycle carries no measured components (`cycle_of` gives None for an empty ``cycle_measured``) after a
+    point that knew them, or the other way round; ``components_changed`` when they differ, then with ``load`` ("worse"/"better") when the component's own gap to 100 moved too. Nothing
+    when they are the same or unknown on both sides."""
+    if before == after:
+        return
+    if before is None or after is None:
+        reason["components_unknown"] = True
+        return
+    reason["components_changed"] = True
+    source = reason["source"]
+    if source in before and source in after:
+        gap_before = -reason["before"] * len(before)
+        gap_after = -reason["after"] * len(after)
+        if abs(gap_after - gap_before) >= LOAD_TOLERANCE:
+            reason["load"] = "worse" if gap_after > gap_before else "better"
+
+
+def swaps(
+    deductions: Mapping[str, tuple[float, int | None]],
+    before_items: Mapping[str, Mapping[str, str]],
+    after_items: Mapping[str, Mapping[str, str]],
+    skip: Iterable[str],
 ) -> list[dict[str, Any]]:
-    """The sources whose points or count differ, the largest change first (absent = 0 points, no count)."""
+    """Reasons of the named sources whose points and count stayed but whose items differ (b5: one zombie went,
+    another came): names only, points and count on both sides as they are. Never part of how a move is classified."""
+    found = []
+    skipped = set(skip)
+    for source in NAMED_SOURCES:
+        items_before = before_items.get(source)
+        items_after = after_items.get(source)
+        if source in skipped or items_before is None or items_after is None:
+            continue
+        if set(items_before) == set(items_after):
+            continue
+        points, count = deductions.get(source, (0, None))
+        reason: dict[str, Any] = {
+            "source": source,
+            "before": points,
+            "after": points,
+            "count_before": count,
+            "count_after": count,
+        }
+        found.append(_with_names(reason, items_before, items_after))
+    return found
+
+
+def reasons(
+    before: Mapping[str, tuple[float, int | None]],
+    after: Mapping[str, tuple[float, int | None]],
+    before_items: Mapping[str, Mapping[str, str]] | None = None,
+    after_items: Mapping[str, Mapping[str, str]] | None = None,
+    *,
+    measured_before: frozenset[str] | None = None,
+    measured_after: frozenset[str] | None = None,
+) -> list[dict[str, Any]]:
+    """The sources whose points or count differ, the largest change first (absent = 0 points, no count). A source
+    whose items are known on both sides also names what came and went (b5). An averaged hardware reason says how the
+    measured components compare (`_with_components`)."""
     found = []
     for source in set(before) | set(after):
         points_before, count_before = before.get(source, (0, None))
         points_after, count_after = after.get(source, (0, None))
         if (points_before, count_before) == (points_after, count_after):
             continue
-        found.append(
-            {
-                "source": source,
-                "before": points_before,
-                "after": points_after,
-                "count_before": count_before,
-                "count_after": count_after,
-            }
-        )
+        reason: dict[str, Any] = {
+            "source": source,
+            "before": points_before,
+            "after": points_after,
+            "count_before": count_before,
+            "count_after": count_after,
+        }
+        items_before = (before_items or {}).get(source)
+        items_after = (after_items or {}).get(source)
+        if items_before is not None and items_after is not None:
+            _with_names(reason, items_before, items_after)
+        if source in AVERAGED_SOURCES:
+            _with_components(reason, measured_before, measured_after)
+        found.append(reason)
     found.sort(key=lambda reason: (-abs(reason["after"] - reason["before"]), reason["source"]))
     return found
 
@@ -234,6 +360,7 @@ def _valid_point(point: Any) -> bool:
 
 
 def _valid_move(move: Any) -> bool:
+    """A stored move, with or without names in its reasons (b5; malformed names are dropped by `_clean_move`)."""
     return (
         isinstance(move, dict)
         and _parse(move.get("t")) is not None
@@ -242,6 +369,97 @@ def _valid_move(move: Any) -> bool:
         and move.get("kind") in MOVE_KINDS
         and isinstance(move.get("reasons"), list)
     )
+
+
+def _valid_names(names: Any, count: Any) -> bool:
+    return (
+        isinstance(names, list)
+        and 0 < len(names) <= NAMES_CAP
+        and all(isinstance(name, str) for name in names)
+        and isinstance(count, int)
+        and not isinstance(count, bool)
+        and count >= len(names)
+    )
+
+
+def is_swap(reason: Any) -> bool:
+    """An entry of a move's ``swaps`` (b5, `swaps`): a named source whose points and count stayed, with an ``added``
+    or ``removed`` list. The panel's ``isSwap`` uses the same rule."""
+    return (
+        isinstance(reason, dict)
+        and reason.get("source") in NAMED_SOURCES
+        and isinstance(reason.get("before"), (int, float))
+        and reason.get("before") == reason.get("after")
+        and reason.get("count_before") == reason.get("count_after")
+        and ("added" in reason or "removed" in reason)
+    )
+
+
+def _valid_keys(keys: Any, names: Any) -> bool:
+    """Item keys next to valid names: strings, as many as the names."""
+    return (
+        isinstance(keys, list)
+        and all(isinstance(key, str) for key in keys)
+        and isinstance(names, list)
+        and len(keys) == len(names)
+    )
+
+
+def _clean_names(reason: Any) -> None:
+    """Malformed names are dropped with their count and keys; malformed keys alone (the names stay, the panel then
+    pairs by name)."""
+    if not isinstance(reason, dict):
+        return
+    for side in ("added", "removed"):
+        count_key = f"{side}_count"
+        keys_key = f"{side}_keys"
+        if (side in reason or count_key in reason) and not _valid_names(
+            reason.get(side), reason.get(count_key)
+        ):
+            reason.pop(side, None)
+            reason.pop(count_key, None)
+        if keys_key in reason and not _valid_keys(reason[keys_key], reason.get(side)):
+            reason.pop(keys_key)
+
+
+def _clean_move(move: dict[str, Any]) -> dict[str, Any]:
+    """A loaded move whose reasons and swaps keep only well-formed names: a malformed ``added`` or ``removed`` (with
+    its count) is dropped, a reason itself stays; a swap left without names (or no swap at all) is dropped, and so is
+    an empty or malformed ``swaps``."""
+    for reason in move["reasons"]:
+        _clean_names(reason)
+    found = move.get("swaps")
+    if not isinstance(found, list):
+        found = []
+    for reason in found:
+        _clean_names(reason)
+    found = [reason for reason in found if is_swap(reason)]
+    if found:
+        move["swaps"] = found
+    else:
+        move.pop("swaps", None)
+    return move
+
+
+def _valid_items(stored: Any) -> dict[str, dict[str, str]]:
+    """The stored ``baseline_items``: per named source a {key: name} map; anything else is left out."""
+    if not isinstance(stored, dict):
+        return {}
+    return {
+        source: dict(items)
+        for source, items in stored.items()
+        if source in NAMED_SOURCES
+        and isinstance(items, dict)
+        and len(items) <= BASELINE_ITEMS_CAP
+        and all(isinstance(key, str) and isinstance(name, str) for key, name in items.items())
+    }
+
+
+def _capped_items(items: Mapping[str, Mapping[str, str]]) -> dict[str, dict[str, str]]:
+    """The item lists the baseline keeps: a source above `BASELINE_ITEMS_CAP` is left out (unknown next time)."""
+    return {
+        source: dict(found) for source, found in items.items() if len(found) <= BASELINE_ITEMS_CAP
+    }
 
 
 @dataclass
@@ -286,6 +504,10 @@ class EntryHistory:
         self.moves: list[dict[str, Any]] = []
         # The deductions of the last stored point: the reasons of the next move are the difference to them.
         self._baseline: dict[str, tuple[float, int | None]] = {}
+        # b5: the item lists of the last stored point (source -> {key: name}); a source not in it is unknown.
+        self._baseline_items: dict[str, dict[str, str]] = {}
+        # b5: the hardware components measured at the last stored point (None: unknown).
+        self._baseline_measured: frozenset[str] | None = None
         self._boot: str | None = None
         self._options: str | None = None
         self._loaded = False
@@ -320,10 +542,14 @@ class EntryHistory:
                 )
             elif isinstance(stored, dict):
                 self.points = [p for p in stored.get("points") or [] if _valid_point(p)]
-                self.moves = [m for m in stored.get("moves") or [] if _valid_move(m)]
+                self.moves = [_clean_move(m) for m in stored.get("moves") or [] if _valid_move(m)]
                 baseline = stored.get("baseline")
                 if isinstance(baseline, list):
                     self._baseline = deductions_of(b for b in baseline if isinstance(b, dict))
+                self._baseline_items = _valid_items(stored.get("baseline_items"))
+                measured = stored.get("baseline_measured")
+                if isinstance(measured, list) and all(isinstance(name, str) for name in measured):
+                    self._baseline_measured = frozenset(measured)
                 boot = stored.get("boot")
                 self._boot = boot if isinstance(boot, str) else None
                 options = stored.get("options")
@@ -339,6 +565,13 @@ class EntryHistory:
                 {"source": source, "points": points, "count": count}
                 for source, (points, count) in sorted(self._baseline.items())
             ],
+            "baseline_items": {
+                source: dict(sorted(items.items()))
+                for source, items in sorted(self._baseline_items.items())
+            },
+            "baseline_measured": sorted(self._baseline_measured)
+            if self._baseline_measured is not None
+            else None,
             "boot": self._boot,
             "options": self._options,
         }
@@ -356,7 +589,8 @@ class EntryHistory:
 
     async def async_remove(self) -> None:
         self.detach()
-        self.points, self.moves, self._baseline = [], [], {}
+        self.points, self.moves, self._baseline, self._baseline_items = [], [], {}, {}
+        self._baseline_measured = None
         await self._store.async_remove()
 
     def _prune(self, now: datetime) -> None:
@@ -412,7 +646,14 @@ class EntryHistory:
         last = self.points[-1]
         done = [a for a in actions if a.get("result") == "ok"]
         kind = self._kind(cycle, last, done, excluded=excluded)
-        found = reasons(self._baseline, cycle.deductions)
+        found = reasons(
+            self._baseline,
+            cycle.deductions,
+            self._baseline_items,
+            cycle.items,
+            measured_before=self._baseline_measured,
+            measured_after=cycle.measured,
+        )
         flicker = _hardware_flicker(found, cycle, last)
         volatile = kind == "move" and (volatile_only(found) or flicker)
         if runtime.restart_pending:
@@ -466,6 +707,20 @@ class EntryHistory:
                     "to": cycle.score,
                     "reasons": found,
                     "kind": kind,
+                    # A swap of names with the same points and count comes along in a field of its own (b5): no
+                    # reason of the move, and a version before b5 that reads the file ignores it.
+                    **(
+                        {"swaps": swapped}
+                        if (
+                            swapped := swaps(
+                                cycle.deductions,
+                                self._baseline_items,
+                                cycle.items,
+                                (reason["source"] for reason in found),
+                            )
+                        )
+                        else {}
+                    ),
                 },
                 cycle.t,
             )
@@ -490,7 +745,8 @@ class EntryHistory:
         runtime.setting_pending = False
         last_t = _parse(last["t"])
         if last_t is None or cycle.t - last_t >= KEEP_ALIVE:
-            self._add_point(cycle)  # the daily keep-alive
+            # The daily keep-alive keeps the item lists: a swap since the last move still shows in the next one.
+            self._add_point(cycle, keep_items=True)
             return self._done(cycle)
         self._seen(cycle)
         return False
@@ -520,7 +776,7 @@ class EntryHistory:
         self._save()
         return True
 
-    def _add_point(self, cycle: Cycle) -> None:
+    def _add_point(self, cycle: Cycle, *, keep_items: bool = False) -> None:
         self.points.append(
             {
                 "t": _iso(cycle.t),
@@ -529,7 +785,24 @@ class EntryHistory:
                 "application": cycle.application,
             }
         )
+        items = _capped_items(cycle.items)
+        if keep_items:
+            # The keep-alive keeps a source's list while its count stayed (a swap since then is not lost, also when the
+            # points moved with the zombie share's denominator); a source whose count changed takes the new list, so
+            # names and counts stay in step.
+            items = {
+                **items,
+                **{
+                    source: kept
+                    for source, kept in self._baseline_items.items()
+                    if source in items
+                    and self._baseline.get(source, (0, None))[1]
+                    == cycle.deductions.get(source, (0, None))[1]
+                },
+            }
         self._baseline = dict(cycle.deductions)
+        self._baseline_items = items
+        self._baseline_measured = cycle.measured
 
     def _append_move(self, move: dict[str, Any], now: datetime) -> None:
         self.moves.append(move)
@@ -538,8 +811,9 @@ class EntryHistory:
     # --- Reading ----------------------------------------------------------------------------------------------
 
     def window(self, days: int, now: datetime) -> dict[str, list[dict[str, Any]]]:
-        """Points and moves of the last ``days`` days, oldest first (`haghs-history/1` fields only). The last point
-        before the range comes along: the score held from there, so the step line starts at the left edge."""
+        """Points and moves of the last ``days`` days, oldest first (`haghs-history/1` fields; a reason keeps its b5
+        names and marks, and a move its b5 ``swaps``, for the panel). The last point before the range comes along: the score held from there, so
+        the step line starts at the left edge."""
         cutoff = now - timedelta(days=days)
 
         def inside(item: dict[str, Any]) -> bool:
@@ -563,6 +837,7 @@ class EntryHistory:
                     "to": m["to"],
                     "reasons": [dict(r) for r in m["reasons"] if isinstance(r, dict)],
                     "kind": m["kind"],
+                    **({"swaps": [dict(r) for r in m["swaps"]]} if m.get("swaps") else {}),
                 }
                 for m in self.moves
                 if inside(m)
@@ -605,6 +880,15 @@ def cycle_of(coord: HaghsDataUpdateCoordinator) -> Cycle | None:
     counted = set(coord.cycle_zombies) | {
         entity_id for entity_id, counts in coord.cycle_updates.items() if counts
     }
+    try:
+        items = items_of(coord)
+    except (
+        Exception
+    ):  # names are a help: without them the cycle is still recorded, with reasons without names
+        _LOGGER.debug(
+            "HAGHS: The panel history could not read the names of a result", exc_info=True
+        )
+        items = {}
     return Cycle(
         t=coord.result_at or dt_util.utcnow(),
         score=int(data.get("global_score", 100)),
@@ -613,7 +897,88 @@ def cycle_of(coord: HaghsDataUpdateCoordinator) -> Cycle | None:
         deductions=deductions_of(data.get("score_deductions") or []),
         counted=frozenset(counted),
         started=started if isinstance(started := coord.result_started_at, datetime) else None,
+        items=items,
+        measured=frozenset(name for name, used in measured.items() if used)
+        if isinstance(measured := getattr(coord, "cycle_measured", None), dict) and measured
+        else None,
     )
+
+
+def _entity_name(hass: HomeAssistant, entity_id: str) -> str:
+    """The name Home Assistant shows for an entity: its friendly name, else the ID (a registry name alone may be only
+    the entity's part of the name, "Battery", without its device)."""
+    state = hass.states.get(entity_id)
+    friendly = state.attributes.get("friendly_name") if state is not None else None
+    return friendly if isinstance(friendly, str) and friendly else entity_id
+
+
+def _update_name(hass: HomeAssistant, entity_id: str) -> str:
+    """An update's name with the version it offers ("Home Assistant Core Update 2026.12.3")."""
+    name = _entity_name(hass, entity_id)
+    state = hass.states.get(entity_id)
+    version = state.attributes.get("latest_version") if state is not None else None
+    return f"{name} {version}" if isinstance(version, str) and version else name
+
+
+def _complete(found: dict[str, str], count: Any) -> dict[str, str] | None:
+    """The items of a source when its list holds all it counts (a capped list is unknown, never partial)."""
+    return found if isinstance(count, int) and len(found) == count else None
+
+
+def _counted_updates(
+    coord: HaghsDataUpdateCoordinator, data: Mapping[str, Any]
+) -> dict[str, str] | None:
+    """The counted updates from the facts (the counted ones marked), checked against the count of the `updates`
+    deduction. Without that entry none are counted (the Core lag never fills the updates cap on its own, so an entry
+    of counted updates is never left out). A result without its update list is unknown."""
+    if not isinstance(data.get("pending_updates"), list):
+        return None
+    counted = {
+        entity_id: _update_name(coord.hass, entity_id)
+        for entity_id, counts in coord.cycle_updates.items()
+        if counts
+    }
+    deductions = deductions_of(data.get("score_deductions") or [])
+    expected = deductions["updates"][1] if "updates" in deductions else 0
+    return _complete(counted, expected)
+
+
+def items_of(coord: HaghsDataUpdateCoordinator) -> dict[str, dict[str, str]]:
+    """What the result counts per named source, as {item key: display name} (b5). Which items: the result and the facts
+    the coordinator keeps with it (read with the counts), never selected again; only display names come from the
+    states: zombies and counted
+    updates by entity ID (the friendly name, else the ID; an update with the version it offers), failed integrations
+    by entry ID (the entry's title, else the domain, as the coordinator read them with the count), repairs by
+    "domain/issue_id" (raw: the panel shows it as "domain: issue_id"), watched stale entities by entity ID. A source
+    whose list does not match its count in the result (the attributes cap their lists) is left out."""
+    hass = coord.hass
+    data = coord.data or {}
+    found: dict[str, dict[str, str] | None] = {
+        "zombies": _complete(
+            {entity_id: _entity_name(hass, entity_id) for entity_id in coord.cycle_zombies},
+            data.get("zombie_count"),
+        ),
+        "updates": _counted_updates(coord, data),
+    }
+    failed = getattr(coord, "cycle_failed_entries", None)
+    found["integrations"] = _complete(
+        {key: name for key, name in failed.items() if isinstance(name, str)}
+        if isinstance(failed, dict)
+        else {},
+        data.get("integration_unhealthy_count"),
+    )
+    repairs = [issue for issue in data.get("repairs") or [] if isinstance(issue, str)]
+    found["repairs"] = _complete({issue: issue for issue in repairs}, data.get("repair_count"))
+    watched = [
+        entity_id
+        for entity_id in data.get("stale_watch_entities") or []
+        if isinstance(entity_id, str)
+    ]
+    found["stale"] = _complete(
+        {entity_id: _entity_name(hass, entity_id) for entity_id in watched},
+        data.get("stale_watch_count"),
+    )
+    return {source: items for source, items in found.items() if items is not None}
 
 
 def _excluded_now(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entity_id: str) -> bool:
@@ -754,7 +1119,8 @@ async def async_remove_entry(hass: HomeAssistant, entry_id: str) -> None:
 async def async_report_history(
     hass: HomeAssistant, entry_id: str, days: int
 ) -> dict[str, list[dict[str, Any]]] | None:
-    """Points and moves of the last ``days`` days for the export (`haghs-history/1` fields), None without any."""
+    """Points and moves of the last ``days`` days for the export, None without any. The export keeps only the
+    `haghs-history/1` reason fields (its own field list): the b5 names and marks never reach a report."""
     history = await async_get_history(hass, entry_id)
     if not history.points and not history.moves:
         return None

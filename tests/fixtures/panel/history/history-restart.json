@@ -8,6 +8,13 @@
    "kind": "move",
    "reasons": [
     {
+     "added": [
+      "update.mosquitto 2.0.20"
+     ],
+     "added_count": 1,
+     "added_keys": [
+      "update.mosquitto"
+     ],
      "after": -5,
      "before": 0,
      "count_after": 1,

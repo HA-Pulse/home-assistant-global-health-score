@@ -175,7 +175,8 @@ test("a move without reasons has a title and says why (3-4)", () => {
   assert.equal(row.key, moveKey(plain));
   // The other kinds keep their titles.
   assert.equal(moveTitle({ ...plain, kind: "setting" }, EN).title, "Settings changed");
-  assert.equal(moveTitle({ ...plain, reasons: [{ source: "cap_99", before: -1, after: 0 }] }, EN).title, "Cap at 99");
+  // b5: the formula's caps and floor never get a line of their own (they stay in the details).
+  assert.equal(moveTitle({ ...plain, reasons: [{ source: "cap_99", before: -1, after: 0 }] }, EN).title, "Score changed");
 });
 
 test("the moves grouped by day, newest first, each with its time of day (#290)", () => {

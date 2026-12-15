@@ -27,6 +27,17 @@
      "before": -10,
      "count_after": 1,
      "count_before": 4,
+     "removed": [
+      "sensor.smart_plug_energy",
+      "sensor.smart_plug_power",
+      "sensor.smart_plug_voltage"
+     ],
+     "removed_count": 3,
+     "removed_keys": [
+      "sensor.smart_plug_energy",
+      "sensor.smart_plug_power",
+      "sensor.smart_plug_voltage"
+     ],
      "source": "zombies"
     }
    ],
