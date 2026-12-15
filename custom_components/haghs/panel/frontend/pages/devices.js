@@ -30,6 +30,7 @@ export function render(ctx) {
     })));
     page.append(card);
   }
-  card.append(el("div", "note", ctx.t("panel_devices_note")));
+  // The note only under a list that shows a device: it explains the rows and their action (H-20261214-21).
+  if (SECTIONS.some((spec) => !model[spec.kind].empty)) card.append(el("div", "note", ctx.t("panel_devices_note")));
   return page;
 }

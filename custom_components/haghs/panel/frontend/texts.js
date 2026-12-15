@@ -652,7 +652,7 @@ export const EN = Object.freeze({
   panel_devices_empty: "Devices without entities",
   panel_cap_empty: "// no entity at all",
   panel_devices_empty_none: "No devices without entities.",
-  panel_devices_note: "Information only: these devices cost no points. Each name opens the device in Home Assistant.",
+  panel_devices_note: "Information only: these devices cost no points. \"Open in Home Assistant\" opens a device's page there.",
   panel_list_not_checked: "Not checked in the last calculation, see Coverage on the overview.",
   panel_help_open_repairs: "Open the repairs list",
   panel_help_open_updates: "Open the updates list",

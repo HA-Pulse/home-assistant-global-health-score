@@ -120,8 +120,8 @@ function deviceSection(snapshot, kind, check) {
   return { total, rows, more: total - rows.length, empty: emptyState(snapshot, check, rows) };
 }
 
-// The devices page: dead devices and devices without entities, each with its name linked to the device in Home
-// Assistant and its area.
+// The devices page: dead devices and devices without entities, each with its area and a link to its device page in
+// Home Assistant ("Open in Home Assistant").
 export function devicesModel(snapshot) {
   return { dead: deviceSection(snapshot, "dead", "dead_devices"), empty: deviceSection(snapshot, "empty", "empty_devices") };
 }
