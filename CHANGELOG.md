@@ -33,8 +33,8 @@ Every change per release, newest first. A short summary per release with upgrade
   or integration"), below it the filter or View pill on the left and Select with a
   checkbox icon on the right. Rows show the name, one line of details and one main
   action (an Excluded row that would count otherwise adds its chip on a line of its
-  own); the entity ID moved from the row into the ⋯ menu as "Copy entity ID" on Zombies, on every Updates row and on every
-  Excluded row of one entity (copies in the
+  own); the entity ID moved from the row into the ⋯ menu as "Copy entity ID" on
+  Zombies, on every Updates row and on every Excluded row of one entity (copies in the
   browser, changes nothing; where the browser refuses, the entry says so and the ID
   stays shown, until the menu opens again).
 - **Zombies:** no "+0" chip and no "less than one point after rounding" text; a gain
