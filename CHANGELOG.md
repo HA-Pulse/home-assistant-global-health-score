@@ -54,7 +54,7 @@ Every change per release, newest first. A short summary per release with upgrade
   an exclusion was set is a second-level heading above one card per reason instead of a line on
   every row. Rows show name and device (an ignored integration entry "integration
   entry"; a skipped Core version, and a disabled device or integration entry without
-  listed entities, its name only); Undo (an arrow back) and Enable (an eye) are icon
+  listed entities, no second line); Undo (an arrow back) and Enable (an eye) are icon
   buttons (44 px, named with the entity ID for screen readers, for example "Undo:
   sensor.x", as is a link in their place); the ⋯ menu holds "Copy entity ID", also on a
   row without an action, and the entity ID is the row's tooltip. "Would count as zombie" reads "counts as a zombie
