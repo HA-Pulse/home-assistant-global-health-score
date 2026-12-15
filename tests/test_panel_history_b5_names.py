@@ -913,7 +913,9 @@ async def test_a_keep_alive_takes_the_new_list_of_a_source_without_a_deduction_e
     # The same number of other items is still a swap that comes along with the next move.
     found = await fresh(hass)
     found.observe(named(0, 80, {}, {"stale": a}), SETTLED, excluded=False)
-    assert found.observe(named(keep_alive, 80, {}, {"stale": {"sensor.b": "B"}}), SETTLED, excluded=False)
+    assert found.observe(
+        named(keep_alive, 80, {}, {"stale": {"sensor.b": "B"}}), SETTLED, excluded=False
+    )
     assert found.observe(
         named(keep_alive + 5, 78, {"disk": (-2.0, None)}, {"stale": {"sensor.b": "B"}}),
         SETTLED,
