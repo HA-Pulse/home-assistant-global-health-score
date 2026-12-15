@@ -257,9 +257,23 @@ test("a drop and the return of the same names within 15 minutes are one entry", 
   // Exactly 15 minutes still pairs; under a minute says 1 min; other sources their own words.
   assert.equal(rows([failed(at("10:00")), back(at("10:15"))])[0].title, "Tuya briefly failed (15 min)");
   assert.equal(rows([failed(at("10:00")), back(at("10:00") + 20_000)])[0].title, "Tuya briefly failed (1 min)");
-  const zombie = [move(at("10:00"), 90, 85, [reason("zombies", 0, -5, added(["Kitchen light"]))]),
-    move(at("10:03"), 85, 90, [reason("zombies", -5, 0, removed(["Kitchen light"]))])];
-  assert.equal(rows(zombie)[0].title, "Kitchen light briefly unavailable (3 min)");
+  const repair = [move(at("10:00"), 90, 85, [reason("repairs", 0, -5, added(["zha: old_firmware"]))]),
+    move(at("10:03"), 85, 90, [reason("repairs", -5, 0, removed(["zha: old_firmware"]))])];
+  assert.equal(rows(repair)[0].title, "Repair briefly open (3 min): zha: old_firmware");
+  // Zombies, stale entities and updates count only after their grace or threshold but stop counting at once: the
+  // minutes between their moves would say less than the outage took, so their drop and return stay two lines.
+  const pair = (source, name) => [move(at("10:00"), 90, 85, [reason(source, 0, -5, added([name]))]),
+    move(at("10:03"), 85, 90, [reason(source, -5, 0, removed([name]))])];
+  assert.deepEqual(rows(pair("zombies", "Kitchen light")).map((row) => row.title),
+    ["No longer a zombie: Kitchen light", "New zombie: Kitchen light"]);
+  assert.equal(rows(pair("stale", "Meter")).length, 2);
+  assert.equal(rows(pair("updates", "Core")).length, 2);
+  // A pair of an integration and a zombie in the same moves does not pair either.
+  const mixed = [move(at("10:00"), 90, 80, [reason("integrations", 0, -5, added(["Tuya"])),
+    reason("zombies", 0, -5, added(["Kitchen light"]))]),
+  move(at("10:03"), 80, 90, [reason("integrations", -5, 0, removed(["Tuya"])),
+    reason("zombies", -5, 0, removed(["Kitchen light"]))])];
+  assert.equal(rows(mixed).length, 2);
 });
 
 test("no pair over 15 minutes, with other names, another kind, unnamed reasons or a return that adds", () => {

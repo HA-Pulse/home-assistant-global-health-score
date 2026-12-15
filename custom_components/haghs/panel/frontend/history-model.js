@@ -329,14 +329,21 @@ function sameChanges(a, b) {
   return shape(a) === shape(b);
 }
 
+// The sources a short outage may pair: their items count from the moment they fail and stop counting when they come
+// back (a failed integration entry, an open repair), so the minutes between the two moves are how long it lasted. A
+// zombie counts only after its grace, a stale entity after its threshold and an update after its grace days, but each
+// stops counting at once: the minutes between their moves would say less than the outage took.
+const BRIEF_SOURCES = new Set(["integrations", "repairs"]);
+
 // A short outage (b5): the older move only adds names, the newer one only removes the same names (same sources and
-// counts) within BRIEF_GAP.
+// counts) within BRIEF_GAP, every source one of BRIEF_SOURCES.
 function briefPair(older, newer) {
   const gap = time(newer.t) - time(older.t);
   if (time(newer.t) === null || time(older.t) === null || gap < 0 || gap > BRIEF_GAP) return false;
   const came = changesOf(older, "added");
   const went = changesOf(newer, "removed");
-  return came !== null && went !== null && sameChanges(came, went);
+  return came !== null && went !== null && came.every((change) => BRIEF_SOURCES.has(change.source))
+    && sameChanges(came, went);
 }
 
 // The moves newest first, a fluctuation as one group of its moves (newest first): at least FLUCTUATION_MIN plain moves

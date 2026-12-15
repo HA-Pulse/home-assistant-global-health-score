@@ -73,8 +73,9 @@ The History page says what happened instead of how it was computed: "Tuya failed
 zombies: Kitchen light, Porch" (at most three names, then "+N more"), one line per
 entry with the score change at its end. The points per source, the caps and floor of
 the formula and the notes moved behind **Details** on each line (a button, opened by
-click, tap or Enter). A drop and the return of the same names within 15 minutes are
-one entry ("Tuya briefly failed (12 min)"); a fluctuation names what fluctuates in
+click, tap or Enter). A drop and the return of the same failed integrations or open repairs within 15
+minutes are one entry ("Tuya briefly failed (12 min)"; zombies, stale entities and
+updates count only after their grace, so theirs stay two lines); a fluctuation names what fluctuates in
 one format ("Tuya fluctuating, 6× in 21 min", without names "CPU fluctuating, 6× in
 21 min"; the times moved under Details). Every other line says which way its source
 went: "CPU load high", "CPU load normal again", "Backup overdue", "Backup up to date
