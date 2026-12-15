@@ -983,7 +983,8 @@ Files changed: `custom_components/haghs/strings.json`,
 
 Beta tag `v2.6.0b5`, the manifest stays at 2.6.0; the release summary with
 upgrade notes in `docs/changelog.md`; the heading of this section names all
-five betas.
+five betas. The date of v2.6.0b1 is corrected to 2026-12-10, the day it was
+published, in the heading and in `docs/changelog.md`.
 Files changed: `docs/changelog.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b4
