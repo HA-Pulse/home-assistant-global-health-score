@@ -6,6 +6,17 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
+### [v2.6.0b5] - 2026-12-16 (beta)
+
+**Highlights**
+
+* **History lines with names (#323).** Each history entry is one line that says what happened, with the score change at its end ("Tuya failed", "Tuya back", "2 new zombies: Kitchen light, Porch"); the points per source, the caps and floor of the formula and the notes are behind **Details**. A failed integration or open repair that comes back within 15 minutes is one line ("Tuya briefly failed (12 min)").
+* **Lists with a toolbar and list cards (#322).** Zombies, Excluded, Updates, Repairs and Devices start with a large title and one line below it; search, filters, View and Select sit in one toolbar above the list cards; the entity ID moved into the row's ⋯ menu ("Copy entity ID"). The advisor card is gone: its notes are under "Best next step", the database facts in the database tile.
+* **Light theme contrast (#322).** Green and amber text and the warning icons meet at least 4.5:1 in a light theme.
+* **Best next step under the score on a phone (#320).** On a phone the best next step is the first thing under the gauge.
+
+**Upgrade notes:** Everything in this beta is in the panel; the score, the sensor and its attributes do not change. The history keeps the names of each move from this version on (history store minor version 2); entries recorded before keep their old wording, and the first move after the update has no names yet. The advisor card is gone when the calculation is complete: its notes without points and the "Recommendations" are under "Best next step", the database line is in the database tile under Coverage, and the score sensor's entity ID is on the Settings page. The entity ID of a row moved into the ⋯ menu as "Copy entity ID" (Zombies, Updates, Excluded). On Zombies a gain chip shows from one point on (no "+0").
+
 ### [v2.6.0b4] - 2026-12-14 (beta)
 
 **Highlights**
