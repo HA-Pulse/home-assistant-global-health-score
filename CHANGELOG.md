@@ -3,7 +3,7 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-15)
+## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14)
 
 ### Panel: the devices note names the row's action (b5)
 
