@@ -10,7 +10,8 @@ import { DEVICES, listCtx, q4cSnapshot } from "./panel-q4c-fixtures.mjs";
 import { byClass, withDom } from "./panel-q8-fixtures.mjs";
 
 const NONE = { total: 0, truncated: false, items: [] };
-const notesOf = (page) => byClass(page, "note").map((node) => node.textContent);
+// Only the devices note: the "N more" line of a capped list shares the `note` class.
+const notesOf = (page) => byClass(page, "note").map((node) => node.textContent).filter((text) => text === EN.panel_devices_note);
 
 test("devices note: names the row's action, not a link on the name", () => {
   assert.ok(EN.panel_devices_note.includes(`"${EN.panel_fix_open}"`));
@@ -26,6 +27,16 @@ test("devices note: under the last card while a list shows a device", async () =
     const onlyEmpty = structuredClone(DEVICES);
     onlyEmpty.dead = structuredClone(NONE);
     assert.deepEqual(notesOf(renderDevices(listCtx(q4cSnapshot({ devices: onlyEmpty })))), [EN.panel_devices_note]);
+    // Only dead devices: the second list empty, then not checked; the note stays, under the last card as before.
+    const onlyDead = structuredClone(DEVICES);
+    onlyDead.empty = structuredClone(NONE);
+    const snapshot = q4cSnapshot({ devices: onlyDead });
+    for (const status of [null, "failed"]) {
+      if (status) snapshot.coverage.find((tile) => tile.check === "empty_devices").status = status;
+      const deadOnly = renderDevices(listCtx(snapshot));
+      assert.deepEqual(notesOf(deadOnly), [EN.panel_devices_note], `empty list ${status ?? "none"}`);
+      assert.deepEqual(notesOf(byClass(deadOnly, "card").at(-1)), [EN.panel_devices_note]);
+    }
   });
 });
 
