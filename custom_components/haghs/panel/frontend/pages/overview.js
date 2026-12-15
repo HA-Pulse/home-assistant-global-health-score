@@ -9,17 +9,22 @@
 // card adds "reachable: N"; "What helps most" becomes "Best next step" (the row with the largest gain and one button,
 // the other rows folded); every advisor row with a list behind it pairs its list page (where there is one) with the
 // expander and never links into Home Assistant itself (the folded "Best next step" rows keep their own links).
+// b5 (Z-20261214-14): with a complete snapshot there is no advisor card: its notes without points and the sensor's
+// "Recommendations" follow the best next step, the database line sits at Coverage's database tile and the sensor's ID
+// on the Settings page. Without a complete snapshot the advisor card stays (it lists the deductions then).
 import { el, icon, svgEl } from "../dom.js";
 import { coverageModel, helpModel, reachableScore } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
 
 import { integrationTitles } from "../integration-names.js";
-import { conditionalNote, incompleteText, listDomains, listFor, recorderLine, strings } from "../overview-lists.js";
+import {
+  conditionalNote, incompleteText, listDomains, listFor, recorderLine, recorderShort, strings,
+} from "../overview-lists.js";
 import { backState } from "../router.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import {
-  TILE_ROWS, backupDates, buildModel, pointsLabel, rowKind, skippedCoreEntity, statusWordColor, visibleRows,
+  LINKS, TILE_ROWS, backupDates, buildModel, pointsLabel, rowKind, skippedCoreEntity, statusWordColor, visibleRows,
 } from "../view-model.js";
 
 export const available = true;
@@ -143,19 +148,22 @@ export function render(ctx) {
       // b4 U1: score and best next step side by side on a desktop (displays-styles.js), stacked on a phone. On a
       // phone (HA's narrow) the best next step sits right under the gauge, before the pillar tiles and the formula
       // (Z-20261214-10): the score card is drawn as two cards around it, so phones and screen readers get gauge,
-      // best next step, pillars, coverage, advisor; a desktop keeps score, best next step, coverage, advisor.
+      // best next step, pillars, coverage; a desktop keeps score, best next step, coverage.
       const top = el("div", "overview-top");
       if (ctx.narrow) {
-        top.append(scoreCard(ctx, model, own, "gauge"), helpCard(ctx, help, model.band, lists),
+        top.append(scoreCard(ctx, model, own, "gauge"), helpCard(ctx, help, model, state, lists),
           scoreCard(ctx, model, own, "pillars"));
       } else {
-        top.append(scoreCard(ctx, model, own), helpCard(ctx, help, model.band, lists));
+        top.append(scoreCard(ctx, model, own), helpCard(ctx, help, model, state, lists));
       }
-      page.append(top, coverageCard(ctx));
+      // Z-20261214-14 (b5): no advisor card next to the best next step any more. Its notes without points and the
+      // "Recommendations" sit under the best next step (helpCard), the database facts at the database tile of
+      // Coverage, the sensor's ID on the Settings page.
+      page.append(top, ...coverageCard(ctx, lists));
     } else {
-      page.append(scoreCard(ctx, model, own));
+      // Without a complete snapshot the advisor still lists the deductions (no best next step to take them over).
+      page.append(scoreCard(ctx, model, own), advisorCard(ctx, model, state, lists));
     }
-    page.append(advisorCard(ctx, model, state, own, lists));
   }
   return page;
 }
@@ -179,7 +187,7 @@ function scoreCard(ctx, model, helped = false, part = "all") {
 // The score card's head and the gauge with "reachable: N", appended to `card`.
 function gaugePart(ctx, model, helped, card) {
   const head = el("div", "card-head");
-  head.append(el("span", "t", ctx.t("panel_score_title")), el("span", "cap", ctx.t("panel_cap_score")));
+  head.append(el("span", "t", ctx.t("panel_score_title"))); // b5: no monospace "// …" caption
   card.append(head);
 
   const wrap = el("div", "gauge-wrap");
@@ -313,9 +321,10 @@ function advisorRow(ctx, row, kind, note = false, lists = null) {
   const badge = el("span", `ic ${kind}`);
   badge.append(icon(KIND_ICON[kind] ?? SOURCE_ICON[row.source] ?? "alert"));
   const text = el("span", "txt");
-  text.append(el("span", "tag", row.tag), document.createTextNode(row.text));
+  text.append(document.createTextNode(row.text)); // b5 (owner design): no "// source" line above the text
   if (row.subtitle) text.append(el("small", null, row.subtitle));
   node.append(badge, text);
+  node.dataset.source = row.source;
   // R6: notes without points carry no chip.
   if (!note) node.append(el("span", row.bonus ? "chip bonus" : "chip", row.chip));
   const item = el("li");
@@ -324,49 +333,42 @@ function advisorRow(ctx, row, kind, note = false, lists = null) {
   return item;
 }
 
-// `helped`: "What helps most" shows the deductions, so the advisor keeps only its notes, the sensor text and the
-// sensor's name.
-function advisorCard(ctx, model, state, helped = false, lists = null) {
+// The advisor card, only without a complete snapshot: the deductions (or "all clear"), the notes without points, the
+// database and recorder line and the sensor's recommendations. The sensor's ID is on the Settings page (b5).
+function advisorCard(ctx, model, state, lists = null) {
   const card = el("section", "card");
   const head = el("div", "card-head");
-  head.append(el("span", "t", ctx.t("panel_advisor")), el("span", "cap", ctx.t("panel_cap_advisor")));
+  head.append(el("span", "t", ctx.t("panel_advisor")));
   card.append(head);
-  if (helped) {
-    head.lastChild.textContent = ctx.t("panel_cap_notes");
-  } else if (model.allClear) {
+  if (model.allClear) {
     card.append(el("div", "clear", ctx.t("panel_all_clear")));
   } else {
     const list = el("ul", "rows");
     for (const row of model.advisor) list.append(advisorRow(ctx, row, rowKind(row, model.band), false, lists));
     card.append(list);
   }
-  appendNotes(ctx, card, model, helped, lists);
+  appendNotes(ctx, card, model, lists);
   const recorder = recorderLine(lists?.attributes, ctx.texts);
   if (recorder) {
-    card.append(el("div", "section-label", ctx.t("panel_cap_recorder")));
+    // b5 (owner design): no monospace "// …" line; the caption's words as the card's label.
+    card.append(el("div", "tips-label", ctx.t("panel_cap_recorder").replace(/^\/\/\s*/, "")));
     card.append(el("div", "note recorder", recorder));
   }
   if (model.sensorText.length) card.append(sensorTextDetails(ctx, model, state));
-  const foot = el("div", "foot");
-  const sensor = el("span");
-  sensor.append(el("span", "dot"), document.createTextNode(model.entityId));
-  foot.append(sensor);
-  card.append(foot);
   return card;
 }
 
-// The advisor's notes without points, with the conditional-ignore note when it applies. 3-8: with "What helps most"
-// the card is titled "// notes without points"; without notes it says so.
-function appendNotes(ctx, card, model, helped, lists) {
+// The notes without points under their label "// notes without points", with the conditional-ignore note when it
+// applies; nothing without notes (b5: no "no notes" line, no empty card).
+function appendNotes(ctx, card, model, lists) {
   const conditional = conditionalNote(lists?.attributes, ctx.texts);
   const notes = conditional ? [...model.notes, { ...conditional, href: ctx.href("excluded") }] : model.notes;
-  if (helped && notes.length === 0) card.append(el("div", "clear", ctx.t("panel_no_notes")));
-  if (notes.length) {
-    if (!helped) card.append(el("div", "section-label", ctx.t("panel_cap_notes")));
-    const list = el("ul", "rows");
-    for (const row of notes) list.append(advisorRow(ctx, row, "info", true, lists));
-    card.append(list);
-  }
+  if (notes.length === 0) return;
+  // b5 (owner design): after a divider, "Tips without points" in the card's own type (no "// …" caption).
+  card.append(el("div", "tips-label", ctx.t("panel_tips_title")));
+  const list = el("ul", "rows");
+  for (const row of notes) list.append(advisorRow(ctx, row, "info", true, lists));
+  card.append(list);
 }
 
 // The sensor's recommendation lines, folded under "Recommendations"; open or closed stays across redraws.
@@ -387,24 +389,27 @@ function sensorTextDetails(ctx, model, state) {
 
 // The row with the largest gain (Python sends them ordered by gain) with its button; the other rows folded under
 // "N more improvements"; the note on how the gains are computed.
-function helpCard(ctx, help, scoreBand, lists = null) {
+// b5 (Z-20261214-14): the advisor's notes without points and the sensor's "Recommendations" follow under it.
+function helpCard(ctx, help, model, state, lists = null) {
   const card = el("section", "card");
   const head = el("div", "card-head");
-  head.append(el("span", "t", ctx.t("panel_help_title")), el("span", "cap", ctx.t("panel_cap_help")));
+  head.append(el("span", "t", ctx.t("panel_help_title")));
   card.append(head);
   if (help.state === "empty") {
     card.append(el("div", "clear", ctx.t("panel_help_empty")));
-    return card;
+  } else {
+    const hooks = rowHooks(ctx.redraw);
+    const kind = rowKind({ points: -1 }, model.band);
+    const [best, ...rest] = help.rows;
+    const list = el("ul", "rows");
+    list.append(helpRow(ctx, best, kind, hooks, lists, true));
+    card.append(list);
+    if (rest.length) card.append(moreHelp(ctx, rest, kind, hooks, lists));
+    card.append(infoNote(ctx.t("panel_help_note_short"), ctx.t("panel_help_note"), ctx.t("panel_info_more"),
+      { key: "help" }));
   }
-  const hooks = rowHooks(ctx.redraw);
-  const kind = rowKind({ points: -1 }, scoreBand);
-  const [best, ...rest] = help.rows;
-  const list = el("ul", "rows");
-  list.append(helpRow(ctx, best, kind, hooks, lists, true));
-  card.append(list);
-  if (rest.length) card.append(moreHelp(ctx, rest, kind, hooks, lists));
-  card.append(infoNote(ctx.t("panel_help_note_short"), ctx.t("panel_help_note"), ctx.t("panel_info_more"),
-    { key: "help" }));
+  appendNotes(ctx, card, model, lists);
+  if (model.sensorText.length) card.append(sensorTextDetails(ctx, model, state));
   return card;
 }
 
@@ -447,7 +452,7 @@ function helpRow(ctx, row, kind, hooks, lists = null, best = false) {
   const badge = el("span", `ic ${kind}`);
   badge.append(icon(HELP_ICON[row.source] ?? "alert"));
   const text = el("span", "txt");
-  text.append(el("span", "tag", row.tag), document.createTextNode(row.text));
+  text.append(document.createTextNode(row.text));
   const parts = [document.createTextNode(row.points)];
   if (row.volatile) parts.push(document.createTextNode(ctx.t("panel_help_volatile")));
   parts.push(...actionNodes(ctx, row, hooks));
@@ -508,25 +513,49 @@ function actionNodes(ctx, row, hooks) {
 
 // --- Coverage (SPEC item 7) --------------------------------------------------------------------------------------
 
-function coverageCard(ctx) {
+// b5 (Z-20261214-14, owner design): the database facts of the sensor (size, recorder days, entity filter, Config-Audit
+// bonus) are the short line of the database tile, which comes first and takes a full row; without that tile the line
+// follows the tiles.
+function coverageCard(ctx, lists = null) {
   const model = coverageModel(ctx.snapshot, ctx.texts);
-  const card = el("section", "card");
-  const head = el("div", "card-head");
-  head.append(el("span", "t", ctx.t("panel_coverage_title")), el("span", "cap", ctx.t("panel_cap_coverage")));
-  card.append(head);
+  const recorder = recorderLine(lists?.attributes, ctx.texts);
+  const short = recorder ? recorderShort(lists?.attributes, ctx.texts, language(ctx)) : null;
+  // b5 (owner design): "WHAT HAGHS MEASURES" above the card, outside it; the card holds the tiles only.
+  const heading = el("h2", "section-heading", ctx.t("panel_coverage_heading"));
+  const card = el("section", "card cov-card");
+  card.setAttribute("aria-label", ctx.t("panel_coverage_heading"));
   const grid = el("div", "cov");
-  for (const tile of model.tiles) {
-    const box = el("div", "tile-c");
+  // The database tile comes first and spans the row: its line holds the database facts (size, recorder days,
+  // filter, Config-Audit bonus) and its chevron opens the scoring docs; the other tiles follow in columns.
+  const isDb = (tile) => tile.check === "database";
+  for (const tile of [...model.tiles.filter(isDb), ...model.tiles.filter((tile) => !isDb(tile))]) {
+    const box = isDb(tile) ? el("a", "tile-c wide") : el("div", "tile-c");
     box.dataset.check = tile.check;
-    box.title = `${tile.label}: ${tile.detail}`;
-    box.append(el("span", `d ${tile.dot}`), el("span", "lb", tile.label), el("em", null, tile.detail));
+    // Each tile: its dot, its name and one muted line. The measured database tile shows its facts in short
+    // ("412.3 MB · 10 days · filter on · audit 5/10", one line), the whole sentence as its tooltip; a tile not
+    // measured keeps its own line.
+    const facts = isDb(tile) && tile.dot === "ok" && short;
+    // The tooltip keeps where the size comes from ("size sensor", "found automatically") before the whole sentence.
+    box.title = facts ? `${tile.label}: ${[tile.detail, recorder].filter(Boolean).join(" · ")}` : `${tile.label}: ${tile.detail}`;
+    box.append(el("span", `d ${tile.dot}`), el("span", "lb", tile.label),
+      el("em", facts ? "db-facts" : null, facts ? short : tile.detail));
+    if (isDb(tile)) {
+      box.href = LINKS.database;
+      box.target = "_blank";
+      box.rel = "noopener";
+      // The site's rule for a link that leaves the panel: screen readers hear that it opens a new tab (last child).
+      box.append(icon("chevron_right"), el("span", "sr-only", ` ${ctx.t("panel_opens_new_tab")}`));
+    }
     grid.append(box);
   }
   card.append(grid);
+  if (recorder && !(short && model.tiles.some((tile) => isDb(tile) && tile.dot === "ok"))) {
+    card.append(el("div", "note db-facts", recorder));
+  }
   if (model.lines.length) {
     const note = el("div", "note");
     for (const line of model.lines) note.append(el("p", null, line));
     card.append(note);
   }
-  return card;
+  return [heading, card];
 }

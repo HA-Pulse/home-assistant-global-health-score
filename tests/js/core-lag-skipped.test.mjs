@@ -61,7 +61,7 @@ test("the skipped row: section Integrations and Core, its origin, a link to the 
   const [row] = view.sections[0].rows;
   assert.deepEqual([row.name, row.id, row.origin, row.wouldCount, row.undo.kind], [
     "Home Assistant Core Update", CORE, "Skipped in Home Assistant (no points)",
-    "would count as pending update", "more_info",
+    "counts as a pending update otherwise", "more_info", // b5 (Z-20261214-14): the shortened note
   ]);
   assert.equal(EN.panel_kind_core_lag_skipped, "Core lag skipped");
 });

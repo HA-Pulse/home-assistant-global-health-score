@@ -161,21 +161,50 @@ export function backLink(ctx) {
   return link;
 }
 
-// "Repairs [3] // repairs that count".
-export function cardHead(ctx, title, total, cap) {
-  const head = el("div", "card-head wrap");
-  head.append(el("span", "t", ctx.t(title)), el("span", "chip", String(total)), el("span", "cap", ctx.t(cap)));
+// b5 (owner design 2026-12-14): a page's head above its toolbar and cards, outside any card: the title, large, and
+// one muted line below it. No monospace "// …" lines: a caption's lead "// " is dropped (plain).
+export function pageHead(title, subtitle = null) {
+  const head = el("header", "page-head");
+  head.append(el("h1", "page-title", title));
+  if (subtitle) head.append(el("p", "page-sub", subtitle));
   return head;
+}
+
+export function plain(text) {
+  return String(text ?? "").replace(/^\/\/\s*/, "");
+}
+
+// "Repairs" with "3 · repairs that count" below it: the head of a list page (updates, repairs).
+export function listHead(ctx, title, total, cap) {
+  return pageHead(ctx.t(title), `${total} · ${plain(ctx.t(cap))}`);
+}
+
+// The heading of one list outside its card ("DEAD DEVICES · 2", small and uppercase), with a muted note.
+export function listHeading(text, note = null) {
+  const head = el("div", "list-heading");
+  head.append(el("h2", null, text));
+  if (note) head.append(el("span", "sub", note));
+  return head;
+}
+
+// The toolbar's search field with its magnifier (b5): the field keeps its class `search`, the box takes the width.
+export function searchBox(input) {
+  const box = el("label", "search-box");
+  box.append(icon("magnify"), input);
+  return box;
 }
 
 // One row of a list (b4, U2; the same on Zombies, Excluded, repairs, updates and devices): the name with its chips,
 // the details below it (device, since when and the like; a detail is a text or {text, title}, the title a tooltip
-// such as the exact time of a relative one; empty ones are left out) with `tags` (chips) after them, the entity ID
-// small under them, and on the right the row's one main action and its ⋯ menu (`actions`). `lead`: a node before the
-// text (a checkbox while several are selected). `className`: the row's class (the Zombies and Excluded rows keep
-// theirs).
+// such as the exact time of a relative one; empty ones are left out) with `tags` after them (b5: inline labels,
+// `.hint`, behind a " · "), and on the right the row's one main action and its ⋯ menu (`actions`). b5: at most these
+// two lines; the lists put the entity ID into the ⋯ menu (dom.js, entityIdItem) and pass no `entityId` (a third
+// line, kept for a caller that needs it). `lead`: a node before the text (a checkbox while several are selected).
+// `className`: the row's class (the Zombies and Excluded rows keep theirs). `badges`: chips on a line of their own
+// under the details, only where a row has one (the Excluded row's "counts as a zombie otherwise", owner design).
 export function listRow(ctx, {
   name, details = [], actions = [], key, entityId = null, chips = [], tags = [], lead = null, className = "lrow",
+  badges = [],
 }) {
   const row = el("div", className);
   if (key) row.dataset.key = key;
@@ -187,19 +216,32 @@ export function listRow(ctx, {
   const shown = details.filter((detail) => detail && (typeof detail === "string" || detail.text));
   const shownTags = tags.filter(Boolean);
   if (shown.length || shownTags.length) {
-    const meta = el("small", "meta");
+    const meta = el("small", shownTags.length ? "meta tagged" : "meta");
+    // b5: with labels the details sit in their own span, which gives way first on a phone (displays-styles.js).
+    const detailNode = shownTags.length ? el("span", "det") : meta;
     shown.forEach((detail, index) => {
-      if (index > 0) meta.append(document.createTextNode(" · "));
+      if (index > 0) detailNode.append(document.createTextNode(" · "));
       if (typeof detail === "string") {
-        meta.append(document.createTextNode(detail));
+        detailNode.append(document.createTextNode(detail));
         return;
       }
       const part = el("span", "since", detail.text);
       if (detail.title) part.title = detail.title;
-      meta.append(part);
+      detailNode.append(part);
     });
-    meta.append(...shownTags);
+    if (detailNode !== meta && shown.length) meta.append(detailNode);
+    // b5: a tag is an inline label after the details ("No device · counts as a zombie otherwise"), not a chip.
+    shownTags.forEach((tag, index) => {
+      if (shown.length || index > 0) meta.append(el("span", "msep", " · "));
+      meta.append(tag);
+    });
     text.append(meta);
+  }
+  const shownBadges = badges.filter(Boolean);
+  if (shownBadges.length) {
+    const line = el("div", "badges");
+    line.append(...shownBadges);
+    text.append(line);
   }
   if (entityId && entityId !== name) text.append(el("span", "eid", entityId));
   row.append(text);
@@ -210,6 +252,15 @@ export function listRow(ctx, {
     row.append(box);
   }
   return row;
+}
+
+// b5 (Z-20261214-14): the toolbar of a list page, the same on every list with a search or a filter (Zombies,
+// Excluded, History): search, filter or sort and Select in a tinted, framed area of their own above the list card
+// (displays-styles.js, .list-toolbar). It keeps the class `filters` of the bar it replaces.
+export function listToolbar(...children) {
+  const bar = el("div", "filters list-toolbar");
+  bar.append(...children.filter(Boolean));
+  return bar;
 }
 
 // The row's link to its place in Home Assistant ("Open in Home Assistant"), the main action of the repairs and

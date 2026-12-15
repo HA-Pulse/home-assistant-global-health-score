@@ -161,15 +161,19 @@ test("no 'together' box and no 'already earned' section, their texts gone from e
 
 const cardTitle = (node) => node.find((child) => child.className === "t")[0]?.textContent;
 
-test("desktop: score and best next step share one wrapper (two columns off narrow), order score, step, coverage, advisor",
+test("desktop: score and best next step share one wrapper (two columns off narrow), order score, step, coverage (b5: no advisor)",
   () => {
     const { page } = overview(snapshotWith());
     const blocks = page.children.filter((node) => node.tag !== "style");
-    assert.deepEqual(blocks.map((node) => node.className), ["overview-top", "card", "card"]);
-    const [top, coverage, advisor] = blocks;
+    // b5 (Z-20261214-14): the advisor card is dissolved (its notes under the best next step, the database line at
+    // Coverage, the sensor's ID in Settings).
+    // b5 (owner design): Coverage's heading "What HAGHS measures" stands above its card, outside it.
+    assert.deepEqual(blocks.map((node) => node.className), ["overview-top", "section-heading", "card cov-card"]);
+    const [top, heading, coverage] = blocks;
     assert.deepEqual(top.children.map(cardTitle), [EN.panel_score_title, EN.panel_help_title]);
-    assert.equal(cardTitle(coverage), EN.panel_coverage_title);
-    assert.equal(cardTitle(advisor), EN.panel_advisor);
+    assert.equal(heading.textContent, EN.panel_coverage_heading);
+    assert.equal(coverage.attributes["aria-label"], EN.panel_coverage_heading);
+    assert.ok(!page.find((node) => node.className === "t").some((node) => node.textContent === EN.panel_advisor));
     // Without a complete snapshot there is no best next step: the score card stands alone, no wrapper.
     const alone = overview({ ...snapshotWith(), complete: false }).page.children.filter((node) => node.tag !== "style");
     assert.deepEqual(alone.map(cardTitle), [EN.panel_score_title, EN.panel_advisor]);
@@ -203,14 +207,14 @@ const LISTED = {
   empty_device_count: 1, empty_devices: ["Bridge"], empty_device_ids: ["b"],
 };
 
-// Every advisor row and note: [tag, row element, row link, source of its list].
+// Every advisor row and note: [source, row element, row link, source of its list]. b5 (owner design): the row's
+// "// source" line is gone, its source stays on the row (data-source).
 function advisorRows(page) {
   return page.find((node) => node.tag === "li" && node.children[0]?.className?.startsWith("row"))
     .map((item) => {
       const row = item.children[0];
       const list = item.children.find((node) => node.tag === "details");
-      const tag = row.find((node) => node.className === "tag")[0].textContent;
-      return [tag, row.tag, row.href ?? null, list?.dataset.source ?? null];
+      return [row.dataset.source, row.tag, row.href ?? null, list?.dataset.source ?? null];
     })
     .sort((a, b) => a[0].localeCompare(b[0]));
 }
@@ -220,15 +224,15 @@ test("D2: rows with a panel list page link to it and open their list; rows witho
   const snapshot = { rev: 1, complete: false, updates: [{ entity_id: "update.a", title: "A", installed: "1.0", latest: "1.1", counted: true }] };
   const { page } = overview(snapshot, 60, LISTED);
   assert.deepEqual(advisorRows(page), [
-    ["// backup", "a", "/config/backup", null], // no list behind it: its own link as before
-    ["// dead devices", "a", "/haghs/devices?entry=entry", "dead_devices"],
-    ["// empty devices", "a", "/haghs/devices?entry=entry", "empty_devices"],
-    ["// integrations", "div", null, "integrations"],
-    ["// repairs", "a", "/haghs/repairs?entry=entry", "repairs"],
-    ["// stale", "div", null, "stale"],
-    ["// unregistered", "div", null, "unregistered"],
-    ["// updates", "a", "/haghs/updates?entry=entry", "updates"],
-    ["// zombies", "a", "/haghs/zombies?entry=entry", "zombies"],
+    ["backup", "a", "/config/backup", null], // no list behind it: its own link as before
+    ["dead_devices", "a", "/haghs/devices?entry=entry", "dead_devices"],
+    ["empty_devices", "a", "/haghs/devices?entry=entry", "empty_devices"],
+    ["integrations", "div", null, "integrations"],
+    ["repairs", "a", "/haghs/repairs?entry=entry", "repairs"],
+    ["stale", "div", null, "stale"],
+    ["unregistered", "div", null, "unregistered"],
+    ["updates", "a", "/haghs/updates?entry=entry", "updates"],
+    ["zombies", "a", "/haghs/zombies?entry=entry", "zombies"],
   ]);
   // No row links into Home Assistant itself (backup has no list); the items inside the lists keep their links.
   const inLists = new Set(page.find((node) => node.tag === "details" && node.className === "list")
@@ -249,15 +253,15 @@ test("D2: rows with a panel list page link to it and open their list; rows witho
 test("D2: without a snapshot there is no list page, so the rows with a list keep the expander alone", () => {
   const { page } = overview(null, 60, LISTED);
   assert.deepEqual(advisorRows(page), [
-    ["// backup", "a", "/config/backup", null],
-    ["// dead devices", "div", null, "dead_devices"],
-    ["// empty devices", "div", null, "empty_devices"],
-    ["// integrations", "div", null, "integrations"],
-    ["// repairs", "div", null, "repairs"],
-    ["// stale", "div", null, "stale"],
-    ["// unregistered", "div", null, "unregistered"],
-    ["// updates", "a", "/config/updates", null], // the updates list draws from the snapshot: no list, its own link
-    ["// zombies", "div", null, "zombies"],
+    ["backup", "a", "/config/backup", null],
+    ["dead_devices", "div", null, "dead_devices"],
+    ["empty_devices", "div", null, "empty_devices"],
+    ["integrations", "div", null, "integrations"],
+    ["repairs", "div", null, "repairs"],
+    ["stale", "div", null, "stale"],
+    ["unregistered", "div", null, "unregistered"],
+    ["updates", "a", "/config/updates", null], // the updates list draws from the snapshot: no list, its own link
+    ["zombies", "div", null, "zombies"],
   ]);
 });
 

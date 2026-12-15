@@ -9,7 +9,7 @@
 // onEvent)` may stand in for Home Assistant's connection (the tests).
 import { dialogButton, openBulkDialog } from "./bulk-dialog.js";
 import { openErrorDialog } from "./dialogs.js";
-import { el } from "./dom.js";
+import { el, icon } from "./dom.js";
 import { errorText as irreversibleError, removedList, whyLines } from "./row-actions-irreversible.js";
 import { gainLine } from "./row-actions.js";
 import {
@@ -219,7 +219,9 @@ export function barText(t, { selected, total, query, capped, limit, offered }) {
 
 // Styles of the page parts (the bar, the checkboxes); the page's shadow root gets them with the bar.
 export const BULK_PAGE_STYLES = `
-.card.selecting { overflow: visible; }
+.card.selecting, .xlist.selecting { overflow: visible; }
+/* Excluded (b5, owner design): the bar stands above the cards per reason, framed like them. */
+.xlist > .bulk-bar { border: 1px solid var(--hg-line); border-radius: 12px; }
 .bulk-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
   padding: 8px 20px; background: var(--hg-accent-soft); border-bottom: 1px solid var(--hg-line);
   backdrop-filter: blur(6px); }
@@ -253,7 +255,7 @@ export const BULK_PAGE_STYLES = `
 :host(.narrow) .bulk-acts { position: fixed; left: 12px; right: 12px; z-index: 3; margin: 0; justify-content: center;
   bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 8px); padding: 8px 12px; border-radius: 16px;
   background: var(--hg-card); border: 1px solid var(--hg-line); box-shadow: 0 4px 18px rgba(0, 0, 0, .18); }
-:host(.narrow) .card.selecting { margin-bottom: 72px; }
+:host(.narrow) .card.selecting, :host(.narrow) .xlist.selecting { margin-bottom: 72px; }
 /* Selecting rows keep the card's 20 px: Zombies rows sit at the card edge, Excluded rows inside the 8 px list gutter. */
 :host(.narrow) .zrow.sel, :host(.narrow) .xrow.sel { grid-template-columns: auto 1fr; }
 :host(.narrow) .zrow.sel { padding-left: 20px; }
@@ -274,7 +276,9 @@ function checkbox(label, state, onClick) {
 
 // The Select toggle of the filter row (as Home Assistant's own data tables).
 export function selectButton(ctx, selection, onToggle) {
-  const button = el("button", "btn select-toggle", textOf(ctx)("panel_bulk_select"));
+  // b5 (owner design): a pill with a checkbox icon in the toolbar.
+  const button = el("button", "btn select-toggle");
+  button.append(icon("checkbox"), document.createTextNode(textOf(ctx)("panel_bulk_select")));
   button.type = "button";
   button.dataset.focusKey = "bulk-select";
   button.setAttribute("aria-pressed", String(selection.on));

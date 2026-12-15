@@ -5,6 +5,67 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-15)
 
+### Panel: calmer lists and no advisor card (b5)
+
+- **No advisor card** with a complete calculation: its notes without points and the
+  sensor's "Recommendations" sit under "Best next step", the database line (size,
+  recorder days, entity filter, Config-Audit bonus) in the database tile under
+  Coverage, and the score sensor's entity ID on the Settings page ("Score sensor").
+  The line "No notes without points right now." is gone; without a complete
+  calculation the advisor card stays as before, without the sensor ID.
+- **Page heads and toolbar** (owner design 2026-12-14): Zombies, Excluded, Updates,
+  Repairs and Devices start with a large title and one line below it, outside any card
+  (no monospace "// …" captions on the lists and the overview); list headings stand
+  above their cards in small capitals. On Zombies, Excluded and History the search,
+  filters, View and Select stand in their own framed area above the list cards: the
+  search across the full width with a magnifier ("Search name or device"; screen readers
+  hear all it covers: "Search name, device, entity ID or integration"), below it the
+  filter or View pill on the left and Select with a checkbox icon on the right. Rows
+  have at most two lines and one main action; the entity ID moved from the row into
+  the ⋯ menu as "Copy entity ID" on Zombies, on every Updates row and on every
+  Excluded row of one entity (copies in the
+  browser, changes nothing; where the browser refuses, the entry says so and the ID
+  stays shown, until the menu opens again).
+- **Zombies:** no "+0" chip and no "less than one point after rounding" text; a gain
+  chip only from one point on. The line under the title reads "4 of 64 entities · cost
+  12 points" (the gain of fixing all of them, from one point on); below one point it
+  keeps the application points the zombies take ("−20 application points"). Each row starts with
+  an amber dot (the checkbox while selecting); its second line names the device, or
+  without one its integration (grouped by area or as one list). The search also finds
+  a zombie by its device's name and by its integration (domain or name shown). The View pill shows "By integration · Name A to Z".
+  Grouped by device, a row leaves its device to the heading.
+- **Excluded:** titled "Excluded" with the total and "Not counted in the score · grouped
+  by reason" ("11 entries · …"); the filters sit in the pill "All reasons", which opens
+  them with their counts (a click anywhere else closes them; closed again for another
+  HAGHS entry or when the last exclusion is undone; screen readers hear the list as
+  "Filter by reason"). Where
+  an exclusion was set is a second-level heading above one card per reason instead of a line on
+  every row. Rows show name and device; Undo (an arrow back) and Enable (an eye) are icon
+  buttons (44 px, named with the entity ID for screen readers, for example "Undo:
+  sensor.x", as is a link in their place); the ⋯ menu holds "Copy entity ID", also on a
+  row without an action, and the entity ID is the row's tooltip. "Would count as zombie" reads "counts as a zombie
+  otherwise" (or "counts as a pending update otherwise"), an amber outlined chip on a
+  line of its own, only on rows that would count.
+- **Overview:** "Tips without points" under the best next step after a divider;
+  Coverage under the heading "What HAGHS measures" above its card, each tile a status
+  dot, its name and one line, the database tile first and across the row with the
+  database facts in short ("412.3 MB · 10 days · filter on · audit 5/10", one line, the
+  size's source ("size sensor", "found automatically") and the whole sentence as tooltip;
+  "size not measured" and "recorder not found" stay; the size
+  written as in the panel's language, "412,3 MB" in German); the tile opens the scoring
+  docs in a new tab (screen readers hear "opens in a new tab").
+- **Light and dark:** the list cards are the card colour with a divider border; the
+  toolbar is a light green tint with white fields in a light theme and a slightly
+  lighter neutral surface in a dark one; Coverage's tiles are light grey on the white
+  card (HA's secondary text 4.57:1 on them) and darker than the card in dark. Green
+  text is #046c4e and amber text and the warning icons #9a4507 in a light theme (at least 4.5:1). The ⋯
+  buttons are 44 px targets.
+
+Files: `panel/frontend/pages/{overview,settings,zombies,excluded,updates,repairs,devices,history}.js`,
+`panel/frontend/{haghs-panel,displays,displays-styles,styles,dom,list-pages,list-filter,overview-lists,row-actions,row-actions-bulk,row-actions-irreversible,view-menu,texts}.js`,
+`strings.json`, `translations/*.json`, `docs/panel.md`. No change to the score, the
+sensor, its attributes, the snapshot or any WebSocket command.
+
 ### Panel: best next step right under the score on a phone
 
 On a phone the overview shows "Best next step" right under the gauge and "reachable",

@@ -269,10 +269,14 @@ export function groupOrderModes(texts) {
   return GROUP_ORDERS.map((order) => ({ order, label: format(texts, groupOrderLabelKey(order)) }));
 }
 
-export function matches(item, query) {
+export function matches(item, query, titles = {}) {
   const text = String(query ?? "").trim().toLowerCase();
   if (!text) return true;
-  return String(item.name ?? "").toLowerCase().includes(text) || String(item.entity_id ?? "").toLowerCase().includes(text);
+  // b5 (owner design, "Search name or device"): the device's name too, and the integration (its domain and the name
+  // shown, `titles` by domain), which a zombie without a device shows in its place when grouped by area or not at all.
+  const integration = item.integration ? [item.integration, integrationName(titles, item.integration)] : [];
+  return [item.name, item.entity_id, item.device_name, ...integration]
+    .some((value) => String(value ?? "").toLowerCase().includes(text));
 }
 
 export function zombieRow(item, texts, locale, timeZone) {
@@ -300,10 +304,23 @@ function groupName(group, mode, texts, titles) {
   return title ?? group.name ?? format(texts, `panel_group_no_${mode}`);
 }
 
-// The group chip: "+5 together", "+1" for a group of one; null without a complete calculation.
+// The group chip: "+5 together", "+1" for a group of one; null without a complete calculation. b5 (Z-20261214-14):
+// only from one point on; a group that gains nothing (+0, whatever holds it) shows no chip and no reason.
 export function groupChip(texts, group) {
-  if (typeof group.gain !== "number") return null;
+  if (typeof group.gain !== "number" || group.gain < 1) return null;
   return group.count === 1 ? gainText(group.gain) : format(texts, "panel_group_together", { gain: gainText(group.gain) });
+}
+
+// The Zombies page's cost line (zombieView's head.cost): the gain from one point on, else the zombies row's points
+// when it takes any, else nothing.
+function zombieCost(texts, deduction) {
+  if (typeof deduction?.gain === "number" && deduction.gain >= 1) {
+    return format(texts, deduction.gain === 1 ? "panel_zombies_cost_one" : "panel_zombies_cost", { points: deduction.gain });
+  }
+  if (typeof deduction?.points === "number" && deduction.points !== 0) {
+    return format(texts, "panel_help_points_application", { points: pointsLabel(deduction.points) });
+  }
+  return null;
 }
 
 // The Zombies page: header, the groups of the chosen mode (Python's keys, names and gains; open/closed and paging
@@ -324,11 +341,15 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
   const head = {
     total: typeof zombies.total === "number" ? zombies.total : items.length,
     chip: format(texts, "panel_zombies_of", { count: zombies.total ?? items.length, total: zombies.denominator ?? "–" }),
-    cap: deduction ? `// ${format(texts, "panel_help_points_application", { points: pointsLabel(deduction.points) })}` : null,
+    // b5: what the zombies cost the global score (Python's gain of the zombies row: what fixing all of them brings),
+    // in the page's subtitle ("4 of 64 entities · cost 12 points"); from one point on. Below one point (the score's
+    // cap or another pillar holds it) the row's own points, as before b5 ("−20 application points"), so what the
+    // zombies cost never disappears; no "+0".
+    cost: zombieCost(texts, deduction),
   };
   const sort = validSort(view.sort);
   const groupOrder = validGroupOrder(view.groupOrder);
-  const found = sortZombies(items.filter((item) => matches(item, query)), sort);
+  const found = sortZombies(items.filter((item) => matches(item, query, view.titles ?? {})), sort);
   const page = (key, list) => {
     const limit = shown[key] ?? PAGE_SIZE;
     return { rows: list.slice(0, limit).map((item) => zombieRow(item, texts, locale, timeZone)), more: Math.max(0, list.length - limit) };
@@ -370,7 +391,8 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
       single,
       chip: groupChip(texts, group),
       zero: group.gain === 0,
-      blocked: blockedText(texts, group),
+      // b5: no "+0: …" reason on the Zombies page any more (the overview's best next step keeps its own).
+      blocked: null,
       open: isOpen,
       matching: members,
       ...(isOpen ? page(id, members) : { rows: [], more: 0 }),
@@ -465,6 +487,26 @@ function rowId(row, texts) {
   return row.entity_id ?? ids[0] ?? null;
 }
 
+// Where a row was set, with who set it where that is one entity's own setting ("label Ignore on the entity · in Home
+// Assistant"): the reason the Excluded page heads its rows with (b5).
+function rowOrigin(row, texts) {
+  const setBy = SET_BY_KINDS.has(row.kind) || (row.via === "entity" && row.kind.endsWith("label"))
+    ? format(texts, `panel_set_by_${row.set_by === "haghs" ? "haghs" : "home_assistant"}`)
+    : null;
+  return setBy ? `${originText(row, texts)} · ${setBy}` : originText(row, texts);
+}
+
+// b5 (Z-20261214-14): the rows of one section under one heading per reason ("label Ignore on the entity · in Home
+// Assistant"), in the order the first row of each reason comes; the rows keep their order inside a reason.
+export function originGroups(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (!groups.has(row.origin)) groups.set(row.origin, { origin: row.origin, rows: [] });
+    groups.get(row.origin).rows.push(row);
+  }
+  return [...groups.values()];
+}
+
 // The Excluded page: filter chips with the complete counts, the rows of the chosen filter by section, paged by 100.
 // view: {filter: "all" | section id, shown: n, query: text}. `settingsHref(key)`: where an option is changed. The
 // search (#290, list-filter.js) runs over every row of the snapshot, not only the page shown; the chips keep their
@@ -495,7 +537,10 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
   for (const section of SECTIONS) {
     if (filter !== "all" && filter !== section.id) continue;
     listed += items.filter((row) => section.kinds.includes(row.kind)).length;
-    const rows = hits.filter((row) => section.kinds.includes(row.kind));
+    // b5: the rows of one reason together (in the order the first of each comes), so the page, the paging and the
+    // selection's display order (Shift+click ranges) all follow the reason headings.
+    const rows = originGroups(hits.filter((row) => section.kinds.includes(row.kind))
+      .map((row) => ({ origin: rowOrigin(row, texts), row }))).flatMap((group) => group.rows.map((item) => item.row));
     found += rows.length;
     matching.push(...rows);
     if (rows.length === 0) continue;
@@ -503,25 +548,30 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
     left -= visible.length;
     rest += rows.length - visible.length;
     if (visible.length === 0) continue;
+    const shownRows = visible.map((row) => {
+      const id = rowId(row, texts);
+      const entityId = typeof id === "string" && id !== "" && id === (row.entity_id ?? row.entity_ids?.[0]) ? id : null;
+      return {
+        name: row.name ?? row.entity_id ?? "",
+        id,
+        // b5 (Z-20261214-14): the entity ID leaves the row for its ⋯ menu; a count ("2 entities") or the kind of
+        // row ("integration entry") stays in the row's detail line.
+        entityId,
+        detail: entityId ? null : id,
+        origin: rowOrigin(row, texts),
+        // Python's `would_count`: an update entity would count as a pending update, any other as a zombie.
+        wouldCount: row.would_count !== true ? null
+          : format(texts, String(row.entity_id ?? "").startsWith("update.")
+            ? "panel_chip_would_count_update" : "panel_chip_would_count"),
+        undo: undoOf(row, texts, settingsHref),
+        row,
+      };
+    });
     sections.push({
       id: section.id,
       tag: `// ${format(texts, section.label).toLowerCase()}`,
-      rows: visible.map((row) => {
-        const setBy = SET_BY_KINDS.has(row.kind) || (row.via === "entity" && row.kind.endsWith("label"))
-          ? format(texts, `panel_set_by_${row.set_by === "haghs" ? "haghs" : "home_assistant"}`)
-          : null;
-        return {
-          name: row.name ?? row.entity_id ?? "",
-          id: rowId(row, texts),
-          origin: setBy ? `${originText(row, texts)} · ${setBy}` : originText(row, texts),
-          // Python's `would_count`: an update entity would count as a pending update, any other as a zombie.
-          wouldCount: row.would_count !== true ? null
-            : format(texts, String(row.entity_id ?? "").startsWith("update.")
-              ? "panel_chip_would_count_update" : "panel_chip_would_count"),
-          undo: undoOf(row, texts, settingsHref),
-          row,
-        };
-      }),
+      rows: shownRows,
+      groups: originGroups(shownRows),
     });
   }
   // A filter (or "All") with a count whose rows all lie beyond the snapshot's limit: say so instead of an empty card.

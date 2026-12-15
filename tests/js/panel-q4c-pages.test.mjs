@@ -22,6 +22,20 @@ import { byClass, byFocus, byTag, find, t, withDom } from "./panel-q8-fixtures.m
 
 const ALL = PAGES.map((page) => page.id);
 const rowsOf = (page) => byClass(page, "lrow");
+// b5 (Z-20261214-14): every update row has a ⋯ menu with "Copy entity ID". Where no row has Install…, these are the
+// page's only buttons: every one inside a row's `.row-menu`, per row (`keys`, in order) exactly its ⋯ and its copy
+// entry, and no Install… by focus key or by name.
+function assertOnlyMenuButtons(root, keys, message = undefined) {
+  const buttons = byTag(root, "button");
+  const inMenus = new Set(byClass(root, "row-menu").flatMap((menu) => byTag(menu, "button")));
+  assert.ok(buttons.every((button) => inMenus.has(button)), message ?? "every button sits in a row's ⋯ menu");
+  assert.deepEqual(buttons.map((button) => [button.className, button.textContent, button.dataset.focusKey]),
+    keys.flatMap((key) => [["dots", "", `more-${key}`], ["eid-item", `${EN.panel_action_copy_id}${key}`, `copy-${key}`]]),
+    message);
+  assert.equal(buttons.length, keys.length * 2, message);
+  for (const key of keys) assert.equal(byFocus(root, `install-${key}`), null, message);
+  assert.ok(!buttons.some((button) => button.textContent === EN.panel_action_install), message);
+}
 const linksOf = (node) => byTag(node, "a").filter((link) => !link.classList.contains("page-back"));
 
 test("the list pages have their own URL, no tab, wait for the snapshot, and Back returns to the overview", () => {
@@ -89,7 +103,8 @@ test("the repairs page draws title, integration and severity per counted repair 
       await back.dispatch("click", { button: 0 });
       assert.equal(ctx.back.follow.mock.callCount(), 1);
       assert.ok(page.textContent.includes(EN.panel_repairs_note));
-      assert.equal(byClass(page, "chip")[0].textContent, "3");
+      // b5 (owner design): the count in the page head's line, outside the card ("3 · …", no "// …" caption).
+      assert.equal(byClass(page, "page-sub")[0].textContent, `3 · ${EN.panel_cap_repairs.replace(/^\/\/\s*/, "")}`);
     });
     resetIntegrationTitles();
     resetIssueTexts();
@@ -127,7 +142,9 @@ test("devices: dead and empty devices in two cards, each with its area and a lin
       [EN.panel_fix_open, "/config/devices/device/dev_bridge"],
     ]);
     assert.deepEqual(byClass(cards[1], "name").map((node) => node.textContent), ["Old Bridge"]);
-    assert.ok(cards[0].textContent.includes(EN.panel_devices_dead) && cards[1].textContent.includes(EN.panel_devices_empty));
+    // b5 (owner design): each list's heading stands above its card, outside it.
+    const headings = byClass(page, "list-heading").map((node) => node.children[0].textContent);
+    assert.ok(headings[0].startsWith(EN.panel_devices_dead) && headings[1].startsWith(EN.panel_devices_empty));
     assert.ok(page.textContent.includes(EN.panel_devices_note));
     assert.equal(byClass(page, "page-back").length, 1);
   });
@@ -156,9 +173,11 @@ test("updates: the counted updates with their versions; Install per row only wit
     const one = q4cSnapshot({ updates: [update("update.a"), update("update.b", { counted: false })] });
     assert.equal(updatesModel(one, {}).install, false);
     let page = renderUpdates(listCtx(one));
-    // b4 (U2): the entity ID small below, "Open in Home Assistant" as the row's one action.
-    assert.deepEqual(rowsOf(page).map((row) => row.textContent), [`a1.0 → 1.1update.a${EN.panel_fix_open}`]);
-    assert.equal(byTag(page, "button").length, 0, "one counted update: the overview's single Install stays the way");
+    // b4 (U2): "Open in Home Assistant" as the row's one action. b5 (Z-20261214-14): no entity ID line under the name
+    // (two lines at most); the ID is the row's ⋯ menu ("Copy entity ID").
+    assert.deepEqual(rowsOf(page).map((row) => row.textContent),
+      [`a1.0 → 1.1${EN.panel_fix_open}${EN.panel_action_copy_id}update.a`]);
+    assertOnlyMenuButtons(page, ["update.a"], "one counted update: the overview's single Install stays the way");
 
     const two = q4cSnapshot({ updates: [update("update.a"), update("update.b"), update("update.c", { installable: false })] });
     page = renderUpdates(listCtx(two));
@@ -166,15 +185,19 @@ test("updates: the counted updates with their versions; Install per row only wit
     assert.deepEqual(byTag(page, "button").map((button) => [button.textContent, button.dataset.focusKey, button.disabled]), [
       [EN.panel_action_install, "install-update.a", false],
       ["", "more-update.a", false],
+      [`${EN.panel_action_copy_id}update.a`, "copy-update.a", false], // b5: the entity ID in the ⋯ menu
       [EN.panel_action_install, "install-update.b", false],
       ["", "more-update.b", false],
+      [`${EN.panel_action_copy_id}update.b`, "copy-update.b", false],
+      ["", "more-update.c", false], // b5: a row without Install… has ⋯ with the entity ID too
+      [`${EN.panel_action_copy_id}update.c`, "copy-update.c", false],
     ]);
     assert.ok(rowsOf(page)[2].textContent.includes(EN.panel_dialog_update_not_installable));
     assert.equal(byFocus(page, "install-update.c"), null);
     assert.ok(linksOf(page).some((link) => link.href === "/config/updates"));
 
     const off = q4cSnapshot({ updates: [update("update.a"), update("update.b")], enabled: { install_update: false } });
-    assert.equal(byTag(renderUpdates(listCtx(off)), "button").length, 0, "no Install while the snapshot does not allow it");
+    assertOnlyMenuButtons(renderUpdates(listCtx(off)), ["update.a", "update.b"], "no Install while the snapshot does not allow it");
     const none = q4cSnapshot({ updates: [] });
     assert.ok(renderUpdates(listCtx(none)).textContent.includes(EN.panel_updates_empty));
   });
@@ -185,7 +208,7 @@ test("updates without P7's module show the list without buttons", async () => {
   await withDom(async () => {
     const page = renderUpdates(listCtx(q4cSnapshot({ updates: [update("update.a"), update("update.b")] })));
     assert.equal(rowsOf(page).length, 2);
-    assert.equal(byTag(page, "button").length, 0);
+    assertOnlyMenuButtons(page, ["update.a", "update.b"]);
   });
   await loadP7();
 });

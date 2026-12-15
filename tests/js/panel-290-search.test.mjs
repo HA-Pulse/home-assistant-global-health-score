@@ -169,7 +169,8 @@ test("the Excluded page: a search field that redraws only the list; the chips an
     assert.equal(field.className, "search");
     assert.equal(field.type, "search");
     assert.equal(field.placeholder, EN.panel_excluded_search);
-    assert.equal(field.attributes["aria-label"], EN.panel_excluded_search);
+    // b5 (review of #322, round 2): the placeholder is short, screen readers hear all the search covers.
+    assert.equal(field.attributes["aria-label"], EN.panel_excluded_search_label);
     assert.equal(field.dataset.focusKey, "excluded-search");
     const items = () => walk(page, (node) => node.tagName === "LI");
     const chips = () => walk(page, (node) => node.dataset.focusKey?.startsWith("filter-")).map((node) => node.textContent);

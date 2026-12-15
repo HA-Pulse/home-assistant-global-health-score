@@ -3,7 +3,9 @@
 // (its page there; b4). Information only (no points), read-only.
 import { el } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
-import { LIST_STYLES, backLink, cardHead, devicesModel, listBody, listRow, openLink } from "../list-pages.js";
+import {
+  LIST_STYLES, backLink, devicesModel, listBody, listHeading, listRow, openLink, pageHead, plain,
+} from "../list-pages.js";
 
 export const available = true;
 
@@ -15,13 +17,14 @@ const SECTIONS = [
 export function render(ctx) {
   const model = devicesModel(ctx.snapshot);
   const page = el("div", "page");
-  page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES), backLink(ctx));
+  page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES), backLink(ctx), pageHead(ctx.t("panel_devices_title")));
   let card = null;
   for (const spec of SECTIONS) {
     const part = model[spec.kind];
+    // b5: each list's heading above its card, its explanation muted beside it.
+    page.append(listHeading(`${ctx.t(spec.title)} · ${part.total}`, plain(ctx.t(spec.cap))));
     card = el("section", "card");
     card.dataset.list = spec.kind;
-    card.append(cardHead(ctx, spec.title, part.total, spec.cap));
     card.append(...listBody(ctx, part, spec.none, (row) => listRow(ctx, {
       key: row.key, name: row.name, details: [row.area], actions: [openLink(ctx, row.href, row.key)],
     })));
