@@ -293,9 +293,9 @@ test("Excluded: a link in place of Undo is named with the entity ID; no hit is a
   assert.equal(message.parent.className, "card");
 });
 
-test("selecting on Excluded: the lists keep room above the phone's floating bar; the bar is framed", async () => {
+test("selecting on Excluded: the dock stands above the phone's bottom bar (b6); the bar is framed", async () => {
   const { BULK_PAGE_STYLES } = await import("../../custom_components/haghs/panel/frontend/row-actions-bulk.js");
-  assert.match(BULK_PAGE_STYLES, /:host\(\.narrow\) \.card\.selecting, :host\(\.narrow\) \.xlist\.selecting \{ margin-bottom: 72px; \}/);
+  assert.match(BULK_PAGE_STYLES, /:host\(\.narrow\) \.bulk-dock \{ bottom: calc\(64px \+ env\(safe-area-inset-bottom, 0px\)\);/);
   assert.match(BULK_PAGE_STYLES, /\n\.card\.selecting, \.xlist\.selecting \{ overflow: visible; \}/);
   assert.match(BULK_PAGE_STYLES, /\n\.xlist > \.bulk-bar \{ border: 1px solid var\(--hg-line\); border-radius: 12px; \}/);
 });

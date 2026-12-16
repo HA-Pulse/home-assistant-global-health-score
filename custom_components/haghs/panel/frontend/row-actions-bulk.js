@@ -26,7 +26,7 @@ export const REASON_ORDER = Object.freeze(["config_entry_missing", "integration_
 const CONFIRM_KEYS = { ignore: "panel_bulk_confirm_ignore", disable: "panel_bulk_confirm_disable", undo: "panel_bulk_confirm_undo" };
 const ACTION_LABEL = {
   ignore: "panel_action_ignore", disable: "panel_action_disable", delete_entity: "panel_bulk_action_delete",
-  undo: "panel_action_undo",
+  undo: "panel_bulk_action_undo",
 };
 
 function textOf(ctx) {
@@ -222,42 +222,53 @@ export const BULK_PAGE_STYLES = `
 .card.selecting, .xlist.selecting { overflow: visible; }
 /* Excluded (b5, owner design): the bar stands above the cards per reason, framed like them. */
 .xlist > .bulk-bar { border: 1px solid var(--hg-line); border-radius: 12px; }
+/* b6 (Z-20261216-03): the bar above the list selects all; the action bar (dock) sits at the bottom of the list and
+   stays in view while it scrolls: "N selected", the actions, Cancel. One look on every page and every width. */
 .bulk-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
-  padding: 8px 20px; background: var(--hg-accent-soft); border-bottom: 1px solid var(--hg-line);
-  backdrop-filter: blur(6px); }
-.bulk-bar .bulk-count { font-size: 14px; }
-.bulk-bar .bulk-count:focus-visible { outline: 2px solid var(--hg-accent-line); }
-.bulk-bar .bulk-scope { color: var(--hg-fg-2); font-size: 13px; }
-.bulk-acts { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.bulk-acts .btn { background: var(--hg-card); }
-.bulk-acts .btn.danger { color: var(--hg-crit); }
-.bulk-acts .btn:disabled { opacity: .5; cursor: default; }
-.bulk-acts .leave { width: 40px; height: 40px; border: 0; background: none; color: inherit; font-size: 20px;
-  cursor: pointer; border-radius: 50%; }
-.bulk-acts .leave:hover, .bulk-acts .leave:focus-visible { background: var(--hg-bg-2); outline: none; }
+  padding: 8px 20px; background: var(--hg-accent-soft); border-bottom: 1px solid var(--hg-line); }
+.bulk-bar .bulk-all-label { font-size: 14px; cursor: pointer; }
 .bulk-note { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--hg-fg-2); }
 .bulk-note:empty { display: none; }
-.bulk-check { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; cursor: pointer;
-  margin: -8px 0; }
-.bulk-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--hg-accent); cursor: pointer; }
+.bulk-dock { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+  padding: 10px 20px; background: var(--hg-card); border-top: 2px solid var(--hg-accent-line);
+  box-shadow: 0 -4px 14px rgba(0, 0, 0, .12); }
+.xlist > .bulk-dock { border: 1px solid var(--hg-line); border-top: 2px solid var(--hg-accent-line); border-radius: 12px; }
+.bulk-dock .bulk-count { font-size: 15px; font-weight: 600; }
+.bulk-dock .bulk-count:focus-visible { outline: 2px solid var(--hg-accent-line); }
+.bulk-dock .bulk-scope { color: var(--hg-fg-2); font-size: 13px; }
+.bulk-acts { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bulk-acts .btn { min-height: 44px; background: var(--hg-card); }
+.bulk-acts .btn.danger { color: var(--hg-crit); }
+/* White on emerald 700 in both themes (5.5:1, as the dialogs' primary button); Delete keeps the outlined button. */
+.bulk-acts .btn.act { background: #047857; color: #fff; border-color: transparent; font-weight: 600; }
+.bulk-acts .btn.act:hover, .bulk-acts .btn.act:focus-visible { background: #065f46; }
+.bulk-acts .btn:disabled { opacity: .5; cursor: default; }
+.bulk-acts .leave { min-height: 44px; padding: 0 14px; border: 0; background: none; color: inherit; font: inherit;
+  font-size: 14px; cursor: pointer; border-radius: 22px; }
+.bulk-acts .leave:hover, .bulk-acts .leave:focus-visible { background: var(--hg-bg-2); outline: none; }
+.bulk-check { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; cursor: pointer;
+  margin: -10px 0; }
+.bulk-check input { width: 20px; height: 20px; margin: 0; accent-color: var(--hg-accent); cursor: pointer; }
+.bulk-check.off { cursor: not-allowed; }
+.bulk-check.off input { cursor: not-allowed; opacity: .45; }
+/* The 44 px hit area reaches 12 px into the 20 px edge, so the visible box stays in the rows' 20 px column. */
+.sel .bulk-check, .ghead-sel .bulk-check { margin-left: -12px; margin-right: -4px; }
 .select-toggle[aria-pressed="true"] { background: var(--hg-accent-soft); color: var(--hg-accent-fg);
   border-color: var(--hg-accent-line); }
-.zrow.sel, .xrow.sel { grid-template-columns: auto 1fr; }
+/* The row keeps its columns: the checkbox in the lead (on Zombies in the dot's place), text, the row's own buttons. */
+.zrow.sel, .xrow.sel { grid-template-columns: auto minmax(0, 1fr) auto; }
 .zrow.sel { padding-left: 20px; }
 .xrow.sel { padding-left: 12px; }
-.zrow.sel.on, .xrow.sel.on { background: var(--hg-accent-soft); }
+.zrow.sel.on, .xrow.sel.on { background: var(--hg-accent-soft); box-shadow: inset 4px 0 0 var(--hg-accent); }
 .ghead-sel { display: flex; align-items: center; padding-left: 20px; }
 .ghead-sel .ghead { padding-left: 0; flex: 1; width: auto; }
 .ghead-sel .of { font-size: 12px; color: var(--hg-fg-2); white-space: nowrap; }
 .bulk-hidden { padding: 10px 20px 12px; font-size: 12.5px; color: var(--hg-fg-2); }
-/* A backdrop filter would make the bar the containing block of the floating buttons on phones. */
-:host(.narrow) .bulk-bar { backdrop-filter: none; }
-:host(.narrow) .bulk-acts { position: fixed; left: 12px; right: 12px; z-index: 3; margin: 0; justify-content: center;
-  bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 8px); padding: 8px 12px; border-radius: 16px;
-  background: var(--hg-card); border: 1px solid var(--hg-line); box-shadow: 0 4px 18px rgba(0, 0, 0, .18); }
-:host(.narrow) .card.selecting, :host(.narrow) .xlist.selecting { margin-bottom: 72px; }
+/* Phones: the dock stands above the bottom tab bar, over the full width of the list. */
+:host(.narrow) .bulk-dock { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); padding: 8px 12px; }
+:host(.narrow) .bulk-acts { margin-left: 0; flex: 1 1 100%; justify-content: flex-end; }
 /* Selecting rows keep the card's 20 px: Zombies rows sit at the card edge, Excluded rows inside the 8 px list gutter. */
-:host(.narrow) .zrow.sel, :host(.narrow) .xrow.sel { grid-template-columns: auto 1fr; }
+:host(.narrow) .zrow.sel, :host(.narrow) .xrow.sel { grid-template-columns: auto minmax(0, 1fr) auto; }
 :host(.narrow) .zrow.sel { padding-left: 20px; }
 :host(.narrow) .xrow.sel { padding-left: 12px; }
 `;
@@ -299,6 +310,15 @@ export function rowCheck(ctx, { selection, key, name, keys, limit, onChange }) {
   return box;
 }
 
+// The checkbox of a row that cannot be selected (an Excluded row of a device or area label, or with a link): shown
+// disabled, so the row keeps its layout; its name says why.
+export function disabledCheck(ctx, name) {
+  const box = checkbox(textOf(ctx)("panel_bulk_not_selectable", { name }), "none", () => {});
+  box.classList.add("off");
+  box.firstChild.disabled = true;
+  return box;
+}
+
 // A group's tri-state checkbox (its matching rows, also while it is closed) and "3 of 7 selected" when it is closed.
 export function groupCheck(ctx, { selection, keys, name, id = name, open, limit, onChange }) {
   const t = textOf(ctx);
@@ -314,8 +334,10 @@ export function groupCheck(ctx, { selection, keys, name, id = name, open, limit,
   return nodes;
 }
 
-// The selection bar: tri-state "select all filtered", count (live), scope, the page's bulk actions, ×. `keys`: the
-// matching selectable keys in display order; `announce`: a text for the live region (rows a filter unselected).
+// The selection bars: above the list the tri-state "select all N matching" (with its visible label) and the notes; at
+// the bottom of the list the dock with "N selected" (live), the scope, the page's bulk actions and Cancel. `keys`: the
+// matching selectable keys in display order; `announce`: a text for the live region (rows a filter unselected). The
+// dock is returned as `bar.dock`; the page puts it after its rows.
 export function selectionBar(ctx, { selection, keys, query, offered, announce, onChange, onLeave, onRun }) {
   const t = textOf(ctx);
   const selected = keys.filter((key) => selection.ids.has(key)).length;
@@ -325,14 +347,24 @@ export function selectionBar(ctx, { selection, keys, query, offered, announce, o
     capped: selected >= limitOf("ignore") && keys.length > limitOf("ignore"),
   });
   const bar = el("div", "bulk-bar");
-  bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", t("panel_bulk_toolbar"));
   bar.append(el("style", null, BULK_PAGE_STYLES));
-  const all = checkbox(t("panel_bulk_select_all", { count: keys.length }), groupState(selection, keys), () => {
+  const allText = t("panel_bulk_select_all", { count: keys.length });
+  const all = checkbox(allText, groupState(selection, keys), () => {
     toggleAll(selection, keys, limitOf("ignore"));
     onChange();
   });
   all.firstChild.dataset.focusKey = "bulk-all";
+  // The label is visible text; the checkbox keeps its own aria-label, so the text is hidden from screen readers.
+  const allLabel = el("span", "bulk-all-label", allText);
+  allLabel.setAttribute("aria-hidden", "true");
+  allLabel.addEventListener("click", () => all.firstChild.click());
+  const note = el("p", "bulk-note", [...words.notes, announce].filter(Boolean).join(" "));
+  note.setAttribute("aria-live", "polite");
+  bar.append(all, allLabel, note);
+
+  const dock = el("div", "bulk-dock");
+  dock.setAttribute("role", "toolbar");
+  dock.setAttribute("aria-label", t("panel_bulk_toolbar"));
   const count = el("span", "bulk-count", words.count);
   count.setAttribute("aria-live", "polite");
   count.tabIndex = -1;
@@ -340,22 +372,21 @@ export function selectionBar(ctx, { selection, keys, query, offered, announce, o
   const acts = el("span", "bulk-acts");
   const targets = selectedInOrder(selection, keys);
   for (const action of offered) {
-    const button = el("button", action === "delete_entity" ? "btn danger" : "btn", t(ACTION_LABEL[action]));
+    const button = el("button", action === "delete_entity" ? "btn danger" : "btn act", t(ACTION_LABEL[action]));
     button.type = "button";
     button.dataset.focusKey = `bulk-${action}`;
     button.disabled = targets.length === 0 || targets.length > limitOf(action);
     button.addEventListener("click", () => onRun(action, selectedInOrder(selection, keys)));
     acts.append(button);
   }
-  const leave = el("button", "leave", "×");
+  const leave = el("button", "leave", t("panel_cancel"));
   leave.type = "button";
   leave.dataset.focusKey = "bulk-leave";
   leave.setAttribute("aria-label", t("panel_bulk_leave"));
   leave.addEventListener("click", onLeave);
   acts.append(leave);
-  const note = el("p", "bulk-note", [...words.notes, announce].filter(Boolean).join(" "));
-  note.setAttribute("aria-live", "polite");
-  bar.append(all, count, el("span", "bulk-scope", `· ${words.scope}`), acts, note);
+  dock.append(count, el("span", "bulk-scope", words.scope), acts);
+  bar.dock = dock;
   return bar;
 }
 

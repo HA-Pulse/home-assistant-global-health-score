@@ -68,7 +68,7 @@ export function bulkPage(ctx, page, state) {
       });
       if (selection.focusCount) {
         selection.focusCount = false;
-        const count = bar.querySelector?.('[data-focus-key="bulk-count"]');
+        const count = bar.dock?.querySelector?.('[data-focus-key="bulk-count"]');
         queueMicrotask(() => count?.focus?.());
       }
       return bar;
@@ -77,8 +77,8 @@ export function bulkPage(ctx, page, state) {
     groupCheck: (groupKeys, name, open, id) => module.groupCheck(ctx, {
       selection, keys: groupKeys.filter((key) => keys.includes(key)), name, id, open, limit, onChange: redraw,
     }),
-    // A row that cannot be selected keeps its place next to the checkboxes.
-    spacer: () => el("span", "bulk-check"),
+    // A row that cannot be selected shows its checkbox disabled (b6, Z-20261216-03), so every row keeps its layout.
+    disabledCheck: (name) => module.disabledCheck?.(ctx, name) ?? el("span", "bulk-check"),
     // Escape in the list leaves the selection mode (a dialog is in its own root and keeps its Escape).
     keydown(event) {
       if (event.key !== "Escape" || !selection.on) return;
