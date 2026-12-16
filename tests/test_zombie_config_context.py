@@ -58,11 +58,12 @@ def _entity(
     entry_id: str | None = None,
     category: EntityCategory | None = None,
     minutes: float = 30,
+    disabled: bool = False,
     attributes: dict[str, Any] | None = None,
 ) -> None:
     """The context-button helper's registered entity (device first, then the entity with its device and entry,
-    state last changed ``minutes`` ago) with an entity category. An entity of a device belongs to the speaker's
-    entry unless ``entry_id`` names another one."""
+    state last changed ``minutes`` ago, disabled by the user if ``disabled``) with an entity category. An entity of
+    a device belongs to the speaker's entry unless ``entry_id`` names another one."""
     entry_id = entry_id or (SPEAKER_ENTRY if device_id is not None else None)
     _registered_entity(
         hass,
@@ -71,6 +72,7 @@ def _entity(
         device_id=device_id,
         entry_id=entry_id,
         minutes=minutes,
+        disabled=disabled,
         attributes=attributes,
     )
     registry = er.async_get(hass)
@@ -208,6 +210,26 @@ async def test_a_sibling_of_another_integration_entry_does_not_vouch(
     speaker = _device(hass)
     _entity(hass, CROSSFADE, STATE_UNKNOWN, device_id=speaker.id, category=CONFIG)
     _entity(hass, "sensor.speaker_battery_type", "AA", device_id=speaker.id, entry_id="other_entry")
+    coord = _coordinator(hass)
+    zombie_list, _penalty, count, _per_domain = _zombies(coord)
+    assert (zombie_list, count) == ([CROSSFADE], 1)
+    assert actions_api._would_count(hass, _preview_coord(), CROSSFADE) is True
+
+
+@pytest.mark.parametrize(
+    ("sibling", "sibling_state", "disabled"),
+    [(PLAYER, "playing", True), ("update.speaker_firmware", "on", False)],
+    ids=["disabled_player", "update_entity"],
+)
+async def test_a_disabled_or_excluded_domain_sibling_does_not_vouch(
+    hass: HomeAssistant, sibling: str, sibling_state: str, disabled: bool
+) -> None:
+    """The speaker's only other entity of its entry is a playing media player the user disabled, or an update
+    entity (a domain outside the zombie check): neither vouches, so the configuration switch is a zombie in the
+    sensor and in the preview."""
+    speaker = _device(hass)
+    _entity(hass, CROSSFADE, STATE_UNKNOWN, device_id=speaker.id, category=CONFIG)
+    _entity(hass, sibling, sibling_state, device_id=speaker.id, disabled=disabled)
     coord = _coordinator(hass)
     zombie_list, _penalty, count, _per_domain = _zombies(coord)
     assert (zombie_list, count) == ([CROSSFADE], 1)

@@ -75,9 +75,9 @@ entry, or of a device where no vouching entity of its entry is left, stays a
 zombie. A state Home Assistant only restored because the integration no longer
 provides the entity reads `unavailable` and stays a zombie (reason
 `not_provided`). As for buttons, a sibling that keeps its last value while the
-device is offline still vouches. Buttons are unchanged. The panel's zombie list, the Excluded list's
-"would count" and the actions' previews follow the same rule (one shared check,
-`context_entity`).
+device is offline still vouches. Buttons are unchanged. The panel's zombie
+list, the Excluded list's "would count" and the actions' previews follow the
+same rule (one shared check, `context_entity`).
 Files changed: `custom_components/haghs/coordinator.py`,
 `custom_components/haghs/panel/snapshot.py`,
 `custom_components/haghs/panel/actions_api.py`, `script/docs_attributes.py`,

@@ -365,7 +365,7 @@ def context_button(
 
 def context_config_entity(
     state: State,
-    entity_category: str | None,
+    entity_category: EntityCategory | None,
     device_id: str | None,
     config_entry_id: str | None,
     available_devices: Collection[DeviceEntry] | Callable[[], Collection[DeviceEntry]],
