@@ -12,7 +12,8 @@ const { BULK_PAGE_STYLES } = Bulk;
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { settle } from "./actions-support.mjs";
 import {
-  bulkPreview, buttonOf, byClass, byFocus, byTag, eligible, find, loadBulk, openDialogRoot, pageCtx, snapshotOf, t, withDom,
+  bulkPreview, buttonOf, byClass, byFocus, byTag, eligible, fakeSubscription, find, loadBulk, openDialogRoot, pageCtx,
+  snapshotOf, t, withDom,
 } from "./panel-q8-fixtures.mjs";
 
 function rule(css, selector) {
@@ -197,6 +198,75 @@ test("Undo these keeps Undo in the refused-preview and nothing-eligible dialogs;
       assert.equal(byTag(root, "h2")[0].textContent, label);
       await buttonOf(root, EN.panel_close).click();
       assert.equal(await running, null);
+    });
+  }
+});
+
+test("a list emptied while selecting (its last row went through its own button) ends the selection", async () => {
+  // Zombies: the only selected zombie leaves and the list is empty.
+  const { ctx, state, snapshot } = await selectingZombies();
+  state.selection.ids = new Set([snapshot.zombies.items[0].entity_id]);
+  const none = structuredClone(snapshot);
+  none.zombies.items = [];
+  none.zombies.groups = {};
+  none.zombies.total = 0;
+  ctx.snapshot = none;
+  const page = await withDom(() => renderZombies(ctx));
+  assert.equal(byClass(page, "clear")[0].textContent, EN.panel_zombies_empty);
+  assert.equal(state.selection.on, false);
+  assert.equal(state.selection.ids.size, 0);
+  // Excluded: the same after the last exclusion was counted again with its own button.
+  await loadBulk();
+  const xstate = {};
+  const xsnap = snapshotOf("exclusions-all-kinds");
+  const xctx = pageCtx(xsnap, xstate);
+  await withDom(() => renderExcluded(xctx));
+  xstate.selection.on = true;
+  xstate.selection.ids = new Set(["sensor.old_hub_one"]);
+  const empty = structuredClone(xsnap);
+  empty.exclusions = { counts: {}, items: [], truncated: false };
+  xctx.snapshot = empty;
+  const xpage = await withDom(() => renderExcluded(xctx));
+  assert.equal(byClass(xpage, "clear")[0].textContent, EN.panel_excluded_empty);
+  assert.equal(xstate.selection.on, false);
+  assert.equal(xstate.selection.ids.size, 0);
+});
+
+test("Count again keeps its words through the progress and the result; Undo these keeps Undo there too", async () => {
+  const state = { ok: 2, total: 2, rows: [], stopped: null, bulkId: "b".repeat(32) };
+  assert.equal(Bulk.resultContent("undo", state, t, null, null, { again: true }).title, "2 of 2 counted again");
+  assert.equal(Bulk.resultContent("undo", state, t).title, EN.panel_bulk_result_undo.replace("{ok}", "2").replace("{total}", "2"));
+  assert.equal(Bulk.resultContent("ignore", state, t, null, null, { again: true }).title,
+    EN.panel_bulk_result_ignore.replace("{ok}", "2").replace("{total}", "2"), "only an undo run is renamed");
+  const RUN = "a".repeat(32);
+  for (const [start, running] of [
+    [{ targets: ["sensor.one", "sensor.two"] }, "Counting 2 entities again"],
+    [{ undoOfBulk: RUN }, EN.panel_bulk_running_undo_other.replace("{count}", "2")],
+  ]) {
+    await withDom(async (doc) => {
+      const feed = fakeSubscription();
+      const preview = bulkPreview("undo", { eligible: [eligible("sensor.one", { action: "unignore" }),
+        eligible("sensor.two", { action: "unignore" })], ...(start.undoOfBulk ? { undo_of_bulk: RUN } : {}) });
+      const call = mock.fn(async (type) => (type === "haghs/action/bulk_preview" ? preview
+        : { rev: 6, scores: { global: 82, application: 71 } }));
+      const ctx = { t, call, subscribe: feed.subscribe, snapshot: { rev: 5, scores: { global: 80 } },
+        refreshTimeoutMs: 40, stopPollMs: 1 };
+      const runningBulk = Bulk.runBulk(ctx, { action: "undo", ...start });
+      await settle();
+      const root = openDialogRoot(doc);
+      await byTag(root, "button").find((node) => node.className === "primary").click();
+      await settle();
+      assert.equal(byTag(root, "h2")[0].textContent, running);
+      feed.emit({ type: "started", bulk_id: RUN, total: 2 });
+      feed.emit({ type: "item", index: 0, target: "sensor.one", result: "ok", code: null, log_id: "1" });
+      feed.emit({ type: "item", index: 1, target: "sensor.two", result: "ok", code: null, log_id: "2" });
+      feed.emit({ type: "done", bulk_id: RUN, ok: 2, skipped: 0, not_run: 0, stopped: null, rev: 6 });
+      await settle();
+      const result = start.undoOfBulk ? EN.panel_bulk_result_undo.replace("{ok}", "2").replace("{total}", "2")
+        : "2 of 2 counted again";
+      assert.equal(byTag(root, "h2")[0].textContent, result);
+      await buttonOf(root, EN.panel_close).click();
+      await runningBulk;
     });
   }
 });

@@ -182,8 +182,9 @@ export function progressText(state, t) {
   return t("panel_bulk_progress", { done: state.ok + state.skipped, total: state.total });
 }
 
-// The result: "4 of 5 disabled", the score of the snapshot read after the run, the rows, why it stopped.
-export function resultContent(action, state, t, before = null, after = null) {
+// The result: "4 of 5 disabled", the score of the snapshot read after the run, the rows, why it stopped. `again`: the
+// run was "Count again" from the selection on Excluded ("3 of 3 counted again").
+export function resultContent(action, state, t, before = null, after = null, { again = false } = {}) {
   const notRun = state.rows.filter((row) => row.status === "not_run").length;
   let stopped = null;
   if (state.stopped === "cancelled") stopped = t("panel_bulk_stopped_cancelled", { count: notRun });
@@ -191,7 +192,7 @@ export function resultContent(action, state, t, before = null, after = null) {
     stopped = t("panel_bulk_stopped_error", { reason: t(`panel_error_${state.stopped}`), count: notRun });
   }
   return {
-    title: t(`panel_bulk_result_${action}`, { ok: state.ok, total: state.total }),
+    title: t(`panel_bulk_result_${again && action === "undo" ? "count" : action}`, { ok: state.ok, total: state.total }),
     score: after && before ? t("panel_bulk_score_now", {
       score: after.global, before: before.global, application: after.application,
     }) : null,
@@ -461,8 +462,10 @@ export async function runBulk(ctx, { action, targets = null, undoOfBulk = null, 
   const t = textOf(ctx);
   const options = { dark: darkOf(ctx) };
   const before = ctx.snapshot?.scores ? { ...ctx.snapshot.scores } : null; // the score the run starts from
-  // "Undo these" after a run keeps "Undo" in every dialog; "Count again" is the selection's button on Excluded.
+  // "Undo these" after a run keeps "Undo" in every dialog; "Count again" is the selection's button on Excluded, and
+  // its dialog keeps those words through the confirm step, the progress and the result.
   const label = t(undoOfBulk ? "panel_action_undo" : ACTION_LABEL[action]);
+  const wording = { again: action === "undo" && undoOfBulk === null };
   let preview;
   try {
     preview = await ctx.call(COMMANDS.preview, undoOfBulk ? { action, undo_of_bulk: undoOfBulk } : { action, targets });
@@ -483,11 +486,11 @@ export async function runBulk(ctx, { action, targets = null, undoOfBulk = null, 
   }
   const confirmed = action === "delete_entity"
     ? await confirmDelete(ctx, handle, preview, targets, onFinished)
-    : await confirmPreview(ctx, handle, preview, targets, { again: undoOfBulk === null });
+    : await confirmPreview(ctx, handle, preview, targets, wording);
   if (!confirmed) return null;
-  const state = await follow(ctx, handle, confirmed.preview, confirmed.extra);
+  const state = await follow(ctx, handle, confirmed.preview, confirmed.extra, wording);
   onFinished(state);
-  await showResult(ctx, handle, action, state, before);
+  await showResult(ctx, handle, action, state, before, wording);
   return state;
 }
 
@@ -645,12 +648,13 @@ export async function settleInHand(ctx, bulkId, targets, startRev, ended = () =>
 }
 
 // Subscribes to the run and shows its progress until `done` (or the panel's own Stop). Resolves with the state.
-function follow(ctx, handle, preview, extra) {
+function follow(ctx, handle, preview, extra, { again = false } = {}) {
   const t = textOf(ctx);
   const action = preview.action;
   let state = progressState(preview.eligible);
   handle.busy = true;
-  handle.heading.textContent = plural(t, `panel_bulk_running_${action}`, state.total);
+  handle.heading.textContent = plural(t, `panel_bulk_running_${again && action === "undo" ? "count" : action}`,
+    state.total);
   const counts = handle.node("div", "counts");
   const done = handle.node("span", null, "");
   done.setAttribute("aria-live", "polite");
@@ -738,7 +742,7 @@ function follow(ctx, handle, preview, extra) {
 
 // The result in the same dialog: the real new score from a snapshot read after the run, every element's status,
 // "Undo these" (Ignore and Disable) and Close.
-async function showResult(ctx, handle, action, state, before) {
+async function showResult(ctx, handle, action, state, before, wording = {}) {
   const t = textOf(ctx);
   let fresh = null; // the snapshot after the run: its score for the result, its rev and score for "Undo these"
   try {
@@ -749,7 +753,7 @@ async function showResult(ctx, handle, action, state, before) {
   const after = fresh?.scores ?? null;
   handle.busy = false;
   if (handle.closed) return;
-  const content = resultContent(action, state, t, before, after);
+  const content = resultContent(action, state, t, before, after, wording);
   handle.heading.textContent = content.title;
   const nodes = [];
   if (content.score) nodes.push(handle.node("p", "score", content.score));

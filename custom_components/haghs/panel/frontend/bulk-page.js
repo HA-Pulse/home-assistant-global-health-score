@@ -43,6 +43,11 @@ export function bulkPage(ctx, page, state) {
       setMode(selection, on);
       redraw();
     }),
+    // b6: an empty list has nothing to select. A selection left over (the last row went through its own button, which
+    // the rows keep while selecting) ends here, so it never comes back later with rows the user did not pick.
+    clear() {
+      if (selection.on || selection.ids.size > 0) setMode(selection, false);
+    },
     // The matching selectable keys (display order) of the current filter; drops selected rows that left them. `filter`
     // (the search and filter of the page) tells a filter change from an update that took rows off the list, for
     // example after a row's own button (b6: the rows keep their buttons while selecting).

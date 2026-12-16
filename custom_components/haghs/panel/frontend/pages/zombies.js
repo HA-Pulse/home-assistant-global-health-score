@@ -65,6 +65,7 @@ export function render(ctx) {
   page.append(pageHead(ctx.t("panel_zombies_title"),
     [model.head.chip, model.head.cost].filter(Boolean).join(" · ")));
   if (model.empty) {
+    bulk?.clear();
     card.append(el("div", "clear", ctx.t("panel_zombies_empty")));
     page.append(card);
     return page;

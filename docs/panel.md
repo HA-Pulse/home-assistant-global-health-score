@@ -163,7 +163,7 @@ the selection and clears it. The selection is never kept (not per page change, n
   match, also in closed groups, in the order shown; a group's checkbox selects its matching rows ("3 of 7 selected"
   on a closed group). A search or filter that hides a selected row unselects it, and a line under **Select all**
   says so; so does a new calculation that takes a row off the list (for example after its own button: the rows keep
-  their buttons while selecting), in its own words.
+  their buttons while selecting), in its own words. When that empties the list, the selection ends.
 - **Zombies:** Ignore, Disable and Delete entities. **Excluded:** **Count again** (the single Undo or Enable for
   each selected row: removes the row's ignore label or enables the entity), only on rows of exactly one entity that
   the single Undo or Enable offers; the other rows keep their link and show their checkbox greyed out (screen

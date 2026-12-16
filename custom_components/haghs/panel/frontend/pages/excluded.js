@@ -78,6 +78,7 @@ export function render(ctx) {
     // No toolbar without exclusions (the last one undone while the filter list was open): the list is closed and its
     // listener on the document goes, as when the page is left.
     leave(state);
+    bulk?.clear();
     const card = el("section", "card");
     card.append(el("div", "clear", ctx.t("panel_excluded_empty")));
     page.append(card);
