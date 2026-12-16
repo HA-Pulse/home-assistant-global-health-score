@@ -18,11 +18,12 @@ import { render as renderZombies } from "../../custom_components/haghs/panel/fro
 import { PAGES, pageForPath, tabBadge, tabCounts, tabs } from "../../custom_components/haghs/panel/frontend/router.js";
 import { STYLES } from "../../custom_components/haghs/panel/frontend/styles.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { all, settle } from "./actions-support.mjs";
+import { settle } from "./actions-support.mjs";
 import { withDocument } from "./panel-q2-fixtures.mjs";
 import { bulkReady } from "./panel-q4b-fixtures.mjs";
 import { DEVICES, REPAIRS, listCtx, loadP7, q4cSnapshot, update, withPageDom } from "./panel-q4c-fixtures.mjs";
 import { byClass, byTag, pageCtx, snapshotOf, t, withDom } from "./panel-q8-fixtures.mjs";
+import { loadPanel } from "./panel-shell-fixtures.mjs";
 
 const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
 const COMPONENT = new URL("../../custom_components/haghs/", import.meta.url);
@@ -264,31 +265,10 @@ test("desktop: a row wider than the panel scrolls with a thin visible scrollbar,
 
 const ENTRY = Object.freeze({ entry_id: "e1", title: "Home", entity_id: "sensor.home" });
 
-globalThis.HTMLElement ??= class {
-  constructor() {
-    this.isConnected = true;
-    this.classList = { toggle: () => {} };
-  }
-
-  attachShadow() {
-    const root = globalThis.document.createElement("#shadow-root");
-    root.host = this;
-    root.querySelectorAll = () => all(root, (node) => node.dataset?.focusKey !== undefined);
-    return root;
-  }
-
-  dispatchEvent() {}
-};
-globalThis.customElements ??= { get: () => undefined, define: () => {} };
-globalThis.getComputedStyle ??= () => ({ getPropertyValue: () => "" });
-
-let Panel = null;
-const define = globalThis.customElements.define;
-globalThis.customElements.define = (name, cls) => {
-  Panel = cls;
-};
-const { revealTab } = await import(new URL("haghs-panel.js?b6-tabs", FRONTEND));
-globalThis.customElements.define = define;
+const {
+  Panel,
+  module: { revealTab },
+} = await loadPanel("b6-tabs");
 
 function fakeWindow(path) {
   const location = { pathname: path, search: `?entry=${ENTRY.entry_id}` };
@@ -326,28 +306,6 @@ async function shell({ narrow, path, snapshot }) {
 }
 
 const navOf = (panel) => panel._root.children.find((node) => node.tagName === "NAV") ?? null;
-
-// A stand-in ResizeObserver: each instance keeps its callback and the nodes it watches; restore() puts the real one back.
-function fakeResizeObservers() {
-  const observers = [];
-  const saved = globalThis.ResizeObserver;
-  globalThis.ResizeObserver = class {
-    constructor(callback) {
-      this.callback = callback;
-      this.watched = [];
-      observers.push(this);
-    }
-
-    observe(node) {
-      this.watched.push(node);
-    }
-
-    disconnect() {
-      this.watched = [];
-    }
-  };
-  return { observers, restore: () => { globalThis.ResizeObserver = saved; } };
-}
 const navs = (panel) => panel._root.children.filter((node) => node.tagName === "NAV");
 const linkKeys = (nav) => byTag(nav, "a").map((link) => link.dataset.focusKey);
 const mainOf = (panel) => panel._root.children.find((node) => node.tagName === "MAIN");
@@ -503,60 +461,77 @@ test("phone: the current tab comes into view on the first drawing and on another
     });
   });
 
+// The shell on a phone, on Excluded, while its bar has no layout yet (every box has size 0, as before the panel is
+// shown), with a stand-in ResizeObserver: each instance keeps its callback and the nodes it watches. `layOut()` gives
+// the boxes their size again; the real ResizeObserver and the layout come back afterwards.
+async function withUnlaidPhoneBar(body) {
+  await withDocument(async (doc) => {
+    const undo = phoneLayout(doc);
+    const proto = Object.getPrototypeOf(doc.createElement("div"));
+    const laidOut = proto.getBoundingClientRect;
+    proto.getBoundingClientRect = () => ({ left: 0, right: 0, width: 0, top: 0, bottom: 0 });
+    const observers = [];
+    const saved = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback) {
+        this.callback = callback;
+        this.watched = [];
+        observers.push(this);
+      }
+
+      observe(node) {
+        this.watched.push(node);
+      }
+
+      disconnect() {
+        this.watched = [];
+      }
+    };
+    const layOut = () => {
+      proto.getBoundingClientRect = laidOut;
+    };
+    try {
+      const panel = await shell({ narrow: true, path: "/excluded", snapshot: counted() });
+      await body({ panel, observers, layOut });
+    } finally {
+      layOut();
+      globalThis.ResizeObserver = saved;
+      undo();
+    }
+  });
+}
+
 test("phone: a bar drawn before it has a layout brings its current tab into view once it gets one, without a redraw",
   async () => {
-    await withDocument(async (doc) => {
-      const undo = phoneLayout(doc);
-      const proto = Object.getPrototypeOf(doc.createElement("div"));
-      const laidOut = proto.getBoundingClientRect;
-      proto.getBoundingClientRect = () => ({ left: 0, right: 0, width: 0, top: 0, bottom: 0 }); // not shown yet
-      const { observers, restore } = fakeResizeObservers();
-      try {
-        const panel = await shell({ narrow: true, path: "/excluded", snapshot: counted() });
-        const nav = navOf(panel);
-        assert.equal(nav.scrollLeft, 0, "no layout, nothing moved");
-        const watching = observers.filter((observer) => observer.watched.includes(nav));
-        assert.equal(watching.length, 1, "the bar is watched");
-        // The panel is shown: the bar gets its size and the observer reports it.
-        proto.getBoundingClientRect = laidOut;
-        watching[0].callback([]);
-        assert.ok(shownTab(panel, "excluded"), "Excluded, the sixth tab, is in view");
-        assert.deepEqual(watching[0].watched, [], "the watch ended");
-        // A redraw of the same page now keeps the place.
-        const place = navOf(panel).scrollLeft;
-        panel._update(true);
-        assert.equal(navOf(panel).scrollLeft, place);
-        panel._source.close();
-      } finally {
-        restore();
-        undo();
-      }
+    await withUnlaidPhoneBar(async ({ panel, observers, layOut }) => {
+      const nav = navOf(panel);
+      assert.equal(nav.scrollLeft, 0, "no layout, nothing moved");
+      const watching = observers.filter((observer) => observer.watched.includes(nav));
+      assert.equal(watching.length, 1, "the bar is watched");
+      // The panel is shown: the bar gets its size and the observer reports it.
+      layOut();
+      watching[0].callback([]);
+      assert.ok(shownTab(panel, "excluded"), "Excluded, the sixth tab, is in view");
+      assert.deepEqual(watching[0].watched, [], "the watch ended");
+      // A redraw of the same page now keeps the place.
+      const place = navOf(panel).scrollLeft;
+      panel._update(true);
+      assert.equal(navOf(panel).scrollLeft, place);
+      panel._source.close();
     });
   });
 
 test("phone: redraws of a bar without a layout keep one watch at a time, and leaving the page ends it",
   async () => {
-    await withDocument(async (doc) => {
-      const undo = phoneLayout(doc);
-      const proto = Object.getPrototypeOf(doc.createElement("div"));
-      const laidOut = proto.getBoundingClientRect;
-      proto.getBoundingClientRect = () => ({ left: 0, right: 0, width: 0, top: 0, bottom: 0 }); // never shown
-      const { observers, restore } = fakeResizeObservers();
+    await withUnlaidPhoneBar(async ({ panel, observers }) => {
       const watching = () => observers.filter((observer) => observer.watched.length > 0);
-      try {
-        const panel = await shell({ narrow: true, path: "/excluded", snapshot: counted() });
-        assert.equal(watching().length, 1, "the bar is watched");
-        for (let round = 0; round < 3; round += 1) panel._update(true); // redraws while still without a layout
-        assert.ok(observers.length >= 2, "the redraws watched their new bar");
-        assert.equal(watching().length, 1, "only the bar drawn last is watched");
-        assert.deepEqual(watching()[0].watched, [navOf(panel)]);
-        panel.disconnectedCallback();
-        assert.equal(watching().length, 0, "leaving the page ends the watch");
-      } finally {
-        proto.getBoundingClientRect = laidOut;
-        restore();
-        undo();
-      }
+      assert.equal(watching().length, 1, "the bar is watched");
+      for (let round = 0; round < 3; round += 1) panel._update(true); // redraws while still without a layout
+      assert.ok(observers.length >= 2, "the redraws watched their new bar");
+      assert.equal(watching().length, 1, "only the bar drawn last is watched");
+      assert.deepEqual(watching()[0].watched, [navOf(panel)]);
+      panel.disconnectedCallback();
+      assert.equal(watching().length, 0, "leaving the page ends the watch");
     });
   });
 
