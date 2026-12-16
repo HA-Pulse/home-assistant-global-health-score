@@ -455,6 +455,53 @@ test("phone: the current tab comes into view on the first drawing and on another
     });
   });
 
+test("phone: a bar drawn before it has a layout brings its current tab into view once it gets one, without a redraw",
+  async () => {
+    await withDocument(async (doc) => {
+      const undo = phoneLayout(doc);
+      const proto = Object.getPrototypeOf(doc.createElement("div"));
+      const laidOut = proto.getBoundingClientRect;
+      proto.getBoundingClientRect = () => ({ left: 0, right: 0, width: 0, top: 0, bottom: 0 }); // not shown yet
+      const observers = [];
+      const saved = globalThis.ResizeObserver;
+      globalThis.ResizeObserver = class {
+        constructor(callback) {
+          this.callback = callback;
+          this.watched = [];
+          observers.push(this);
+        }
+
+        observe(node) {
+          this.watched.push(node);
+        }
+
+        disconnect() {
+          this.watched = [];
+        }
+      };
+      try {
+        const panel = await shell({ narrow: true, path: "/excluded", snapshot: counted() });
+        const nav = navOf(panel);
+        assert.equal(nav.scrollLeft, 0, "no layout, nothing moved");
+        const watching = observers.filter((observer) => observer.watched.includes(nav));
+        assert.equal(watching.length, 1, "the bar is watched");
+        // The panel is shown: the bar gets its size and the observer reports it.
+        proto.getBoundingClientRect = laidOut;
+        watching[0].callback([]);
+        assert.ok(shownTab(panel, "excluded"), "Excluded, the sixth tab, is in view");
+        assert.deepEqual(watching[0].watched, [], "the watch ended");
+        // A redraw of the same page now keeps the place.
+        const place = navOf(panel).scrollLeft;
+        panel._update(true);
+        assert.equal(navOf(panel).scrollLeft, place);
+        panel._source.close();
+      } finally {
+        globalThis.ResizeObserver = saved;
+        undo();
+      }
+    });
+  });
+
 // --- Unchanged ------------------------------------------------------------------------------------------------------
 
 function gainRow(source, fix) {

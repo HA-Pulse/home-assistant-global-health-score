@@ -118,7 +118,9 @@ Every change per release, newest first. A short summary per release with upgrade
   `translations/*.json`, `docs/panel.md`; tests `tests/test_panel_snapshot_counts_from.py`,
   `tests/js/panel-b6-tabs.test.mjs`, `panel-b6-waiting-updates.test.mjs`,
   `shell-router.test.mjs`, `shell-pages.test.mjs`, `panel-q4c-pages.test.mjs`,
-  `panel-b4-overview.test.mjs`, the snapshot schema and fixtures.
+  `panel-b4-overview.test.mjs`, `tests/test_de_translations.py`, `tests/test_panel.py`,
+  `tests/test_panel_q4c_snapshot.py` (German "Zombies" and "Updates" read as in English), the
+  snapshot schema and fixtures.
 
 ### Fix: integrations that Home Assistant retries no longer drop out for one update (b6)
 

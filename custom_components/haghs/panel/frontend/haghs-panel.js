@@ -395,8 +395,8 @@ class HaghsPanel extends HTMLElement {
     main.className = bottom ? "above-bar" : "";
     if (bottom) nodes.push(nav);
     // b6: the tab bar is drawn anew like the page. On a redraw of the same page it keeps where the user scrolled it;
-    // on another page (or the first drawing, or the other bar after `narrow` changed) the current tab comes into view,
-    // at the latest on the first drawing that has a layout (revealTab).
+    // on another page (or the first drawing, or the other bar after `narrow` changed) the current tab comes into view.
+    // A bar without a layout yet (the panel not shown) is revealed once it gets one (_revealOnLayout).
     const before = this._navDrawn;
     const same = Boolean(before?.nav && nav && before.revealed && before.page === view.page
       && before.nav.className === nav.className);
@@ -405,12 +405,28 @@ class HaghsPanel extends HTMLElement {
     infoNotesDrawn(); // an (i) note that was not drawn again loses its pin
     if (same) nav.scrollLeft = keep;
     this._navDrawn = { nav, page: view.page, revealed: same || (nav ? revealTab(nav) : true) };
+    if (!this._navDrawn.revealed) this._revealOnLayout(this._navDrawn);
     if (focusKey) {
       for (const node of focusCandidates(this._root.querySelectorAll("[data-focus-key]"), focusKey)) {
         node.focus();
         if (this._root.activeElement === node) break;
       }
     }
+  }
+
+  // The tab bar was drawn without a layout (revealTab returned false): bring its current tab into view as soon as the
+  // bar gets a size, without waiting for a redraw; the watch ends then, or when another bar replaced this one. Without
+  // ResizeObserver the next drawing tries again.
+  _revealOnLayout(drawn) {
+    if (typeof globalThis.ResizeObserver !== "function") return;
+    const observer = new globalThis.ResizeObserver(() => {
+      if (this._navDrawn !== drawn) observer.disconnect();
+      else if (revealTab(drawn.nav)) {
+        drawn.revealed = true;
+        observer.disconnect();
+      }
+    });
+    observer.observe(drawn.nav);
   }
 
   _page(view, ctx) {
