@@ -56,6 +56,32 @@ Every change per release, newest first. A short summary per release with upgrade
   (source of `docs/attributes.md`), `docs/attributes.md`, `docs/scoring.md`, `docs/panel.md`,
   `tests/test_integration_retry_window.py`, `tests/js/panel-b6-retry-attempt.test.mjs`.
 
+### Fix: a configuration switch that reads unknown on a working device is no zombie (b6)
+
+**Score change:** a configuration entity (entity category `config` in its
+entity-registry entry) that reads `unknown` is no zombie while another entity of
+the same device and the same integration entry shows that the device is still
+reachable, by the same rule as a context button (#316): an enabled entity
+outside the excluded domains and other than a button that reports a real
+reading or changed less than the regular zombie grace period ago. Example: a
+speaker's crossfade switch reads `unknown` since a Home Assistant restart while
+the speaker's media player and its other entities report; it counted as a
+zombie because `unknown` counts for switches. Only `unknown`: an `unavailable`
+configuration entity stays a zombie (the integration cannot reach it). Only the
+`config` category: diagnostic entities and entities without a category keep
+the domain rule, so a normal switch reading `unknown` still counts. The entity
+still counts in the zombie denominator; one without a device or integration
+entry, of a device where no vouching entity of its entry is left, or whose
+state Home Assistant only restored (zombie reason `not_provided`) stays a
+zombie. Buttons are unchanged. The panel's zombie list, the Excluded list's
+"would count" and the actions' previews follow the same rule (one shared check,
+`context_entity`).
+Files changed: `custom_components/haghs/coordinator.py`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/actions_api.py`, `script/docs_attributes.py`,
+`docs/attributes.md`, `docs/scoring.md`,
+`tests/test_zombie_config_context.py` (new), `CHANGELOG.md`.
+
 ### Docs: README pictures of the panel from b5
 
 The three panel pictures in the README (overview, zombie list and phone) show the
