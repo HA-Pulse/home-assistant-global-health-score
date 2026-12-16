@@ -71,9 +71,11 @@ configuration entity stays a zombie (the integration cannot reach it). Only the
 `config` category: diagnostic entities and entities without a category keep
 the domain rule, so a normal switch reading `unknown` still counts. The entity
 still counts in the zombie denominator; one without a device or integration
-entry, of a device where no vouching entity of its entry is left, or whose
-state Home Assistant only restored (zombie reason `not_provided`) stays a
-zombie. Buttons are unchanged. The panel's zombie list, the Excluded list's
+entry, or of a device where no vouching entity of its entry is left, stays a
+zombie. A state Home Assistant only restored because the integration no longer
+provides the entity reads `unavailable` and stays a zombie (reason
+`not_provided`). As for buttons, a sibling that keeps its last value while the
+device is offline still vouches. Buttons are unchanged. The panel's zombie list, the Excluded list's
 "would count" and the actions' previews follow the same rule (one shared check,
 `context_entity`).
 Files changed: `custom_components/haghs/coordinator.py`,

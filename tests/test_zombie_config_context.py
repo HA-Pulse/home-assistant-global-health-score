@@ -173,11 +173,17 @@ async def test_an_unavailable_config_switch_stays_a_zombie(hass: HomeAssistant) 
     assert actions_api._would_count(hass, _preview_coord(), CROSSFADE) is True
 
 
-async def test_a_restored_config_switch_stays_a_zombie(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize(
+    "restored_state", [STATE_UNAVAILABLE, STATE_UNKNOWN], ids=["as_written", "guard"]
+)
+async def test_a_restored_config_switch_stays_a_zombie(
+    hass: HomeAssistant, restored_state: str
+) -> None:
     """Home Assistant only restored the switch's state (`restored: True`, the integration no longer provides it)
-    while the speaker plays: it stays a zombie with the reason `not_provided`, in the sensor and in the preview."""
+    while the speaker plays: it stays a zombie with the reason `not_provided`, in the sensor and in the preview.
+    Home Assistant writes such a state as `unavailable`; the `unknown` case guards the `restored` check itself."""
     _speaker(hass)
-    hass.states.async_set(CROSSFADE, STATE_UNKNOWN, {"restored": True})
+    hass.states.async_set(CROSSFADE, restored_state, {"restored": True})
     hass.states.get(CROSSFADE).last_changed = dt_util.utcnow() - timedelta(minutes=30)
     coord = _coordinator(hass)
     zombie_list, _penalty, count, _per_domain = _zombies(coord)

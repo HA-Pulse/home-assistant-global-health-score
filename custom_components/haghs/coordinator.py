@@ -287,7 +287,9 @@ def devices_with_available_entity(
     entry only, so an entity another integration attached to the device (for example Battery Notes) does not count
     for the device's buttons. Ignored and hidden siblings count: the rule is about reachability, not about scoring.
     The same set serves configuration entities reading `unknown` (`context_config_entity`, b6): such an entity is no
-    reading, so once its regular grace has passed it vouches neither for itself nor for another one of its device.
+    reading, so once its regular grace has passed it vouches neither for itself nor for another one of its device;
+    inside that grace it vouches like any sibling that just changed (the short-outage window, at most the regular
+    grace period).
     """
     found: set[DeviceEntry] = set()
     for state in hass.states.async_all():
@@ -375,9 +377,11 @@ def context_config_entity(
     speaker's crossfade toggle after a Home Assistant restart, while the speaker plays). Only `unknown`: an
     `unavailable` configuration entity stays a zombie (the integration cannot reach it). Only `config`:
     diagnostic and primary entities keep the domain rule. A configuration entity without a device or config
-    entry, or whose device has no vouching sibling of its entry, stays a zombie; so does a state Home Assistant
-    only restored (`restored: True`, reason "not provided"). It still counts in the zombie denominator.
-    `available_devices` as in `context_button` (called only for such an entity with a device and entry).
+    entry, or whose device has no vouching sibling of its entry, stays a zombie. A state Home Assistant only
+    restored (the integration no longer provides the entity) reads `unavailable` and so stays a zombie with the
+    reason "not provided"; the `restored: True` check is a guard should such a state ever read `unknown`. It still
+    counts in the zombie denominator. `available_devices` as in `context_button` (called only for such an entity
+    with a device and entry).
     """
     if (
         entity_category != EntityCategory.CONFIG
