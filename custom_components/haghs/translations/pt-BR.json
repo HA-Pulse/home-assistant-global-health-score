@@ -569,6 +569,7 @@
     "panel_list_more": "{count} more, see Home Assistant",
     "panel_failed_setup_error": "Failed to set up",
     "panel_failed_setup_retry": "Retrying setup",
+    "panel_failed_setup_in_progress": "Setting up again",
     "panel_failed_failed_unload": "Failed to unload",
     "panel_failed_recovered": "Loaded again since the last check",
     "panel_note_conditional_ignore": "Conditional ignore labels are active: some entities are not counted right now",

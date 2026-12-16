@@ -171,7 +171,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "integration_unhealthy_count": (
         "int",
-        "Number of config entries in `SETUP_ERROR`, `SETUP_RETRY`, or `FAILED_UNLOAD` (source of the Integration Health penalty)",
+        "Number of config entries in `SETUP_ERROR`, `SETUP_RETRY`, or `FAILED_UNLOAD` (source of the Integration Health penalty); an entry counted in the previous update keeps counting while Home Assistant retries it (`SETUP_IN_PROGRESS`)",
     ),
     "integration_unhealthy_entries": (
         "list",
