@@ -299,11 +299,45 @@ test("the dock keeps the separator between the count and the scope", async () =>
   assert.match(byClass(dock, "bulk-scope")[0].textContent, /^· (all|of) \d+ matching/);
 });
 
-test("an emptied list ends the selection without carrying its focus, note or filter into the next one", async () => {
+test("Excluded: a selected row that leaves with the update gets the update note, also when the view falls back to all", async () => {
+  await loadBulk();
+  const state = {};
+  const full = snapshotOf("exclusions-all-kinds");
+  const ctx = pageCtx(full, state);
+  await withDom(() => renderExcluded(ctx));
+  state.filter = "conditional_label"; // one row, which the user selects and then undoes with its own button
+  state.selection.on = true;
+  state.selection.ids = new Set(["sensor.away_sensor"]);
+  await withDom(() => renderExcluded(ctx));
+  assert.equal(state.selection.ids.size, 1);
+  const without = structuredClone(full);
+  without.exclusions.items = without.exclusions.items.filter((item) => item.entity_id !== "sensor.away_sensor");
+  without.exclusions.counts.conditional_label = 0;
+  ctx.snapshot = without; // the chosen filter is empty now: the view shows "all"
+  const page = await withDom(() => renderExcluded(ctx));
+  assert.equal(state.selection.ids.size, 0);
+  assert.equal(byClass(page, "bulk-note")[0].textContent, EN.panel_bulk_left_one);
+});
+
+test("Zombies: a row hidden by the search and a row gone with the update each get their own note", async () => {
+  const { ctx, state, snapshot } = await selectingZombies();
+  const [gone, hidden] = snapshot.zombies.items.map((item) => item.entity_id);
+  state.selection.ids = new Set([gone, hidden]);
+  await withDom(() => renderZombies(ctx));
+  assert.equal(state.selection.ids.size, 2);
+  const fewer = structuredClone(snapshot);
+  fewer.zombies.items = fewer.zombies.items.filter((item) => item.entity_id !== gone);
+  ctx.snapshot = fewer;
+  state.query = "zz-no-zombie-matches-this"; // the search now hides the other selected row
+  const page = await withDom(() => renderZombies(ctx));
+  assert.equal(state.selection.ids.size, 0);
+  assert.equal(byClass(page, "bulk-note")[0].textContent, `${EN.panel_bulk_pruned_one} ${EN.panel_bulk_left_one}`);
+});
+
+test("an emptied list ends the selection without carrying its focus or note into the next one", async () => {
   const { ctx, state, snapshot } = await selectingZombies();
   state.selection.focusCount = true; // a run just finished and asked for focus on the count
   state.selection.announce = "x";
-  state.selection.filter = "old|";
   const none = structuredClone(snapshot);
   none.zombies.items = [];
   none.zombies.groups = {};
@@ -313,5 +347,4 @@ test("an emptied list ends the selection without carrying its focus, note or fil
   assert.equal(state.selection.on, false);
   assert.equal(state.selection.focusCount, false);
   assert.equal(state.selection.announce, null);
-  assert.equal(state.selection.filter, undefined);
 });

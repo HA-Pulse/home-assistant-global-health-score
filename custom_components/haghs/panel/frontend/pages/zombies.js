@@ -96,7 +96,7 @@ export function render(ctx) {
     card.classList.add("selecting");
     // Escape in the list or in the toolbar above it (search, View, Select) leaves the selection mode, as before b5.
     for (const node of [card, filters]) node.addEventListener("keydown", (event) => selecting.keydown(event));
-    selecting.match(model.matching, state.query ?? "");
+    selecting.match(model.matching, ctx.snapshot?.zombies?.items);
     bar = selecting.bar(state.query);
     card.append(bar);
   }
@@ -105,7 +105,7 @@ export function render(ctx) {
     state.query = search.value;
     const next = view();
     if (selecting) {
-      selecting.match(next.matching, state.query ?? "");
+      selecting.match(next.matching, ctx.snapshot?.zombies?.items);
       const fresh = selecting.bar(state.query);
       bar.replaceWith(fresh);
       bar.dock.replaceWith(fresh.dock);

@@ -47,23 +47,27 @@ export function bulkPage(ctx, page, state) {
     // the rows keep while selecting) ends here, so it never comes back later with rows the user did not pick.
     clear() {
       if (selection.on || selection.ids.size > 0) setMode(selection, false);
-      // Nothing the ended selection asked for is carried into the next one (focus on its count, a note, the filter).
+      // Nothing the ended selection asked for is carried into the next one (focus on its count, a note).
       selection.focusCount = false;
       selection.announce = null;
-      selection.filter = undefined;
     },
-    // The matching selectable keys (display order) of the current filter; drops selected rows that left them. `filter`
-    // (the search and filter of the page) tells a filter change from an update that took rows off the list, for
-    // example after a row's own button (b6: the rows keep their buttons while selecting).
-    match(rows, filter = "") {
+    // The matching selectable keys (display order) of the current filter and search; drops selected rows that left
+    // them. `listed` (every row of the page in the snapshot, before filter and search) tells why: a dropped row still
+    // listed is hidden by the filter or search, one no longer listed left with an update, for example after its own
+    // button (b6: the rows keep their buttons while selecting). The view switching filters by itself (Excluded falls
+    // back to "all" while the chosen filter has no rows) changes nothing about that.
+    match(rows, listed = []) {
       keys = matchingKeys(page, rows);
-      const changed = selection.filter !== undefined && selection.filter !== filter;
-      selection.filter = filter;
-      const removed = prune(selection, keys);
-      if (removed > 0) {
-        const kind = changed ? "pruned" : "left";
-        selection.announce = t(`panel_bulk_${kind}_${removed === 1 ? "one" : "other"}`, { count: removed });
-      }
+      const still = new Set(matchingKeys(page, listed));
+      const before = [...selection.ids];
+      prune(selection, keys);
+      const dropped = before.filter((key) => !selection.ids.has(key));
+      const hidden = dropped.filter((key) => still.has(key)).length;
+      const left = dropped.length - hidden;
+      const notes = [];
+      if (hidden > 0) notes.push(t(`panel_bulk_pruned_${hidden === 1 ? "one" : "other"}`, { count: hidden }));
+      if (left > 0) notes.push(t(`panel_bulk_left_${left === 1 ? "one" : "other"}`, { count: left }));
+      if (notes.length > 0) selection.announce = notes.join(" ");
       return keys;
     },
     bar(query) {
