@@ -165,10 +165,21 @@ test("the drawn page titles equal the tab names", async () => {
   for (const [page, label] of heads) assert.equal(byClass(page, "page-title")[0]?.textContent, label);
 });
 
+test("Updates and Repairs are tabs like Zombies: no Back button; Devices keeps its one", async () => {
+  await bulkReady();
+  const backs = await withDom(() => [
+    renderZombies(pageCtx(snapshotOf("snapshot-sample"), {})),
+    renderUpdates(listCtx(q4cSnapshot())),
+    renderRepairs(listCtx(q4cSnapshot())),
+    renderDevices(listCtx(q4cSnapshot())),
+  ].map((page) => byClass(page, "page-back").length));
+  assert.deepEqual(backs, [0, 0, 0, 1]);
+});
+
 test("empty lists say what was checked and that nothing was found, without an absolute claim", () => {
   expectKeys({
     panel_zombies_empty: ["No zombies found.", "Keine Zombies gefunden."],
-    panel_updates_empty: ["No pending updates found.", "Keine wartenden Updates gefunden."],
+    panel_updates_empty: ["No pending updates found.", "Keine ausstehenden Updates gefunden."],
     panel_repairs_empty: ["No open repairs found.", "Keine offenen Reparaturen gefunden."],
     panel_devices_dead_none: ["No dead devices found.", "Keine toten Geräte gefunden."],
     panel_devices_empty_none: ["No devices without entities found.", "Keine Geräte ohne Entitäten gefunden."],

@@ -8,7 +8,7 @@ import { DISPLAY_STYLES } from "../displays-styles.js";
 import { integrationTitles } from "../integration-names.js";
 import { issueTexts } from "../issue-titles.js";
 import {
-  LIST_STYLES, backLink, listHead, language, listBody, listRow, openLink, repairDomains, repairsModel,
+  LIST_STYLES, listHead, language, listBody, listRow, openLink, repairDomains, repairsModel,
 } from "../list-pages.js";
 
 export const available = true;
@@ -19,7 +19,7 @@ export function render(ctx) {
   const texts = issueTexts(ctx.hass, language(ctx), domains, ctx.redraw);
   const model = repairsModel(ctx.snapshot, ctx.texts, titles, texts);
   const page = el("div", "page");
-  page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES), backLink(ctx));
+  page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES));
   page.append(listHead(ctx, "panel_repairs_title", model.total, "panel_cap_repairs"));
   const card = el("section", "card");
   card.dataset.list = "repairs";

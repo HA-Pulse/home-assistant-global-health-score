@@ -272,7 +272,7 @@ test("D2: without a snapshot there is no list page, so the rows with a list keep
 test("D3: the updates list without pending updates says 'No pending updates found.'", async () => {
   assert.equal(EN.panel_updates_empty, "No pending updates found.");
   assert.equal(STRINGS.panel_updates_empty, EN.panel_updates_empty);
-  assert.equal(LANGUAGES.de.panel_updates_empty, "Keine wartenden Updates gefunden.");
+  assert.equal(LANGUAGES.de.panel_updates_empty, "Keine ausstehenden Updates gefunden.");
   for (const language of ["en", "ja", "pt-BR"]) assert.equal(LANGUAGES[language].panel_updates_empty, EN.panel_updates_empty);
   await loadP7(null);
   await withDom(async () => {

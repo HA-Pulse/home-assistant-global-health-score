@@ -707,7 +707,7 @@
     "panel_updates_title": "Updates",
     "panel_cap_updates": "// Aktualisierungen, die zählen",
     "panel_cap_updates_waiting": "ausstehend, davon {count} in der Wartezeit",
-    "panel_updates_empty": "Keine wartenden Updates gefunden.",
+    "panel_updates_empty": "Keine ausstehenden Updates gefunden.",
     "panel_updates_busy": "Immer nur eine Installation: Die anderen Schaltflächen „Installieren“ warten, bis sie fertig ist.",
     "panel_updates_open_failed": "Der Installationsdialog ließ sich nicht öffnen: {message}",
     "panel_devices_title": "Geräte",

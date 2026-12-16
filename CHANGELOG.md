@@ -90,8 +90,10 @@ Every change per release, newest first. A short summary per release with upgrade
   found." (was "No counted updates pending."), "No open repairs found.", "No dead devices
   found.", "No devices without entities found.", "No zombies found." (was "No zombies:
   every counted entity reports."), "No excluded entities found." (was "Nothing is
-  excluded."); German "Keine wartenden Updates gefunden." and so on. "Not checked" keeps
+  excluded."); German "Keine ausstehenden Updates gefunden." and so on. "Not checked" keeps
   its own text.
+- Updates and Repairs no longer show a Back button, now that they are tabs like Zombies;
+  Devices keeps it.
 - The updates list offers **Install…** on every row Home Assistant can install, counted or
   waiting, also when it is the only one (before: only with more than one counted update);
   "Open in Home Assistant" moves into the row's ⋯ menu there. The overview's own Install is

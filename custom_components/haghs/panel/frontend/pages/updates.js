@@ -15,7 +15,7 @@
 import { el, entityIdItem } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import {
-  LIST_STYLES, UPDATES_PATH, backLink, countsFromDate, installKey, listBody, listHead, listRow, pageHead, plain,
+  LIST_STYLES, UPDATES_PATH, countsFromDate, installKey, listBody, listHead, listRow, pageHead, plain,
   updatesModel,
 } from "../list-pages.js";
 import { hookContext, rowHooks } from "../row-hooks.js";
@@ -88,7 +88,7 @@ export function render(ctx) {
   const offers = typeof irreversible?.openUpdateDialog === "function"
     && typeof irreversible?.offersInstall === "function";
   const page = el("div", "page");
-  page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES), backLink(ctx));
+  page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES));
   const card = el("section", "card");
   card.dataset.list = "updates";
   // b6: with updates in the grace period the line under the title says how many of them wait.

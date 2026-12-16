@@ -99,11 +99,8 @@ test("the repairs page draws title, integration and severity per counted repair 
         `met: gonemet${EN.panel_fix_open}`,
       ]);
       assert.deepEqual(linksOf(page).map((link) => link.href), ["/config/repairs", "/config/repairs", "/config/repairs"]);
-      const back = byClass(page, "page-back")[0];
-      assert.equal(back.href, "/haghs?entry=e1");
-      assert.equal(back.textContent, EN.panel_back);
-      await back.dispatch("click", { button: 0 });
-      assert.equal(ctx.back.follow.mock.callCount(), 1);
+      // b6 (Deniz, Z-20261216-09): Repairs is a tab like Zombies, so it has no Back button.
+      assert.equal(byClass(page, "page-back").length, 0);
       assert.ok(page.textContent.includes(EN.panel_repairs_note));
       // b5 (owner design): the count in the page head's line, outside the card ("3 · …", no "// …" caption).
       assert.equal(byClass(page, "page-sub")[0].textContent, `3 · ${EN.panel_cap_repairs.replace(/^\/\/\s*/, "")}`);
