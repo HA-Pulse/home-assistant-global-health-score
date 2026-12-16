@@ -246,10 +246,14 @@ test("a plain move has no Details: \"How was it calculated?\" sits on its line, 
   how2.fire("click");
   assert.equal(state.openCalc.has(moveKey(drop)), false);
   assert.equal(state.openDetails.has(moveKey(drop)), false);
-  // A control of its own: 44 px to tap, on the line without making the row taller.
+  // A control of its own: 44 px to tap; on the line it reaches into the row's padding but never past the row's edge
+  // (its negative margin is at most the row's vertical padding).
   const styles = file("panel/frontend/displays-styles.js");
   assert.match(styles, /\.mv \.calc-btn \{[^}]*min-height: 44px;/);
-  assert.match(styles, /\.mv \.head > \.calc-btn \{ flex: none; margin: -12px -8px; \}/);
+  const rowPadding = Number(styles.match(/\n\.mv \{[^}]*padding: (\d+)px \d+px;/)[1]);
+  const lineMargin = Number(styles.match(/\.mv \.head > \.calc-btn \{ flex: none; margin: -(\d+)px -8px; \}/)[1]);
+  assert.equal(rowPadding, 9);
+  assert.ok(lineMargin <= rowPadding, `margin ${lineMargin}px reaches past the row's ${rowPadding}px padding`);
   assert.match(styles, /\.mv \.calc-btn:focus-visible \{ outline: 2px solid/);
   assert.match(styles, /\.mv \.calc\[hidden\] \{ display: none; \}/);
   assert.match(styles, /\.mv \.txt > \.calc \{[^}]*color: var\(--secondary-text-color\)/);

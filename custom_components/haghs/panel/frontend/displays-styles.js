@@ -263,8 +263,9 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
                 border-radius: 4px; }
 .mv .calc-btn:hover { text-decoration: underline; }
 .mv .calc-btn:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: -2px; }
-/* On the line it keeps its 44 px without making the row taller (it reaches into the row's padding). */
-.mv .head > .calc-btn { flex: none; margin: -12px -8px; }
+/* On the line it keeps its 44 px and reaches into the row's 9 px padding (.mv), never past the row's edge, so a tap
+   near the divider never lands on the neighbouring row's button; the line may grow by a few px for it. */
+.mv .head > .calc-btn { flex: none; margin: -9px -8px; }
 .mv .when { font-family: var(--hg-mono); font-size: 11px; color: var(--hg-fg-2); padding-top: 2px; }
 .mv .delta { font-family: var(--hg-mono); font-size: 12.5px; white-space: nowrap; }
 .mv .delta.up { color: var(--hg-accent-fg); }
