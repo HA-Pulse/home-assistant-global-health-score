@@ -11,8 +11,8 @@ import { test } from "node:test";
 import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
 import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { group, zombie } from "./panel-q4b-fixtures.mjs";
-import { byClass, byFocus, byTag, find, loadBulk, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
+import { bulkReady, group, zombie } from "./panel-q4b-fixtures.mjs";
+import { byClass, byFocus, byTag, find, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const STRINGS = read("../../custom_components/haghs/strings.json").common;
@@ -93,7 +93,7 @@ test("the group of one closes and opens with its header like the other groups", 
 });
 
 test("selecting: the group of one has its group checkbox, which selects its zombie", async () => {
-  await loadBulk();
+  await bulkReady(); // the bulk module, loaded and settled (one settle after loadBulk alone can be too few)
   const state = {};
   const ctx = pageCtx(snapshot(), state);
   await withDom(() => renderZombies(ctx));
