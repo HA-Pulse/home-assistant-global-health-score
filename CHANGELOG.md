@@ -22,7 +22,7 @@ Every change per release, newest first. A short summary per release with upgrade
   Portuguese show English, like the other states).
 - Files: `coordinator.py`, `panel/frontend/overview-lists.js`, `panel/frontend/texts.js`,
   `strings.json`, `translations/*.json`, `script/docs_attributes.py`
-  (source of `docs/attributes.md`), `docs/attributes.md`, `docs/scoring.md`,
+  (source of `docs/attributes.md`), `docs/attributes.md`, `docs/scoring.md`, `docs/panel.md`,
   `tests/test_integration_retry_window.py`, `tests/js/panel-b6-retry-attempt.test.mjs`.
 
 ### Docs: README pictures of the panel from b5

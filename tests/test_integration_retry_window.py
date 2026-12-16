@@ -32,6 +32,9 @@ from custom_components.haghs.coordinator import _HardwareResult
 from tests.factories import make_coordinator
 
 DOMAINS = ("wyoming_a", "wyoming_b", "mystrom_x")
+# A successful setup returns None since Home Assistant 2026.11, which reports a boolean from a core
+# integration as an error; older versions (the minimum one) treat None as a failure and need True.
+RECOVERED = None if hasattr(config_entries, "_async_process_entry_method_result") else True
 
 
 class _Flow(config_entries.ConfigFlow):
@@ -52,12 +55,12 @@ class _Setup:
         self.recover: set[str] = set()
         self.attempts: dict[str, int] = {}
 
-    async def __call__(self, _hass, entry) -> None:
+    async def __call__(self, _hass, entry) -> bool | None:
         self.attempts[entry.domain] = self.attempts.get(entry.domain, 0) + 1
         if self.attempts[entry.domain] >= 2 and entry.domain in self.slow:
             await self.release.wait()
             if entry.domain in self.recover:
-                return
+                return RECOVERED
         raise ConfigEntryNotReady("host unreachable")
 
 
