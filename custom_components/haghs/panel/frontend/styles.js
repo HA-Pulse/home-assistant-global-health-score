@@ -73,8 +73,10 @@ export const STYLES = `
 .icon-btn:disabled { opacity: .38; cursor: default; }
 .icon-btn[aria-current="page"] { color: var(--hg-accent-fg); }
 .toolbar .menu { width: 32px; height: 32px; margin-left: -4px; }
+/* b6: on a desktop the eight tabs may be wider than the panel (a window just above HA's narrow breakpoint with the
+   sidebar open). The row then scrolls sideways with a thin visible scrollbar, so a mouse reaches every tab. */
 .tabs {
-  display: flex; gap: 2px; padding: 0 16px; overflow-x: auto; scrollbar-width: none;
+  display: flex; gap: 2px; padding: 0 16px; overflow-x: auto; scrollbar-width: thin;
   background: var(--app-header-background-color, var(--hg-card));
   border-bottom: 1px solid var(--hg-line);
 }
@@ -88,10 +90,13 @@ export const STYLES = `
 .tabs .tab:focus-visible { outline: 2px solid var(--hg-accent-line); outline-offset: -2px; }
 .tabs .n { font-family: var(--hg-mono); font-size: 11px; background: var(--hg-bg-2); color: var(--hg-fg-2); border-radius: 999px;
            padding: 1px 6px; }
-.tabs::-webkit-scrollbar, .bottom::-webkit-scrollbar { display: none; }
+.tabs::-webkit-scrollbar { height: 6px; }
+.tabs::-webkit-scrollbar-thumb { background: var(--hg-line); border-radius: 3px; }
+.bottom::-webkit-scrollbar { display: none; }
 /* b6: on a phone all eight tabs sit in the bottom bar and scroll sideways under the thumb. Each keeps a fixed width
-   (4.5 per bar width, at least 64 px), so the tab at the edge is cut off and shows that there is more; on a wider
-   narrow screen they share the bar. Clear of the gesture bar (safe area) at the bottom and the sides. */
+   (4.5 per bar width, at least 64 px), so the tab at the edge is cut off and shows that there is more; with eight
+   tabs the bar always scrolls, also on a wider narrow screen. Clear of the gesture bar (safe area) at the bottom and
+   the sides. */
 .bottom {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex;
   overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none;

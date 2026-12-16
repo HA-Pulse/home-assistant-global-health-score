@@ -334,7 +334,7 @@ export const EN = Object.freeze({
   panel_undo_open_entity: "Open update",
   panel_undo_edit_setting: "Edit setting",
   panel_excluded_truncated: "Showing the first {shown} of {total}.",
-  panel_excluded_empty: "No excluded entities found.",
+  panel_excluded_empty: "No exclusions found.",
   panel_excluded_filter_beyond: "None of these {count} are among the first {shown} listed here.",
   panel_excluded_search: "Search name or device",
   panel_excluded_search_label: "Search name, device, entity ID or integration",

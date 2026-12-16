@@ -370,7 +370,7 @@
     "panel_undo_open_entity": "Update öffnen",
     "panel_undo_edit_setting": "Einstellung ändern",
     "panel_excluded_truncated": "Die ersten {shown} von {total} werden gezeigt.",
-    "panel_excluded_empty": "Keine ausgenommenen Entitäten gefunden.",
+    "panel_excluded_empty": "Keine Ausnahmen gefunden.",
     "panel_excluded_filter_beyond": "Keiner dieser {count} Einträge ist unter den ersten {shown}, die hier gelistet sind.",
     "panel_excluded_search": "Name oder Gerät suchen",
     "panel_excluded_search_label": "Name, Gerät, Entitäts-ID oder Integration suchen",

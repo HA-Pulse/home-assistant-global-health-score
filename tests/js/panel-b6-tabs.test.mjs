@@ -183,7 +183,7 @@ test("empty lists say what was checked and that nothing was found, without an ab
     panel_repairs_empty: ["No open repairs found.", "Keine offenen Reparaturen gefunden."],
     panel_devices_dead_none: ["No dead devices found.", "Keine toten Geräte gefunden."],
     panel_devices_empty_none: ["No devices without entities found.", "Keine Geräte ohne Entitäten gefunden."],
-    panel_excluded_empty: ["No excluded entities found.", "Keine ausgenommenen Entitäten gefunden."],
+    panel_excluded_empty: ["No exclusions found.", "Keine Ausnahmen gefunden."],
   });
   // "Not checked" keeps its own text.
   expectKeys({
@@ -226,7 +226,7 @@ test("phone: the bottom bar scrolls sideways, each tab a fixed width so the one 
     /padding-left: env\(safe-area-inset-left, 0px\);/, /padding-right: env\(safe-area-inset-right, 0px\);/,
   ]) assert.match(bar, part);
   assert.doesNotMatch(bar, /grid-auto-columns/, "no equal columns that squeeze eight tabs into the width");
-  assert.match(STYLES, /\n\.tabs::-webkit-scrollbar, \.bottom::-webkit-scrollbar \{ display: none; \}/);
+  assert.match(STYLES, /\n\.bottom::-webkit-scrollbar \{ display: none; \}/);
   const tab = rule(STYLES, ".bottom .bottom-tab");
   // 4.5 tabs per bar width: on any phone half a tab shows at the edge; never narrower than 64 px.
   assert.match(tab, /flex: 1 0 calc\(100% \/ 4\.5\);/);
@@ -243,6 +243,21 @@ test("phone: the bottom bar scrolls sideways, each tab a fixed width so the one 
   assert.match(rule(STYLES, ".bottom .bi .n"), /position: absolute;/);
   // The desktop row keeps 44 px too.
   assert.match(rule(STYLES, ".tabs .tab"), /min-height: 44px;/);
+});
+
+test("desktop: a row wider than the panel scrolls with a thin visible scrollbar, so a mouse reaches every tab", () => {
+  const row = rule(STYLES, ".tabs");
+  assert.match(row, /overflow-x: auto;/);
+  assert.match(row, /scrollbar-width: thin;/);
+  assert.doesNotMatch(row, /scrollbar-width: none;/);
+  assert.match(rule(STYLES, ".tabs::-webkit-scrollbar"), /height: 6px;/);
+  assert.doesNotMatch(rule(STYLES, ".tabs::-webkit-scrollbar"), /display: none;/);
+  assert.match(rule(STYLES, ".tabs::-webkit-scrollbar-thumb"), /background: var\(--hg-line\);/);
+  // Only the phone bar hides its scrollbar (the thumb scrolls it).
+  assert.doesNotMatch(STYLES, /\.tabs::-webkit-scrollbar,/);
+  assert.match(rule(STYLES, ".bottom"), /scrollbar-width: none;/);
+  // The comment no longer promises that eight tabs share a wider narrow bar.
+  assert.doesNotMatch(STYLES, /narrow screen they share the bar/);
 });
 
 // --- The shell ------------------------------------------------------------------------------------------------------
@@ -507,6 +522,48 @@ test("phone: a bar drawn before it has a layout brings its current tab into view
         assert.equal(navOf(panel).scrollLeft, place);
         panel._source.close();
       } finally {
+        globalThis.ResizeObserver = saved;
+        undo();
+      }
+    });
+  });
+
+test("phone: redraws of a bar without a layout keep one watch at a time, and leaving the page ends it",
+  async () => {
+    await withDocument(async (doc) => {
+      const undo = phoneLayout(doc);
+      const proto = Object.getPrototypeOf(doc.createElement("div"));
+      const laidOut = proto.getBoundingClientRect;
+      proto.getBoundingClientRect = () => ({ left: 0, right: 0, width: 0, top: 0, bottom: 0 }); // never shown
+      const observers = [];
+      const saved = globalThis.ResizeObserver;
+      globalThis.ResizeObserver = class {
+        constructor(callback) {
+          this.callback = callback;
+          this.watched = [];
+          observers.push(this);
+        }
+
+        observe(node) {
+          this.watched.push(node);
+        }
+
+        disconnect() {
+          this.watched = [];
+        }
+      };
+      const watching = () => observers.filter((observer) => observer.watched.length > 0);
+      try {
+        const panel = await shell({ narrow: true, path: "/excluded", snapshot: counted() });
+        assert.equal(watching().length, 1, "the bar is watched");
+        for (let round = 0; round < 3; round += 1) panel._update(true); // redraws while still without a layout
+        assert.ok(observers.length >= 2, "the redraws watched their new bar");
+        assert.equal(watching().length, 1, "only the bar drawn last is watched");
+        assert.deepEqual(watching()[0].watched, [navOf(panel)]);
+        panel.disconnectedCallback();
+        assert.equal(watching().length, 0, "leaving the page ends the watch");
+      } finally {
+        proto.getBoundingClientRect = laidOut;
         globalThis.ResizeObserver = saved;
         undo();
       }

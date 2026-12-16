@@ -77,7 +77,8 @@ Every change per release, newest first. A short summary per release with upgrade
   "0"): Zombies, Updates (counted updates plus those in their 7-day grace period), Repairs,
   Devices (dead devices plus devices without entities; a check that did not run adds
   nothing) and Excluded.
-- On a desktop the tabs are one row under the top bar. On a phone they are the bottom bar,
+- On a desktop the tabs are one row under the top bar; a row wider than the panel scrolls
+  sideways with a thin scrollbar, so the mouse reaches every tab. On a phone they are the bottom bar,
   with icon above a short name and the number on the icon; it holds all eight and scrolls
   sideways under the thumb. Each tab keeps a fixed width (about four and a half fit, at
   least 64 px, at least 44 px high), so the tab at the edge is cut off and shows that there
@@ -89,9 +90,9 @@ Every change per release, newest first. A short summary per release with upgrade
 - An empty list says what was checked and that nothing was found: "No pending updates
   found." (was "No counted updates pending."), "No open repairs found.", "No dead devices
   found.", "No devices without entities found.", "No zombies found." (was "No zombies:
-  every counted entity reports."), "No excluded entities found." (was "Nothing is
-  excluded."); German "Keine ausstehenden Updates gefunden." and so on. "Not checked" keeps
-  its own text.
+  every counted entity reports."), "No exclusions found." (was "Nothing is excluded.";
+  Excluded also lists integration entries, devices and Core lag, not only entities); German
+  "Keine ausstehenden Updates gefunden." and so on. "Not checked" keeps its own text.
 - Updates and Repairs no longer show a Back button, now that they are tabs like Zombies;
   Devices keeps it.
 - The updates list offers **Install…** on every row Home Assistant can install, counted or

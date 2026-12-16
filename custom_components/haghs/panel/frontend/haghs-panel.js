@@ -140,6 +140,7 @@ class HaghsPanel extends HTMLElement {
     this._vanishTimer = null;
     this._vanishedAt = null;
     this._source.close();
+    this._stopLayoutWatch();
   }
 
   // The selector is done (picked, left or the page closed): no hold, no pending catch-up redraw.
@@ -404,6 +405,7 @@ class HaghsPanel extends HTMLElement {
     patchChildren(this._root, nodes);
     infoNotesDrawn(); // an (i) note that was not drawn again loses its pin
     if (same) nav.scrollLeft = keep;
+    this._stopLayoutWatch(); // the bar drawn before is gone: its watch ends, at most one watch at a time
     this._navDrawn = { nav, page: view.page, revealed: same || (nav ? revealTab(nav) : true) };
     if (!this._navDrawn.revealed) this._revealOnLayout(this._navDrawn);
     if (focusKey) {
@@ -415,18 +417,24 @@ class HaghsPanel extends HTMLElement {
   }
 
   // The tab bar was drawn without a layout (revealTab returned false): bring its current tab into view as soon as the
-  // bar gets a size, without waiting for a redraw; the watch ends then, or when another bar replaced this one. Without
+  // bar gets a size, without waiting for a redraw; the watch ends then, on the next drawing and when the panel leaves
+  // the page (a bar that never gets a size would otherwise keep its observer and itself alive). Without
   // ResizeObserver the next drawing tries again.
   _revealOnLayout(drawn) {
     if (typeof globalThis.ResizeObserver !== "function") return;
     const observer = new globalThis.ResizeObserver(() => {
-      if (this._navDrawn !== drawn) observer.disconnect();
-      else if (revealTab(drawn.nav)) {
+      if (this._navDrawn === drawn && revealTab(drawn.nav)) {
         drawn.revealed = true;
-        observer.disconnect();
+        this._stopLayoutWatch();
       }
     });
+    this._layoutWatch = observer;
     observer.observe(drawn.nav);
+  }
+
+  _stopLayoutWatch() {
+    this._layoutWatch?.disconnect();
+    this._layoutWatch = null;
   }
 
   _page(view, ctx) {
