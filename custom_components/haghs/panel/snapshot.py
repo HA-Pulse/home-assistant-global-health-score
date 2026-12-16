@@ -24,7 +24,7 @@ from homeassistant.util import dt as dt_util
 from ..const import CONF_IGNORED_INTEGRATION_ENTRIES
 from ..coordinator import (
     available_devices_once,
-    context_button,
+    context_entity,
     zombie_domain,
     zombie_state,
 )
@@ -291,12 +291,8 @@ def exclusions(
             and zombie_state(state.domain, state.state)  # the zombie check's own state rule
             and coord._past_grace(state, now)
             and "integration_health" not in entity_id  # skipped by the zombie check too
-            and not context_button(  # a context button of a working device (#316)
-                state,
-                reg_entry.device_id if reg_entry is not None else None,
-                reg_entry.config_entry_id if reg_entry is not None else None,
-                available_devices,
-            )
+            # a context button (#316) or configuration entity (b6) of a working device
+            and not context_entity(state, reg_entry, available_devices)
         )
 
     def row(
