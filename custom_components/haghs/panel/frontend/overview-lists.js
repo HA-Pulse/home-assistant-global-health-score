@@ -252,7 +252,10 @@ export function recorderShort(attributes, texts, locale = "en") {
 export function waitingNote(snapshot, texts, dateOf) {
   const times = waitingUpdates(snapshot).map((item) => item.counts_from);
   if (times.length === 0) return null;
-  const first = times.reduce((earliest, time) => (Date.parse(time) < Date.parse(earliest) ? time : earliest));
+  const first = times.reduce(
+    (earliest, time) => (Date.parse(time) < Date.parse(earliest) ? time : earliest),
+    times[0],
+  );
   const key = times.length === 1 ? "panel_note_updates_waiting_one" : "panel_note_updates_waiting_other";
   return {
     source: "updates_waiting",
