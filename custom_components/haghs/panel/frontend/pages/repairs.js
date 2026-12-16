@@ -1,6 +1,5 @@
 // Repairs page (/haghs/repairs, Q4c; reached from the overview's repairs row and, b6, its tab): the open repairs the
-// last
-// calculation counted, each with its title and integration as Home Assistant's repairs page shows them and its
+// last calculation counted, each with its title and integration as Home Assistant's repairs page shows them and its
 // severity. Home Assistant has no address for a single repair, so every row's one action, "Open in Home Assistant"
 // (b4), opens its repairs page. Read-only.
 import { el } from "../dom.js";

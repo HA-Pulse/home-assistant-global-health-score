@@ -116,12 +116,15 @@ Every change per release, newest first. A short summary per release with upgrade
   `panel_excluded_empty`. Japanese and Portuguese show English, like the other panel texts.
 - Files: `coordinator.py` (read-only `update_counts_from`), `panel/snapshot.py`,
   `panel/frontend/router.js`, `haghs-panel.js`, `styles.js`, `list-pages.js`,
-  `overview-lists.js`, `pages/overview.js`, `pages/updates.js` (`pages/repairs.js`,
-  `pages/devices.js`: comments only), `texts.js`, `strings.json`,
+  `overview-lists.js`, `pages/overview.js`, `pages/updates.js`, `pages/repairs.js` (no
+  Back button), `pages/devices.js` (comment only), `texts.js`, `strings.json`,
   `translations/*.json`, `docs/panel.md`; tests `tests/test_panel_snapshot_counts_from.py`,
   `tests/js/panel-b6-tabs.test.mjs`, `panel-b6-waiting-updates.test.mjs`,
   `shell-router.test.mjs`, `shell-pages.test.mjs`, `panel-q4c-pages.test.mjs`,
-  `panel-b4-overview.test.mjs`, `tests/test_de_translations.py`, `tests/test_panel.py`,
+  `panel-b4-overview.test.mjs`, `panel-q2-scroll.test.mjs` (shared panel loader),
+  `panel-b6-zombie-groups.test.mjs` (waits until the bulk module is ready), the helpers
+  `panel-shell-fixtures.mjs` (new) and `panel-q4c-fixtures.mjs`,
+  `tests/test_de_translations.py`, `tests/test_panel.py`,
   `tests/test_panel_q4c_snapshot.py` (German "Zombies" and "Updates" read as in English), the
   snapshot schema and fixtures.
 
