@@ -87,7 +87,7 @@ a.tile-c:hover, a.tile-c:focus-visible { outline: 2px solid var(--hg-accent-line
 .xrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 14px;
         border-radius: 8px; }
 /* b4 (U2): one row layout on Zombies, Excluded and the list pages, the main action and the ⋯ menu on the right. b5
-   (Z-20261214-14): at most two lines on every width, the name above its details (device, since when); the entity ID
+   (Z-20261214-14): the name above its details (device, since when), which wrap where they do not fit (b6); the entity ID
    lives in the ⋯ menu (its area stays for a caller that still passes one). */
 .txt.item { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "nm" "meta" "eid";
             column-gap: 12px; row-gap: 1px; align-items: center; }
@@ -95,9 +95,7 @@ a.tile-c:hover, a.tile-c:focus-visible { outline: 2px solid var(--hg-accent-line
 .txt.item .meta { grid-area: meta; color: var(--hg-fg-2); font-size: 12.5px; margin-top: 1px; }
 .txt.item .eid { grid-area: eid; font-family: var(--hg-mono); font-size: 10.5px; color: var(--hg-fg-2); }
 .txt.item .meta .hint { white-space: nowrap; }
-.txt.item .grp { font-size: 12px; color: var(--hg-fg-2); }
 .txt.item .why-zero { font-size: 11.5px; color: var(--hg-fg-2); }
-.group.single .zrow { padding-left: 20px; border-top: 0; }
 .row-menu, .view-menu { position: relative; display: inline-block; }
 .dots { width: 44px; height: 44px; padding: 12px; border: 0; border-radius: 50%; background: none; cursor: pointer;
         color: var(--hg-fg-2); display: inline-grid; place-items: center; }
@@ -285,16 +283,9 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 :host(.narrow) .zrow { grid-template-columns: auto minmax(0, 1fr) auto; padding-left: 20px; }
 :host(.narrow) .zrow .acts, :host(.narrow) .xrow .acts { justify-content: flex-end; }
 :host(.narrow) .xrow { grid-template-columns: minmax(0, 1fr) auto; }
-/* b5: on a phone the details of a zombie or excluded row stay on one line, cut with an ellipsis (two lines a row). */
-:host(.narrow) .zrow .txt.item .meta, :host(.narrow) .xrow .txt.item .meta { white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; }
-/* With a label ("counts as a zombie otherwise", "can be deleted") the details take at most half the line, so the
-   label always keeps the other half in sight; both are cut with an ellipsis where they do not fit. */
-:host(.narrow) .txt.item .meta.tagged { display: flex; align-items: baseline; }
-:host(.narrow) .txt.item .meta.tagged > .det { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden;
-  text-overflow: ellipsis; }
-:host(.narrow) .txt.item .meta.tagged > .msep { flex: none; white-space: pre; }
-:host(.narrow) .txt.item .meta.tagged > .hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* b6 (Z-20261216-03): on a phone the details of a zombie or excluded row wrap onto a further line as on a desktop
+   (b5 cut them with an ellipsis, which hid the time at their end); a label ("can be deleted") stays whole. */
+:host(.narrow) .zrow .txt.item .meta, :host(.narrow) .xrow .txt.item .meta { white-space: normal; }
 :host(.narrow) .txt.item { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nm" "meta" "eid"; }
 :host(.narrow) .view-panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 80vh;
                              overflow-y: auto; border-radius: 16px 16px 0 0;

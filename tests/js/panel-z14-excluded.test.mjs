@@ -285,14 +285,14 @@ test("'counts as a zombie otherwise' is an amber outlined chip on its own line, 
     /\n\.chip\.warn \{ color: var\(--hg-warn-fg\); background: var\(--hg-card\); border-color: var\(--hg-warn-fg\); \}/);
   assert.match(DISPLAY_STYLES, /\n\.badges \.chip\.warn \{ font-family: inherit; font-size: 12\.5px; padding: 2px 10px; \}/);
   assert.match(DISPLAY_STYLES, /\n\.txt\.item \.badges \{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; \}/);
-  // On a phone the details line stays one line, cut with an ellipsis.
+  // b6 (Z-20261216-03; b5: one line, cut with an ellipsis): on a phone the details line wraps, so its end stays in sight.
   assert.match(DISPLAY_STYLES, new RegExp(":host\\(\\.narrow\\) \\.zrow \\.txt\\.item \\.meta, :host\\(\\.narrow\\) "
-    + "\\.xrow \\.txt\\.item \\.meta \\{ white-space: nowrap; overflow: hidden;\\s+text-overflow: ellipsis; \\}"));
+    + "\\.xrow \\.txt\\.item \\.meta \\{ white-space: normal; \\}"));
   assert.doesNotMatch(DISPLAY_STYLES, /\.chip\.inline/);
   assert.doesNotMatch(DISPLAY_STYLES, /\.hint\.warn/);
 });
 
-test("on a phone the details take at most half the line, a label keeps the rest: details, separator, label", async () => {
+test("a label after the details: details, separator, label; on a phone the line wraps (b6), no half-line cut", async () => {
   await withDom(async () => {
     const ctx = { t: (key) => EN[key] ?? key };
     // The Zombies row's "can be deleted" is such a label (listRow's tags).
@@ -304,12 +304,10 @@ test("on a phone the details take at most half the line, a label keeps the rest:
       ["det", "Living room ceiling light controller"], ["msep", " · "], ["hint", EN.panel_chip_removable],
     ]);
   });
-  for (const pattern of [
-    /:host\(\.narrow\) \.txt\.item \.meta\.tagged \{ display: flex; align-items: baseline; \}/,
-    /:host\(\.narrow\) \.txt\.item \.meta\.tagged > \.det \{ flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden;\s+text-overflow: ellipsis; \}/,
-    /:host\(\.narrow\) \.txt\.item \.meta\.tagged > \.msep \{ flex: none; white-space: pre; \}/,
-    /:host\(\.narrow\) \.txt\.item \.meta\.tagged > \.hint \{ flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/,
-  ]) assert.match(DISPLAY_STYLES, pattern);
+  // b6 (Z-20261216-03): the b5 phone rules that cut the details at half the line and the label with an ellipsis
+  // (`.meta.tagged` flex, `> .det` max-width 50 %, `> .msep`, `> .hint` ellipsis) are gone; the label stays whole.
+  assert.doesNotMatch(DISPLAY_STYLES, /\.meta\.tagged/);
+  assert.match(DISPLAY_STYLES, /\n\.txt\.item \.meta \.hint \{ white-space: nowrap; \}/);
 });
 
 test("one entity with the same label on itself and on its device: two rows, two undo focus keys, both with its ID", async () => {
