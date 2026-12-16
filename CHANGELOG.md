@@ -27,6 +27,7 @@ Every change per release, newest first. A short summary per release with upgrade
   `pages/excluded.js`, `texts.js`, `strings.json`, `translations/*.json`, `docs/panel.md`;
   tests `tests/js/panel-q8-bulk.test.mjs`, `panel-spacing.test.mjs`,
   `panel-z14-design.test.mjs`, `tests/js/panel-b6-select-*.test.mjs`.
+
 ### Fix: integrations that Home Assistant retries no longer drop out for one update (b6)
 
 - Home Assistant sets a config entry to "setup in progress" for every retry attempt and back
