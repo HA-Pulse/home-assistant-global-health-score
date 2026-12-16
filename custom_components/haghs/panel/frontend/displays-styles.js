@@ -87,8 +87,8 @@ a.tile-c:hover, a.tile-c:focus-visible { outline: 2px solid var(--hg-accent-line
 .xrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 14px;
         border-radius: 8px; }
 /* b4 (U2): one row layout on Zombies, Excluded and the list pages, the main action and the ⋯ menu on the right. b5
-   (Z-20261214-14): the name above its details (device, since when), which wrap where they do not fit (b6); the entity ID
-   lives in the ⋯ menu (its area stays for a caller that still passes one). */
+   (Z-20261214-14): the name above its details (device, since when), which wrap where they do not fit (b6); the
+   entity ID lives in the ⋯ menu (its area stays for a caller that still passes one). */
 .txt.item { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "nm" "meta" "eid";
             column-gap: 12px; row-gap: 1px; align-items: center; }
 .txt.item .nm { grid-area: nm; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }

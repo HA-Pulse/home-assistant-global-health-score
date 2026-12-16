@@ -1,6 +1,6 @@
 // node --test: b4 (U2) the rows of the lists. A group of one entry was a plain row (no header, nothing to open) with
-// its gain chip (b6, Z-20261216-03: a header like every group, the chip in it); every row shows its name, its device ("No device" without one), since when (relative, the exact
-// time as tooltip; left out where the list has no time), the entity ID small below, one main action (zombies:
+// its gain chip (b6, Z-20261216-03: a header like every group, the chip in it); every row shows its name, its device
+// ("No device" without one), since when (relative, the exact time as tooltip; left out where the list has no time), the entity ID small below, one main action (zombies:
 // Ignore; Excluded: Undo or Enable; updates: Install… where offered, else the HA link; repairs and devices: the HA
 // link) and everything else in a ⋯ menu (zombies: Disable, Delete…, Open in Home Assistant; updates next to
 // Install…: Open in Home Assistant). The same layout on Zombies, Excluded, repairs, updates and devices.

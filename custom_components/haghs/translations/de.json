@@ -229,7 +229,7 @@
     "panel_reason_not_provided": "die Integration liefert sie nicht mehr",
     "panel_reason_unavailable": "nicht verfügbar",
     "panel_chip_removable": "kann gelöscht werden",
-    "panel_zombies_note": "Jeder Gewinn ist einzeln mit der Score-Formel gerechnet (Gewichte 40/60, Obergrenze 99, ganze Punkte), daher ergeben die Gewinne mehrerer Gruppen zusammen nicht immer die Summe. „kann gelöscht werden“ markiert einen Zombie, den Home Assistant löschen lässt; mit Auswählen löschst du mehrere auf einmal, die anderen werden übersprungen.",
+    "panel_zombies_note": "Jeder Gewinn ist einzeln mit der Score-Formel gerechnet (Gewichte 40/60, Obergrenze 99, ganze Punkte), daher ergeben die Gewinne mehrerer Gruppen zusammen nicht immer die Summe. „kann gelöscht werden“ markiert einen Zombie, den Home Assistant löschen lässt.",
     "panel_zombies_actions_title": "So funktionieren die Aktionen",
     "panel_zombies_actions_gain": "Ein Chip wie +3 zeigt, wie viel der Gesamtscore steigt, wenn nur diese Gruppe behoben wird.",
     "panel_zombies_actions_undo": "Ignorieren und Deaktivieren lassen sich unter Ausgenommen rückgängig machen.",

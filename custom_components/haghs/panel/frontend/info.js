@@ -118,7 +118,8 @@ export function infoNote(short, text, label, { className = "note", key = null, l
   button.setAttribute("aria-describedby", id);
   if (key) button.dataset.focusKey = `info-${key}`;
   const shown = lines.filter(Boolean);
-  line.append(shown.length ? el("h3", "info-title", short) : el("span", null, short), button);
+  // The title is a level-2 heading: the list pages' title is their h1 (list-pages.js, pageHead).
+  line.append(shown.length ? el("h2", "info-title", short) : el("span", null, short), button);
   const pop = el("div", "info-pop", text);
   pop.id = id;
   pop.setAttribute("role", "tooltip");

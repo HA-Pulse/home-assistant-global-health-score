@@ -198,8 +198,8 @@ export function searchBox(input) {
 // the details below it (device, since when and the like; a detail is a text or {text, title}, the title a tooltip
 // such as the exact time of a relative one; empty ones are left out) with `tags` after them (b5: inline labels,
 // `.hint`, behind a " · "), and on the right the row's one main action and its ⋯ menu (`actions`). b5: these two
-// lines (b6: the details wrap where they do not fit); the lists put the entity ID into the ⋯ menu (dom.js, entityIdItem) and pass no `entityId` (a third
-// line, kept for a caller that needs it). `lead`: a node before the text (a checkbox while several are selected).
+// lines (b6: the details wrap where they do not fit); the lists put the entity ID into the ⋯ menu (dom.js,
+// entityIdItem) and pass no `entityId` (a third line, kept for a caller that needs it). `lead`: a node before the text (a checkbox while several are selected).
 // `className`: the row's class (the Zombies and Excluded rows keep theirs). `badges`: chips on a line of their own
 // under the details, only where a row has one (the Excluded row's "counts as a zombie otherwise", owner design).
 export function listRow(ctx, {

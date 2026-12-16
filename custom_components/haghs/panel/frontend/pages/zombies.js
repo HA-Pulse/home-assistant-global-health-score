@@ -120,8 +120,9 @@ export function render(ctx) {
   // the explanation behind its (i).
   const lines = ["panel_zombies_actions_gain", "panel_zombies_actions_undo", "panel_zombies_actions_delete"]
     .map((key) => ctx.t(key));
-  card.append(body, ...(bar ? [bar.dock] : []), infoNote(ctx.t("panel_zombies_actions_title"), ctx.t("panel_zombies_note"),
-    ctx.t("panel_info_more"), { key: "zombies", lines }));
+  const note = infoNote(ctx.t("panel_zombies_actions_title"), ctx.t("panel_zombies_note"), ctx.t("panel_info_more"),
+    { key: "zombies", lines });
+  card.append(body, ...(bar ? [bar.dock] : []), note);
   page.append(card);
   return page;
 }

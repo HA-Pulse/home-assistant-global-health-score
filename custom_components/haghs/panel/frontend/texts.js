@@ -193,7 +193,7 @@ export const EN = Object.freeze({
   panel_reason_not_provided: "integration no longer provides it",
   panel_reason_unavailable: "unavailable",
   panel_chip_removable: "can be deleted",
-  panel_zombies_note: "Each gain is computed alone with the score formula (weights 40/60, cap 99, whole points), so the gains of several groups do not always add up. \"can be deleted\" marks a zombie Home Assistant lets you delete; with Select you can delete several at once, the others are skipped.",
+  panel_zombies_note: "Each gain is computed alone with the score formula (weights 40/60, cap 99, whole points), so the gains of several groups do not always add up. \"can be deleted\" marks a zombie Home Assistant lets you delete.",
   panel_zombies_actions_title: "How the actions work",
   panel_zombies_actions_gain: "A chip like +3 shows what fixing that group alone adds to the global score.",
   panel_zombies_actions_undo: "Ignore and Disable can be undone in Excluded.",

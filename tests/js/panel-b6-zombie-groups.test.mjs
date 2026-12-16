@@ -130,7 +130,7 @@ test("the actions note: the title and three short lines in sight, the rest behin
   assert.equal(notes.length, 1);
   const [note] = notes;
   const [title] = byClass(note, "info-title");
-  assert.equal(title.tagName, "H3", "a heading, so screen readers can jump to it");
+  assert.equal(title.tagName, "H2", "a heading under the page's h1, so screen readers can jump to it");
   assert.equal(title.textContent, "How the actions work");
   const [list] = byClass(note, "info-lines");
   assert.equal(list.tagName, "UL");
