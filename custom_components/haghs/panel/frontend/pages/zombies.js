@@ -65,6 +65,7 @@ export function render(ctx) {
   page.append(pageHead(ctx.t("panel_zombies_title"),
     [model.head.chip, model.head.cost].filter(Boolean).join(" · ")));
   if (model.empty) {
+    bulk?.clear();
     card.append(el("div", "clear", ctx.t("panel_zombies_empty")));
     page.append(card);
     return page;
@@ -95,7 +96,7 @@ export function render(ctx) {
     card.classList.add("selecting");
     // Escape in the list or in the toolbar above it (search, View, Select) leaves the selection mode, as before b5.
     for (const node of [card, filters]) node.addEventListener("keydown", (event) => selecting.keydown(event));
-    selecting.match(model.matching);
+    selecting.match(model.matching, ctx.snapshot?.zombies?.items);
     bar = selecting.bar(state.query);
     card.append(bar);
   }
@@ -104,15 +105,17 @@ export function render(ctx) {
     state.query = search.value;
     const next = view();
     if (selecting) {
-      selecting.match(next.matching);
+      selecting.match(next.matching, ctx.snapshot?.zombies?.items);
       const fresh = selecting.bar(state.query);
       bar.replaceWith(fresh);
+      bar.dock.replaceWith(fresh.dock);
       bar = fresh;
     }
     body.replaceChildren(...listNodes(ctx, next, state, hooks, selecting));
   });
   body.append(...listNodes(ctx, model, state, hooks, selecting));
-  card.append(body, infoNote(ctx.t("panel_zombies_note_short"), ctx.t("panel_zombies_note"), ctx.t("panel_info_more"),
+  // The selection's action bar (b6) follows the rows and stays at the bottom of the view while they scroll.
+  card.append(body, ...(bar ? [bar.dock] : []), infoNote(ctx.t("panel_zombies_note_short"), ctx.t("panel_zombies_note"), ctx.t("panel_info_more"),
     { key: "zombies" }));
   page.append(card);
   return page;
@@ -204,7 +207,7 @@ function zombieRowNode(ctx, row, hooks, bulk = null, single = null, mode = null,
   const item = row.item ?? {};
   const classes = ["zrow"];
   if (bulk) {
-    // Selection mode: a checkbox instead of the row's buttons.
+    // Selection mode (b6, Z-20261216-03): the checkbox on the left in the dot's place, text and buttons as before.
     classes.push("sel");
     if (bulk.selection.ids.has(row.entityId)) classes.push("on");
   }
@@ -217,17 +220,14 @@ function zombieRowNode(ctx, row, hooks, bulk = null, single = null, mode = null,
   // Under a device's group heading the device stands once, in the heading; a group of one shows it on its row.
   const underDevice = mode === "device" && !single;
   const ago = relativeTime(item.since, locale(ctx));
-  let actions = [];
-  if (!bulk) {
-    const hookCtx = hookContext(ctx);
-    const more = hookNodes(hooks?.irreversible, "zombieMoreMenu", item, hookCtx);
-    // Without P7 (not shipped, or not loaded yet) the entity ID keeps a ⋯ menu of its own (b5).
-    if (more.length === 0 && row.entityId) {
-      const copy = entityIdItem(ctx.t("panel_action_copy_id"), row.entityId, { failed: ctx.t("panel_copy_failed") });
-      more.push(...rowMenu(ctx, [copy], `menu-${row.entityId}`)); // not "more-": that is Show more
-    }
-    actions = [...hookNodes(hooks?.reversible, "zombieActions", item, hookCtx), ...more];
+  const hookCtx = hookContext(ctx);
+  const more = hookNodes(hooks?.irreversible, "zombieMoreMenu", item, hookCtx);
+  // Without P7 (not shipped, or not loaded yet) the entity ID keeps a ⋯ menu of its own (b5).
+  if (more.length === 0 && row.entityId) {
+    const copy = entityIdItem(ctx.t("panel_action_copy_id"), row.entityId, { failed: ctx.t("panel_copy_failed") });
+    more.push(...rowMenu(ctx, [copy], `menu-${row.entityId}`)); // not "more-": that is Show more
   }
+  const actions = [...hookNodes(hooks?.reversible, "zombieActions", item, hookCtx), ...more];
   const node = listRow(ctx, {
     className: classes.join(" "),
     name: row.name,

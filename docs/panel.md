@@ -152,19 +152,25 @@ With these commands the snapshot's `actions_enabled` turns on `recalculate`, `ig
 ### Select several
 
 The Zombies and Excluded lists can act on several rows at once, as Home Assistant's own entity table does.
-**Select** in the toolbar above the list starts the selection: each row gets a checkbox, the row buttons hide and a bar shows
-the count with the actions. **×** in the bar, **Select** again or Escape in the list ends it and clears the
-selection. The selection is never kept (not per page change, not per entry).
+**Select** in the toolbar above the list starts the selection, with the same look on both pages, on a phone and on
+a wide screen: each row gets a checkbox on the left (on Zombies in the place of the amber dot) and keeps its text and
+its own buttons; a selected row is tinted with a green edge. Above the rows **Select all N matching** (a checkbox with
+its text), at the bottom of the list a bar that stays in view while the list scrolls (on a phone above the tab bar):
+"N selected" with how many match, the actions and **Cancel**. **Cancel**, **Select** again or Escape in the list ends
+the selection and clears it. The selection is never kept (not per page change, not per entry).
 
-- **What you act on is what you see.** The checkbox in the bar selects every row the current search and filter
+- **What you act on is what you see.** **Select all N matching** selects every row the current search and filter
   match, also in closed groups, in the order shown; a group's checkbox selects its matching rows ("3 of 7 selected"
-  on a closed group). A search or filter that hides a selected row unselects it, and the bar says so; so does a new
-  calculation that takes a row off the list.
-- **Zombies:** Ignore, Disable and Delete entities. **Excluded:** Undo (removes the row's ignore label or enables
-  the entity, per row), only on rows of exactly one entity that the single Undo or Enable offers; the other rows
-  keep their link and get no checkbox.
+  on a closed group). A search or filter that hides a selected row unselects it, and a line under **Select all**
+  says so; so does a new calculation that takes a row off the list (for example after its own button: the rows keep
+  their buttons while selecting), in its own words. When that empties the list, the selection ends.
+- **Zombies:** Ignore, Disable and Delete entities. **Excluded:** **Count again** (the single Undo or Enable for
+  each selected row: removes the row's ignore label or enables the entity), only on rows of exactly one entity that
+  the single Undo or Enable offers; the other rows keep their link and show their checkbox greyed out (screen
+  readers skip it).
 - **At most 100 per run**, Delete 25. With more matching rows, the first 100 in the order shown (on the Zombies page
-  in the chosen group order, then the chosen sort order inside each group) are selected and the bar says the rest comes after this run.
+  in the chosen group order, then the chosen sort order inside each group) are selected and the line under
+  **Select all** says the rest comes after this run.
 - **One dialog per run.** It lists what changes and what is skipped and why (no longer a zombie, changed since,
   not removable, device disabled). Ignore and Disable show the gain of the whole selection, computed with the score
   formula itself; Undo says how many count as zombies again and how many integrations Home Assistant reloads
@@ -182,7 +188,7 @@ selection. The selection is never kept (not per page change, not per entry).
 - **The result** shows how many were changed and the new score. After Ignore or Disable, **Undo these** opens the
   Undo dialog for exactly the entities of that run that are still excluded by it (after Ignore it removes the label
   that run added, never another ignore label on the entity); later the Excluded list does the
-  same (Select, Undo). Skipped and not-run rows stay selected, so you can check them. A delete cannot be undone.
+  same (Select, Count again; its dialog asks "Count N entities again?"). Skipped and not-run rows stay selected, so you can check them. A delete cannot be undone.
 - **One entry per entity** in the action log, as a single action, with the run's `bulk_id`. HAGHS calculates once at
   the end of a run, not per entity. Devices are deleted one at a time from the row's ⋯ menu (**More**).
 

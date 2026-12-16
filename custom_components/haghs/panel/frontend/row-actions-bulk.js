@@ -26,7 +26,7 @@ export const REASON_ORDER = Object.freeze(["config_entry_missing", "integration_
 const CONFIRM_KEYS = { ignore: "panel_bulk_confirm_ignore", disable: "panel_bulk_confirm_disable", undo: "panel_bulk_confirm_undo" };
 const ACTION_LABEL = {
   ignore: "panel_action_ignore", disable: "panel_action_disable", delete_entity: "panel_bulk_action_delete",
-  undo: "panel_action_undo",
+  undo: "panel_bulk_action_undo",
 };
 
 function textOf(ctx) {
@@ -47,8 +47,10 @@ export function skipText(row, t) {
 }
 
 // What the preview dialog of Ignore, Disable and Undo shows (no DOM). The gain is the server's for the whole
-// selection (the score formula itself), never a sum of single gains.
-export function previewContent(preview, t) {
+// selection (the score formula itself), never a sum of single gains. `again`: the undo was started from the
+// selection on Excluded, whose button reads "Count again" (b6), so the dialog uses the same words; "Undo these" after
+// a run keeps "Undo".
+export function previewContent(preview, t, { again = false } = {}) {
   const action = preview.action;
   const count = preview.eligible.length;
   const rows = preview.eligible.map((row) => ({ name: row.name ?? row.entity_id, id: row.entity_id }));
@@ -66,7 +68,8 @@ export function previewContent(preview, t) {
     if (preview.restart_needed) notes.push(t("panel_bulk_restart"));
     return {
       ...content, notes,
-      title: plural(t, "panel_bulk_undo_title", count),
+      title: plural(t, again ? "panel_bulk_count_title" : "panel_bulk_undo_title", count),
+      confirm: again ? t("panel_bulk_confirm_count", { count }) : content.confirm,
       lines: [t("panel_bulk_undo_body")],
       main: preview.would_count ? t("panel_bulk_would_count", { count: preview.would_count, total: count }) : null,
     };
@@ -179,8 +182,9 @@ export function progressText(state, t) {
   return t("panel_bulk_progress", { done: state.ok + state.skipped, total: state.total });
 }
 
-// The result: "4 of 5 disabled", the score of the snapshot read after the run, the rows, why it stopped.
-export function resultContent(action, state, t, before = null, after = null) {
+// The result: "4 of 5 disabled", the score of the snapshot read after the run, the rows, why it stopped. `again`: the
+// run was "Count again" from the selection on Excluded ("3 of 3 counted again").
+export function resultContent(action, state, t, before = null, after = null, { again = false } = {}) {
   const notRun = state.rows.filter((row) => row.status === "not_run").length;
   let stopped = null;
   if (state.stopped === "cancelled") stopped = t("panel_bulk_stopped_cancelled", { count: notRun });
@@ -188,7 +192,7 @@ export function resultContent(action, state, t, before = null, after = null) {
     stopped = t("panel_bulk_stopped_error", { reason: t(`panel_error_${state.stopped}`), count: notRun });
   }
   return {
-    title: t(`panel_bulk_result_${action}`, { ok: state.ok, total: state.total }),
+    title: t(`panel_bulk_result_${again && action === "undo" ? "count" : action}`, { ok: state.ok, total: state.total }),
     score: after && before ? t("panel_bulk_score_now", {
       score: after.global, before: before.global, application: after.application,
     }) : null,
@@ -222,42 +226,59 @@ export const BULK_PAGE_STYLES = `
 .card.selecting, .xlist.selecting { overflow: visible; }
 /* Excluded (b5, owner design): the bar stands above the cards per reason, framed like them. */
 .xlist > .bulk-bar { border: 1px solid var(--hg-line); border-radius: 12px; }
+/* b6 (Z-20261216-03): the bar above the list selects all; the action bar (dock) sits at the bottom of the list and
+   stays in view while it scrolls: "N selected", the actions, Cancel. One look on every page and every width. */
 .bulk-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
-  padding: 8px 20px; background: var(--hg-accent-soft); border-bottom: 1px solid var(--hg-line);
-  backdrop-filter: blur(6px); }
-.bulk-bar .bulk-count { font-size: 14px; }
-.bulk-bar .bulk-count:focus-visible { outline: 2px solid var(--hg-accent-line); }
-.bulk-bar .bulk-scope { color: var(--hg-fg-2); font-size: 13px; }
-.bulk-acts { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.bulk-acts .btn { background: var(--hg-card); }
-.bulk-acts .btn.danger { color: var(--hg-crit); }
-.bulk-acts .btn:disabled { opacity: .5; cursor: default; }
-.bulk-acts .leave { width: 40px; height: 40px; border: 0; background: none; color: inherit; font-size: 20px;
-  cursor: pointer; border-radius: 50%; }
-.bulk-acts .leave:hover, .bulk-acts .leave:focus-visible { background: var(--hg-bg-2); outline: none; }
+  padding: 8px 20px; border-bottom: 1px solid var(--hg-line);
+  /* The tint over the card colour: opaque, so rows scrolling under the sticky bar do not show through. */
+  background: linear-gradient(var(--hg-accent-soft), var(--hg-accent-soft)), var(--hg-card); }
+.bulk-bar .bulk-all-label { font-size: 14px; cursor: pointer; }
 .bulk-note { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--hg-fg-2); }
 .bulk-note:empty { display: none; }
-.bulk-check { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; cursor: pointer;
-  margin: -8px 0; }
-.bulk-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--hg-accent); cursor: pointer; }
+.bulk-dock { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+  padding: 10px 20px; background: var(--hg-card); border-top: 2px solid var(--hg-accent-line);
+  box-shadow: 0 -4px 14px rgba(0, 0, 0, .12); }
+.xlist > .bulk-dock { border: 1px solid var(--hg-line); border-top: 2px solid var(--hg-accent-line); border-radius: 12px; }
+.bulk-dock .bulk-count { font-size: 15px; font-weight: 600; }
+.bulk-dock .bulk-count:focus-visible { outline: 2px solid var(--hg-accent-line); }
+.bulk-dock .bulk-scope { color: var(--hg-fg-2); font-size: 13px; }
+.bulk-acts { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bulk-acts .btn { min-height: 44px; background: var(--hg-card); }
+.bulk-acts .btn.danger { color: var(--hg-crit); }
+/* White on emerald 700 in both themes (5.5:1, as the dialogs' primary button); Delete keeps the outlined button. */
+.bulk-acts .btn.act { background: #047857; color: #fff; border-color: transparent; font-weight: 600; }
+.bulk-acts .btn.act:not(:disabled):hover, .bulk-acts .btn.act:not(:disabled):focus-visible { background: #065f46; }
+.bulk-acts .btn:disabled { opacity: .5; cursor: default; }
+.bulk-acts .leave { min-height: 44px; padding: 0 14px; border: 0; background: none; color: inherit; font: inherit;
+  font-size: 14px; cursor: pointer; border-radius: 22px; }
+.bulk-acts .leave:hover, .bulk-acts .leave:focus-visible { background: var(--hg-bg-2); outline: none; }
+.bulk-check { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; cursor: pointer;
+  margin: -10px 0; }
+.bulk-check input { width: 20px; height: 20px; margin: 0; accent-color: var(--hg-accent); cursor: pointer; }
+.bulk-check.off { cursor: not-allowed; }
+.bulk-check.off input { cursor: not-allowed; opacity: .45; }
+/* The 44 px hit area reaches 12 px into the 20 px edge, so the visible box stays in the rows' 20 px column. */
+.sel .bulk-check, .ghead-sel .bulk-check { margin-left: -12px; margin-right: -4px; }
 .select-toggle[aria-pressed="true"] { background: var(--hg-accent-soft); color: var(--hg-accent-fg);
   border-color: var(--hg-accent-line); }
-.zrow.sel, .xrow.sel { grid-template-columns: auto 1fr; }
+/* The row keeps its columns: the checkbox in the lead (on Zombies in the dot's place), text, the row's own buttons. */
+.zrow.sel, .xrow.sel { grid-template-columns: auto minmax(0, 1fr) auto; }
 .zrow.sel { padding-left: 20px; }
 .xrow.sel { padding-left: 12px; }
-.zrow.sel.on, .xrow.sel.on { background: var(--hg-accent-soft); }
+.zrow.sel.on, .xrow.sel.on { background: var(--hg-accent-soft); box-shadow: inset 4px 0 0 var(--hg-accent); }
+/* The rows keep their buttons while selecting: a control reached with Tab scrolls clear of the sticky bar above and
+   the dock below (the dock may wrap to two lines), so the focus is never hidden under them. */
+.sel :is(a, button, input, select) { scroll-margin-top: 96px; scroll-margin-bottom: 128px; }
 .ghead-sel { display: flex; align-items: center; padding-left: 20px; }
 .ghead-sel .ghead { padding-left: 0; flex: 1; width: auto; }
 .ghead-sel .of { font-size: 12px; color: var(--hg-fg-2); white-space: nowrap; }
 .bulk-hidden { padding: 10px 20px 12px; font-size: 12.5px; color: var(--hg-fg-2); }
-/* A backdrop filter would make the bar the containing block of the floating buttons on phones. */
-:host(.narrow) .bulk-bar { backdrop-filter: none; }
-:host(.narrow) .bulk-acts { position: fixed; left: 12px; right: 12px; z-index: 3; margin: 0; justify-content: center;
-  bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 8px); padding: 8px 12px; border-radius: 16px;
-  background: var(--hg-card); border: 1px solid var(--hg-line); box-shadow: 0 4px 18px rgba(0, 0, 0, .18); }
-:host(.narrow) .card.selecting, :host(.narrow) .xlist.selecting { margin-bottom: 72px; }
+/* Phones: the dock stands above the bottom tab bar, over the full width of the list. */
+:host(.narrow) .bulk-dock { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); padding: 8px 12px; }
+:host(.narrow) .sel :is(a, button, input, select) { scroll-margin-bottom: calc(192px + env(safe-area-inset-bottom, 0px)); }
+:host(.narrow) .bulk-acts { margin-left: 0; flex: 1 1 100%; justify-content: flex-end; }
 /* Selecting rows keep the card's 20 px: Zombies rows sit at the card edge, Excluded rows inside the 8 px list gutter. */
-:host(.narrow) .zrow.sel, :host(.narrow) .xrow.sel { grid-template-columns: auto 1fr; }
+:host(.narrow) .zrow.sel, :host(.narrow) .xrow.sel { grid-template-columns: auto minmax(0, 1fr) auto; }
 :host(.narrow) .zrow.sel { padding-left: 20px; }
 :host(.narrow) .xrow.sel { padding-left: 12px; }
 `;
@@ -299,6 +320,21 @@ export function rowCheck(ctx, { selection, key, name, keys, limit, onChange }) {
   return box;
 }
 
+// The checkbox of a row that cannot be selected (an Excluded row of a device or area label, a pattern, or with a
+// link): shown greyed out so every row keeps its layout; decorative, so screen readers skip it (the row keeps its
+// own link or buttons).
+export function disabledCheck() {
+  const box = el("span", "bulk-check off");
+  box.setAttribute("aria-hidden", "true");
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = false;
+  input.disabled = true;
+  input.tabIndex = -1;
+  box.append(input);
+  return box;
+}
+
 // A group's tri-state checkbox (its matching rows, also while it is closed) and "3 of 7 selected" when it is closed.
 export function groupCheck(ctx, { selection, keys, name, id = name, open, limit, onChange }) {
   const t = textOf(ctx);
@@ -314,8 +350,10 @@ export function groupCheck(ctx, { selection, keys, name, id = name, open, limit,
   return nodes;
 }
 
-// The selection bar: tri-state "select all filtered", count (live), scope, the page's bulk actions, ×. `keys`: the
-// matching selectable keys in display order; `announce`: a text for the live region (rows a filter unselected).
+// The selection bars: above the list the tri-state "select all N matching" (with its visible label) and the notes; at
+// the bottom of the list the dock with "N selected" (live), the scope, the page's bulk actions and Cancel. `keys`: the
+// matching selectable keys in display order; `announce`: a text for the live region (rows a filter unselected). The
+// dock is returned as `bar.dock`; the page puts it after its rows.
 export function selectionBar(ctx, { selection, keys, query, offered, announce, onChange, onLeave, onRun }) {
   const t = textOf(ctx);
   const selected = keys.filter((key) => selection.ids.has(key)).length;
@@ -325,14 +363,24 @@ export function selectionBar(ctx, { selection, keys, query, offered, announce, o
     capped: selected >= limitOf("ignore") && keys.length > limitOf("ignore"),
   });
   const bar = el("div", "bulk-bar");
-  bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", t("panel_bulk_toolbar"));
   bar.append(el("style", null, BULK_PAGE_STYLES));
-  const all = checkbox(t("panel_bulk_select_all", { count: keys.length }), groupState(selection, keys), () => {
+  const allText = t("panel_bulk_select_all", { count: keys.length });
+  const all = checkbox(allText, groupState(selection, keys), () => {
     toggleAll(selection, keys, limitOf("ignore"));
     onChange();
   });
   all.firstChild.dataset.focusKey = "bulk-all";
+  // The label is visible text; the checkbox keeps its own aria-label, so the text is hidden from screen readers.
+  const allLabel = el("span", "bulk-all-label", allText);
+  allLabel.setAttribute("aria-hidden", "true");
+  allLabel.addEventListener("click", () => all.firstChild.click());
+  const note = el("p", "bulk-note", [...words.notes, announce].filter(Boolean).join(" "));
+  note.setAttribute("aria-live", "polite");
+  bar.append(all, allLabel, note);
+
+  const dock = el("div", "bulk-dock");
+  dock.setAttribute("role", "toolbar");
+  dock.setAttribute("aria-label", t("panel_bulk_toolbar"));
   const count = el("span", "bulk-count", words.count);
   count.setAttribute("aria-live", "polite");
   count.tabIndex = -1;
@@ -340,22 +388,22 @@ export function selectionBar(ctx, { selection, keys, query, offered, announce, o
   const acts = el("span", "bulk-acts");
   const targets = selectedInOrder(selection, keys);
   for (const action of offered) {
-    const button = el("button", action === "delete_entity" ? "btn danger" : "btn", t(ACTION_LABEL[action]));
+    const button = el("button", action === "delete_entity" ? "btn danger" : "btn act", t(ACTION_LABEL[action]));
     button.type = "button";
     button.dataset.focusKey = `bulk-${action}`;
     button.disabled = targets.length === 0 || targets.length > limitOf(action);
     button.addEventListener("click", () => onRun(action, selectedInOrder(selection, keys)));
     acts.append(button);
   }
-  const leave = el("button", "leave", "×");
+  const leave = el("button", "leave", t("panel_cancel"));
   leave.type = "button";
   leave.dataset.focusKey = "bulk-leave";
-  leave.setAttribute("aria-label", t("panel_bulk_leave"));
+  // The accessible name starts with the visible text (WCAG 2.5.3), then says what it does.
+  leave.setAttribute("aria-label", `${t("panel_cancel")}: ${t("panel_bulk_leave")}`);
   leave.addEventListener("click", onLeave);
   acts.append(leave);
-  const note = el("p", "bulk-note", [...words.notes, announce].filter(Boolean).join(" "));
-  note.setAttribute("aria-live", "polite");
-  bar.append(all, count, el("span", "bulk-scope", `· ${words.scope}`), acts, note);
+  dock.append(count, el("span", "bulk-scope", `· ${words.scope}`), acts);
+  bar.dock = dock;
   return bar;
 }
 
@@ -414,18 +462,22 @@ export async function runBulk(ctx, { action, targets = null, undoOfBulk = null, 
   const t = textOf(ctx);
   const options = { dark: darkOf(ctx) };
   const before = ctx.snapshot?.scores ? { ...ctx.snapshot.scores } : null; // the score the run starts from
+  // "Undo these" after a run keeps "Undo" in every dialog; "Count again" is the selection's button on Excluded, and
+  // its dialog keeps those words through the confirm step, the progress and the result.
+  const label = t(undoOfBulk ? "panel_action_undo" : ACTION_LABEL[action]);
+  const wording = { again: action === "undo" && undoOfBulk === null };
   let preview;
   try {
     preview = await ctx.call(COMMANDS.preview, undoOfBulk ? { action, undo_of_bulk: undoOfBulk } : { action, targets });
   } catch (error) {
-    await openErrorDialog(t(ACTION_LABEL[action]), errorOf(error, t), t("panel_close"), options).done;
+    await openErrorDialog(label, errorOf(error, t), t("panel_close"), options).done;
     return null;
   }
   const handle = openBulkDialog("", options);
   if (preview.eligible.length === 0) {
     // Only the skipped rows are shown; the delete has no confirm text of its own here (as confirmDelete).
     const content = previewContent(action === "delete_entity" ? { ...preview, action: "disable" } : preview, t);
-    handle.heading.textContent = t(ACTION_LABEL[action]);
+    handle.heading.textContent = label;
     handle.body.replaceChildren(...[handle.node("p", null, t("panel_bulk_nothing")), skippedNode(handle, content)]
       .filter(Boolean));
     handle.buttons.replaceChildren(dialogButton(handle, t("panel_close"), "primary", () => handle.close()));
@@ -434,18 +486,18 @@ export async function runBulk(ctx, { action, targets = null, undoOfBulk = null, 
   }
   const confirmed = action === "delete_entity"
     ? await confirmDelete(ctx, handle, preview, targets, onFinished)
-    : await confirmPreview(ctx, handle, preview, targets);
+    : await confirmPreview(ctx, handle, preview, targets, wording);
   if (!confirmed) return null;
-  const state = await follow(ctx, handle, confirmed.preview, confirmed.extra);
+  const state = await follow(ctx, handle, confirmed.preview, confirmed.extra, wording);
   onFinished(state);
-  await showResult(ctx, handle, action, state, before);
+  await showResult(ctx, handle, action, state, before, wording);
   return state;
 }
 
 // The preview of Ignore, Disable or Undo; resolves with {preview, extra} (the preview the run follows and its extra
 // parameters), or null (cancelled). Another ignore label asks for a fresh preview with that label: the elements'
 // hashes include it, so the run always sends the label and the hashes of one preview.
-function confirmPreview(ctx, handle, preview, targets) {
+function confirmPreview(ctx, handle, preview, targets, wording) {
   const t = textOf(ctx);
   let current = preview;
   let asked = 0;
@@ -453,7 +505,7 @@ function confirmPreview(ctx, handle, preview, targets) {
   let error = null;
   const go = dialogButton(handle, "", "primary", () => {});
   const draw = () => {
-    const content = previewContent(current, t);
+    const content = previewContent(current, t, wording);
     handle.heading.textContent = content.title;
     const nodes = content.lines.map((line) => handle.node("p", null, line));
     if (content.main) {
@@ -596,12 +648,13 @@ export async function settleInHand(ctx, bulkId, targets, startRev, ended = () =>
 }
 
 // Subscribes to the run and shows its progress until `done` (or the panel's own Stop). Resolves with the state.
-function follow(ctx, handle, preview, extra) {
+function follow(ctx, handle, preview, extra, { again = false } = {}) {
   const t = textOf(ctx);
   const action = preview.action;
   let state = progressState(preview.eligible);
   handle.busy = true;
-  handle.heading.textContent = plural(t, `panel_bulk_running_${action}`, state.total);
+  handle.heading.textContent = plural(t, `panel_bulk_running_${again && action === "undo" ? "count" : action}`,
+    state.total);
   const counts = handle.node("div", "counts");
   const done = handle.node("span", null, "");
   done.setAttribute("aria-live", "polite");
@@ -689,7 +742,7 @@ function follow(ctx, handle, preview, extra) {
 
 // The result in the same dialog: the real new score from a snapshot read after the run, every element's status,
 // "Undo these" (Ignore and Disable) and Close.
-async function showResult(ctx, handle, action, state, before) {
+async function showResult(ctx, handle, action, state, before, wording = {}) {
   const t = textOf(ctx);
   let fresh = null; // the snapshot after the run: its score for the result, its rev and score for "Undo these"
   try {
@@ -700,7 +753,7 @@ async function showResult(ctx, handle, action, state, before) {
   const after = fresh?.scores ?? null;
   handle.busy = false;
   if (handle.closed) return;
-  const content = resultContent(action, state, t, before, after);
+  const content = resultContent(action, state, t, before, after, wording);
   handle.heading.textContent = content.title;
   const nodes = [];
   if (content.score) nodes.push(handle.node("p", "score", content.score));
