@@ -10,7 +10,7 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 **Highlights**
 
-* **History lines with names (#323).** Each history entry is one line that says what happened, with the score change at its end ("Tuya failed", "Tuya back", "2 new zombies: Kitchen light, Porch"); the points per source, the caps and floor of the formula and the notes are behind **Details**. A failed integration or open repair that comes back within 15 minutes is one line ("Tuya briefly failed (12 min)").
+* **History lines with names (#323).** Each history entry says what happened, with the score change at its end ("Tuya failed", "Tuya back", "2 new zombies: Kitchen light, Porch"); from b6 the text wraps instead of being cut, the points per source, caps and floor sit behind **How was it calculated?**, and **Details** appears only for what the line does not say (notes, times). A failed integration or open repair that comes back within 15 minutes is one entry ("Tuya briefly failed (12 min)").
 * **Lists with a toolbar and list cards (#322).** Zombies, Excluded, Updates, Repairs and Devices start with a large title (all but Devices with one line below it); on Zombies and Excluded the search, the filters, View and Select sit in one toolbar above the list cards (on History the range); the entity ID moved into the row's ⋯ menu ("Copy entity ID"). The advisor card is gone: its notes are under "Best next step", the database facts in the database tile.
 * **Light theme contrast (#322).** Green and amber text and the warning icons meet at least 4.5:1 in a light theme.
 * **Best next step under the score on a phone (#320).** On a phone the best next step is the first thing under the gauge.

@@ -1,9 +1,10 @@
 // History page (/haghs/history, SPEC item 5, Q5): the global score over 24 hours, 7 days, 30 days or a year (own
 // SVG, no library; geometry in history-chart.js) with markers for the panel's actions and for restarts, then the moves
 // newest first, grouped by day (a fluctuation as one entry, b4; a short outage as one entry, b5). Each entry is what
-// happened, wrapped over as many lines as it needs (b6), with the score change at its end; "Details" (b5) shows it in
-// words (names, directions, notes; b6) and the points per source behind "How was it calculated?" in it, each opened by
-// a click, a tap or Enter and kept open across redraws. A point of the chart jumps to its entry in the list (click, tap,
+// happened, wrapped over as many lines as it needs (b6), with the score change at its end; "Details" (b5) shows only
+// what the line does not say (a note, times; b6), the points per source sit behind "How was it calculated?" (inside
+// Details, or on the line when Details would only repeat it), each opened by a click, a tap or Enter and kept open
+// across redraws. A point of the chart jumps to its entry in the list (click, tap,
 // or the arrow keys and Enter). Read with `haghs/history/list`; read again when a newer result arrives (a move may
 // have been recorded).
 import { el, svgEl } from "../dom.js";
@@ -314,8 +315,8 @@ let detailCount = 0;
 
 // A button (aria-expanded, aria-controls) that shows and hides `panel` without drawing the page again; whether it is
 // open is kept in `opened` (a set of the page state) by the entry's moves, not its key: an open entry stays open when a
-// move joins it (a drop that becomes "briefly failed", a run that becomes a fluctuation). `changed` hears each toggle.
-function disclosure(button, panel, opened, members, changed = () => {}) {
+// move joins it (a drop that becomes "briefly failed", a run that becomes a fluctuation). `toggled` hears each click.
+function disclosure(button, panel, opened, members, toggled = () => {}) {
   let open = members.some((key) => opened.has(key) === true);
   detailCount += 1;
   panel.id = `hg-mv-detail-${detailCount}`;
@@ -323,7 +324,6 @@ function disclosure(button, panel, opened, members, changed = () => {}) {
   button.type = "button";
   button.setAttribute("aria-expanded", String(open));
   button.setAttribute("aria-controls", panel.id);
-  changed(open);
   button.addEventListener("click", () => {
     open = !open;
     panel.hidden = !open;
@@ -332,15 +332,25 @@ function disclosure(button, panel, opened, members, changed = () => {}) {
       if (open) opened.add(key);
       else opened.delete(key);
     }
-    changed(open);
+    toggled(open);
   });
 }
 
+// The "How was it calculated?" button and the calculation it opens (b6): 44 px to tap, kept open in `openCalc`.
+function calcNodes(row, members, ctx, toggled) {
+  const calc = el("p", "calc", row.calc);
+  const how = el("button", "calc-btn", ctx.t("panel_history_calc"));
+  how.dataset.focusKey = `calc-${members.at(-1)}`;
+  disclosure(how, calc, ctx.state.openCalc, members, toggled);
+  return [how, calc];
+}
+
 // One entry: its time, what happened (wrapped over as many lines as it needs, b6: every name readable on a phone without
-// opening it), the score change. With details a "Details" button opens them below: what happened in words (`detail`:
-// names, directions, notes, times; no points) and, with a calculation, a "How was it calculated?" button that opens
-// the points per source (`calc`). Which entries and calculations are open is kept in the page state (`openDetails`,
-// `openCalc`, set by `historyState`); `ctx` (the page context: texts and state) is required.
+// opening it, so no tooltip), the score change. Text never shows twice (b6): when the details have words the line does
+// not say (`detail`: a note, times, a settings change's words; no points), a "Details" button opens them below, with
+// the "How was it calculated?" button of the calculation (`calc`: points per source) inside; without such words, the
+// line carries "How was it calculated?" itself; with neither, no button. Which entries and calculations are open is
+// kept in the page state (`openDetails`, `openCalc`, set by `historyState`); `ctx` (texts and state) is required.
 function moveNode(row, when, ctx) {
   const item = el("li", row.faded ? "mv restart" : "mv");
   item.dataset.kind = row.kind;
@@ -348,30 +358,31 @@ function moveNode(row, when, ctx) {
   item.tabIndex = -1;
   const body = el("div", "txt");
   const head = el("div", "head");
-  const line = el("span", "line", row.title);
-  line.title = row.title;
-  head.append(line);
+  head.append(el("span", "line", row.title));
   body.append(head);
-  if (row.detail || row.calc) {
-    // Focus follows the entry's first move.
-    const members = Array.isArray(row.keys) && row.keys.length ? row.keys : [row.key];
+  // Focus follows the entry's first move.
+  const members = Array.isArray(row.keys) && row.keys.length ? row.keys : [row.key];
+  if (row.detail) {
     const detail = el("div", "detail");
-    if (row.detail) detail.append(el("p", "words", row.detail));
-    if (row.calc) {
-      const calc = el("p", "calc", row.calc);
-      const how = el("button", "calc-btn", ctx.t("panel_history_calc"));
-      how.dataset.focusKey = `calc-${members.at(-1)}`;
-      disclosure(how, calc, ctx.state.openCalc, members);
-      detail.append(how, calc);
-    }
+    detail.append(el("p", "words", row.detail));
+    if (row.calc) detail.append(...calcNodes(row, members, ctx));
     const toggle = el("button", "more-btn", ctx.t("panel_history_details"));
     toggle.dataset.focusKey = `details-${members.at(-1)}`;
-    disclosure(toggle, detail, ctx.state.openDetails, members, (open) => {
-      if (open) item.classList.add("open");
-      else item.classList.remove("open");
-    });
+    disclosure(toggle, detail, ctx.state.openDetails, members);
     head.append(toggle);
     body.append(detail);
+  } else if (row.calc) {
+    // Opened on the line, the entry counts as open too: when a move joins it (a short outage, a fluctuation) its
+    // Details open with the calculation still open inside.
+    const opened = ctx.state.openDetails;
+    const [how, calc] = calcNodes(row, members, ctx, (open) => {
+      for (const key of members) {
+        if (open) opened.add(key);
+        else opened.delete(key);
+      }
+    });
+    head.append(how);
+    body.append(calc);
   }
   item.append(el("span", "when", when ?? row.when), body, el("span", `delta ${row.dir}`, row.delta));
   return item;

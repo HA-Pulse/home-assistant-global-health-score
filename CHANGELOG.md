@@ -95,18 +95,22 @@ Files changed: `custom_components/haghs/coordinator.py`,
   pattern ("New zombie", "3 new zombies", "One zombie fewer", "Update counted", "2 updates
   counted", "Update no longer counted", "New repair", "Repair solved", "Stopped reporting",
   "Reporting again").
-- **Details name what changed.** "Details" shows what happened in words, without points:
-  the names ("New zombie: Kitchen light"), else the direction words a move without names
-  already had, then any note; a short outage both moves with their times ("10:00 Tuya
-  failed · 10:04 Tuya back"). The points per source with their counts and the formula's
-  caps and floor ("Zombies −2 → −3 (count 2 → 3)") moved behind a new button "How was it
-  calculated?" (German "Wie gerechnet?") inside Details, kept open across updates like
-  Details. The entry's own points stay its from → to. Display and texts only: the score,
-  what is counted and the stored history do not change.
+- **No text twice, points one step away.** The line says what happened; "Details" now
+  appears only when it says something the line does not, never points: the note of a rise
+  by excluding or of "Score changed", both moves of a short outage with their times
+  ("10:00 Tuya failed · 10:04 Tuya back"), a fluctuation's first and last time, or what a
+  "Settings changed" entry moved ("New zombie: Kitchen light"). The points per source with
+  their counts and the formula's caps and floor ("Zombies −2 → −3 (count 2 → 3)") moved
+  behind a new button "How was it calculated?" (German "Wie gerechnet?", 44 px to tap,
+  kept open across updates): inside Details where there are Details, otherwise on the
+  line itself. An entry with neither has no button. The line lost its tooltip (it is
+  never cut now). The entry's own points stay its from → to. Display and texts only: the
+  score, what is counted and the stored history do not change.
 - Files: `panel/frontend/history-model.js`, `panel/frontend/pages/history.js`,
   `panel/frontend/displays-styles.js`, `panel/frontend/texts.js`, `strings.json`,
-  `translations/*.json`, `docs/panel.md`, `tests/js/panel-b6-history-lines.test.mjs`,
-  `tests/js/panel-b5-history.test.mjs`, `tests/js/displays-history.test.mjs`, `CHANGELOG.md`.
+  `translations/*.json`, `docs/panel.md`, `docs/changelog.md`,
+  `tests/js/panel-b6-history-lines.test.mjs`, `tests/js/panel-b5-history.test.mjs`,
+  `tests/js/displays-history.test.mjs`, `CHANGELOG.md`.
 
 ### Docs: README pictures of the panel from b5
 

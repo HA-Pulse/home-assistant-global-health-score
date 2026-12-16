@@ -241,7 +241,8 @@ details.list p { color: var(--hg-fg-2); }
 ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 .mv { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--hg-line); align-items: start; }
 /* b6: an entry's line wraps over as many lines as it needs (never cut: every name readable on a phone without opening
-   it); the words and the calculation only under "Details". Theme colours where HA has one (light and dark); the
+   it, so no tooltip); a note or times under "Details", the calculation behind "How was it calculated?" (inside Details,
+   or on the line when Details would only repeat it). Theme colours where HA has one (light and dark); the
    Details and "How was it calculated?" buttons use the panel's accent text colour, because HA's --primary-color
    (#03a9f4) is 2.6:1 on a light card: #047857 is 5.5:1 on #fff (5.0:1 on the highlighted row), #34d399 8.9:1 on
    #1c1c1c (7.4:1 highlighted). */
@@ -253,6 +254,7 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 .mv .more-btn:hover { text-decoration: underline; }
 .mv .more-btn:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }
 .mv .detail { display: block; margin-top: 4px; font-size: 12px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+.mv .txt > .calc { margin: 4px 0 0; font-size: 12px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
 .mv .detail[hidden], .mv .calc[hidden] { display: none; }
 .mv .detail p { margin: 0; }
 /* "How was it calculated?": a control of its own, 44 px high to tap on a phone. */
@@ -261,6 +263,8 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
                 border-radius: 4px; }
 .mv .calc-btn:hover { text-decoration: underline; }
 .mv .calc-btn:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: -2px; }
+/* On the line it keeps its 44 px without making the row taller (it reaches into the row's padding). */
+.mv .head > .calc-btn { flex: none; margin: -12px -8px; }
 .mv .when { font-family: var(--hg-mono); font-size: 11px; color: var(--hg-fg-2); padding-top: 2px; }
 .mv .delta { font-family: var(--hg-mono); font-size: 12.5px; white-space: nowrap; }
 .mv .delta.up { color: var(--hg-accent-fg); }

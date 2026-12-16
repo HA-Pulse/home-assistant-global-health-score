@@ -61,8 +61,9 @@ test("at most three names, then how many more; the points stay in the details", 
     reason("cap_99", -1, 0),
   ])]);
   assert.equal(row.title, "5 new zombies: A, B, C, +2 more");
-  // b6: the details name them; the points in the calculation behind "How was it calculated?".
-  assert.equal(row.detail, "5 new zombies: A, B, C, +2 more");
+  // b6: the details would only repeat the line (no words); the points in the calculation behind "How was it
+  // calculated?".
+  assert.equal(row.detail, "");
   assert.equal(row.calc, "Zombies −2 → −10 (count 1 → 6) · Cap at 99 −1 → 0");
   assert.equal(row.delta, "90 → 80");
   assert.equal(nameList(["A", "B", "C", "D"], 4, EN), "A, B, C, +1 more");
@@ -152,8 +153,9 @@ test("a swap of names with the same count (its own field) says both in one line"
   const swapped = (m, swaps) => ({ ...m, swaps });
   const [row] = rows([swapped(move(at("10:00"), 90, 88, [reason("disk", -2, -4)]), [swap])]);
   assert.equal(row.title, "Free disk space lower · New zombie: Hall light · No longer a zombie: Kitchen light");
-  // Its details are its names, not "−10 → −10" (b6: the disk in words too, its points in the calculation).
-  assert.equal(row.detail, "Free disk space lower · New zombie: Hall light · No longer a zombie: Kitchen light");
+  // Its names are on the line, never "−10 → −10" (b6: the details would only repeat the line; the disk's points in the
+  // calculation).
+  assert.equal(row.detail, "");
   assert.equal(row.calc, "Disk −2 → −4");
   // A settings change says it too.
   assert.equal(rows([swapped(move(at("10:00"), 90, 92, [], "setting"), [swap])])[0].title,
@@ -171,20 +173,19 @@ test("a swap of names with the same count (its own field) says both in one line"
     [reason("cpu", i % 2 ? -5 : 0, i % 2 ? 0 : -5)]), i === 2 ? [swap] : undefined);
   const runRows = rows([0, 1, 2, 3, 4, 5].map(cpu).reverse());
   assert.equal(runRows.length, 1);
-  // It is not lost there either: it rides along at the end of the fluctuation's line and stands under its details.
+  // It is not lost there either: it rides along at the end of the fluctuation's line (b6: only there, not twice).
   assert.equal(runRows[0].title,
     "CPU fluctuating, 6× in 10 min · New zombie: Hall light · No longer a zombie: Kitchen light");
-  assert.equal(runRows[0].detail,
-    "between 10:00 and 10:10 · New zombie: Hall light · No longer a zombie: Kitchen light");
+  assert.equal(runRows[0].detail, "between 10:00 and 10:10");
   // Two moves of one fluctuation carrying the same swap words say them once in the line.
   const twice = rows([0, 1, 2, 3, 4, 5].map((i) => (i === 4 ? swapped(cpu(i), [swap]) : cpu(i))).reverse());
   assert.equal(twice[0].title,
     "CPU fluctuating, 6× in 10 min · New zombie: Hall light · No longer a zombie: Kitchen light");
-  // A short outage keeps it too: at the end of its line, and under its details with the move that carries it.
+  // A short outage keeps it too: at the end of its line (b6: its details give the moves without it, not twice).
   const brief = rows([swapped(back(at("10:04")), [swap]), failed(at("10:00"))]);
   assert.equal(brief.length, 1);
   assert.equal(brief[0].title, "Tuya briefly failed (4 min) · New zombie: Hall light · No longer a zombie: Kitchen light");
-  assert.ok(brief[0].detail.endsWith("New zombie: Hall light · No longer a zombie: Kitchen light"));
+  assert.equal(brief[0].detail, "10:00 Tuya failed · 10:04 Tuya back");
 });
 
 test("a fluctuation over 90 minutes counts hours, over 48 hours days", () => {
@@ -382,7 +383,9 @@ async function renderPage(payload, state, extra = {}) {
 }
 
 test("each entry is one line with its change; the details are folded behind a button and stay open on a redraw", async () => {
-  const drop = move(at("09:00"), 90, 80, [reason("zombies", 0, -10, added(["Kitchen light"])), reason("cap_99", -1, 0)]);
+  // b6: a settings change, whose details say what its line does not (a plain move's details would repeat its line).
+  const drop = move(at("09:00"), 90, 80, [reason("zombies", 0, -10, added(["Kitchen light"])), reason("cap_99", -1, 0)],
+    "setting");
   const payload = { format: "haghs-history/1", days: 7, actions: [], moves: [drop],
     points: [{ t: iso(NOW - 3 * DAY), global: 90, hardware: 100, application: 90 },
       { t: drop.t, global: 80, hardware: 100, application: 80 }] };
@@ -390,8 +393,8 @@ test("each entry is one line with its change; the details are folded behind a bu
   const root = await renderPage(payload, state);
   const [item] = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey === moveKey(drop));
   const [line] = all(item, (node) => node.className === "line");
-  assert.equal(line.textContent, "New zombie: Kitchen light");
-  assert.equal(line.title, "New zombie: Kitchen light");
+  assert.equal(line.textContent, "Settings changed");
+  assert.equal(line.title, undefined); // b6: the line wraps in full, no tooltip
   const [button] = all(item, (node) => node.tagName === "BUTTON");
   const [detail] = all(item, (node) => node.className === "detail");
   assert.equal(button.type, "button");
@@ -403,11 +406,9 @@ test("each entry is one line with its change; the details are folded behind a bu
   assert.equal(all(detail, (node) => node.className === "words")[0].textContent, "New zombie: Kitchen light");
   assert.equal(all(detail, (node) => node.className === "calc")[0].textContent, "Zombies 0 → −10 · Cap at 99 −1 → 0");
   assert.equal(all(item, (node) => node.className === "delta down")[0].textContent, "90 → 80");
-  assert.equal(item.classList.contains("open"), false);
   button.fire("click");
   assert.equal(button.attributes["aria-expanded"], "true");
   assert.equal(detail.hidden, false);
-  assert.ok(item.classList.contains("open")); // the line wraps: every name readable on a phone
   assert.ok(state.openDetails.has(moveKey(drop)));
   // Drawn again (a new result): still open; closed again with the button.
   const again = await renderPage(payload, state);
@@ -430,7 +431,8 @@ test("an open entry stays open when a move joins it (a drop that becomes a short
   const one = { format: "haghs-history/1", days: 7, actions: [], moves: [drop], points };
   const state = { entryId: "e1", days: 1, data: { 7: { payload: one, rev: "1@x", loading: false, error: null } } };
   const root = await renderPage(one, state);
-  const [button] = all(root, (node) => node.tagName === "BUTTON" && node.dataset.focusKey === `details-${moveKey(drop)}`);
+  // b6: the drop alone has no Details (they would repeat its line): "How was it calculated?" on its line.
+  const [button] = all(root, (node) => node.tagName === "BUTTON" && node.dataset.focusKey === `calc-${moveKey(drop)}`);
   button.fire("click");
   const ret = back(at("09:04"));
   const two = { ...one, moves: [drop, ret], points: [...points, { t: ret.t, global: 90, hardware: 100, application: 90 }] };
@@ -443,7 +445,9 @@ test("an open entry stays open when a move joins it (a drop that becomes a short
   const [button2] = all(item, (node) => node.tagName === "BUTTON");
   assert.equal(button2.dataset.focusKey, `details-${moveKey(drop)}`);
   assert.equal(button2.attributes["aria-expanded"], "true");
-  assert.ok(item.classList.contains("open"));
+  // b6: with the calculation still open inside.
+  const how = all(item, (node) => node.tagName === "BUTTON" && node.className === "calc-btn")[0];
+  assert.equal(how.attributes["aria-expanded"], "true");
   button2.fire("click");
   assert.equal(state.openDetails.size, 0);
 });
@@ -518,7 +522,8 @@ test("a fluctuation of two entries with the same title counts both", () => {
 });
 
 test("the open details keep only moves of the payload drawn", async () => {
-  const drop = move(at("09:00"), 90, 85, [reason("repairs", 0, -5, added(["zha/old_firmware"]))]);
+  // b6: a settings change, so the entry has Details (a plain move's would repeat its line).
+  const drop = move(at("09:00"), 90, 85, [reason("repairs", 0, -5, added(["zha/old_firmware"]))], "setting");
   const payload = { format: "haghs-history/1", days: 7, actions: [], moves: [drop],
     points: [{ t: iso(NOW - 3 * DAY), global: 90, hardware: 100, application: 90 },
       { t: drop.t, global: 85, hardware: 100, application: 85 }] };
@@ -531,7 +536,8 @@ test("the open details keep only moves of the payload drawn", async () => {
 });
 
 test("an open entry stays open over a range switch: year, then 7 days, then the year again", async () => {
-  const old = move(NOW - 21 * DAY, 90, 85, [reason("zombies", 0, -10, added(["Kitchen light"]))]);
+  // b6: a settings change, so the entry has Details (a plain move's would repeat its line).
+  const old = move(NOW - 21 * DAY, 90, 85, [reason("zombies", 0, -10, added(["Kitchen light"]))], "setting");
   const recent = move(at("09:00"), 85, 80, [reason("repairs", 0, -5, added(["zha/old_firmware"]))]);
   const start = { t: iso(NOW - 30 * DAY), global: 90, hardware: 100, application: 90 };
   const year = { format: "haghs-history/1", days: 365, actions: [], moves: [old, recent],
@@ -555,7 +561,8 @@ test("an open entry stays open over a range switch: year, then 7 days, then the 
 });
 
 test("a row with details is drawn with the page context: its texts and its open entries", async () => {
-  const drop = move(at("09:00"), 90, 85, [reason("repairs", 0, -5, added(["zha/old_firmware"]))]);
+  // b6: a settings change, so the entry has Details (a plain move's would repeat its line).
+  const drop = move(at("09:00"), 90, 85, [reason("repairs", 0, -5, added(["zha/old_firmware"]))], "setting");
   const payload = { format: "haghs-history/1", days: 7, actions: [], moves: [drop],
     points: [{ t: iso(NOW - 3 * DAY), global: 90, hardware: 100, application: 90 },
       { t: drop.t, global: 85, hardware: 100, application: 85 }] };
@@ -563,7 +570,8 @@ test("a row with details is drawn with the page context: its texts and its open 
   const t = (key, values) => (key === "panel_history_details" ? "Mehr" : pageCtx({}).t(key, values));
   const root = await renderPage(payload, state, { t });
   const [item] = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey === moveKey(drop));
-  assert.equal(all(item, (node) => node.className === "line")[0].textContent, "New repair: zha: old_firmware");
+  assert.equal(all(item, (node) => node.className === "line")[0].textContent, "Settings changed");
+  assert.equal(all(item, (node) => node.className === "words")[0].textContent, "New repair: zha: old_firmware");
   const [button] = all(item, (node) => node.tagName === "BUTTON");
   assert.equal(button.textContent, "Mehr");
   button.fire("click");
