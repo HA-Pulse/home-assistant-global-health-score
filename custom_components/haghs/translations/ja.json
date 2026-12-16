@@ -612,6 +612,8 @@
     "panel_bulk_pruned_other": "{count} selected rows are hidden by the filter or search and were unselected.",
     "panel_bulk_left_one": "1 selected row left the list with the update and was unselected.",
     "panel_bulk_left_other": "{count} selected rows left the list with the update and were unselected.",
+    "panel_bulk_changed_one": "1 selected row can no longer be selected after the update and was unselected.",
+    "panel_bulk_changed_other": "{count} selected rows can no longer be selected after the update and were unselected.",
     "panel_bulk_hidden_one": "1 row is hidden by the filter or search and is not selected.",
     "panel_bulk_hidden_other": "{count} rows are hidden by the filter or search and are not selected.",
     "panel_bulk_delete_limit": "Delete takes up to {limit} entities at a time.",

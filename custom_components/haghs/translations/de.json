@@ -612,6 +612,8 @@
     "panel_bulk_pruned_other": "{count} ausgewählte Zeilen sind durch Filter oder Suche verborgen und wurden abgewählt.",
     "panel_bulk_left_one": "1 ausgewählte Zeile ist mit der Aktualisierung nicht mehr in der Liste und wurde abgewählt.",
     "panel_bulk_left_other": "{count} ausgewählte Zeilen sind mit der Aktualisierung nicht mehr in der Liste und wurden abgewählt.",
+    "panel_bulk_changed_one": "1 ausgewählte Zeile ist nach der Aktualisierung nicht mehr auswählbar und wurde abgewählt.",
+    "panel_bulk_changed_other": "{count} ausgewählte Zeilen sind nach der Aktualisierung nicht mehr auswählbar und wurden abgewählt.",
     "panel_bulk_hidden_one": "1 Zeile ist durch Filter oder Suche verborgen und nicht ausgewählt.",
     "panel_bulk_hidden_other": "{count} Zeilen sind durch Filter oder Suche verborgen und nicht ausgewählt.",
     "panel_bulk_delete_limit": "Löschen nimmt höchstens {limit} Entitäten auf einmal.",

@@ -334,6 +334,29 @@ test("Zombies: a row hidden by the search and a row gone with the update each ge
   assert.equal(byClass(page, "bulk-note")[0].textContent, `${EN.panel_bulk_pruned_one} ${EN.panel_bulk_left_one}`);
 });
 
+test("Excluded: a selected row still listed but no longer selectable after the update gets its own note", async () => {
+  await loadBulk();
+  const state = {};
+  const full = snapshotOf("exclusions-all-kinds");
+  const ctx = pageCtx(full, state);
+  await withDom(() => renderExcluded(ctx));
+  state.selection.on = true;
+  state.selection.ids = new Set(["sensor.labelled_entity", "sensor.user_disabled"]);
+  await withDom(() => renderExcluded(ctx));
+  assert.equal(state.selection.ids.size, 2);
+  const changed = structuredClone(full);
+  // The label moved to the entity's device: the row stays, now with a link instead of Undo.
+  changed.exclusions.items.find((item) => item.entity_id === "sensor.labelled_entity").undo.kind = "link";
+  // The disabled entity's device was disabled too: the entity now sits inside the device's row.
+  changed.exclusions.items = changed.exclusions.items.filter((item) => item.entity_id !== "sensor.user_disabled");
+  changed.exclusions.items.find((item) => item.kind === "disabled_device").entity_ids.push("sensor.user_disabled");
+  ctx.snapshot = changed;
+  const page = await withDom(() => renderExcluded(ctx));
+  assert.equal(state.selection.ids.size, 0);
+  assert.equal(byClass(page, "bulk-note")[0].textContent,
+    EN.panel_bulk_changed_other.replace("{count}", "2"));
+});
+
 test("an emptied list ends the selection without carrying its focus or note into the next one", async () => {
   const { ctx, state, snapshot } = await selectingZombies();
   state.selection.focusCount = true; // a run just finished and asked for focus on the count

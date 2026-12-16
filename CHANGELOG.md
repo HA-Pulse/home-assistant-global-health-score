@@ -13,8 +13,9 @@ Every change per release, newest first. A short summary per release with upgrade
   a pattern, a link) show their checkbox greyed out instead of none, so every row keeps its
   layout (screen readers skip those boxes). A selected row that leaves the list with an
   update (for example after its own button) is unselected with its own note instead of the
-  note about the search or filter. When the last row leaves that way and the list is empty,
-  the selection ends.
+  note about the search or filter; a selected row that stays listed but can no longer be
+  selected after an update (for example its label moved to its device) gets a note of its
+  own too. When the last row leaves that way and the list is empty, the selection ends.
 - Above the rows "Select all N matching" with its text; at the bottom of the list a bar that
   stays in view while the list scrolls (on a phone above the tab bar): "N selected", the
   actions and "Cancel" (before: a bar at the top with "×" and, on a phone, floating
@@ -26,6 +27,7 @@ Every change per release, newest first. A short summary per release with upgrade
   hit area; "Cancel" is named "Cancel: Leave the selection" for screen readers. A row control
   reached with Tab while selecting scrolls clear of the bar above and the dock below.
 - New texts `panel_bulk_action_undo`, `panel_bulk_left_one`, `panel_bulk_left_other`,
+  `panel_bulk_changed_one`, `panel_bulk_changed_other`,
   `panel_bulk_count_title_one`, `panel_bulk_count_title_other`, `panel_bulk_confirm_count`,
   `panel_bulk_running_count_one`, `panel_bulk_running_count_other`, `panel_bulk_result_count`; `panel_bulk_undo_note`
   names the new button. Japanese and Portuguese show English, like the other bulk texts.
