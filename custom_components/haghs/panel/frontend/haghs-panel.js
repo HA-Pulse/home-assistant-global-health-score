@@ -5,7 +5,7 @@
 // (ws.js: subscription, a new read after every cycle, reconnect). Pages get one `ctx` object (see `_context`) and
 // return a DOM node from `render(ctx)`; a page whose package is not shipped yet says `available = false` and stays
 // hidden. The shell itself never writes; the pages send their write commands (Settings: haghs/options/set).
-import { el, focusTarget, icon, logo, patchChildren } from "./dom.js";
+import { el, focusCandidates, icon, logo, patchChildren } from "./dom.js";
 import { infoNotesDrawn } from "./info.js";
 import * as excluded from "./pages/excluded.js";
 import * as exportPage from "./pages/export.js";
@@ -383,7 +383,12 @@ class HaghsPanel extends HTMLElement {
     if (showTabs && this._narrow) nodes.push(this._bottomBar(tabList));
     patchChildren(this._root, nodes);
     infoNotesDrawn(); // an (i) note that was not drawn again loses its pin
-    if (focusKey) focusTarget(this._root.querySelectorAll("[data-focus-key]"), focusKey)?.focus();
+    if (focusKey) {
+      for (const node of focusCandidates(this._root.querySelectorAll("[data-focus-key]"), focusKey)) {
+        node.focus();
+        if (this._root.activeElement === node) break;
+      }
+    }
   }
 
   _page(view, ctx) {

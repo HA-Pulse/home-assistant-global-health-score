@@ -123,15 +123,24 @@ function shown(node) {
   return true;
 }
 
-// The control to focus again after the page was drawn anew (the shell keeps the focused control focused), among the
-// shown ones: the one with the same `data-focus-key` (the last, as the shell's loop did before b6, whose focus() on a
-// hidden match did nothing); when there is none, the first that names the key in its `data-focus-also` (b6: a history
-// entry whose calculation was focused on its line hands the focus to its Details button when that calculation is
-// hidden in closed Details, a short outage, or gone, a fluctuation). `nodes`: the drawn nodes with a focus key.
-export function focusTarget(nodes, focusKey) {
+// The controls to try, in order, to focus again after the page was drawn anew (the shell keeps the focused control
+// focused), among the shown ones: those with the same `data-focus-key`, the last first (the shell's loop before b6
+// focused each in turn, so the last one that could take the focus kept it), then those that name the key in their
+// `data-focus-also` (b6: a history entry whose calculation was focused on its line hands the focus to its Details
+// button when that calculation is hidden in closed Details, a short outage, or gone, a fluctuation). The shell stops
+// at the first that takes the focus, so a disabled or otherwise unfocusable control is passed over as before.
+// `nodes`: the drawn nodes with a focus key.
+export function focusCandidates(nodes, focusKey) {
   const list = [...nodes].filter(shown);
-  return list.findLast((node) => node.dataset.focusKey === focusKey)
-    ?? list.find((node) => (node.dataset.focusAlso ?? "").split(" ").includes(focusKey));
+  return [
+    ...list.filter((node) => node.dataset.focusKey === focusKey).reverse(),
+    ...list.filter((node) => (node.dataset.focusAlso ?? "").split(" ").includes(focusKey)),
+  ];
+}
+
+// The first of `focusCandidates`: the control that takes the focus when every candidate can.
+export function focusTarget(nodes, focusKey) {
+  return focusCandidates(nodes, focusKey)[0];
 }
 
 // b5 (Z-20261214-14): the entry of a row's ⋯ menu that holds the row's entity ID, out of the row itself: "Copy entity

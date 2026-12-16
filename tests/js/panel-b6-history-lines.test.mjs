@@ -424,6 +424,20 @@ test("focusTarget keeps the exact key first (the last such control, as before b6
   assert.equal(focusTarget([{ ...inside, hidden: true, parentElement: null }], "calc-b"), undefined);
 });
 
+test("the shell tries the candidates in order and stops at the first that takes the focus", async () => {
+  // Code review of #335 (round 2): a disabled or otherwise unfocusable last match must not end the focus, as with the
+  // shell's loop before b6, which focused each match in turn.
+  const { focusCandidates } = await import("../../custom_components/haghs/panel/frontend/dom.js");
+  const node = (focusKey, focusAlso) => ({ dataset: focusAlso === undefined ? { focusKey } : { focusKey, focusAlso } });
+  const alias = node("details-a", "calc-b");
+  const exact1 = node("calc-b");
+  const exact2 = node("calc-b");
+  assert.deepEqual(focusCandidates([alias, exact1, exact2, node("other")], "calc-b"), [exact2, exact1, alias]);
+  assert.deepEqual(focusCandidates([node("other")], "calc-b"), []);
+  const shell = file("panel/frontend/haghs-panel.js");
+  assert.match(shell, /for \(const node of focusCandidates\(this\._root\.querySelectorAll\("\[data-focus-key\]"\), focusKey\)\) \{\n\s*node\.focus\(\);\n\s*if \(this\._root\.activeElement === node\) break;\n\s*\}/);
+});
+
 test("an opened calculation on the line starts below the reach of the line's button", () => {
   const styles = file("panel/frontend/displays-styles.js");
   const lineMargin = Number(styles.match(/\.mv \.head > \.calc-btn \{ flex: none; margin: -(\d+)px -8px; \}/)[1]);
