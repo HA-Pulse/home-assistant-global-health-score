@@ -24,18 +24,18 @@ const waiting = (entityId, countsFrom = DEC_23, fields = {}) =>
 
 // --- The model ------------------------------------------------------------------------------------------------------
 
-test("updates model: the counted rows first, then the waiting ones; the total counts both", () => {
+test("updates model: the counted rows first, then the waiting ones (first to count first); the total counts both", () => {
   const snapshot = q4cSnapshot({ updates: [waiting("update.a"), update("update.b"), waiting("update.c", DEC_20)] });
   const model = updatesModel(snapshot, {});
   assert.deepEqual(model.rows.map((row) => [row.key, row.countsFrom]), [
-    ["update.b", null], ["update.a", DEC_23], ["update.c", DEC_20],
+    ["update.b", null], ["update.c", DEC_20], ["update.a", DEC_23],
   ]);
   assert.equal(model.total, 3);
   assert.equal(model.empty, null);
   // Install per row keeps its rule: more than one counted update.
   assert.equal(model.install, false);
   assert.equal(updatesModel(q4cSnapshot({ updates: [update("update.a"), update("update.b"), waiting("update.c")] }), {}).install, true);
-  assert.deepEqual(waitingUpdates(snapshot).map((item) => item.entity_id), ["update.a", "update.c"]);
+  assert.deepEqual(waitingUpdates(snapshot).map((item) => item.entity_id), ["update.c", "update.a"]);
 });
 
 test("updates model: a page with only waiting updates is not empty", () => {
@@ -72,7 +72,9 @@ test("updates page: only waiting rows is a list, not the empty text; the head ke
     const page = renderUpdates(listCtx(q4cSnapshot({ updates: [waiting("update.a"), waiting("update.c", DEC_20)] })));
     assert.equal(rowsOf(page).length, 2);
     assert.ok(!page.textContent.includes(EN.panel_updates_empty));
-    assert.ok(rowsOf(page)[1].textContent.includes(t("panel_note_updates_waiting_row", { date: "Dec 20" })));
+    // The one that counts first comes first.
+    assert.deepEqual(rowsOf(page).map((row) => row.dataset.key), ["update.c", "update.a"]);
+    assert.ok(rowsOf(page)[0].textContent.includes(t("panel_note_updates_waiting_row", { date: "Dec 20" })));
     const counted = renderUpdates(listCtx(q4cSnapshot({ updates: [update("update.a")] })));
     assert.equal(byClass(counted, "page-sub")[0].textContent, `1 · ${EN.panel_cap_updates.replace(/^\/\/\s*/, "")}`);
   });

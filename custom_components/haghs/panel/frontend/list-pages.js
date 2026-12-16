@@ -97,9 +97,12 @@ export function countsFromDate(ctx, iso) {
 
 // b6: the pending updates in their 7-day grace period (#26), which do not count yet: the snapshot's rows with
 // `counted: false` and the time they start to count (`counts_from`). A row without that time is left out (no date to
-// show; Python sends one for every waiting update it has a first-seen time for).
+// show; Python sends one for every waiting update it has a first-seen time for). The one that counts first comes
+// first, the one the overview's note names.
 export function waitingUpdates(snapshot) {
-  return list(snapshot?.updates).filter((item) => item.counted === false && validTime(item.counts_from));
+  return list(snapshot?.updates)
+    .filter((item) => item.counted === false && validTime(item.counts_from))
+    .sort((a, b) => Date.parse(a.counts_from) - Date.parse(b.counts_from));
 }
 
 // The updates page: the counted pending updates with their versions, then (b6) the waiting ones with the time they

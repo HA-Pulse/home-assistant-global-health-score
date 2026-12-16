@@ -950,6 +950,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.cycle_zombies: dict[str, dict[str, str | None]] = {}
         self.cycle_zombie_denominator = 0
         self.cycle_updates: dict[str, bool] = {}
+        # b6: when each pending update of the result that does not count yet starts to count (first seen +
+        # UPDATE_GRACE_DAYS), taken with the same result as cycle_updates so the two never disagree (panel only).
+        self.cycle_update_counts_from: dict[str, datetime] = {}
         # The failed integration entries the result counted (entry ID -> title, else domain), read with the count.
         self.cycle_failed_entries: dict[str, str] = {}
         # Whether the result's zombie detection waited for the start (the registries may be ready by now).
@@ -960,6 +963,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.cycle_fallbacks: frozenset[str] = frozenset()
         self._attempt_zombies: dict[str, dict[str, str | None]] = {}
         self._attempt_updates: dict[str, bool] = {}
+        self._attempt_update_counts_from: dict[str, datetime] = {}
         self._attempt_failed_entries: dict[str, str] = {}
         # Counts every new result, so an open panel knows when to read again; and when it was computed.
         self.result_rev = 0
@@ -1295,10 +1299,12 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.cycle_zombies = self._attempt_zombies
             self.cycle_zombie_denominator = self._zombie_denominator
             self.cycle_updates = self._attempt_updates
+            self.cycle_update_counts_from = self._attempt_update_counts_from
             self.cycle_failed_entries = self._attempt_failed_entries
             self.cycle_zombies_deferred = self._attempt_zombies_deferred
         else:
             self.cycle_zombies, self.cycle_zombie_denominator, self.cycle_updates = {}, 0, {}
+            self.cycle_update_counts_from = {}
             self.cycle_failed_entries = {}
             self.cycle_zombies_deferred = False
         # What the next cycle carries over during a retry attempt: the entries this result counts (none when the
@@ -2860,13 +2866,11 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return since
 
     def update_counts_from(self, entity_id: str) -> datetime | None:
-        """When a pending update starts to count (#26): the time HAGHS first saw its offered version plus
-        UPDATE_GRACE_DAYS, in UTC; None without a first-seen time. Read-only: the panel shows it for the updates
-        that wait in the grace period; counting stays with ``_calc_updates``."""
-        first_seen = self._update_first_seen.get(entity_id)
-        if first_seen is None:
-            return None
-        return dt_util.as_utc(first_seen) + timedelta(days=UPDATE_GRACE_DAYS)
+        """When a pending update that the last result did not count starts to count (#26): the time HAGHS first saw
+        its offered version plus UPDATE_GRACE_DAYS, in UTC, as of that result (so it always agrees with
+        ``cycle_updates``); None for a counted or unknown update. Read-only: the panel shows it for the updates that
+        wait in the grace period; counting stays with ``_calc_updates``."""
+        return self.cycle_update_counts_from.get(entity_id)
 
     def _calc_updates(
         self, backup: _BackupResult | None = None
@@ -2898,6 +2902,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         currently_pending: set[str] = set()
         changed = False
         self._attempt_updates = {}
+        self._attempt_update_counts_from = {}
 
         for state in self.hass.states.async_all():
             if state.domain != "update" or state.state != "on":
@@ -2924,6 +2929,11 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._attempt_updates[state.entity_id] = counted
             if counted:
                 update_count += 1
+            else:
+                # b6: when it starts to count, for the panel (not used for counting).
+                self._attempt_update_counts_from[state.entity_id] = (
+                    dt_util.as_utc(first_seen) + grace
+                )
 
         # Prune entries for updates that are done (installed or skipped: state
         # "off"), ignored, or gone (no state and no registry entry). An update

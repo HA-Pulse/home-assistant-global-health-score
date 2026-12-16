@@ -90,6 +90,22 @@ async def test_a_newer_version_restarts_the_window_and_the_date_follows(
         ), entity_id
 
 
+async def test_the_date_belongs_to_the_result_like_the_counted_flag(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A first-seen time that changes after the result (an attempt whose result is not kept) does not move the
+    date the panel shows: `counts_from` comes with the same result as `counted`."""
+    freezer.move_to(pf.FROZEN)
+    coord = await pf._instance(hass, healthy=5)
+    pf.pending_update(hass, "update.new", "2.0", "2.1", coord, days=2)
+    await pf.cycle(coord)
+    coord._update_first_seen["update.new"] = NOW  # changed after the result, not in it
+    assert _updates(hass, coord)["update.new"]["counts_from"] == "2026-12-14T12:00:00+00:00"
+    # A result without the application pillar's lists has no dates either.
+    coord._commit_cycle_facts(applied=False)
+    assert coord.update_counts_from("update.new") is None
+
+
 async def test_reading_the_dates_changes_nothing(hass: HomeAssistant, freezer) -> None:
     freezer.move_to(pf.FROZEN)
     coord = await pf._instance(hass, healthy=5)
