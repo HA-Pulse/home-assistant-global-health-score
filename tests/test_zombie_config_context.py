@@ -21,14 +21,12 @@ from typing import Any
 from unittest.mock import Mock, patch
 
 import pytest
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import coordinator as coordinator_module
 from custom_components.haghs.const import CONF_IGNORE_LABELS
@@ -36,6 +34,8 @@ from custom_components.haghs.panel import actions_api, snapshot
 from custom_components.haghs.panel.actions import ActionError
 from tests import panel_fixtures as pf
 from tests.factories import BACKUP_CONFIRMED_OPTIONS, make_coordinator
+from tests.test_zombie_context_buttons import _coordinator, _owner, _zombies
+from tests.test_zombie_context_buttons import _entity as _registered_entity
 
 SPEAKER_ENTRY = "speaker_entry"
 PLAYER = "media_player.speaker"
@@ -43,20 +43,9 @@ CROSSFADE = "switch.speaker_crossfade"
 CONFIG = EntityCategory.CONFIG
 
 
-def _owner(hass: HomeAssistant, entry_id: str = SPEAKER_ENTRY) -> MockConfigEntry:
-    """A loaded integration entry (a loaded entry keeps the zombie reason `unavailable`)."""
-    owner = hass.config_entries.async_get_entry(entry_id)
-    if owner is None:
-        owner = MockConfigEntry(
-            domain="test_platform", entry_id=entry_id, data={}, state=ConfigEntryState.LOADED
-        )
-        owner.add_to_hass(hass)
-    return owner
-
-
 def _device(hass: HomeAssistant, name: str = "Speaker") -> dr.DeviceEntry:
     return dr.async_get(hass).async_get_or_create(
-        config_entry_id=_owner(hass).entry_id, identifiers={("t", name)}, name=name
+        config_entry_id=_owner(hass, SPEAKER_ENTRY).entry_id, identifiers={("t", name)}, name=name
     )
 
 
@@ -71,36 +60,17 @@ def _entity(
     minutes: float = 30,
     attributes: dict[str, Any] | None = None,
 ) -> None:
-    """A registered entity (device first, then the entity with its device and entry) whose state last changed
-    ``minutes`` ago. An entity of a device belongs to the speaker's entry unless ``entry_id`` names another one."""
+    """The context-button helper's registered entity (device first, then the entity with its device and entry,
+    state last changed ``minutes`` ago) with an entity category. An entity of a device belongs to the speaker's
+    entry unless ``entry_id`` names another one."""
     entry_id = entry_id or (SPEAKER_ENTRY if device_id is not None else None)
-    domain, object_id = entity_id.split(".", 1)
-    entry = er.async_get(hass).async_get_or_create(
-        domain,
-        "test_platform",
-        f"uid_{entity_id}",
-        suggested_object_id=object_id,
-        device_id=device_id,
-        config_entry=_owner(hass, entry_id) if entry_id is not None else None,
-        entity_category=category,
+    _registered_entity(
+        hass, entity_id, state, device_id=device_id, entry_id=entry_id, minutes=minutes, attributes=attributes
     )
-    assert entry.entity_id == entity_id
-    assert entry.entity_category == category
-    if state is not None:
-        hass.states.async_set(entity_id, state, attributes or {})
-        hass.states.get(entity_id).last_changed = dt_util.utcnow() - timedelta(minutes=minutes)
-
-
-def _coordinator(hass: HomeAssistant, **kwargs: Any):
-    coord = make_coordinator(hass, **kwargs)
-    coord._registries_ready = True
-    return coord
-
-
-def _zombies(coord) -> tuple[list[str], int, int, dict[str, int]]:
-    """(zombie list, penalty, count, per domain) of one zombie pass."""
-    zombie_list, penalty, count, per_domain, *_ = coord._calc_zombies()
-    return zombie_list, penalty, count, per_domain
+    registry = er.async_get(hass)
+    if category is not None:
+        registry.async_update_entity(entity_id, entity_category=category)
+    assert registry.async_get(entity_id).entity_category == category
 
 
 def _preview_coord() -> Mock:
@@ -211,25 +181,14 @@ async def test_a_config_switch_without_a_device_or_entry_stays_a_zombie(
     hass: HomeAssistant,
 ) -> None:
     """A configuration switch without a device, and one with a device but registered without an integration entry
-    next to a sibling likewise without one: nothing to compare, both stay zombies."""
+    next to a playing sibling of the speaker's entry that would vouch for it: without its own entry there is nothing
+    to compare, both stay zombies."""
     _entity(hass, "switch.lonely_crossfade", STATE_UNKNOWN, category=CONFIG)
     speaker = _device(hass)
-    registry = er.async_get(hass)
-    for entity_id, state, category in (
-        ("switch.speaker_crossfade", STATE_UNKNOWN, CONFIG),
-        (PLAYER, "playing", None),
-    ):
-        domain, object_id = entity_id.split(".", 1)
-        registry.async_get_or_create(
-            domain,
-            "test_platform",
-            f"uid_{entity_id}",
-            suggested_object_id=object_id,
-            entity_category=category,
-        )
-        registry.async_update_entity(entity_id, device_id=speaker.id)
-        hass.states.async_set(entity_id, state)
-        hass.states.get(entity_id).last_changed = dt_util.utcnow() - timedelta(minutes=30)
+    _entity(hass, PLAYER, "playing", device_id=speaker.id)
+    _entity(hass, CROSSFADE, STATE_UNKNOWN, category=CONFIG)
+    er.async_get(hass).async_update_entity(CROSSFADE, device_id=speaker.id)
+    assert er.async_get(hass).async_get(CROSSFADE).config_entry_id is None
     coord = _coordinator(hass)
     zombie_list, _penalty, count, _per_domain = _zombies(coord)
     assert (sorted(zombie_list), count) == (["switch.lonely_crossfade", CROSSFADE], 2)
@@ -392,17 +351,16 @@ async def test_only_the_zombie_values_differ_from_a_switch_without_category(
 # 11: the panel follows the sensor
 
 
-async def _panel_instance(hass: HomeAssistant, label: str | None = None):
-    """The playing speaker on the panel's test instance (crossfade switch `unknown` for two hours, category
-    config) and a switch without a category on a device without siblings, `unknown` as well; with ``label`` both
-    switches carry the ignore label."""
-    options = {CONF_IGNORE_LABELS: [label]} if label else None
-    coord = await pf._instance(hass, healthy=20, options=options)
+def _playing_speaker(hass: HomeAssistant, config_switches: list[str], labels: set[str]) -> None:
+    """On the panel's test instance: the playing speaker with ``config_switches`` (category config) and a switch
+    without a category on a device without siblings, all `unknown` since they were made (two hours on the frozen
+    clock) and carrying ``labels``."""
     speaker = pf._device(hass, "speaker")
-    update = {"labels": {label}} if label else {}
-    pf.zombie(hass, CROSSFADE, device_id=speaker.id, entity_category=CONFIG, **update)
+    update = {"labels": labels} if labels else {}
+    for switch in config_switches:
+        pf.zombie(hass, switch, device_id=speaker.id, entity_category=CONFIG, **update)
     pf.zombie(hass, "switch.plug", **update)
-    for entity_id in (CROSSFADE, "switch.plug"):
+    for entity_id in [*config_switches, "switch.plug"]:
         since = hass.states.get(entity_id).last_changed
         hass.states.async_set(entity_id, STATE_UNKNOWN)
         hass.states.get(entity_id).last_changed = since
@@ -415,7 +373,22 @@ async def _panel_instance(hass: HomeAssistant, label: str | None = None):
         config_entry=hass.config_entries.async_get_entry(pf.SOURCE_ENTRY),
     )
     hass.states.async_set(PLAYER, "playing")
+
+
+async def _panel_instance(hass: HomeAssistant, label: str | None = None):
+    """The playing speaker (crossfade switch `unknown` for two hours, category config) and the plain switch on the
+    panel's test instance; with ``label`` both switches carry the ignore label."""
+    options = {CONF_IGNORE_LABELS: [label]} if label else None
+    coord = await pf._instance(hass, healthy=20, options=options)
+    _playing_speaker(hass, [CROSSFADE], {label} if label else set())
     return coord
+
+
+def _label_rows(hass: HomeAssistant, coord) -> dict[str, bool]:
+    """Would-count of every row the ignore label excludes on the Excluded page."""
+    entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
+    items = snapshot.exclusions(hass, entry, coord, None)["items"]
+    return {row["entity_id"]: row["would_count"] for row in items if row["kind"] == "label"}
 
 
 async def test_the_zombie_page_and_the_action_targets_follow_the_sensor(
@@ -447,22 +420,13 @@ async def test_excluded_rows_and_the_preview_say_would_not_count(
     label = lr.async_get(hass).async_create("Ignore").label_id
     coord = await _panel_instance(hass, label)
     await pf.cycle(coord)
-    entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
-
-    def rows() -> dict[str, bool]:
-        return {
-            row["entity_id"]: row["would_count"]
-            for row in snapshot.exclusions(hass, entry, coord, None)["items"]
-            if row["kind"] == "label"
-        }
-
-    assert rows() == {CROSSFADE: False, "switch.plug": True}
+    assert _label_rows(hass, coord) == {CROSSFADE: False, "switch.plug": True}
     assert actions_api._would_count(hass, coord, CROSSFADE) is False
     assert actions_api._would_count(hass, coord, "switch.plug") is True
 
     hass.states.async_set(PLAYER, STATE_UNAVAILABLE)
     hass.states.get(PLAYER).last_changed = dt_util.utcnow() - timedelta(minutes=10)
-    assert rows() == {CROSSFADE: True, "switch.plug": True}
+    assert _label_rows(hass, coord) == {CROSSFADE: True, "switch.plug": True}
     assert actions_api._would_count(hass, coord, CROSSFADE) is True
 
 
@@ -481,26 +445,8 @@ async def test_a_bulk_preview_agrees_and_builds_the_device_set_once(
     with psi_sync, psi_async, disk:
         client = await _client(hass, hass_ws_client)
         entry = await _setup(hass, zombies=())
-        speaker = pf._device(hass, "speaker")
-        switches = ["switch.speaker_crossfade", "switch.speaker_loudness"]
-        for switch in switches:
-            pf.zombie(
-                hass, switch, device_id=speaker.id, entity_category=CONFIG, labels={"haghs_ignore"}
-            )
-        pf.zombie(hass, "switch.plug", labels={"haghs_ignore"})
-        for entity_id in [*switches, "switch.plug"]:
-            since = hass.states.get(entity_id).last_changed
-            hass.states.async_set(entity_id, STATE_UNKNOWN)
-            hass.states.get(entity_id).last_changed = since
-        er.async_get(hass).async_get_or_create(
-            "media_player",
-            "test_platform",
-            f"uid_{PLAYER}",
-            suggested_object_id="speaker",
-            device_id=speaker.id,
-            config_entry=hass.config_entries.async_get_entry(pf.SOURCE_ENTRY),
-        )
-        hass.states.async_set(PLAYER, "playing")
+        switches = [CROSSFADE, "switch.speaker_loudness"]
+        _playing_speaker(hass, switches, {"haghs_ignore"})
         devices = Mock(wraps=coordinator_module.devices_with_available_entity)
         with patch.object(coordinator_module, "devices_with_available_entity", devices):
             found = await preview(client, entry, "undo", [*switches, "switch.plug"])
