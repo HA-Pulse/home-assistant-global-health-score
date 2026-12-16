@@ -87,6 +87,12 @@ export const STYLES = `
 .tabs .tab:focus-visible { outline: 2px solid var(--hg-accent-line); outline-offset: -2px; }
 .tabs .n { font-family: var(--hg-mono); font-size: 11px; background: var(--hg-bg-2); color: var(--hg-fg-2); border-radius: 999px;
            padding: 1px 6px; }
+/* b6: on a phone the need tabs (Updates, Repairs, Devices with their count) sit in a row of the same tabs under the
+   toolbar, scrolling sideways like the tab row; each link a 44 px touch target. */
+.tabs.need { padding: 0 8px; }
+.tabs.need .tab {
+  min-height: 44px; padding: 10px 12px;
+}
 .bottom {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
   height: calc(64px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px);

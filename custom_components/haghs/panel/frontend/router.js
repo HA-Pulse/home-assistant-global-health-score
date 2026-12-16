@@ -1,9 +1,11 @@
 // HAGHS panel router: which page a URL shows, the tabs, their counts and the links between pages. Pure functions,
 // so `node --test` covers them. Every page lives in pages/<id>.js and exports `available` and `render(ctx)`; a page
 // whose package is not shipped yet exports `available = false` and stays hidden (no tab, its URL shows the overview).
+import { needCounts } from "./list-pages.js";
 
 // In tab order. `tab: false` pages are reached from the toolbar (Export) or from the overview's rows (Q4c: the lists
-// of repairs, updates and dead or empty devices, also at their own URL). `snapshot: true` pages are drawn from the
+// of repairs, updates and dead or empty devices, also at their own URL; b6: these three get a tab while there is
+// something on them, NEED_TABS). `snapshot: true` pages are drawn from the
 // snapshot and wait for it; the others read their own commands (history, options, export).
 export const PAGES = Object.freeze([
   { id: "overview", path: "", tab: true, icon: "home", label: "panel_tab_overview" },
@@ -150,6 +152,7 @@ export function tabCounts(snapshot) {
 }
 
 // The tabs to draw: available tab pages with their label key, icon, count and whether they are the current page.
+// These are the fixed tabs (the phone's bottom bar); the tab row of a wide screen adds the need tabs (tabBar).
 export function tabs(available, current, snapshot) {
   const counts = tabCounts(snapshot);
   return PAGES.filter((page) => page.tab && available.includes(page.id)).map((page) => ({
@@ -159,4 +162,34 @@ export function tabs(available, current, snapshot) {
     count: page.count ? counts[page.count] : null,
     on: page.id === current,
   }));
+}
+
+// b6 (owner order): the list pages that get a tab while there is something on them, in this order, with their
+// short tab label. They stay `tab: false` pages: at 0 the tab is gone and the URL keeps working without it.
+export const NEED_TABS = Object.freeze([
+  { id: "updates", label: "panel_tab_updates" },
+  { id: "repairs", label: "panel_tab_repairs" },
+  { id: "devices", label: "panel_tab_devices" },
+]);
+
+// The need tabs to draw: each available one whose count (list-pages.js, needCounts) is above 0; none before the
+// snapshot is read.
+export function needTabs(available, current, snapshot) {
+  const counts = needCounts(snapshot);
+  return NEED_TABS.filter((tab) => available.includes(tab.id) && counts[tab.id] > 0).map((tab) => ({
+    id: tab.id,
+    label: tab.label,
+    icon: PAGES.find((page) => page.id === tab.id).icon,
+    count: counts[tab.id],
+    on: tab.id === current,
+  }));
+}
+
+// The tab row of a wide screen: Overview, Zombies, then the need tabs (Updates, Repairs, Devices, each only while
+// it has something), then Excluded, History, Settings.
+export function tabBar(available, current, snapshot) {
+  const fixed = tabs(available, current, snapshot);
+  const zombies = fixed.findIndex((tab) => tab.id === "zombies");
+  const at = zombies < 0 ? Math.min(1, fixed.length) : zombies + 1;
+  return [...fixed.slice(0, at), ...needTabs(available, current, snapshot), ...fixed.slice(at)];
 }

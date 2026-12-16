@@ -12,14 +12,17 @@
 // b5 (Z-20261214-14): with a complete snapshot there is no advisor card: its notes without points and the sensor's
 // "Recommendations" follow the best next step, the database line sits at Coverage's database tile and the sensor's ID
 // on the Settings page. Without a complete snapshot the advisor card stays (it lists the deductions then).
+// b6: a note without points says how many pending updates wait in their grace period and from when the first counts
+// (from the snapshot's `counts_from`); it opens the updates page. The counted updates row stays as it was.
 import { el, icon, svgEl } from "../dom.js";
 import { coverageModel, helpModel, reachableScore } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
 
 import { integrationTitles } from "../integration-names.js";
+import { countsFromDate } from "../list-pages.js";
 import {
-  conditionalNote, incompleteText, listDomains, listFor, recorderLine, recorderShort, strings,
+  conditionalNote, incompleteText, listDomains, listFor, recorderLine, recorderShort, strings, waitingNote,
 } from "../overview-lists.js";
 import { backState } from "../router.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
@@ -38,6 +41,7 @@ const KIND_ICON = { tip: "bulb", info: "info" };
 // Q4c: the list page behind a row or note, and the label of its link in "What helps most" (b4 D2: zombies too).
 const LIST_PAGES = {
   zombies: "zombies", repairs: "repairs", updates: "updates", dead_devices: "devices", empty_devices: "devices",
+  updates_waiting: "updates", // b6: the note on updates in their grace period
 };
 const LIST_LABELS = { repairs: "panel_help_open_repairs", updates: "panel_help_open_updates" };
 
@@ -362,7 +366,11 @@ function advisorCard(ctx, model, state, lists = null) {
 // applies; nothing without notes (b5: no "no notes" line, no empty card).
 function appendNotes(ctx, card, model, lists) {
   const conditional = conditionalNote(lists?.attributes, ctx.texts);
-  const notes = conditional ? [...model.notes, { ...conditional, href: ctx.href("excluded") }] : model.notes;
+  // b6: updates in their grace period, from the snapshot (it opens the updates page, LIST_PAGES).
+  const waiting = waitingNote(ctx.snapshot, ctx.texts, (iso) => countsFromDate(ctx, iso));
+  const notes = [
+    ...model.notes, ...(waiting ? [waiting] : []), ...(conditional ? [{ ...conditional, href: ctx.href("excluded") }] : []),
+  ];
   if (notes.length === 0) return;
   // b5 (owner design): after a divider, "Tips without points" in the card's own type (no "// …" caption).
   card.append(el("div", "tips-label", ctx.t("panel_tips_title")));

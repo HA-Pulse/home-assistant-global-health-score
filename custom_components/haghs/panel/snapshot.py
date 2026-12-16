@@ -561,7 +561,10 @@ def coverage(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dic
 
 
 def updates(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dict[str, Any]]:
-    """The pending updates HAGHS looked at (not ignored), with what the panel may offer for each."""
+    """The pending updates HAGHS looked at (not ignored), with what the panel may offer for each.
+
+    b6: `counts_from` says when an update in its grace period (#26) starts to count (ISO 8601, UTC); null for a
+    counted update and for one without a first-seen time."""
     core = coord._detect_core_update_entity()
     result = []
     for entity_id, counted in sorted(coord.cycle_updates.items()):
@@ -569,6 +572,7 @@ def updates(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dict
         if state is None:
             continue
         features = int(state.attributes.get("supported_features") or 0)
+        counts_from = None if counted else coord.update_counts_from(entity_id)
         result.append(
             {
                 "entity_id": entity_id,
@@ -576,6 +580,7 @@ def updates(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dict
                 "installed": state.attributes.get("installed_version"),
                 "latest": state.attributes.get("latest_version"),
                 "counted": counted,
+                "counts_from": counts_from.isoformat() if counts_from else None,
                 "core": entity_id == core,
                 "installable": bool(features & UpdateEntityFeature.INSTALL),
                 "supports_backup": bool(features & UpdateEntityFeature.BACKUP),

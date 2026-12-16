@@ -1,4 +1,5 @@
-// Updates page (/haghs/updates, Q4c; no tab, reached from the overview's updates row): the pending updates the last
+// Updates page (/haghs/updates, Q4c; reached from the overview's updates row, b6: and its tab while updates are
+// pending, router.js NEED_TABS): the pending updates the last
 // calculation counted, with their versions and entity IDs. With more than one, each row has P7's "Install…": the same
 // dialog as the
 // overview's single Install (row-actions-irreversible.js, openUpdateDialog: its preview from the server, the backup
@@ -9,10 +10,13 @@
 // or an install the snapshot does not allow means no buttons. b5 (Z-20261214-14): at most two lines per row; the
 // entity ID sits in every row's ⋯ menu ("Copy entity ID"), next to "Open in Home Assistant" where Install… is the
 // main action.
+// b6: the updates in their 7-day grace period (#26) follow the counted ones, each with "counts from {date}" and the
+// same actions as a counted row; the title's count and the tab count include them.
 import { el, entityIdItem } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import {
-  LIST_STYLES, UPDATES_PATH, backLink, installKey, listBody, listHead, listRow, updatesModel,
+  LIST_STYLES, UPDATES_PATH, backLink, countsFromDate, installKey, listBody, listHead, listRow, pageHead, plain,
+  updatesModel,
 } from "../list-pages.js";
 import { hookContext, rowHooks } from "../row-hooks.js";
 import { rowMenu } from "../view-menu.js";
@@ -87,7 +91,11 @@ export function render(ctx) {
   page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES), backLink(ctx));
   const card = el("section", "card");
   card.dataset.list = "updates";
-  page.append(listHead(ctx, "panel_updates_title", model.total, "panel_cap_updates"));
+  // b6: with updates in the grace period the line under the title says how many of them wait.
+  page.append(model.waiting > 0
+    ? pageHead(ctx.t("panel_updates_title"),
+      `${model.total} · ${plain(ctx.t("panel_cap_updates_waiting", { count: model.waiting }))}`)
+    : listHead(ctx, "panel_updates_title", model.total, "panel_cap_updates"));
   let buttons = 0;
   const rows = (row) => {
     const install = offers && row.installable && irreversible.offersInstall(row.update, ctx.snapshot);
@@ -95,10 +103,14 @@ export function render(ctx) {
     const open = ctx.moreInfo("open-ha", row.key, ctx.t("panel_fix_open"), UPDATES_PATH);
     open.dataset.focusKey = `open-${row.key}`;
     const copy = entityIdItem(ctx.t("panel_action_copy_id"), row.key, { failed: ctx.t("panel_copy_failed") });
+    // b6: a waiting row says from when it counts, in the user's language and Home Assistant's time zone.
+    const countsFrom = row.countsFrom
+      ? ctx.t("panel_note_updates_waiting_row", { date: countsFromDate(ctx, row.countsFrom) })
+      : null;
     return listRow(ctx, {
       key: row.key,
       name: row.name,
-      details: [row.versions, row.installable ? null : ctx.t("panel_dialog_update_not_installable")],
+      details: [row.versions, countsFrom, row.installable ? null : ctx.t("panel_dialog_update_not_installable")],
       actions: install
         ? [installButton(ctx, state, irreversible, row, model.busy), ...rowMenu(ctx, [open, copy], `more-${row.key}`)]
         : [open, ...rowMenu(ctx, [copy], `more-${row.key}`)],

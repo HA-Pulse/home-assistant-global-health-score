@@ -17,8 +17,8 @@ import * as settings from "./pages/settings.js";
 import * as updates from "./pages/updates.js";
 import * as zombies from "./pages/zombies.js";
 import {
-  PAGES, availablePages, backState, backTarget, entryOptions, entryParam, pageHref, resolveRoute, sameEntryUrl, tabs,
-  unlistedEntry, withoutBackState,
+  PAGES, availablePages, backState, backTarget, entryOptions, entryParam, needTabs, pageHref, resolveRoute,
+  sameEntryUrl, tabBar, tabs, unlistedEntry, withoutBackState,
 } from "./router.js";
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
@@ -374,13 +374,10 @@ class HaghsPanel extends HTMLElement {
     // by hand): patchChildren never takes a kept node out of the document.
     const main = (this._main ??= el("main"));
     patchChildren(main, [...this._banners(view), this._page(view, ctx)]);
-    const nodes = [el("style", null, STYLES), this._toolbar(view)];
-    const tabList = tabs(view.available, view.page, view.source.snapshot);
-    const showTabs = tabList.length > 1; // the overview alone needs no tab bar
-    if (showTabs && !this._narrow) nodes.push(this._tabs(tabList));
-    nodes.push(main);
-    main.className = showTabs && this._narrow ? "above-bar" : "";
-    if (showTabs && this._narrow) nodes.push(this._bottomBar(tabList));
+    const { top, bottom } = this._navs(view);
+    const nodes = [el("style", null, STYLES), this._toolbar(view), ...top, main];
+    main.className = bottom ? "above-bar" : "";
+    if (bottom) nodes.push(bottom);
     patchChildren(this._root, nodes);
     infoNotesDrawn(); // an (i) note that was not drawn again loses its pin
     if (focusKey) {
@@ -588,9 +585,25 @@ class HaghsPanel extends HTMLElement {
     return link;
   }
 
-  _tabs(tabList) {
-    const nav = el("nav", "tabs");
-    nav.setAttribute("aria-label", this._t("panel_tabs"));
+  // The navigation around the page: `top` under the toolbar, `bottom` the phone's bottom bar (null elsewhere). A wide
+  // screen has one tab row with the need tabs after Zombies (router.js, tabBar). A phone keeps its bottom bar of the
+  // five fixed tabs, so it never changes under the thumb; the need tabs (Updates, Repairs, Devices, each only while
+  // it has something) sit in a compact row of the same tab links under the toolbar, scrolling sideways (b6).
+  _navs(view) {
+    const snapshot = view.source.snapshot;
+    const fixed = tabs(view.available, view.page, snapshot);
+    if (fixed.length <= 1) return { top: [], bottom: null }; // the overview alone needs no tab bar
+    if (!this._narrow) return { top: [this._tabs(tabBar(view.available, view.page, snapshot))], bottom: null };
+    const need = needTabs(view.available, view.page, snapshot);
+    return {
+      top: need.length ? [this._tabs(need, "tabs need", "panel_tabs_need")] : [],
+      bottom: this._bottomBar(fixed),
+    };
+  }
+
+  _tabs(tabList, className = "tabs", label = "panel_tabs") {
+    const nav = el("nav", className);
+    nav.setAttribute("aria-label", this._t(label));
     for (const tab of tabList) {
       const link = this._tabLink(tab, "tab");
       link.append(el("span", null, this._t(tab.label)));

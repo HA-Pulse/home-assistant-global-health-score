@@ -68,6 +68,33 @@ Every change per release, newest first. A short summary per release with upgrade
   tests `tests/js/panel-q8-bulk.test.mjs`, `panel-spacing.test.mjs`,
   `panel-z14-design.test.mjs`, `tests/js/panel-b6-select-*.test.mjs`.
 
+### Panel: tabs for updates, repairs and devices; updates in their grace period are shown (b6)
+
+- Updates, Repairs and Devices get a tab with their count while there is something on them,
+  after Zombies (Overview, Zombies, Updates, Repairs, Devices, Excluded, History, Settings);
+  at 0 the tab is gone and the address keeps working. Updates counts the counted updates and
+  those in their 7-day grace period, Devices the dead devices plus the devices without
+  entities (a check that did not run adds nothing). On a phone the bottom bar keeps its five
+  items; the three tabs sit in a compact row of the same tabs under the top bar.
+- Updates in their 7-day grace period (#26) no longer stay hidden: the overview has a note
+  without points ("1 update is waiting, counts from Dec 23", or "N updates are waiting, the
+  first counts from …") that opens the updates list, and the updates list shows them after
+  the counted ones with "counts from" and the day, with the same actions. The count under
+  the title includes them; a list with only such updates is not empty. The overview's
+  updates row, its count, the score and the sensor attributes do not change.
+- The snapshot gives every pending update `counts_from`: when an update in its grace period
+  starts to count (ISO 8601, UTC), `null` on a counted one. The export is unchanged.
+- New texts `panel_tab_updates`, `panel_tab_repairs`, `panel_tab_devices`, `panel_tabs_need`,
+  `panel_note_updates_waiting_one`, `panel_note_updates_waiting_other`,
+  `panel_note_updates_waiting_row`, `panel_cap_updates_waiting`. Japanese and Portuguese
+  show English, like the other panel texts.
+- Files: `coordinator.py` (read-only `update_counts_from`), `panel/snapshot.py`,
+  `panel/frontend/router.js`, `haghs-panel.js`, `styles.js`, `list-pages.js`,
+  `overview-lists.js`, `pages/overview.js`, `pages/updates.js` (`pages/repairs.js`,
+  `pages/devices.js`: comments only), `texts.js`, `strings.json`,
+  `translations/*.json`, `docs/panel.md`; tests `tests/test_panel_snapshot_counts_from.py`,
+  `tests/js/panel-b6-need-*.test.mjs`, the snapshot schema and fixtures.
+
 ### Fix: integrations that Home Assistant retries no longer drop out for one update (b6)
 
 - Home Assistant sets a config entry to "setup in progress" for every retry attempt and back

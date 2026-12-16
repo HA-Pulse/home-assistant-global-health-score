@@ -5,6 +5,7 @@
 // updates, Home Assistant's config entries (reason and ID of a failed entry) and its states (friendly names).
 // Nothing here detects, counts or scores anything: each list only shows what the attribute behind its row holds.
 import { integrationName } from "./integration-names.js";
+import { waitingUpdates } from "./list-pages.js";
 import { format } from "./view-model.js";
 
 // The config entry states HAGHS counts as failed (coordinator `_unhealthy_entries`).
@@ -243,6 +244,22 @@ export function recorderShort(attributes, texts, locale = "en") {
     parts.push(format(texts, "panel_db_audit", { bonus: attributes.config_audit_bonus }));
   }
   return parts.join(" · ");
+}
+
+// b6: the pending updates in their 7-day grace period (#26) as a note without points: how many wait and from when
+// the first of them counts ("1 update is waiting, counts from Dec 23"); it opens the updates page, which lists them.
+// `dateOf` writes a time the way the panel writes its dates. null when no update waits.
+export function waitingNote(snapshot, texts, dateOf) {
+  const times = waitingUpdates(snapshot).map((item) => item.counts_from);
+  if (times.length === 0) return null;
+  const first = times.reduce((earliest, time) => (Date.parse(time) < Date.parse(earliest) ? time : earliest));
+  const key = times.length === 1 ? "panel_note_updates_waiting_one" : "panel_note_updates_waiting_other";
+  return {
+    source: "updates_waiting",
+    tag: "// updates waiting",
+    text: format(texts, key, { count: times.length, date: dateOf(first) }),
+    subtitle: format(texts, "panel_sub_note"),
+  };
 }
 
 // Conditional ignore labels switched on (`conditional_ignore_active`): a note that links to the Excluded page.

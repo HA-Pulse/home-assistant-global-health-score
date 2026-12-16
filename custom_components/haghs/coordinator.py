@@ -2859,6 +2859,15 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._schedule_backup_missing_save()
         return since
 
+    def update_counts_from(self, entity_id: str) -> datetime | None:
+        """When a pending update starts to count (#26): the time HAGHS first saw its offered version plus
+        UPDATE_GRACE_DAYS, in UTC; None without a first-seen time. Read-only: the panel shows it for the updates
+        that wait in the grace period; counting stays with ``_calc_updates``."""
+        first_seen = self._update_first_seen.get(entity_id)
+        if first_seen is None:
+            return None
+        return dt_util.as_utc(first_seen) + timedelta(days=UPDATE_GRACE_DAYS)
+
     def _calc_updates(
         self, backup: _BackupResult | None = None
     ) -> tuple[int, int, int, int, list[str]]:
