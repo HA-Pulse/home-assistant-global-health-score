@@ -363,3 +363,84 @@ test("the new text exists in every language file, German translated, the others 
   }
   assert.equal(DE.panel_history_calc, "Wie gerechnet?");
 });
+
+// --- Round 4 of the PR review: focus and spacing ----------------------------------------------------------------------
+
+test("a calculation focused on its line hands the focus to the Details button when its entry becomes a fluctuation", async () => {
+  const { focusTarget } = await import("../../custom_components/haghs/panel/frontend/dom.js");
+  const first = failed(at("09:00"));
+  const alone = payloadOf([first]);
+  const before = await renderPage(alone, stateOf(alone));
+  const how = buttonOf(itemOf(before, moveKey(first)), "calc-btn");
+  assert.equal(how.dataset.focusKey, `calc-${moveKey(first)}`);
+  // Two more moves within 15 minutes: one fluctuation without a calculation; its Details button takes that focus.
+  const flapping = [first, back(at("09:04")), failed(at("09:09"))].reverse();
+  const grouped = payloadOf(flapping);
+  const after = await renderPage(grouped, stateOf(grouped));
+  const fluct = all(after, (node) => node.tagName === "LI" && node.dataset.moveKey?.startsWith("fluct:"))[0];
+  const details = buttonOf(fluct, "more-btn");
+  assert.deepEqual(details.dataset.focusAlso.split(" ").sort(), flapping.map((m) => `calc-${moveKey(m)}`).sort());
+  const focusable = all(after, (node) => node.dataset?.focusKey !== undefined);
+  assert.equal(focusTarget(focusable, how.dataset.focusKey), details);
+});
+
+test("a calculation focused on its line hands the focus to the Details button while it is hidden in a short outage's closed Details", async () => {
+  // Code review of #335: the short outage keeps the calculation button with the same key, but inside closed Details,
+  // where it cannot take the focus.
+  const { focusTarget } = await import("../../custom_components/haghs/panel/frontend/dom.js");
+  const first = failed(at("09:00"));
+  const key = `calc-${moveKey(first)}`;
+  const outage = payloadOf([back(at("09:04")), first]);
+  const after = await renderPage(outage, stateOf(outage));
+  const brief = all(after, (node) => node.tagName === "LI").find((node) => node.dataset.moveKey?.startsWith("brief:"));
+  const more = buttonOf(brief, "more-btn");
+  const how = buttonOf(brief, "calc-btn");
+  assert.equal(how.dataset.focusKey, key);
+  assert.equal(more.attributes["aria-expanded"], "false");
+  assert.ok(more.dataset.focusAlso.split(" ").includes(key));
+  const focusable = () => all(after, (node) => node.dataset?.focusKey !== undefined);
+  assert.equal(focusTarget(focusable(), key), more);
+  // Details opened: the calculation button is shown again and keeps its own focus.
+  more.fire("click");
+  assert.equal(more.attributes["aria-expanded"], "true");
+  assert.equal(focusTarget(focusable(), key), how);
+});
+
+test("focusTarget keeps the exact key first (the last such control, as before b6), then a control naming it", async () => {
+  const { focusTarget } = await import("../../custom_components/haghs/panel/frontend/dom.js");
+  const node = (focusKey, focusAlso) => ({ dataset: focusAlso === undefined ? { focusKey } : { focusKey, focusAlso } });
+  const alias = node("details-a", "calc-a calc-b");
+  const exact1 = node("calc-b");
+  const exact2 = node("calc-b");
+  assert.equal(focusTarget([alias, exact1, exact2], "calc-b"), exact2);
+  assert.equal(focusTarget([alias, exact1], "calc-a"), alias);
+  assert.equal(focusTarget([alias, exact1], "calc-c"), undefined);
+  assert.equal(focusTarget([node("calc-ab")], "calc-a"), undefined);
+  // A control inside a hidden panel is skipped: the last shown exact match, else the alias (code review of #335).
+  const hiddenPanel = { hidden: true, parentElement: null };
+  const inside = { dataset: { focusKey: "calc-b" }, parentElement: hiddenPanel };
+  assert.equal(focusTarget([alias, exact1, inside], "calc-b"), exact1);
+  assert.equal(focusTarget([alias, inside], "calc-b"), alias);
+  assert.equal(focusTarget([{ ...inside, hidden: true, parentElement: null }], "calc-b"), undefined);
+});
+
+test("the shell tries the candidates in order and stops at the first that takes the focus", async () => {
+  // Code review of #335 (round 2): a disabled or otherwise unfocusable last match must not end the focus, as with the
+  // shell's loop before b6, which focused each match in turn.
+  const { focusCandidates } = await import("../../custom_components/haghs/panel/frontend/dom.js");
+  const node = (focusKey, focusAlso) => ({ dataset: focusAlso === undefined ? { focusKey } : { focusKey, focusAlso } });
+  const alias = node("details-a", "calc-b");
+  const exact1 = node("calc-b");
+  const exact2 = node("calc-b");
+  assert.deepEqual(focusCandidates([alias, exact1, exact2, node("other")], "calc-b"), [exact2, exact1, alias]);
+  assert.deepEqual(focusCandidates([node("other")], "calc-b"), []);
+  const shell = file("panel/frontend/haghs-panel.js");
+  assert.match(shell, /for \(const node of focusCandidates\(this\._root\.querySelectorAll\("\[data-focus-key\]"\), focusKey\)\) \{\n\s*node\.focus\(\);\n\s*if \(this\._root\.activeElement === node\) break;\n\s*\}/);
+});
+
+test("an opened calculation on the line starts below the reach of the line's button", () => {
+  const styles = file("panel/frontend/displays-styles.js");
+  const lineMargin = Number(styles.match(/\.mv \.head > \.calc-btn \{ flex: none; margin: -(\d+)px -8px; \}/)[1]);
+  const calcTop = Number(styles.match(/\.mv \.txt > \.calc \{ margin: (\d+)px 0 0;/)[1]);
+  assert.ok(calcTop >= lineMargin, `calculation ${calcTop}px below the line, the button reaches ${lineMargin}px`);
+});
