@@ -47,6 +47,10 @@ export function bulkPage(ctx, page, state) {
     // the rows keep while selecting) ends here, so it never comes back later with rows the user did not pick.
     clear() {
       if (selection.on || selection.ids.size > 0) setMode(selection, false);
+      // Nothing the ended selection asked for is carried into the next one (focus on its count, a note, the filter).
+      selection.focusCount = false;
+      selection.announce = null;
+      selection.filter = undefined;
     },
     // The matching selectable keys (display order) of the current filter; drops selected rows that left them. `filter`
     // (the search and filter of the page) tells a filter change from an update that took rows off the list, for

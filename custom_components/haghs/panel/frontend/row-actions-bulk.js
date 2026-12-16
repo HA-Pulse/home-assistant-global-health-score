@@ -402,7 +402,7 @@ export function selectionBar(ctx, { selection, keys, query, offered, announce, o
   leave.setAttribute("aria-label", `${t("panel_cancel")}: ${t("panel_bulk_leave")}`);
   leave.addEventListener("click", onLeave);
   acts.append(leave);
-  dock.append(count, el("span", "bulk-scope", words.scope), acts);
+  dock.append(count, el("span", "bulk-scope", `· ${words.scope}`), acts);
   bar.dock = dock;
   return bar;
 }

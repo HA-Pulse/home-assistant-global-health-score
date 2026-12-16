@@ -29,6 +29,13 @@ export const available = true;
 
 const FILTER_LIST_ID = "haghs-excluded-filters";
 
+// The selection's filter key: the filter the view applied (it falls back to "all" while the chosen one has no rows,
+// displays.js) and the search, so a switch back to the chosen filter counts as a filter change, not an update.
+function filterKey(model, state) {
+  const applied = model.filters?.find((filter) => filter.on)?.id ?? "all";
+  return `${applied}|${state.query ?? ""}`;
+}
+
 // The open filter list's click listener on the document (one Excluded page is drawn at a time): removed when the list
 // closes and when the page draws its filter menu anew, so a list left behind by a redraw never acts again.
 let detachOutside = null;
@@ -99,7 +106,7 @@ export function render(ctx) {
       state.shown = PAGE_SIZE;
       const next = view();
       if (selecting) {
-        selecting.match(next.matching, `${state.filter}|${state.query ?? ""}`);
+        selecting.match(next.matching, filterKey(next, state));
         const fresh = selecting.bar(state.query);
         bar.replaceWith(fresh);
         bar = fresh;
@@ -123,7 +130,7 @@ export function render(ctx) {
     body.classList.add("selecting");
     // Escape in the lists or in the toolbar above them (search, filter, Select) leaves the selection mode.
     for (const node of [body, filters]) node.addEventListener("keydown", (event) => selecting.keydown(event));
-    selecting.match(model.matching, `${state.filter}|${state.query ?? ""}`);
+    selecting.match(model.matching, filterKey(model, state));
     bar = selecting.bar(state.query);
     body.append(bar);
   }

@@ -270,3 +270,48 @@ test("Count again keeps its words through the progress and the result; Undo thes
     });
   }
 });
+
+test("Excluded: rows hidden when the view returns to the chosen filter get the filter note, not the update note", async () => {
+  await loadBulk();
+  const state = {};
+  const full = snapshotOf("exclusions-all-kinds");
+  // The chosen filter has no rows for a while: the view shows "all" in its place.
+  const without = structuredClone(full);
+  without.exclusions.items = without.exclusions.items.filter((item) => item.kind !== "pattern");
+  without.exclusions.counts.pattern = 0;
+  const ctx = pageCtx(without, state);
+  await withDom(() => renderExcluded(ctx));
+  state.filter = "pattern"; // chosen earlier; the page keeps it per entry
+  state.selection.on = true;
+  state.selection.ids = new Set(["sensor.labelled_entity"]);
+  await withDom(() => renderExcluded(ctx));
+  assert.equal(state.selection.ids.size, 1, "still listed under all");
+  // The pattern row comes back: the view applies the chosen filter again and hides the selected label row.
+  ctx.snapshot = full;
+  const page = await withDom(() => renderExcluded(ctx));
+  assert.equal(state.selection.ids.size, 0);
+  assert.equal(byClass(page, "bulk-note")[0].textContent, EN.panel_bulk_pruned_one);
+});
+
+test("the dock keeps the separator between the count and the scope", async () => {
+  const { page } = await selectingZombies();
+  const [dock] = byClass(page, "bulk-dock");
+  assert.match(byClass(dock, "bulk-scope")[0].textContent, /^· (all|of) \d+ matching/);
+});
+
+test("an emptied list ends the selection without carrying its focus, note or filter into the next one", async () => {
+  const { ctx, state, snapshot } = await selectingZombies();
+  state.selection.focusCount = true; // a run just finished and asked for focus on the count
+  state.selection.announce = "x";
+  state.selection.filter = "old|";
+  const none = structuredClone(snapshot);
+  none.zombies.items = [];
+  none.zombies.groups = {};
+  none.zombies.total = 0;
+  ctx.snapshot = none;
+  await withDom(() => renderZombies(ctx));
+  assert.equal(state.selection.on, false);
+  assert.equal(state.selection.focusCount, false);
+  assert.equal(state.selection.announce, null);
+  assert.equal(state.selection.filter, undefined);
+});
