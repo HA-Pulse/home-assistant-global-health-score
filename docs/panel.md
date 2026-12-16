@@ -188,7 +188,7 @@ the selection and clears it. The selection is never kept (not per page change, n
 - **The result** shows how many were changed and the new score. After Ignore or Disable, **Undo these** opens the
   Undo dialog for exactly the entities of that run that are still excluded by it (after Ignore it removes the label
   that run added, never another ignore label on the entity); later the Excluded list does the
-  same (Select, Count again). Skipped and not-run rows stay selected, so you can check them. A delete cannot be undone.
+  same (Select, Count again; its dialog asks "Count N entities again?"). Skipped and not-run rows stay selected, so you can check them. A delete cannot be undone.
 - **One entry per entity** in the action log, as a single action, with the run's `bulk_id`. HAGHS calculates once at
   the end of a run, not per entity. Devices are deleted one at a time from the row's ⋯ menu (**More**).
 

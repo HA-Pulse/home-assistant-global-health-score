@@ -47,8 +47,10 @@ export function skipText(row, t) {
 }
 
 // What the preview dialog of Ignore, Disable and Undo shows (no DOM). The gain is the server's for the whole
-// selection (the score formula itself), never a sum of single gains.
-export function previewContent(preview, t) {
+// selection (the score formula itself), never a sum of single gains. `again`: the undo was started from the
+// selection on Excluded, whose button reads "Count again" (b6), so the dialog uses the same words; "Undo these" after
+// a run keeps "Undo".
+export function previewContent(preview, t, { again = false } = {}) {
   const action = preview.action;
   const count = preview.eligible.length;
   const rows = preview.eligible.map((row) => ({ name: row.name ?? row.entity_id, id: row.entity_id }));
@@ -66,7 +68,8 @@ export function previewContent(preview, t) {
     if (preview.restart_needed) notes.push(t("panel_bulk_restart"));
     return {
       ...content, notes,
-      title: plural(t, "panel_bulk_undo_title", count),
+      title: plural(t, again ? "panel_bulk_count_title" : "panel_bulk_undo_title", count),
+      confirm: again ? t("panel_bulk_confirm_count", { count }) : content.confirm,
       lines: [t("panel_bulk_undo_body")],
       main: preview.would_count ? t("panel_bulk_would_count", { count: preview.would_count, total: count }) : null,
     };
@@ -243,7 +246,7 @@ export const BULK_PAGE_STYLES = `
 .bulk-acts .btn.danger { color: var(--hg-crit); }
 /* White on emerald 700 in both themes (5.5:1, as the dialogs' primary button); Delete keeps the outlined button. */
 .bulk-acts .btn.act { background: #047857; color: #fff; border-color: transparent; font-weight: 600; }
-.bulk-acts .btn.act:hover, .bulk-acts .btn.act:focus-visible { background: #065f46; }
+.bulk-acts .btn.act:not(:disabled):hover, .bulk-acts .btn.act:not(:disabled):focus-visible { background: #065f46; }
 .bulk-acts .btn:disabled { opacity: .5; cursor: default; }
 .bulk-acts .leave { min-height: 44px; padding: 0 14px; border: 0; background: none; color: inherit; font: inherit;
   font-size: 14px; cursor: pointer; border-radius: 22px; }
@@ -262,12 +265,16 @@ export const BULK_PAGE_STYLES = `
 .zrow.sel { padding-left: 20px; }
 .xrow.sel { padding-left: 12px; }
 .zrow.sel.on, .xrow.sel.on { background: var(--hg-accent-soft); box-shadow: inset 4px 0 0 var(--hg-accent); }
+/* The rows keep their buttons while selecting: a control reached with Tab scrolls clear of the sticky bar above and
+   the dock below (the dock may wrap to two lines), so the focus is never hidden under them. */
+.sel :is(a, button, input, select) { scroll-margin-top: 96px; scroll-margin-bottom: 128px; }
 .ghead-sel { display: flex; align-items: center; padding-left: 20px; }
 .ghead-sel .ghead { padding-left: 0; flex: 1; width: auto; }
 .ghead-sel .of { font-size: 12px; color: var(--hg-fg-2); white-space: nowrap; }
 .bulk-hidden { padding: 10px 20px 12px; font-size: 12.5px; color: var(--hg-fg-2); }
 /* Phones: the dock stands above the bottom tab bar, over the full width of the list. */
 :host(.narrow) .bulk-dock { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); padding: 8px 12px; }
+:host(.narrow) .sel :is(a, button, input, select) { scroll-margin-bottom: calc(192px + env(safe-area-inset-bottom, 0px)); }
 :host(.narrow) .bulk-acts { margin-left: 0; flex: 1 1 100%; justify-content: flex-end; }
 /* Selecting rows keep the card's 20 px: Zombies rows sit at the card edge, Excluded rows inside the 8 px list gutter. */
 :host(.narrow) .zrow.sel, :host(.narrow) .xrow.sel { grid-template-columns: auto minmax(0, 1fr) auto; }
@@ -474,7 +481,7 @@ export async function runBulk(ctx, { action, targets = null, undoOfBulk = null, 
   }
   const confirmed = action === "delete_entity"
     ? await confirmDelete(ctx, handle, preview, targets, onFinished)
-    : await confirmPreview(ctx, handle, preview, targets);
+    : await confirmPreview(ctx, handle, preview, targets, { again: undoOfBulk === null });
   if (!confirmed) return null;
   const state = await follow(ctx, handle, confirmed.preview, confirmed.extra);
   onFinished(state);
@@ -485,7 +492,7 @@ export async function runBulk(ctx, { action, targets = null, undoOfBulk = null, 
 // The preview of Ignore, Disable or Undo; resolves with {preview, extra} (the preview the run follows and its extra
 // parameters), or null (cancelled). Another ignore label asks for a fresh preview with that label: the elements'
 // hashes include it, so the run always sends the label and the hashes of one preview.
-function confirmPreview(ctx, handle, preview, targets) {
+function confirmPreview(ctx, handle, preview, targets, wording) {
   const t = textOf(ctx);
   let current = preview;
   let asked = 0;
@@ -493,7 +500,7 @@ function confirmPreview(ctx, handle, preview, targets) {
   let error = null;
   const go = dialogButton(handle, "", "primary", () => {});
   const draw = () => {
-    const content = previewContent(current, t);
+    const content = previewContent(current, t, wording);
     handle.heading.textContent = content.title;
     const nodes = content.lines.map((line) => handle.node("p", null, line));
     if (content.main) {

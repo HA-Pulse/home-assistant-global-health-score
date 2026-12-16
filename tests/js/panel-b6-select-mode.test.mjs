@@ -3,13 +3,17 @@
 // rows; at the bottom the dock with "N selected", the actions and Cancel; rows that cannot be selected show a disabled
 // checkbox; 44 px hit areas.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 
 import { render as renderExcluded } from "../../custom_components/haghs/panel/frontend/pages/excluded.js";
 import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
-import { BULK_PAGE_STYLES } from "../../custom_components/haghs/panel/frontend/row-actions-bulk.js";
+import * as Bulk from "../../custom_components/haghs/panel/frontend/row-actions-bulk.js";
+const { BULK_PAGE_STYLES } = Bulk;
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { byClass, byFocus, byTag, loadBulk, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
+import { settle } from "./actions-support.mjs";
+import {
+  bulkPreview, buttonOf, byClass, byFocus, byTag, eligible, loadBulk, openDialogRoot, pageCtx, snapshotOf, t, withDom,
+} from "./panel-q8-fixtures.mjs";
 
 function rule(css, selector) {
   const start = css.indexOf(`\n${selector} {`);
@@ -121,4 +125,43 @@ test("styles: 44 px checkbox and button hit areas, a tinted row with a green edg
     /background: linear-gradient\(var\(--hg-accent-soft\), var\(--hg-accent-soft\)\), var\(--hg-card\);/);
   // White on emerald 700: 5.5:1 (WCAG AA), as the dialogs' primary button.
   assert.match(rule(BULK_PAGE_STYLES, ".bulk-acts .btn.act"), /background: #047857; color: #fff;/);
+});
+
+test("styles: a focused row control scrolls clear of the sticky bar and dock; a disabled action does not darken", () => {
+  assert.match(rule(BULK_PAGE_STYLES, ".sel :is(a, button, input, select)"),
+    /scroll-margin-top: 96px; scroll-margin-bottom: 128px;/);
+  // Phones: the dock stands above the 64 px tab bar and may wrap to two lines.
+  assert.match(rule(BULK_PAGE_STYLES, ":host(.narrow) .sel :is(a, button, input, select)"),
+    /scroll-margin-bottom: calc\(192px \+ env\(safe-area-inset-bottom, 0px\)\);/);
+  assert.match(rule(BULK_PAGE_STYLES,
+    ".bulk-acts .btn.act:not(:disabled):hover, .bulk-acts .btn.act:not(:disabled):focus-visible"),
+  /background: #065f46;/);
+  assert.equal(BULK_PAGE_STYLES.includes(".bulk-acts .btn.act:hover"), false, "no hover rule that a disabled button matches");
+});
+
+test("Count again on Excluded: the dialog uses the button's words; Undo these after a run keeps Undo", async () => {
+  await loadBulk();
+  const preview = bulkPreview("undo", { eligible: [eligible("sensor.one", { action: "unignore" }),
+    eligible("sensor.two", { action: "unignore" })] });
+  const again = Bulk.previewContent(preview, t, { again: true });
+  assert.equal(again.title, "Count 2 entities again?");
+  assert.equal(again.confirm, "Count 2 again");
+  const one = Bulk.previewContent({ ...preview, eligible: preview.eligible.slice(0, 1) }, t, { again: true });
+  assert.equal(one.title, "Count 1 entity again?");
+  assert.equal(one.confirm, "Count 1 again");
+  const undo = Bulk.previewContent(preview, t);
+  assert.equal(undo.title, "Undo 2 exclusions?");
+  assert.equal(undo.confirm, "Undo 2");
+  // Through the dialog: started from the selection (targets, no run to undo).
+  await withDom(async (doc) => {
+    const call = mock.fn(async (type) => (type === "haghs/action/bulk_preview" ? preview : null));
+    const running = Bulk.runBulk({ t, call, snapshot: { rev: 5, scores: { global: 80 } } },
+      { action: "undo", targets: ["sensor.one", "sensor.two"] });
+    await settle();
+    const root = openDialogRoot(doc);
+    assert.equal(byTag(root, "h2")[0].textContent, "Count 2 entities again?");
+    assert.ok(buttonOf(root, "Count 2 again"));
+    await buttonOf(root, EN.panel_cancel).click();
+    await running;
+  });
 });
