@@ -171,7 +171,7 @@ test("devices: a capped list says how many more; an empty one says none; a faile
 test("updates: the counted updates with their versions; Install per row, also with a single one", async () => {
   await loadP7();
   await withDom(async () => {
-    // update.b does not count and has no counts_from: not listed (panel-b6-need-updates.test.mjs).
+    // update.b does not count and has no counts_from: not listed (panel-b6-waiting-updates.test.mjs).
     const one = q4cSnapshot({ updates: [update("update.a"), update("update.b", { counted: false })] });
     assert.deepEqual(updatesModel(one, {}).rows.map((row) => row.key), ["update.a"]);
     let page = renderUpdates(listCtx(one));
