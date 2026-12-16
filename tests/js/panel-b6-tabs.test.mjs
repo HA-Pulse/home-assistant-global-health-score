@@ -326,6 +326,28 @@ async function shell({ narrow, path, snapshot }) {
 }
 
 const navOf = (panel) => panel._root.children.find((node) => node.tagName === "NAV") ?? null;
+
+// A stand-in ResizeObserver: each instance keeps its callback and the nodes it watches; restore() puts the real one back.
+function fakeResizeObservers() {
+  const observers = [];
+  const saved = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    constructor(callback) {
+      this.callback = callback;
+      this.watched = [];
+      observers.push(this);
+    }
+
+    observe(node) {
+      this.watched.push(node);
+    }
+
+    disconnect() {
+      this.watched = [];
+    }
+  };
+  return { observers, restore: () => { globalThis.ResizeObserver = saved; } };
+}
 const navs = (panel) => panel._root.children.filter((node) => node.tagName === "NAV");
 const linkKeys = (nav) => byTag(nav, "a").map((link) => link.dataset.focusKey);
 const mainOf = (panel) => panel._root.children.find((node) => node.tagName === "MAIN");
@@ -488,23 +510,7 @@ test("phone: a bar drawn before it has a layout brings its current tab into view
       const proto = Object.getPrototypeOf(doc.createElement("div"));
       const laidOut = proto.getBoundingClientRect;
       proto.getBoundingClientRect = () => ({ left: 0, right: 0, width: 0, top: 0, bottom: 0 }); // not shown yet
-      const observers = [];
-      const saved = globalThis.ResizeObserver;
-      globalThis.ResizeObserver = class {
-        constructor(callback) {
-          this.callback = callback;
-          this.watched = [];
-          observers.push(this);
-        }
-
-        observe(node) {
-          this.watched.push(node);
-        }
-
-        disconnect() {
-          this.watched = [];
-        }
-      };
+      const { observers, restore } = fakeResizeObservers();
       try {
         const panel = await shell({ narrow: true, path: "/excluded", snapshot: counted() });
         const nav = navOf(panel);
@@ -522,7 +528,7 @@ test("phone: a bar drawn before it has a layout brings its current tab into view
         assert.equal(navOf(panel).scrollLeft, place);
         panel._source.close();
       } finally {
-        globalThis.ResizeObserver = saved;
+        restore();
         undo();
       }
     });
@@ -535,23 +541,7 @@ test("phone: redraws of a bar without a layout keep one watch at a time, and lea
       const proto = Object.getPrototypeOf(doc.createElement("div"));
       const laidOut = proto.getBoundingClientRect;
       proto.getBoundingClientRect = () => ({ left: 0, right: 0, width: 0, top: 0, bottom: 0 }); // never shown
-      const observers = [];
-      const saved = globalThis.ResizeObserver;
-      globalThis.ResizeObserver = class {
-        constructor(callback) {
-          this.callback = callback;
-          this.watched = [];
-          observers.push(this);
-        }
-
-        observe(node) {
-          this.watched.push(node);
-        }
-
-        disconnect() {
-          this.watched = [];
-        }
-      };
+      const { observers, restore } = fakeResizeObservers();
       const watching = () => observers.filter((observer) => observer.watched.length > 0);
       try {
         const panel = await shell({ narrow: true, path: "/excluded", snapshot: counted() });
@@ -564,7 +554,7 @@ test("phone: redraws of a bar without a layout keep one watch at a time, and lea
         assert.equal(watching().length, 0, "leaving the page ends the watch");
       } finally {
         proto.getBoundingClientRect = laidOut;
-        globalThis.ResizeObserver = saved;
+        restore();
         undo();
       }
     });
