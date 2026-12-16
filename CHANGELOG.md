@@ -5,6 +5,25 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16)
 
+### Panel: one selection mode on Zombies and Excluded (b6)
+
+- Every row gets its checkbox on the left while selecting (on Zombies in the place of the
+  amber dot) and keeps its text and its own buttons; a selected row is tinted with a green
+  edge. On Excluded, rows that cannot be selected together (a label on a device or an area,
+  a pattern, a link) show their checkbox greyed out instead of none, so every row keeps its
+  layout.
+- Above the rows "Select all N matching" with its text; at the bottom of the list a bar that
+  stays in view while the list scrolls (on a phone above the tab bar): "N selected", the
+  actions and "Cancel" (before: a bar at the top with "×" and, on a phone, floating
+  buttons that looked like a notice with "Undo").
+- The bulk action on Excluded reads "Count again" (German "Wieder mitzählen") instead of
+  "Undo"; it does the same. Checkboxes and buttons have a 44 px hit area.
+- New texts `panel_bulk_action_undo`, `panel_bulk_not_selectable`; `panel_bulk_undo_note`
+  names the new button. Japanese and Portuguese show English, like the other bulk texts.
+- Files: `panel/frontend/row-actions-bulk.js`, `bulk-page.js`, `pages/zombies.js`,
+  `pages/excluded.js`, `texts.js`, `strings.json`, `translations/*.json`, `docs/panel.md`;
+  tests `tests/js/panel-q8-bulk.test.mjs`, `panel-spacing.test.mjs`,
+  `panel-z14-design.test.mjs`, `tests/js/panel-b6-select-*.test.mjs`.
 ### Fix: integrations that Home Assistant retries no longer drop out for one update (b6)
 
 - Home Assistant sets a config entry to "setup in progress" for every retry attempt and back

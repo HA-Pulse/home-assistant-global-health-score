@@ -1,0 +1,104 @@
+// node --test: b6 selection mode (one look on Zombies and Excluded). The checkbox stands on the left of every row and
+// the row keeps its own buttons; a selected row is tinted; "Select all N matching" with its visible text above the
+// rows; at the bottom the dock with "N selected", the actions and Cancel; rows that cannot be selected show a disabled
+// checkbox; 44 px hit areas.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { render as renderExcluded } from "../../custom_components/haghs/panel/frontend/pages/excluded.js";
+import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
+import { BULK_PAGE_STYLES } from "../../custom_components/haghs/panel/frontend/row-actions-bulk.js";
+import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+import { byClass, byFocus, byTag, loadBulk, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
+
+function rule(css, selector) {
+  const start = css.indexOf(`\n${selector} {`);
+  assert.notEqual(start, -1, `rule ${selector}`);
+  return css.slice(start, css.indexOf("}", start) + 1);
+}
+
+async function selectingZombies(ids = []) {
+  await loadBulk();
+  const snapshot = snapshotOf("snapshot-sample");
+  const state = {};
+  const ctx = pageCtx(snapshot, state);
+  await withDom(() => renderZombies(ctx));
+  state.selection.on = true;
+  state.selection.ids = new Set(ids);
+  return { ctx, state, snapshot, page: await withDom(() => renderZombies(ctx)) };
+}
+
+test("Zombies: the dock follows the rows inside the card, with the count, the scope, the actions and Cancel", async () => {
+  const { page } = await selectingZombies();
+  const [card] = byClass(page, "card").filter((node) => node.classList.contains("selecting"));
+  const kids = card.children.map((node) => node.className);
+  const list = kids.indexOf("zlist");
+  assert.equal(kids[list + 1], "bulk-dock", "the dock right after the rows");
+  assert.equal(kids.indexOf("bulk-bar"), list - 1, "the bar with Select all right above the rows");
+  const [dock] = byClass(page, "bulk-dock");
+  assert.deepEqual(dock.children.map((node) => node.className), ["bulk-count", "bulk-scope", "bulk-acts"]);
+  assert.equal(byFocus(dock, "bulk-count").textContent, "0 selected");
+  const leave = byFocus(dock, "bulk-leave");
+  assert.equal(leave.textContent, EN.panel_cancel);
+  assert.equal(byClass(page, "bulk-bar")[0].textContent.includes("×"), false, "no × any more");
+});
+
+test("Zombies: some and all selected tint their rows; Cancel ends the selection and clears it", async () => {
+  const { ctx, state, snapshot } = await selectingZombies();
+  const some = [snapshot.zombies.items[0].entity_id];
+  state.selection.ids = new Set(some);
+  let page = await withDom(() => renderZombies(ctx));
+  assert.deepEqual(byClass(page, "zrow").filter((row) => row.classList.contains("on")).map((row) => row.dataset.entityId),
+    some);
+  assert.equal(byFocus(page, "bulk-count").textContent, "1 selected");
+  await byFocus(page, "bulk-all").click({});
+  page = await withDom(() => renderZombies(ctx));
+  const rows = byClass(page, "zrow");
+  assert.ok(rows.every((row) => row.classList.contains("on")));
+  assert.equal(byFocus(page, "bulk-count").textContent, `${rows.length} selected`);
+  await byFocus(page, "bulk-leave").click();
+  assert.equal(state.selection.on, false);
+  assert.equal(state.selection.ids.size, 0);
+});
+
+test("Zombies: typing in the search swaps the bar and the dock together", async () => {
+  const { page, state, snapshot } = await selectingZombies();
+  state.selection.ids = new Set(snapshot.zombies.items.map((item) => item.entity_id));
+  const search = byFocus(page, "zombie-search");
+  search.value = "desk";
+  await withDom(() => search.dispatch("input"));
+  assert.equal(byClass(page, "bulk-dock").length, 1, "one dock, the old one replaced");
+  assert.equal(byClass(page, "bulk-bar").length, 1);
+  assert.equal(byFocus(page, "bulk-count").textContent, "1 selected");
+});
+
+test("Excluded: the dock closes the list; greyed-out boxes carry the row's name and cannot be ticked", async () => {
+  await loadBulk();
+  const state = {};
+  const ctx = pageCtx(snapshotOf("exclusions-all-kinds"), state);
+  await withDom(() => renderExcluded(ctx));
+  state.selection.on = true;
+  const page = await withDom(() => renderExcluded(ctx));
+  const [list] = byClass(page, "xlist");
+  assert.equal(list.children.at(-1).className, "bulk-dock");
+  assert.equal(list.children[0].className, "bulk-bar");
+  const off = byClass(page, "xrow").map((row) => byTag(row, "input")[0]).filter((input) => input.disabled);
+  assert.ok(off.length > 0);
+  for (const input of off) {
+    assert.equal(input.checked, false);
+    assert.match(input.getAttribute("aria-label"), /^.+: cannot be selected here$/);
+  }
+  assert.deepEqual(byClass(page, "bulk-acts")[0].children.map((node) => node.textContent),
+    [EN.panel_bulk_action_undo, EN.panel_cancel]);
+});
+
+test("styles: 44 px checkbox and button hit areas, a tinted row with a green edge, the dock sticky at the bottom", () => {
+  assert.match(rule(BULK_PAGE_STYLES, ".bulk-check"), /width: 44px; height: 44px;/);
+  assert.match(rule(BULK_PAGE_STYLES, ".bulk-acts .btn"), /min-height: 44px;/);
+  assert.match(rule(BULK_PAGE_STYLES, ".bulk-acts .leave"), /min-height: 44px;/);
+  assert.match(rule(BULK_PAGE_STYLES, ".zrow.sel.on, .xrow.sel.on"),
+    /background: var\(--hg-accent-soft\); box-shadow: inset 4px 0 0 var\(--hg-accent\);/);
+  assert.match(rule(BULK_PAGE_STYLES, ".bulk-dock"), /position: sticky; bottom: 0;/);
+  // White on emerald 700: 5.5:1 (WCAG AA), as the dialogs' primary button.
+  assert.match(rule(BULK_PAGE_STYLES, ".bulk-acts .btn.act"), /background: #047857; color: #fff;/);
+});
