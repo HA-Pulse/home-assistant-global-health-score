@@ -115,13 +115,21 @@ export function anchorMoved(start, now, tolerance = 1) {
   return Math.abs(now.top - start.top) > tolerance || Math.abs(now.left - start.left) > tolerance;
 }
 
-// The control to focus again after the page was drawn anew (the shell keeps the focused control focused): the one with
-// the same `data-focus-key` (the last, as the shell's loop did before b6); when that control is gone, the first that
-// names the key in its `data-focus-also` (b6: a history entry whose calculation was focused on its line and that became
-// a fluctuation, which has no calculation, hands the focus to its Details button). `nodes`: the drawn nodes with a
-// focus key.
+// A control inside a closed panel (itself or an ancestor `hidden`) cannot take the focus.
+function shown(node) {
+  for (let at = node; at; at = at.parentElement) {
+    if (at.hidden) return false;
+  }
+  return true;
+}
+
+// The control to focus again after the page was drawn anew (the shell keeps the focused control focused), among the
+// shown ones: the one with the same `data-focus-key` (the last, as the shell's loop did before b6, whose focus() on a
+// hidden match did nothing); when there is none, the first that names the key in its `data-focus-also` (b6: a history
+// entry whose calculation was focused on its line hands the focus to its Details button when that calculation is
+// hidden in closed Details, a short outage, or gone, a fluctuation). `nodes`: the drawn nodes with a focus key.
 export function focusTarget(nodes, focusKey) {
-  const list = [...nodes];
+  const list = [...nodes].filter(shown);
   return list.findLast((node) => node.dataset.focusKey === focusKey)
     ?? list.find((node) => (node.dataset.focusAlso ?? "").split(" ").includes(focusKey));
 }

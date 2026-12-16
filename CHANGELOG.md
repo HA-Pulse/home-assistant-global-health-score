@@ -105,16 +105,17 @@ Files changed: `custom_components/haghs/coordinator.py`,
   kept open across updates): inside Details where there are Details, otherwise on the
   line itself. An entry with neither has no button. The line lost its tooltip (it is
   never cut now). The entry's own points stay its from → to. On a phone a button that
-  would squeeze the text moves below it. When entries are grouped into a fluctuation, the
-  keyboard focus of a calculation button moves to the fluctuation's Details button. Display
-  and texts only: the score, what is counted and the stored history do not change.
+  would squeeze the text moves below it. When entries are grouped into a short outage or a
+  fluctuation, the keyboard focus of a line's calculation button moves to the entry's
+  Details button while the calculation is hidden or gone. Display and texts only: the score, what is counted and the stored history do not change.
 - Files: `panel/frontend/history-model.js`, `panel/frontend/pages/history.js`,
   `panel/frontend/displays-styles.js`, `panel/frontend/dom.js`,
   `panel/frontend/haghs-panel.js` (focus kept by `focusTarget`), `panel/history.py`
   (comment), `panel/frontend/texts.js`, `strings.json`,
   `translations/*.json`, `docs/panel.md`, `docs/changelog.md`,
   `tests/js/panel-b6-history-lines.test.mjs`, `tests/js/panel-b5-history.test.mjs`,
-  `tests/js/displays-history.test.mjs`, `CHANGELOG.md`.
+  `tests/js/displays-history.test.mjs`, `tests/js/actions-support.mjs` (`parentElement`
+  in the test DOM), `CHANGELOG.md`.
 
 ### Docs: README pictures of the panel from b5
 

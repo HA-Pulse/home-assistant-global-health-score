@@ -382,11 +382,28 @@ test("a calculation focused on its line hands the focus to the Details button wh
   assert.deepEqual(details.dataset.focusAlso.split(" ").sort(), flapping.map((m) => `calc-${moveKey(m)}`).sort());
   const focusable = all(after, (node) => node.dataset?.focusKey !== undefined);
   assert.equal(focusTarget(focusable, how.dataset.focusKey), details);
-  // An entry with a calculation names no other key: a short outage keeps its own calculation button.
+});
+
+test("a calculation focused on its line hands the focus to the Details button while it is hidden in a short outage's closed Details", async () => {
+  // Code review of #335: the short outage keeps the calculation button with the same key, but inside closed Details,
+  // where it cannot take the focus.
+  const { focusTarget } = await import("../../custom_components/haghs/panel/frontend/dom.js");
+  const first = failed(at("09:00"));
+  const key = `calc-${moveKey(first)}`;
   const outage = payloadOf([back(at("09:04")), first]);
-  const brief = all(await renderPage(outage, stateOf(outage)), (node) => node.tagName === "LI")
-    .find((node) => node.dataset.moveKey?.startsWith("brief:"));
-  assert.equal(buttonOf(brief, "more-btn").dataset.focusAlso, undefined);
+  const after = await renderPage(outage, stateOf(outage));
+  const brief = all(after, (node) => node.tagName === "LI").find((node) => node.dataset.moveKey?.startsWith("brief:"));
+  const more = buttonOf(brief, "more-btn");
+  const how = buttonOf(brief, "calc-btn");
+  assert.equal(how.dataset.focusKey, key);
+  assert.equal(more.attributes["aria-expanded"], "false");
+  assert.ok(more.dataset.focusAlso.split(" ").includes(key));
+  const focusable = () => all(after, (node) => node.dataset?.focusKey !== undefined);
+  assert.equal(focusTarget(focusable(), key), more);
+  // Details opened: the calculation button is shown again and keeps its own focus.
+  more.fire("click");
+  assert.equal(more.attributes["aria-expanded"], "true");
+  assert.equal(focusTarget(focusable(), key), how);
 });
 
 test("focusTarget keeps the exact key first (the last such control, as before b6), then a control naming it", async () => {
@@ -399,6 +416,12 @@ test("focusTarget keeps the exact key first (the last such control, as before b6
   assert.equal(focusTarget([alias, exact1], "calc-a"), alias);
   assert.equal(focusTarget([alias, exact1], "calc-c"), undefined);
   assert.equal(focusTarget([node("calc-ab")], "calc-a"), undefined);
+  // A control inside a hidden panel is skipped: the last shown exact match, else the alias (code review of #335).
+  const hiddenPanel = { hidden: true, parentElement: null };
+  const inside = { dataset: { focusKey: "calc-b" }, parentElement: hiddenPanel };
+  assert.equal(focusTarget([alias, exact1, inside], "calc-b"), exact1);
+  assert.equal(focusTarget([alias, inside], "calc-b"), alias);
+  assert.equal(focusTarget([{ ...inside, hidden: true, parentElement: null }], "calc-b"), undefined);
 });
 
 test("an opened calculation on the line starts below the reach of the line's button", () => {
