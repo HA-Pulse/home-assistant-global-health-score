@@ -162,12 +162,12 @@ the selection and clears it. The selection is never kept (not per page change, n
 - **What you act on is what you see.** **Select all N matching** selects every row the current search and filter
   match, also in closed groups, in the order shown; a group's checkbox selects its matching rows ("3 of 7 selected"
   on a closed group). A search or filter that hides a selected row unselects it, and a line under **Select all**
-  says so; so does a new
-  calculation that takes a row off the list.
+  says so; so does a new calculation that takes a row off the list (for example after its own button: the rows keep
+  their buttons while selecting), in its own words.
 - **Zombies:** Ignore, Disable and Delete entities. **Excluded:** **Count again** (the single Undo or Enable for
   each selected row: removes the row's ignore label or enables the entity), only on rows of exactly one entity that
   the single Undo or Enable offers; the other rows keep their link and show their checkbox greyed out (screen
-  readers hear "cannot be selected here").
+  readers skip it).
 - **At most 100 per run**, Delete 25. With more matching rows, the first 100 in the order shown (on the Zombies page
   in the chosen group order, then the chosen sort order inside each group) are selected and the line under
   **Select all** says the rest comes after this run.

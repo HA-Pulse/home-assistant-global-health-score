@@ -143,7 +143,7 @@ test("Select mode on Zombies: checkboxes with names, the row keeps its buttons, 
     assert.equal(byClass(row, "acts").length, 1, "the row keeps its own buttons (b6: row layout unchanged)");
     const box = byTag(row, "input")[0];
     assert.equal(box.getAttribute("aria-label"), `Select ${row.dataset.entityId}`);
-    assert.ok(box.parent.classList.contains("bulk-check"), "the 40x40 hit area");
+    assert.ok(box.parent.classList.contains("bulk-check"), "the 44x44 hit area");
   }
   const [bar] = byClass(page, "bulk-bar");
   const [dock] = byClass(page, "bulk-dock");
@@ -154,7 +154,7 @@ test("Select mode on Zombies: checkboxes with names, the row keeps its buttons, 
   assert.equal(count.textContent, "0 selected");
   assert.equal(byFocus(bar, "bulk-all").getAttribute("aria-label"), "Select all 4 matching");
   assert.equal(byClass(bar, "bulk-all-label")[0].textContent, "Select all 4 matching");
-  assert.equal(byFocus(dock, "bulk-leave").getAttribute("aria-label"), EN.panel_bulk_leave);
+  assert.equal(byFocus(dock, "bulk-leave").getAttribute("aria-label"), `${EN.panel_cancel}: ${EN.panel_bulk_leave}`);
   assert.deepEqual(byClass(dock, "bulk-acts")[0].children.map((node) => node.textContent),
     ["Ignore", "Disable", EN.panel_bulk_action_delete, EN.panel_cancel]);
   assert.ok(byFocus(dock, "bulk-ignore").disabled, "nothing selected, nothing to run");
@@ -230,8 +230,8 @@ test("Excluded in Select mode: checkboxes on one entity's own exclusion, a disab
   assert.equal(off.length, rows.length - 5);
   for (const row of off) {
     const [box] = byClass(row, "bulk-check");
-    assert.ok(box.classList.contains("off"), "shown disabled");
-    assert.match(byTag(row, "input")[0].getAttribute("aria-label"), /: cannot be selected here$/);
+    assert.ok(box.classList.contains("off"), "shown greyed out");
+    assert.equal(box.getAttribute("aria-hidden"), "true", "decorative: screen readers skip it");
   }
   assert.ok(rows.some((row) => byTag(row, "a").length === 1), "links stay");
   assert.deepEqual(byClass(page, "bulk-acts")[0].children.map((node) => node.textContent),

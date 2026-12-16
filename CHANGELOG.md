@@ -11,14 +11,17 @@ Every change per release, newest first. A short summary per release with upgrade
   amber dot) and keeps its text and its own buttons; a selected row is tinted with a green
   edge. On Excluded, rows that cannot be selected together (a label on a device or an area,
   a pattern, a link) show their checkbox greyed out instead of none, so every row keeps its
-  layout.
+  layout (screen readers skip those boxes). A selected row that leaves the list with an
+  update (for example after its own button) is unselected with its own note instead of the
+  note about the search or filter.
 - Above the rows "Select all N matching" with its text; at the bottom of the list a bar that
   stays in view while the list scrolls (on a phone above the tab bar): "N selected", the
   actions and "Cancel" (before: a bar at the top with "×" and, on a phone, floating
   buttons that looked like a notice with "Undo").
 - The bulk action on Excluded reads "Count again" (German "Wieder mitzählen") instead of
-  "Undo"; it does the same. Checkboxes and buttons have a 44 px hit area.
-- New texts `panel_bulk_action_undo`, `panel_bulk_not_selectable`; `panel_bulk_undo_note`
+  "Undo"; it does the same. Checkboxes and buttons have a 44 px hit area; "Cancel" is named
+  "Cancel: Leave the selection" for screen readers.
+- New texts `panel_bulk_action_undo`, `panel_bulk_left_one`, `panel_bulk_left_other`; `panel_bulk_undo_note`
   names the new button. Japanese and Portuguese show English, like the other bulk texts.
 - Files: `panel/frontend/row-actions-bulk.js`, `bulk-page.js`, `pages/zombies.js`,
   `pages/excluded.js`, `texts.js`, `strings.json`, `translations/*.json`, `docs/panel.md`;

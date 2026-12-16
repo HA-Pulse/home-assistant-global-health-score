@@ -40,6 +40,8 @@ test("Zombies: the dock follows the rows inside the card, with the count, the sc
   assert.equal(byFocus(dock, "bulk-count").textContent, "0 selected");
   const leave = byFocus(dock, "bulk-leave");
   assert.equal(leave.textContent, EN.panel_cancel);
+  // The accessible name starts with the visible text (WCAG 2.5.3 Label in Name).
+  assert.ok(leave.getAttribute("aria-label").startsWith(`${EN.panel_cancel}: `));
   assert.equal(byClass(page, "bulk-bar")[0].textContent.includes("×"), false, "no × any more");
 });
 
@@ -72,7 +74,7 @@ test("Zombies: typing in the search swaps the bar and the dock together", async 
   assert.equal(byFocus(page, "bulk-count").textContent, "1 selected");
 });
 
-test("Excluded: the dock closes the list; greyed-out boxes carry the row's name and cannot be ticked", async () => {
+test("Excluded: the dock closes the list; greyed-out boxes are decorative and cannot be ticked", async () => {
   await loadBulk();
   const state = {};
   const ctx = pageCtx(snapshotOf("exclusions-all-kinds"), state);
@@ -86,10 +88,25 @@ test("Excluded: the dock closes the list; greyed-out boxes carry the row's name 
   assert.ok(off.length > 0);
   for (const input of off) {
     assert.equal(input.checked, false);
-    assert.match(input.getAttribute("aria-label"), /^.+: cannot be selected here$/);
+    assert.equal(input.tabIndex, -1);
+    assert.equal(input.getAttribute("aria-label"), null);
+    assert.equal(input.parent.getAttribute("aria-hidden"), "true");
   }
   assert.deepEqual(byClass(page, "bulk-acts")[0].children.map((node) => node.textContent),
     [EN.panel_bulk_action_undo, EN.panel_cancel]);
+});
+
+test("a selected row that leaves with an update (its own button) is unselected with the update's text, not the filter's", async () => {
+  const { ctx, state, snapshot } = await selectingZombies();
+  const gone = snapshot.zombies.items[0].entity_id;
+  state.selection.ids = new Set([gone]);
+  await withDom(() => renderZombies(ctx));
+  const fewer = structuredClone(snapshot);
+  fewer.zombies.items = fewer.zombies.items.filter((item) => item.entity_id !== gone);
+  ctx.snapshot = fewer;
+  const page = await withDom(() => renderZombies(ctx));
+  assert.equal(state.selection.ids.size, 0);
+  assert.equal(byClass(page, "bulk-note")[0].textContent, EN.panel_bulk_left_one);
 });
 
 test("styles: 44 px checkbox and button hit areas, a tinted row with a green edge, the dock sticky at the bottom", () => {
@@ -99,6 +116,9 @@ test("styles: 44 px checkbox and button hit areas, a tinted row with a green edg
   assert.match(rule(BULK_PAGE_STYLES, ".zrow.sel.on, .xrow.sel.on"),
     /background: var\(--hg-accent-soft\); box-shadow: inset 4px 0 0 var\(--hg-accent\);/);
   assert.match(rule(BULK_PAGE_STYLES, ".bulk-dock"), /position: sticky; bottom: 0;/);
+  // The sticky bar above the rows is opaque: the tint over the card colour.
+  assert.match(rule(BULK_PAGE_STYLES, ".bulk-bar"),
+    /background: linear-gradient\(var\(--hg-accent-soft\), var\(--hg-accent-soft\)\), var\(--hg-card\);/);
   // White on emerald 700: 5.5:1 (WCAG AA), as the dialogs' primary button.
   assert.match(rule(BULK_PAGE_STYLES, ".bulk-acts .btn.act"), /background: #047857; color: #fff;/);
 });

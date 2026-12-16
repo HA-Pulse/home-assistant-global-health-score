@@ -225,7 +225,9 @@ export const BULK_PAGE_STYLES = `
 /* b6 (Z-20261216-03): the bar above the list selects all; the action bar (dock) sits at the bottom of the list and
    stays in view while it scrolls: "N selected", the actions, Cancel. One look on every page and every width. */
 .bulk-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
-  padding: 8px 20px; background: var(--hg-accent-soft); border-bottom: 1px solid var(--hg-line); }
+  padding: 8px 20px; border-bottom: 1px solid var(--hg-line);
+  /* The tint over the card colour: opaque, so rows scrolling under the sticky bar do not show through. */
+  background: linear-gradient(var(--hg-accent-soft), var(--hg-accent-soft)), var(--hg-card); }
 .bulk-bar .bulk-all-label { font-size: 14px; cursor: pointer; }
 .bulk-note { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--hg-fg-2); }
 .bulk-note:empty { display: none; }
@@ -310,12 +312,18 @@ export function rowCheck(ctx, { selection, key, name, keys, limit, onChange }) {
   return box;
 }
 
-// The checkbox of a row that cannot be selected (an Excluded row of a device or area label, or with a link): shown
-// disabled, so the row keeps its layout; its name says why.
-export function disabledCheck(ctx, name) {
-  const box = checkbox(textOf(ctx)("panel_bulk_not_selectable", { name }), "none", () => {});
-  box.classList.add("off");
-  box.firstChild.disabled = true;
+// The checkbox of a row that cannot be selected (an Excluded row of a device or area label, a pattern, or with a
+// link): shown greyed out so every row keeps its layout; decorative, so screen readers skip it (the row keeps its
+// own link or buttons).
+export function disabledCheck() {
+  const box = el("span", "bulk-check off");
+  box.setAttribute("aria-hidden", "true");
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = false;
+  input.disabled = true;
+  input.tabIndex = -1;
+  box.append(input);
   return box;
 }
 
@@ -382,7 +390,8 @@ export function selectionBar(ctx, { selection, keys, query, offered, announce, o
   const leave = el("button", "leave", t("panel_cancel"));
   leave.type = "button";
   leave.dataset.focusKey = "bulk-leave";
-  leave.setAttribute("aria-label", t("panel_bulk_leave"));
+  // The accessible name starts with the visible text (WCAG 2.5.3), then says what it does.
+  leave.setAttribute("aria-label", `${t("panel_cancel")}: ${t("panel_bulk_leave")}`);
   leave.addEventListener("click", onLeave);
   acts.append(leave);
   dock.append(count, el("span", "bulk-scope", words.scope), acts);

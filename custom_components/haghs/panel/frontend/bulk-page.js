@@ -43,12 +43,17 @@ export function bulkPage(ctx, page, state) {
       setMode(selection, on);
       redraw();
     }),
-    // The matching selectable keys (display order) of the current filter; drops selected rows that left them.
-    match(rows) {
+    // The matching selectable keys (display order) of the current filter; drops selected rows that left them. `filter`
+    // (the search and filter of the page) tells a filter change from an update that took rows off the list, for
+    // example after a row's own button (b6: the rows keep their buttons while selecting).
+    match(rows, filter = "") {
       keys = matchingKeys(page, rows);
+      const changed = selection.filter !== undefined && selection.filter !== filter;
+      selection.filter = filter;
       const removed = prune(selection, keys);
       if (removed > 0) {
-        selection.announce = t(`panel_bulk_pruned_${removed === 1 ? "one" : "other"}`, { count: removed });
+        const kind = changed ? "pruned" : "left";
+        selection.announce = t(`panel_bulk_${kind}_${removed === 1 ? "one" : "other"}`, { count: removed });
       }
       return keys;
     },
@@ -78,7 +83,7 @@ export function bulkPage(ctx, page, state) {
       selection, keys: groupKeys.filter((key) => keys.includes(key)), name, id, open, limit, onChange: redraw,
     }),
     // A row that cannot be selected shows its checkbox disabled (b6, Z-20261216-03), so every row keeps its layout.
-    disabledCheck: (name) => module.disabledCheck?.(ctx, name) ?? el("span", "bulk-check"),
+    disabledCheck: () => module.disabledCheck?.() ?? el("span", "bulk-check"),
     // Escape in the list leaves the selection mode (a dialog is in its own root and keeps its Escape).
     keydown(event) {
       if (event.key !== "Escape" || !selection.on) return;

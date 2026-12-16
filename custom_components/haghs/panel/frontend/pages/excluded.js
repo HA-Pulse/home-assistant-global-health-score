@@ -98,7 +98,7 @@ export function render(ctx) {
       state.shown = PAGE_SIZE;
       const next = view();
       if (selecting) {
-        selecting.match(next.matching);
+        selecting.match(next.matching, `${state.filter}|${state.query ?? ""}`);
         const fresh = selecting.bar(state.query);
         bar.replaceWith(fresh);
         bar = fresh;
@@ -122,7 +122,7 @@ export function render(ctx) {
     body.classList.add("selecting");
     // Escape in the lists or in the toolbar above them (search, filter, Select) leaves the selection mode.
     for (const node of [body, filters]) node.addEventListener("keydown", (event) => selecting.keydown(event));
-    selecting.match(model.matching);
+    selecting.match(model.matching, `${state.filter}|${state.query ?? ""}`);
     bar = selecting.bar(state.query);
     body.append(bar);
   }
@@ -253,11 +253,11 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map()) {
   let lead = null;
   if (bulk) {
     // Selection mode (b6, Z-20261216-03): a checkbox on the left of every row, the rest of the row as before. A row
-    // that cannot be undone together with others (a label on a device or an area, a link) shows its checkbox
-    // disabled, with the reason as its name.
+    // that cannot be undone together with others (a label on a device or an area, a pattern, a link) shows its
+    // checkbox greyed out.
     classes.push("sel");
     if (check && bulk.selection.ids.has(row.row.entity_id)) classes.push("on");
-    lead = check ? bulk.rowCheck(row.row.entity_id, row.name) : bulk.disabledCheck(row.name);
+    lead = check ? bulk.rowCheck(row.row.entity_id, row.name) : bulk.disabledCheck();
   }
   // The device detail only where Python gives the row its entity's device (DEVICE_KINDS); "No device" when that
   // entity has none.
