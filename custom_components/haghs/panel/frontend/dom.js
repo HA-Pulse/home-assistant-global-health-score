@@ -115,6 +115,17 @@ export function anchorMoved(start, now, tolerance = 1) {
   return Math.abs(now.top - start.top) > tolerance || Math.abs(now.left - start.left) > tolerance;
 }
 
+// The control to focus again after the page was drawn anew (the shell keeps the focused control focused): the one with
+// the same `data-focus-key` (the last, as the shell's loop did before b6); when that control is gone, the first that
+// names the key in its `data-focus-also` (b6: a history entry whose calculation was focused on its line and that became
+// a fluctuation, which has no calculation, hands the focus to its Details button). `nodes`: the drawn nodes with a
+// focus key.
+export function focusTarget(nodes, focusKey) {
+  const list = [...nodes];
+  return list.findLast((node) => node.dataset.focusKey === focusKey)
+    ?? list.find((node) => (node.dataset.focusAlso ?? "").split(" ").includes(focusKey));
+}
+
 // b5 (Z-20261214-14): the entry of a row's ⋯ menu that holds the row's entity ID, out of the row itself: "Copy entity
 // ID" with the ID in monospace below. A click copies the ID with the export page's copy (export-model.js: the
 // Clipboard API in a secure context, else a selection and the browser's copy command, iOS included, focus and scroll

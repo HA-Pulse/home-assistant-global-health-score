@@ -368,6 +368,9 @@ function moveNode(row, when, ctx) {
     if (row.calc) detail.append(...calcNodes(row, members, ctx));
     const toggle = el("button", "more-btn", ctx.t("panel_history_details"));
     toggle.dataset.focusKey = `details-${members.at(-1)}`;
+    // Without a calculation (a fluctuation) the entry's Details button takes the focus of a calculation button one of
+    // its moves had on its line (dom.js focusTarget): a keyboard user keeps their place when the moves are grouped.
+    if (!row.calc) toggle.dataset.focusAlso = members.map((key) => `calc-${key}`).join(" ");
     disclosure(toggle, detail, ctx.state.openDetails, members);
     head.append(toggle);
     body.append(detail);

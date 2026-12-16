@@ -256,7 +256,7 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 .mv .more-btn:hover { text-decoration: underline; }
 .mv .more-btn:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }
 .mv .detail { display: block; margin-top: 4px; font-size: 12px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
-.mv .txt > .calc { margin: 4px 0 0; font-size: 12px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+.mv .txt > .calc { margin: 9px 0 0; font-size: 12px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
 .mv .detail[hidden], .mv .calc[hidden] { display: none; }
 .mv .detail p { margin: 0; }
 /* "How was it calculated?": a control of its own, 44 px high to tap on a phone. */
