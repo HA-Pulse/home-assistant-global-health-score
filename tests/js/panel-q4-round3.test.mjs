@@ -93,7 +93,7 @@ test("tied largest groups: the overview asks HA for every tied title and names t
   await settle();
   assert.deepEqual(ctx.calls, [{ type: "frontend/get_translations", language: "en", category: "title", integration: ["hue", "met"] }]);
   const overview = helpFor(ctx).rows[0].group;
-  assert.equal(overview, "biggest group: Meteorologisk institutt (Met.no) (2) +3");
+  assert.equal(overview, "biggest group: Meteorologisk institutt (Met.no) (2)");
   assert.equal(zombiesFirst(ctx), "Meteorologisk institutt (Met.no)");
   resetIntegrationTitles();
 });
@@ -103,13 +103,13 @@ test("tied largest groups sort by the panel's language on the overview as on the
   // Swedish puts Ö after Z; English puts it with O, before Z.
   const titles = { a_dom: "Zeta", b_dom: "Öresund" };
   const snap = snapshot("a_dom", "b_dom");
-  assert.equal(helpModel(snap, EN, {}, titles, "sv").rows[0].group, "biggest group: Zeta (2) +3");
+  assert.equal(helpModel(snap, EN, {}, titles, "sv").rows[0].group, "biggest group: Zeta (2)");
   assert.equal(zombieView(snap, EN, { mode: "integration", titles }, "sv").groups[0].name, "Zeta");
-  assert.equal(helpModel(snap, EN, {}, titles, "en").rows[0].group, "biggest group: Öresund (2) +3");
+  assert.equal(helpModel(snap, EN, {}, titles, "en").rows[0].group, "biggest group: Öresund (2)");
   const ctx = context(snap, "sv", { "component.a_dom.title": "Zeta", "component.b_dom.title": "Öresund" });
   helpFor(ctx);
   await settle();
-  assert.equal(helpFor(ctx).rows[0].group, "biggest group: Zeta (2) +3");
+  assert.equal(helpFor(ctx).rows[0].group, "biggest group: Zeta (2)");
   assert.equal(zombiesFirst(ctx), "Zeta");
   resetIntegrationTitles();
 });

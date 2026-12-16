@@ -885,6 +885,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.cycle_zombies: dict[str, dict[str, str | None]] = {}
         self.cycle_zombie_denominator = 0
         self.cycle_updates: dict[str, bool] = {}
+        # The failed integration entries the result counted (entry ID -> title, else domain), read with the count.
+        self.cycle_failed_entries: dict[str, str] = {}
         # Whether the result's zombie detection waited for the start (the registries may be ready by now).
         self.cycle_zombies_deferred = False
         self._attempt_zombies_deferred = False
@@ -893,6 +895,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.cycle_fallbacks: frozenset[str] = frozenset()
         self._attempt_zombies: dict[str, dict[str, str | None]] = {}
         self._attempt_updates: dict[str, bool] = {}
+        self._attempt_failed_entries: dict[str, str] = {}
         # Counts every new result, so an open panel knows when to read again; and when it was computed.
         self.result_rev = 0
         self.result_at: datetime | None = None
@@ -1218,7 +1221,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return inputs
 
     def _commit_cycle_facts(self, *, applied: bool, hw: _HardwareResult | None = None) -> None:
-        """The zombie and update lists of this attempt go with its result; none when the application pillar fell
+        """The zombie, update and failed-entry lists of this attempt go with its result; none when the application pillar fell
         back or the result is the neutral one (the attributes show no zombies then either). Also the measured
         hardware components and the pillars that fell back."""
         self.cycle_measured = {c.name: c.measured for c in (hw.components if hw else ())}
@@ -1227,9 +1230,11 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.cycle_zombies = self._attempt_zombies
             self.cycle_zombie_denominator = self._zombie_denominator
             self.cycle_updates = self._attempt_updates
+            self.cycle_failed_entries = self._attempt_failed_entries
             self.cycle_zombies_deferred = self._attempt_zombies_deferred
         else:
             self.cycle_zombies, self.cycle_zombie_denominator, self.cycle_updates = {}, 0, {}
+            self.cycle_failed_entries = {}
             self.cycle_zombies_deferred = False
 
     def _pillar_failed(self, name: str) -> bool:
@@ -1688,6 +1693,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ) = self._calc_zombies()
 
         # B. INTEGRATION HEALTH
+        # The counted entries for the panel history, read in the same step as the count (no await between).
+        self._attempt_failed_entries = {
+            entry.entry_id: entry.title or entry.domain for entry in self._unhealthy_entries()
+        }
         integration_unhealthy_count = self._count_unhealthy_integrations()
         integration_unhealthy_list = self._list_unhealthy_integrations()
         p_integration = self._calc_integration_health(integration_unhealthy_count)

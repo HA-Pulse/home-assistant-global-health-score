@@ -74,9 +74,9 @@ test("the overview's zombie row names the biggest group by the integration's nam
     held: [],
   };
   const named = helpModel(snapshot, EN, {}, { mobile_app: "Mobile App" });
-  assert.equal(named.rows[0].group, "biggest group: Mobile App (3) +2");
+  assert.equal(named.rows[0].group, "biggest group: Mobile App (3)");
   const bare = helpModel(snapshot, EN, {}, {});
-  assert.equal(bare.rows[0].group, "biggest group: mobile_app (3) +2");
+  assert.equal(bare.rows[0].group, "biggest group: mobile_app (3)");
 });
 
 function exclusions(row) {

@@ -27,7 +27,8 @@ test("without the row's Disable button (disable off), More lists Disable first a
     await byTag(wrap, "BUTTON")[0].click();
     const items = all(wrap, (node) => node.attributes?.role === "menuitem");
     assert.deepEqual(items.map((node) => node.textContent),
-      [EN.panel_action_disable, EN.panel_action_delete_entity, EN.panel_action_delete_device, EN.panel_fix_open]);
+      [EN.panel_action_disable, EN.panel_action_delete_entity, EN.panel_action_delete_device, EN.panel_fix_open,
+        `${EN.panel_action_copy_id}${zombie().entity_id}`]); // b5 (Z-20261214-14): the entity ID as the last entry
     assert.equal(items[0].className, "", "Disable is not drawn as a destructive entry");
     await items[0].click();
     await settle();
@@ -45,7 +46,7 @@ test("a zombie with nothing to delete still gets ⋯ with Disable, whether or no
       const [wrap] = nodes;
       await byTag(wrap, "BUTTON")[0].click();
       assert.deepEqual(all(wrap, (node) => node.attributes?.role === "menuitem").map((node) => node.textContent),
-        [EN.panel_action_disable, EN.panel_fix_open]);
+        [EN.panel_action_disable, EN.panel_fix_open, `${EN.panel_action_copy_id}${nothing.entity_id}`]); // b5: + the ID
     }
   });
 });

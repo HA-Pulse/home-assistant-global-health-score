@@ -54,6 +54,14 @@ export function scrollToTop(host, win) {
   }
 }
 
+// A page that keeps something open beyond its own drawing (the Excluded filter list and its listener on the document)
+// says so with `leave(state)`: called with its state when another page is drawn in its place and when the panel
+// leaves the document. Pages without `leave` are left alone.
+export function leavePage(modules, page, state) {
+  if (page === null || page === undefined) return;
+  modules[page]?.leave?.(state);
+}
+
 class HaghsPanel extends HTMLElement {
   constructor() {
     super();
@@ -111,6 +119,7 @@ class HaghsPanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    leavePage(MODULES, this._drawnPage, this._drawnPage === null ? null : this._pageState(this._drawnPage));
     this._releaseSelect();
     clearTimeout(this._vanishTimer);
     this._vanishTimer = null;
@@ -240,6 +249,9 @@ class HaghsPanel extends HTMLElement {
     }
     this.classList.toggle("dark", dark);
     this.classList.toggle("narrow", Boolean(this._narrow));
+    if (this._drawnPage !== null && this._drawnPage !== page) {
+      leavePage(MODULES, this._drawnPage, this._pageState(this._drawnPage));
+    }
     this._render({ entries, entry, stateObj, page, available, source, reloading, unlisted, notLoaded });
     // Only another page scrolls up; a redraw of the same page (new results, Show more, a filter) keeps the place.
     // Once more in the next frame: after a history step (Back from Export, the browser's back) a phone's browser puts

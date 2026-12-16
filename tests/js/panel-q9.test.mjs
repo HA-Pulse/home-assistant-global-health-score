@@ -106,17 +106,22 @@ function advisor(page) {
     && child.textContent === EN.panel_advisor).length > 0)[0];
 }
 
-test("3-8: the advisor card titled 'notes without points' says that there are none", () => {
-  const card = advisor(overview(97));
-  assert.ok(card, "advisor card");
-  assert.ok(card.textContent.includes(EN.panel_cap_notes));
-  const clear = card.find((node) => node.className === "clear");
-  assert.deepEqual(clear.map((node) => node.textContent), ["No notes without points right now."]);
+// b5 (Z-20261214-14) replaces 3-8: with a complete calculation there is no advisor card, so no card that only says
+// there are no notes; without notes nothing about notes shows.
+test("3-8 / b5: no advisor card and no 'no notes' line when there are no notes without points", () => {
+  const page = overview(97);
+  assert.equal(advisor(page), undefined, "no advisor card");
+  assert.ok(!page.textContent.includes("No notes without points right now."));
+  assert.ok(!page.textContent.includes(EN.panel_cap_notes));
+  assert.equal(Object.hasOwn(EN, "panel_no_notes"), false);
 });
 
-test("the sensor's lines sit under 'Recommendations' in the advisor card", () => {
-  const card = advisor(overview(97));
-  const summary = card.find((node) => node.tag === "summary").map((node) => node.textContent);
+test("the sensor's lines sit under 'Recommendations' under the best next step (b5; the advisor card before)", () => {
+  const page = overview(97);
+  const help = page.find((node) => node.tag === "section" && node.find((child) => child.className === "t"
+    && child.textContent === EN.panel_help_title).length > 0)[0];
+  assert.ok(help, "best next step card");
+  const summary = help.find((node) => node.tag === "summary").map((node) => node.textContent);
   assert.ok(summary.includes("Recommendations"), summary.join(" | "));
 });
 

@@ -65,11 +65,15 @@ test("one View line instead of three toggle rows: a closed disclosure next to th
   const { page } = await draw(snapshot(), {});
   const filters = byClass(page, "filters")[0];
   // The filter bar holds the search and the View menu only (no seg row of its own any more).
-  assert.deepEqual(filters.children.map((node) => node.className), ["search", "view-menu"]);
+  // b5 (owner design): the search sits in its box with the magnifier.
+  assert.deepEqual(filters.children.map((node) => node.className), ["search-box", "view-menu"]);
+  assert.equal(byClass(filters, "search-box")[0].children[1].className, "search");
   const { toggle, panel } = parts(page);
   assert.equal(toggle.tagName, "BUTTON");
   assert.equal(toggle.type, "button");
-  assert.equal(toggle.textContent, "View: By integration · Name A to Z");
+  // b5 (owner design): the pill shows the choices; its accessible name keeps "View: …".
+  assert.equal(toggle.textContent, "By integration · Name A to Z");
+  assert.equal(toggle.getAttribute("aria-label"), "View: By integration · Name A to Z");
   assert.equal(toggle.getAttribute("aria-expanded"), "false");
   assert.equal(toggle.getAttribute("aria-controls"), panel.id);
   assert.ok(panel.id);
@@ -86,9 +90,10 @@ test("one View line instead of three toggle rows: a closed disclosure next to th
     assert.ok(byClass(page, name).every((node) => node.parent.parent === panel), name);
   }
   assert.equal(byClass(page, "card")[0].classList.contains("view-open"), false);
+  assert.equal(byClass(page, "list-toolbar")[0].classList.contains("view-open"), false); // b5: the toolbar holds View
 });
 
-test("the button opens the menu; open, the card lets the popover out and the button says so", async () => {
+test("the button opens the menu; open, the toolbar (b5; the card before) lets the popover out and the button says so", async () => {
   installStorage(memoryStorage());
   const state = {};
   const first = await draw(snapshot(), state);
@@ -99,7 +104,8 @@ test("the button opens the menu; open, the card lets the popover out and the but
   const { toggle, panel } = parts(page);
   assert.equal(toggle.getAttribute("aria-expanded"), "true");
   assert.equal(panel.hidden, false);
-  assert.ok(byClass(page, "card")[0].classList.contains("view-open"));
+  // b5 (Z-20261214-14): View sits in the toolbar above the list card, which lets the popover out.
+  assert.ok(byClass(page, "list-toolbar")[0].classList.contains("view-open"));
   assert.deepEqual(byClass(panel, "view-label").map((node) => node.textContent),
     [EN.panel_group_by, EN.panel_group_order_by, EN.panel_sort_by]);
   // The button closes it again, and the focus stays on the button.
@@ -128,11 +134,12 @@ test("each choice sets and stores what it did before; the menu stays open for th
     .filter((node) => node.getAttribute("aria-pressed") === "true").map((node) => node.textContent);
   assert.deepEqual(pressed("sort"), [EN.panel_sort_oldest]);
   assert.deepEqual(pressed("group-order"), [EN.panel_group_order_name]);
-  assert.equal(parts(drawn.page).toggle.textContent, "View: By area · Since, oldest first");
+  assert.equal(parts(drawn.page).toggle.getAttribute("aria-label"), "View: By area · Since, oldest first");
+  assert.equal(parts(drawn.page).toggle.textContent, "By area · Since, oldest first");
   assert.equal(parts(drawn.page).panel.hidden, false);
   // A fresh visit reads both back.
   const fresh = await draw(snapshot(), {});
-  assert.equal(parts(fresh.page).toggle.textContent, "View: By integration · Since, oldest first");
+  assert.equal(parts(fresh.page).toggle.getAttribute("aria-label"), "View: By integration · Since, oldest first");
 });
 
 test("the menu leaves out the group order for No grouping and shows it again with a grouping", async () => {
@@ -142,7 +149,8 @@ test("the menu leaves out the group order for No grouping and shows it again wit
   assert.equal(byClass(drawn.page, "group-order").length, 0);
   assert.equal(byFocus(drawn.page, "group-order-size"), null);
   assert.deepEqual(byClass(drawn.page, "view-label").map((node) => node.textContent), [EN.panel_group_by, EN.panel_sort_by]);
-  assert.equal(parts(drawn.page).toggle.textContent, "View: No grouping · Name A to Z");
+  assert.equal(parts(drawn.page).toggle.getAttribute("aria-label"), "View: No grouping · Name A to Z");
+  assert.equal(parts(drawn.page).toggle.textContent, "No grouping · Name A to Z");
   await byFocus(drawn.page, "group-device").click();
   drawn = await draw(snapshot(), state);
   assert.equal(byClass(drawn.page, "group-order").length, 1);
@@ -214,7 +222,7 @@ test("with View open, a click on a zombie's ⋯ closes View in place and leaves 
   await withDocument({}, async () => {
     const page = renderZombies(ctx);
     const { toggle, panel } = parts(page);
-    const card = byClass(page, "card")[0];
+    const card = byClass(page, "list-toolbar")[0]; // b5: the toolbar, which holds View, carries view-open
     assert.equal(card.classList.contains("view-open"), true);
     const more = byFocus(page, "more-sensor.a");
     const box = more.parent;
@@ -306,7 +314,7 @@ test("with View open, a click on a group header (which redraws at once) draws th
     const drawn = parts(current);
     assert.equal(drawn.panel.hidden, true, "the new page draws View closed");
     assert.equal(drawn.toggle.getAttribute("aria-expanded"), "false");
-    assert.equal(byClass(current, "card")[0].classList.contains("view-open"), false);
+    assert.equal(byClass(current, "list-toolbar")[0].classList.contains("view-open"), false); // b5: the toolbar
     // Afterwards the button opens it with one click, and Escape closes it again.
     await drawn.toggle.click();
     assert.equal(state.viewOpen, true);

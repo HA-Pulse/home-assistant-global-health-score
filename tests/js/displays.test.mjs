@@ -31,7 +31,7 @@ test("help: the rows in Python's order with text, points, way to fix and gain", 
   assert.equal(zombies.text, "4 zombie entities");
   assert.equal(zombies.points, "−20 application points");
   assert.deepEqual(zombies.fix, { page: "zombies", label: "Open the zombie list" });
-  assert.equal(zombies.group, "biggest group: test_platform (4) +12");
+  assert.equal(zombies.group, "biggest group: test_platform (4)");
   assert.equal(zombies.blocked, null);
   assert.deepEqual(repairs.fix, { href: "/config/repairs", label: "Settings › System › Repairs" });
   assert.deepEqual(updates.fix, { href: "/config/updates", label: "Settings › Updates" });
@@ -143,7 +143,9 @@ test("coverage: a hardware check not measured explains the average; waiting and 
 test("zombies: grouped by integration by default, the first group open, the head from the snapshot", () => {
   const view = zombieView(sample, EN, {}, "en", "UTC");
   assert.equal(view.mode, "integration");
-  assert.deepEqual(view.head, { total: 4, chip: "4 of 64 entities", cap: "// −20 application points" });
+  // b5 (Z-20261214-14): the gain of all zombies (the zombies row's gain) in the page header.
+  // b5 (owner design): the page head reads "4 of 64 entities · cost 12 points" (no "// …" caption, no "+12 together").
+  assert.deepEqual(view.head, { total: 4, chip: "4 of 64 entities", cost: "cost 12 points" });
   assert.equal(view.groups.length, 1);
   const [group] = view.groups;
   assert.equal(group.name, "test_platform");
@@ -156,15 +158,15 @@ test("zombies: grouped by integration by default, the first group open, the head
   assert.deepEqual(groupModes(EN).map((mode) => mode.label), ["By device", "By integration", "By area", "No grouping"]);
 });
 
-test("zombies: by device and area; a group of one gains alone, a +0 group says why; closed groups draw no rows", () => {
+test("zombies: by device and area; a group of one gains alone, a +0 group has no chip and no reason (b5); closed groups draw no rows", () => {
   const device = zombieView(sample, EN, { mode: "device" }, "en", "UTC");
   // b4 (U2): a group of one is always shown (the page draws it as a plain row), never closed.
   assert.deepEqual(device.groups.map((group) => [group.name, group.sub, group.chip, group.open, group.rows.length]), [
     ["Smart Plug", "3 entities", "+5 together", true, 3],
-    ["Desk Lamp", "1 entity", "+0", true, 1],
+    ["Desk Lamp", "1 entity", null, true, 1], // b5 (Z-20261214-14): a chip only from one point on
   ]);
   assert.deepEqual(device.groups.map((group) => group.single), [false, true]);
-  assert.equal(device.groups[1].blocked, "+0: the deduction stays at its cap");
+  assert.equal(device.groups[1].blocked, null, "b5: no \"+0: …\" reason on the Zombies page");
   const closedPlug = zombieView(sample, EN, { mode: "device", open: { "device:device_smart_plug": false } }, "en", "UTC");
   assert.deepEqual(closedPlug.groups.map((group) => [group.name, group.open, group.rows.length]), [
     ["Smart Plug", false, 0], ["Desk Lamp", true, 1],
@@ -233,7 +235,7 @@ test("zombies: long lists page by 100; a zero group of a capped deduction", () =
   assert.equal(flat.flat.more, 1100);
   const area = zombieView(many, EN, { mode: "area" }, "en", "UTC");
   assert.deepEqual(area.groups.map((group) => [group.name, group.chip, group.zero]).slice(0, 2), [
-    ["Attic", "+0 together", true], ["Basement", "+0 together", true],
+    ["Attic", null, true], ["Basement", null, true], // b5 (Z-20261214-14): no "+0 together" chip
   ]);
 });
 
@@ -263,7 +265,7 @@ test("excluded: filters with the full counts, the sections in their order, every
   const byEntity = rows["label:entity:sensor.labelled_entity"];
   assert.equal(byEntity.origin, "label Ignore on the entity · in Home Assistant");
   assert.equal(byEntity.id, "sensor.labelled_entity");
-  assert.equal(byEntity.wouldCount, "would count as zombie");
+  assert.equal(byEntity.wouldCount, "counts as a zombie otherwise"); // b5 (Z-20261214-14): the shortened note
   assert.deepEqual(byEntity.undo, { kind: "button" });
   const byArea = rows["label:area:sensor.in_garage"];
   assert.equal(byArea.origin, "label Ignore on the area");
@@ -286,9 +288,9 @@ test("excluded: filters with the full counts, the sections in their order, every
   assert.equal(entry.wouldCount, null);
   assert.equal(entry.undo.href, "/haghs/settings?section=ignored_integration_entries");
   // An update entity would count as a pending update, not as a zombie.
-  assert.equal(rows["label:entity:update.ignored_firmware"].wouldCount, "would count as pending update");
+  assert.equal(rows["label:entity:update.ignored_firmware"].wouldCount, "counts as a pending update otherwise"); // b5
   assert.equal(rows["core_lag_ignored:entity:update.home_assistant_core_update"].wouldCount,
-    "would count as pending update");
+    "counts as a pending update otherwise");
   assert.equal(view.more, 0);
   assert.equal(view.truncated, null);
 });

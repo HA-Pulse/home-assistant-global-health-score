@@ -62,12 +62,13 @@ export function integrationNames(hass) {
 // the page can redraw only its list: the field keeps its caret and the phone keyboard stays open. A page redraw
 // creates a new field and the shell focuses it again (its focusKey): only that first focus, without a pointer on
 // the field, puts the caret after the text; a click or a later focus leaves the caret where the browser puts it.
-export function searchField({ value = "", label, focusKey, onInput }) {
+// `label` is the placeholder; `ariaLabel` (screen readers, b5) may name more than the short placeholder does.
+export function searchField({ value = "", label, ariaLabel = label, focusKey, onInput }) {
   const input = el("input", "search");
   input.type = "search";
   input.value = value;
   input.placeholder = label;
-  input.setAttribute("aria-label", label);
+  input.setAttribute("aria-label", ariaLabel);
   if (focusKey) input.dataset.focusKey = focusKey;
   let restored = true; // until the first focus or a pointer on the field
   input.addEventListener("pointerdown", () => {

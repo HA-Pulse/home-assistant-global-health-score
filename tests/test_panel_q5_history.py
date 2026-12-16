@@ -187,6 +187,8 @@ async def test_a_restart_drops_a_pending_volatile_move(hass: HomeAssistant, hass
         "points",
         "moves",
         "baseline",
+        "baseline_items",  # b5: the item lists of the last point, no pending either
+        "baseline_measured",  # b5: the measured hardware components of the last point
         "boot",
         "options",
     }  # no pending in the store

@@ -19,9 +19,13 @@ export const VIEW_PANEL_ID = "haghs-zombie-view";
 
 // The line on the button: the grouping and the row sort as the choices name them.
 export function viewSummary(texts, model) {
+  return format(texts, "panel_view_summary", viewParts(texts, model));
+}
+
+function viewParts(texts, model) {
   const group = groupModes(texts).find((option) => option.mode === model.mode)?.label ?? "";
   const sort = sortModes(texts).find((option) => option.sort === model.sort)?.label ?? "";
-  return format(texts, "panel_view_summary", { group, sort });
+  return { group, sort };
 }
 
 // One labelled row of toggle buttons (the old seg controls, now inside the menu).
@@ -45,7 +49,8 @@ function choiceRow(t, { className, label, options, current, focus, choose }) {
 
 // The View line and its menu. `state`: the page's state (mode, groupOrder, sort, viewOpen); `model`: zombieView's
 // result (the valid choices); `scope`: the node a click outside the menu closes it in (the page); `host`: the node
-// that carries the class `view-open` while the menu is open (the card), taken off when a click outside closes it.
+// that carries the class `view-open` while the menu is open (b5: the list's toolbar; the card before), taken off when
+// a click outside closes it.
 export function viewMenu(ctx, state, model, scope = null, host = null) {
   const t = (key, values) => ctx.t(key, values);
   const open = state.viewOpen === true;
@@ -55,7 +60,10 @@ export function viewMenu(ctx, state, model, scope = null, host = null) {
   toggle.dataset.focusKey = "view-menu";
   toggle.setAttribute("aria-expanded", String(open));
   toggle.setAttribute("aria-controls", VIEW_PANEL_ID);
-  toggle.append(el("span", null, viewSummary(ctx.texts, model)), icon("chevron_down"));
+  // b5 (owner design): the pill shows "By device · Name A to Z"; its name for screen readers keeps "View: …".
+  const { group, sort } = viewParts(ctx.texts, model);
+  toggle.setAttribute("aria-label", viewSummary(ctx.texts, model));
+  toggle.append(el("span", null, `${group} · ${sort}`), icon("chevron_down"));
   // Escape, Close, the button itself: the page is drawn again and the focus goes back to the button.
   const close = () => {
     state.viewOpen = false;
@@ -180,7 +188,19 @@ export function rowMenu(ctx, items, focusKey) {
   menu.hidden = true;
   for (const entry of entries) {
     entry.setAttribute("role", "menuitem");
-    entry.addEventListener("click", () => close());
+    // An entry that closes the menu itself when it is done ("Copy entity ID", dom.js) gets the focus back on ⋯.
+    // A copy that ends after the menu was closed and opened again leaves the new opening alone.
+    if (entry.dataset?.selfClose !== undefined) {
+      entry.closeMenu = () => close(true);
+      entry.addEventListener("click", () => {
+        const token = openings;
+        entry.closeMenu = () => {
+          if (token === openings) close(true);
+        };
+      });
+    } else {
+      entry.addEventListener("click", () => close());
+    }
     menu.append(entry);
   }
   wrap.append(button, menu);
@@ -192,6 +212,7 @@ export function rowMenu(ctx, items, focusKey) {
   };
   let roots = [];
   let frame = null;
+  let openings = 0;
   // Each frame: the button moved (a scrollbar drag, keys) or left the page (a redraw): the menu closes.
   function watch(start) {
     const raf = globalThis.requestAnimationFrame;
@@ -216,6 +237,9 @@ export function rowMenu(ctx, items, focusKey) {
     if (focus) button.focus?.();
   }
   function openMenu() {
+    openings += 1;
+    // An entry kept from the last opening ("Copy entity ID" after a failed copy) reads as drawn again.
+    for (const entry of entries) entry.resetCopy?.();
     menu.hidden = false;
     button.setAttribute("aria-expanded", "true");
     const rect = button.getBoundingClientRect?.();

@@ -3,7 +3,142 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.6.0 (betas v2.6.0b1 2026-12-11, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-15)
+## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16)
+
+### Docs: README pictures of the panel from b5
+
+The three panel pictures in the README (overview, zombie list and phone) show the
+panel of this beta: the page heads, the toolbar and the list cards, and "Tips
+without points" under the best next step. The README text is unchanged.
+Files changed: `docs/images/panel-overview-dark.png`, `docs/images/panel-zombies.png`,
+`docs/images/panel-phone.png`, `CHANGELOG.md`.
+
+### Panel: the devices note names the row's action (b5)
+
+- The note on the Devices page said "Each name opens the device in Home Assistant"; since
+  b4 the name is plain text and "Open in Home Assistant" on the row opens the device page.
+  The note now says so, and it shows only while one of the two lists shows a device (not
+  when both are empty or not checked). Text only, the score does not change.
+- Files: `panel/frontend/pages/devices.js`, `panel/frontend/list-pages.js` (comment),
+  `panel/frontend/texts.js`, `strings.json`, `translations/*.json`.
+
+### Panel: calmer lists and no advisor card (b5)
+
+- **No advisor card** with a complete calculation: its notes without points and the
+  sensor's "Recommendations" sit under "Best next step", the database line (size,
+  recorder days, entity filter, Config-Audit bonus) in the database tile under
+  Coverage, and the score sensor's entity ID on the Settings page ("Score sensor").
+  The line "No notes without points right now." is gone; without a complete
+  calculation the advisor card stays as before, without the sensor ID.
+- **Page heads and toolbar** (owner design 2026-12-14): Zombies, Excluded, Updates,
+  Repairs and Devices start with a large title outside any card, all but Devices with
+  one line below it (no monospace "// …" captions on these pages and the overview;
+  History keeps its "// moves with reasons"); list headings stand above their cards in
+  small capitals. On Zombies and Excluded the search, the filter or View pill and
+  Select, on History the range, stand in their own framed area above the list cards:
+  on Zombies and Excluded the search across the full width with a magnifier ("Search
+  name or device"; screen readers hear all it covers: "Search name, device, entity ID
+  or integration"), below it the filter or View pill on the left and Select with a
+  checkbox icon on the right. Rows show the name, one line of details and one main
+  action (an Excluded row that would count otherwise adds its chip on a line of its
+  own); the entity ID moved from the row into the ⋯ menu as "Copy entity ID" on
+  Zombies, on every Updates row and on every Excluded row of one entity (copies in the
+  browser, changes nothing; where the browser refuses, the entry says so and the ID
+  stays shown, until the menu opens again).
+- **Zombies:** no "+0" chip and no "less than one point after rounding" text; a gain
+  chip only from one point on. The line under the title reads "4 of 64 entities · cost
+  12 points" (the gain of fixing all of them, from one point on); below one point it
+  keeps the application points the zombies take ("−20 application points"). Each row starts with
+  an amber dot (the checkbox while selecting); its second line names the device, or
+  without one its integration (grouped by area or as one list). The search also finds
+  a zombie by its device's name and by its integration (domain or name shown). The View pill shows "By integration · Name A to Z".
+  Grouped by device, a row leaves its device to the heading (a group of one zombie has
+  no heading and keeps it on the row).
+- **Excluded:** titled "Excluded" with the total and "Not counted in the score · grouped
+  by reason" ("11 entries · …"); the filters sit in the pill "All reasons", which opens
+  them with their counts (a click anywhere else closes them; closed again for another
+  HAGHS entry or when the last exclusion is undone; screen readers hear the list as
+  "Filter by reason"). Where
+  an exclusion was set is a second-level heading above one card per reason instead of a line on
+  every row. Rows show name and device (an ignored integration entry "integration
+  entry"; a skipped Core version, and a disabled device or integration entry without
+  listed entities, no second line); Undo (an arrow back) and Enable (an eye) are icon
+  buttons (44 px, named with the entity ID for screen readers, for example "Undo:
+  sensor.x", as is a link in their place); the ⋯ menu holds "Copy entity ID", also on a
+  row without an action, and the entity ID is the row's tooltip. "Would count as zombie" reads "counts as a zombie
+  otherwise" (or "counts as a pending update otherwise"), an amber outlined chip on a
+  line of its own, only on rows that would count.
+- **Overview:** "Tips without points" under the best next step after a divider;
+  Coverage under the heading "What HAGHS measures" above its card, each tile a status
+  dot, its name and one line, the database tile first and across the row with the
+  database facts in short ("412.3 MB · 10 days · filter on · audit 5/10", one line, the
+  size's source ("size sensor", "found automatically") and the whole sentence as tooltip;
+  "size not measured" and "recorder not found" stay; the size
+  written as in the panel's language, "412,3 MB" in German); the tile opens the scoring
+  docs in a new tab (screen readers hear "opens in a new tab").
+- **Light and dark:** the list cards are the card colour with a divider border; the
+  toolbar is a light green tint with white fields in a light theme and a slightly
+  lighter neutral surface in a dark one; Coverage's tiles are light grey on the white
+  card (HA's secondary text 4.57:1 on them) and darker than the card in dark. Green
+  text is #046c4e and amber text and the warning icons #9a4507 in a light theme (at least 4.5:1). The ⋯
+  buttons are 44 px targets.
+
+Files: `panel/frontend/pages/{overview,settings,zombies,excluded,updates,repairs,devices,history}.js`,
+`panel/frontend/{haghs-panel,displays,displays-styles,styles,dom,list-pages,list-filter,overview-lists,row-actions,row-actions-bulk,row-actions-irreversible,view-menu,texts}.js`,
+`strings.json`, `translations/*.json`, `docs/panel.md`. No change to the score, the
+sensor, its attributes, the snapshot or any WebSocket command.
+
+### Panel: readable history lines
+
+The History page says what happened instead of how it was computed: "Tuya failed",
+"Tuya back", "Update available: Home Assistant Core Update 2026.12.3", "2 new
+zombies: Kitchen light, Porch" (at most three names, then "+N more"), one line per
+entry with the score change at its end. The points per source, the caps and floor of
+the formula and the notes moved behind **Details** on each line (a button, opened by
+click, tap or Enter). A drop and the return of the same failed integrations or open repairs within 15
+minutes are one entry ("Tuya briefly failed (12 min)"; zombies, stale entities and
+updates count only after their grace, so theirs stay two lines); a fluctuation names what fluctuates in
+one format ("Tuya fluctuating, 6× in 21 min", without names "CPU fluctuating, 6× in
+21 min"; the times moved under Details). Every other line says which way its source
+went: "CPU load high", "CPU load normal again", "Backup overdue", "Backup up to date
+again", "Database above its size limit", "Core update overdue (3+ months)", "1 more
+integration failed" (older moves, by their counts); the caps and floor of the
+formula never get a line of their own (only they: "Score changed"); CPU, RAM, I/O or
+Disk points that moved because the set of measured components changed read "Measured
+hardware components changed" (with "CPU load higher" when that load moved too); a
+fluctuation over 90 minutes counts hours ("7 h"), over 48 hours days; an open
+Details entry stays open when a move joins it. A swap of names with the same count
+("New zombie: Hall light · No longer a zombie: Kitchen light") comes along with the
+next move, stored in a `swaps` field of the move (not among its reasons, so an older
+version reading the file ignores it). From this version on the history stores the
+names with each move of zombies, failed integrations, counted updates, repairs and
+watched stale entities (store `haghs.history.<entry_id>` minor version 2: `added`,
+`removed`, `added_count`, `removed_count` on a reason, with `added_keys` and
+`removed_keys`, the item keys of the names (entity ID, config entry ID, repair ID), so
+a short outage or a fluctuation pairs two entries with the same title as two items, the lists of the last point
+as `baseline_items`, failed integrations by entry from the list the coordinator now keeps with its count
+(`cycle_failed_entries`, no attribute); repairs stored as `domain/issue_id`, shown as "domain: issue_id" by the panel; `components_changed` (with `load`) or
+`components_unknown` (the components known on one side only: the first move after the update, or a result without
+measured components next to a point with them, or the other way round) on a CPU, RAM,
+I/O or Disk reason, the measured components of the last point as `baseline_measured`);
+moves recorded before keep the general text, and the first
+move after the update has no names yet. The export leaves the names and the mark out. Files:
+`coordinator.py` (keeps the counted failed entries), `panel/history.py`,
+`panel/frontend/history-model.js`,
+`panel/frontend/pages/history.js`, `panel/frontend/displays-styles.js`,
+`panel/frontend/texts.js`, `strings.json`, `translations/*.json`, `docs/panel.md`.
+No change to the score, the sensor, its attributes or the recommendations.
+
+### Panel: best next step right under the score on a phone
+
+On a phone the overview shows "Best next step" right under the gauge and "reachable",
+before the Hardware and Application tiles and the formula, which follow as a card of
+their own; on a desktop the score card stays one card beside it. The zombie row's
+"biggest group" line names the integration and its count only; the gain stays in the
+row's chip (it showed twice). Files: `panel/frontend/pages/overview.js`,
+`panel/frontend/displays.js`, `panel/frontend/displays-styles.js`,
+`panel/frontend/texts.js`, `strings.json`, `translations/*.json`, `docs/panel.md`.
+No change to the score, the sensor or its attributes.
 
 ### Zombies: a context button of a working device is no zombie (#316)
 
@@ -103,7 +238,8 @@ Assistant itself, the entries inside the list do. The folded rows of "Best next
 step" keep their own links. The updates list without counted updates says
 "No counted updates pending.". On a desktop the score card and "Best next step"
 sit side by side, coverage and the advisor card full width below; on a phone
-the cards stay stacked in the same order.
+the cards are stacked (since the entry "Panel: best next step right under the
+score on a phone" above, "Best next step" comes before the pillar tiles).
 Files changed: `custom_components/haghs/panel/frontend/pages/overview.js`,
 `custom_components/haghs/panel/frontend/displays.js`,
 `custom_components/haghs/panel/frontend/displays-styles.js`,
@@ -842,6 +978,14 @@ Files changed: `custom_components/haghs/strings.json`,
 `custom_components/haghs/panel/frontend/texts.js`, `docs/panel.md`,
 `CONTRIBUTING.md`, `docs/images/panel-overview-dark.png`,
 `docs/images/panel-zombies.png`, `docs/images/panel-phone.png`, `CHANGELOG.md`.
+
+### Release v2.6.0b5
+
+Beta tag `v2.6.0b5`, the manifest stays at 2.6.0; the release summary with
+upgrade notes in `docs/changelog.md`; the heading of this section names all
+five betas. The date of v2.6.0b1 is corrected to 2026-12-10, the day it was
+published, in the heading and in `docs/changelog.md`.
+Files changed: `docs/changelog.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b4
 
