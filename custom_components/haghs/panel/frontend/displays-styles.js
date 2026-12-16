@@ -245,8 +245,10 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
    or on the line when Details would only repeat it). Theme colours where HA has one (light and dark); the
    Details and "How was it calculated?" buttons use the panel's accent text colour, because HA's --primary-color
    (#03a9f4) is 2.6:1 on a light card: #047857 is 5.5:1 on #fff (5.0:1 on the highlighted row), #34d399 8.9:1 on
-   #1c1c1c (7.4:1 highlighted). */
-.mv .head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+   #1c1c1c (7.4:1 highlighted). A button that would squeeze the text (a long line on a phone) moves below it
+   (flex-wrap): the text keeps the full width; the 9 px row gap equals the button's negative top margin, so a
+   button below never covers the text. */
+.mv .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 9px 8px; min-width: 0; }
 .mv .line { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere;
             color: var(--primary-text-color); }
 .mv .more-btn { flex: none; background: none; border: 0; padding: 6px 8px; margin: -6px -4px; font: inherit; font-size: 11.5px;

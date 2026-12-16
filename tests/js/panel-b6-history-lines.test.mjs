@@ -254,6 +254,12 @@ test("a plain move has no Details: \"How was it calculated?\" sits on its line, 
   const lineMargin = Number(styles.match(/\.mv \.head > \.calc-btn \{ flex: none; margin: -(\d+)px -8px; \}/)[1]);
   assert.equal(rowPadding, 9);
   assert.ok(lineMargin <= rowPadding, `margin ${lineMargin}px reaches past the row's ${rowPadding}px padding`);
+  // A button never squeezes the text: on a narrow screen it moves below the line, which keeps its full width.
+  assert.match(styles, /\.mv \.head \{[^}]*flex-wrap: wrap;/);
+  const rowGap = Number(styles.match(/\.mv \.head \{[^}]*gap: (\d+)px 8px;/)[1]);
+  assert.equal(rowGap, lineMargin, "a button below the text never covers it");
+  assert.match(styles, /\.mv \.line \{ flex: 1 1 auto; min-width: 0;/);
+  assert.match(styles, /\.mv \.head > \.calc-btn \{ flex: none;/);
   assert.match(styles, /\.mv \.calc-btn:focus-visible \{ outline: 2px solid/);
   assert.match(styles, /\.mv \.calc\[hidden\] \{ display: none; \}/);
   assert.match(styles, /\.mv \.txt > \.calc \{[^}]*color: var\(--secondary-text-color\)/);

@@ -382,7 +382,7 @@ async function renderPage(payload, state, extra = {}) {
   }
 }
 
-test("each entry is one line with its change; the details are folded behind a button and stay open on a redraw", async () => {
+test("an entry whose details say more has a Details button that stays open on a redraw", async () => {
   // b6: a settings change, whose details say what its line does not (a plain move's details would repeat its line).
   const drop = move(at("09:00"), 90, 80, [reason("zombies", 0, -10, added(["Kitchen light"])), reason("cap_99", -1, 0)],
     "setting");
