@@ -569,6 +569,7 @@
     "panel_list_more": "{count} weitere, siehe Home Assistant",
     "panel_failed_setup_error": "Einrichtung fehlgeschlagen",
     "panel_failed_setup_retry": "Einrichtung wird erneut versucht",
+    "panel_failed_setup_in_progress": "Wird gerade neu eingerichtet",
     "panel_failed_failed_unload": "Entladen fehlgeschlagen",
     "panel_failed_recovered": "Seit der letzten Prüfung wieder geladen",
     "panel_note_conditional_ignore": "Bedingte Ignorier-Labels sind aktiv: Einige Entitäten zählen gerade nicht",

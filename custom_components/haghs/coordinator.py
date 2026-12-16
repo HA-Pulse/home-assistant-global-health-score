@@ -807,6 +807,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._ignored_integration_entries: set[str] = set(
             opts.get(CONF_IGNORED_INTEGRATION_ENTRIES) or []
         )
+        # Entries counted as unhealthy in the last published result (_commit_cycle_facts): one of them keeps
+        # counting while Home Assistant retries it (SETUP_IN_PROGRESS), so a cycle during a retry attempt does not
+        # drop it.
+        self._counted_integration_entries: set[str] = set()
         self._ignore_pattern_list: list[IgnorePattern] = _compile_pattern_list(
             opts.get(CONF_IGNORE_PATTERNS)
         )
@@ -1236,6 +1240,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.cycle_zombies, self.cycle_zombie_denominator, self.cycle_updates = {}, 0, {}
             self.cycle_failed_entries = {}
             self.cycle_zombies_deferred = False
+        # What the next cycle carries over during a retry attempt: the entries this result counts (none when the
+        # application pillar fell back, as the result counts none then).
+        self._counted_integration_entries = set(self.cycle_failed_entries)
 
     def _pillar_failed(self, name: str) -> bool:
         """Whether *name* fell back to its neutral result in the current update attempt."""
@@ -2260,7 +2267,14 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return True
 
     def _unhealthy_entries(self) -> Iterator[ConfigEntry]:
-        """Yield the config entries in an unhealthy state that are not ignored."""
+        """Yield the config entries in an unhealthy state that are not ignored.
+
+        Home Assistant sets an entry to SETUP_IN_PROGRESS for every retry attempt and back to
+        SETUP_RETRY (or SETUP_ERROR) when it fails again. An entry counted in the last published result that
+        is in SETUP_IN_PROGRESS now is such an attempt and keeps counting, so a cycle that runs during the
+        attempt does not lower the count for one interval. An entry not counted before (first setup,
+        start of Home Assistant, reload of a healthy entry) does not count while it sets up.
+        """
         unhealthy_states = {
             ConfigEntryState.SETUP_ERROR,
             ConfigEntryState.SETUP_RETRY,
@@ -2269,7 +2283,13 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return (
             entry
             for entry in self.hass.config_entries.async_entries()
-            if entry.state in unhealthy_states
+            if (
+                entry.state in unhealthy_states
+                or (
+                    entry.state is ConfigEntryState.SETUP_IN_PROGRESS
+                    and entry.entry_id in self._counted_integration_entries
+                )
+            )
             and entry.entry_id not in self._ignored_integration_entries
         )
 
@@ -2293,7 +2313,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Count unhealthy integrations via native ConfigEntry states.
 
         Checks for integrations stuck in SETUP_ERROR, SETUP_RETRY, or
-        FAILED_UNLOAD, excluding individually selected entry IDs.
+        FAILED_UNLOAD (a retry attempt in progress keeps counting, see
+        _unhealthy_entries), excluding individually selected entry IDs.
         Penalty: 5 pts per unhealthy integration, capped at 15.
         """
         if unhealthy_count is None:

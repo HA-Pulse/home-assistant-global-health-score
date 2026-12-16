@@ -9,6 +9,12 @@ import { format } from "./view-model.js";
 
 // The config entry states HAGHS counts as failed (coordinator `_unhealthy_entries`).
 export const FAILED_STATES = Object.freeze(["setup_error", "setup_retry", "failed_unload"]);
+// Home Assistant's state during each setup attempt, retries and reloads included. The coordinator keeps an entry it
+// counted before counting during such an attempt, so a listed entry can be in this state; it reads "Setting up
+// again". A namesake in a failed state is matched first: an entry in this state may be one the coordinator did not
+// count (a first setup or the reload of a working entry).
+export const SETUP_ATTEMPT = "setup_in_progress";
+const SHOWN_STATES = Object.freeze([...FAILED_STATES, SETUP_ATTEMPT]);
 const ENTITY_PATH = "/config/entities";
 const DEVICE_PATH = "/config/devices/device/";
 
@@ -74,12 +80,13 @@ export function failedEntries(attributes, configEntries, titles, texts, ignored 
   const items = strings(attributes?.integration_unhealthy_entries).map((label) => {
     const { domain, title } = splitEntryLabel(label);
     const same = pool.filter((entry) => entry.domain === domain && (entry.title || "") === title && !used.has(entry.entry_id));
-    const entry = same.find((item) => FAILED_STATES.includes(item.state)) ?? same[0] ?? null;
+    const entry = same.find((item) => FAILED_STATES.includes(item.state))
+      ?? same.find((item) => item.state === SETUP_ATTEMPT) ?? same[0] ?? null;
     if (entry) used.add(entry.entry_id);
     const integration = integrationName(titles, domain);
     const parts = [];
     if (title && title !== integration) parts.push(integration);
-    if (entry && FAILED_STATES.includes(entry.state)) parts.push(format(texts, `panel_failed_${entry.state}`));
+    if (entry && SHOWN_STATES.includes(entry.state)) parts.push(format(texts, `panel_failed_${entry.state}`));
     else if (entry && entry.state === "loaded") parts.push(format(texts, "panel_failed_recovered"));
     const reason = typeof entry?.reason === "string" ? entry.reason.trim() : "";
     if (reason && FAILED_STATES.includes(entry.state)) parts.push(reason);

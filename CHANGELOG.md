@@ -5,6 +5,26 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16)
 
+### Fix: integrations that Home Assistant retries no longer drop out for one update (b6)
+
+- Home Assistant sets a config entry to "setup in progress" for every retry attempt and back
+  to "setup retry" when the attempt fails. An update of HAGHS during the attempt did not count
+  the entry, so `integration_unhealthy_count` dropped for one update interval and the score
+  jumped up and back (for example three retrying entries: 95, then 99 for one minute, then 95).
+- Now an entry counted in the previous update keeps counting while it is in "setup in
+  progress". An entry that was not counted before (first setup, start of Home Assistant,
+  reload of a working entry) still does not count while it sets up; an entry that recovers
+  stops counting at the next update. Excluded entries stay excluded. "Previous update" is the
+  published result: after a fallback of the application pillar nothing carries over.
+- Panel: such an entry shows as "Setting up again" in the list of failed integrations (before, the
+  row showed no state while the attempt ran); of two entries with the same name the failed one is
+  matched first. New text `panel_failed_setup_in_progress` (German translated; Japanese and
+  Portuguese show English, like the other states).
+- Files: `coordinator.py`, `panel/frontend/overview-lists.js`, `panel/frontend/texts.js`,
+  `strings.json`, `translations/*.json`, `script/docs_attributes.py`
+  (source of `docs/attributes.md`), `docs/attributes.md`, `docs/scoring.md`, `docs/panel.md`,
+  `tests/test_integration_retry_window.py`, `tests/js/panel-b6-retry-attempt.test.mjs`.
+
 ### Docs: README pictures of the panel from b5
 
 The three panel pictures in the README (overview, zombie list and phone) show the
