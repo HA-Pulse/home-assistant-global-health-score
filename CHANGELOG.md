@@ -68,14 +68,34 @@ Every change per release, newest first. A short summary per release with upgrade
   tests `tests/js/panel-q8-bulk.test.mjs`, `panel-spacing.test.mjs`,
   `panel-z14-design.test.mjs`, `tests/js/panel-b6-select-*.test.mjs`.
 
-### Panel: tabs for updates, repairs and devices; updates in their grace period are shown (b6)
+### Panel: eight fixed tabs; updates in their grace period are shown and can be installed (b6)
 
-- Updates, Repairs and Devices get a tab with their count while there is something on them,
-  after Zombies (Overview, Zombies, Updates, Repairs, Devices, Excluded, History, Settings);
-  at 0 the tab is gone and the address keeps working. Updates counts the counted updates and
-  those in their 7-day grace period, Devices the dead devices plus the devices without
-  entities (a check that did not run adds nothing). On a phone the bottom bar keeps its five
-  items; the three tabs sit in a compact row of the same tabs under the top bar.
+- All eight pages are tabs, always there and in the same order on every device: Overview,
+  Zombies, Updates, Repairs, Devices, Excluded, History, Settings (before: Overview,
+  Zombies, Excluded, History, Settings; the lists of updates, repairs and devices only
+  opened from the overview). A tab shows its number only above 0 (Excluded no longer shows
+  "0"): Zombies, Updates (counted updates plus those in their 7-day grace period), Repairs,
+  Devices (dead devices plus devices without entities; a check that did not run adds
+  nothing) and Excluded.
+- On a desktop the tabs are one row under the top bar. On a phone they are the bottom bar,
+  with icon above a short name and the number on the icon; it holds all eight and scrolls
+  sideways under the thumb. Each tab keeps a fixed width (about four and a half fit, at
+  least 64 px, at least 44 px high), so the tab at the edge is cut off and shows that there
+  is more; the current tab is brought into view when a page opens, and an update of the page
+  leaves the bar where it was scrolled. The bar stays clear of the gesture bar (safe area).
+- Tab names are short and the page titles read the same: "Devices" (was "Dead and empty
+  devices"); in German "Zombies" (tab was "Zombieliste", title "Zombie-Entitäten"),
+  "Updates" (was "Aktualisierungen") and "Geräte" (was "Tote und leere Geräte").
+- An empty list says what was checked and that nothing was found: "No pending updates
+  found." (was "No counted updates pending."), "No open repairs found.", "No dead devices
+  found.", "No devices without entities found.", "No zombies found." (was "No zombies:
+  every counted entity reports."), "No excluded entities found." (was "Nothing is
+  excluded."); German "Keine wartenden Updates gefunden." and so on. "Not checked" keeps
+  its own text.
+- The updates list offers **Install…** on every row Home Assistant can install, counted or
+  waiting, also when it is the only one (before: only with more than one counted update);
+  "Open in Home Assistant" moves into the row's ⋯ menu there. The overview's own Install is
+  unchanged.
 - Updates in their 7-day grace period (#26) no longer stay hidden: the overview has a note
   without points ("1 update is waiting, counts from Dec 23", or "N updates are waiting, the
   first counts from …") that opens the updates list, and the updates list shows them after
@@ -84,16 +104,21 @@ Every change per release, newest first. A short summary per release with upgrade
   updates row, its count, the score and the sensor attributes do not change.
 - The snapshot gives every pending update `counts_from`: when an update in its grace period
   starts to count (ISO 8601, UTC), `null` on a counted one. The export is unchanged.
-- New texts `panel_tab_updates`, `panel_tab_repairs`, `panel_tab_devices`, `panel_tabs_need`,
+- New texts `panel_tab_updates`, `panel_tab_repairs`, `panel_tab_devices`,
   `panel_note_updates_waiting_one`, `panel_note_updates_waiting_other`,
-  `panel_note_updates_waiting_row`, `panel_cap_updates_waiting`. Japanese and Portuguese
-  show English, like the other panel texts.
+  `panel_note_updates_waiting_row`, `panel_cap_updates_waiting`; changed
+  `panel_tab_zombies` (German), `panel_zombies_title` (German), `panel_updates_title`
+  (German), `panel_devices_title`, `panel_zombies_empty`, `panel_updates_empty`,
+  `panel_repairs_empty`, `panel_devices_dead_none`, `panel_devices_empty_none`,
+  `panel_excluded_empty`. Japanese and Portuguese show English, like the other panel texts.
 - Files: `coordinator.py` (read-only `update_counts_from`), `panel/snapshot.py`,
   `panel/frontend/router.js`, `haghs-panel.js`, `styles.js`, `list-pages.js`,
   `overview-lists.js`, `pages/overview.js`, `pages/updates.js` (`pages/repairs.js`,
   `pages/devices.js`: comments only), `texts.js`, `strings.json`,
   `translations/*.json`, `docs/panel.md`; tests `tests/test_panel_snapshot_counts_from.py`,
-  `tests/js/panel-b6-need-*.test.mjs`, the snapshot schema and fixtures.
+  `tests/js/panel-b6-tabs.test.mjs`, `panel-b6-waiting-updates.test.mjs`,
+  `shell-router.test.mjs`, `shell-pages.test.mjs`, `panel-q4c-pages.test.mjs`,
+  `panel-b4-overview.test.mjs`, the snapshot schema and fixtures.
 
 ### Fix: integrations that Home Assistant retries no longer drop out for one update (b6)
 

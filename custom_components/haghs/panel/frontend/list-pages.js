@@ -106,10 +106,11 @@ export function waitingUpdates(snapshot) {
 }
 
 // The updates page: the counted pending updates with their versions, then (b6) the waiting ones with the time they
-// start to count (`countsFrom`, null on a counted row); `total` counts both, like the tab. `install`: Install shows
-// per row only with more than one counted update (with one, the overview's own Install stays the way), then on the
-// waiting rows too. `busy`: the update whose install runs (the panel's install dialog is open for it, `open`, or
-// Home Assistant reports one running), so every Install waits; null when none runs.
+// start to count (`countsFrom`, null on a counted row); `total` counts both, like the tab. b6 (owner decision
+// B-20261216-104400, question 2): Install… is offered on every row Home Assistant can install, counted or waiting, also
+// with a single row (the page decides per row with P7's offersInstall; the overview's own Install is unchanged).
+// `busy`: the update whose install runs (the panel's install dialog is open for it, `open`, or Home Assistant reports
+// one running), so every Install waits; null when none runs.
 export function updatesModel(snapshot, states, open = null) {
   const counted = list(snapshot?.updates).filter((item) => item.counted === true);
   const row = (item) => ({
@@ -125,7 +126,6 @@ export function updatesModel(snapshot, states, open = null) {
     total: rows.length,
     waiting: rows.length - counted.length,
     rows,
-    install: counted.length > 1,
     busy: open ?? runningInstall(snapshot, states),
     empty: emptyState(snapshot, "updates", rows),
   };
@@ -151,12 +151,12 @@ export function devicesModel(snapshot) {
   return { dead: deviceSection(snapshot, "dead", "dead_devices"), empty: deviceSection(snapshot, "empty", "empty_devices") };
 }
 
-// --- Need tabs (b6) -----------------------------------------------------------------------------------------------
+// --- Tab counts (b6) ----------------------------------------------------------------------------------------------
 
-// The counts on the tabs of the three list pages (router.js, needTabs): updates = counted + waiting, repairs = the
+// The counts on the tabs of the three list pages (router.js, tabCounts): updates = counted + waiting, repairs = the
 // repairs the last calculation counted, devices = dead + empty devices. A check that did not run in the last
 // calculation adds 0 (its page says "not checked"); null for all three until the snapshot is read.
-export function needCounts(snapshot) {
+export function listCounts(snapshot) {
   if (!snapshot || typeof snapshot !== "object") return { updates: null, repairs: null, devices: null };
   const updates = checked(snapshot, "updates") ? updatesModel(snapshot).total : 0;
   const repairs = checked(snapshot, "repairs") ? count(snapshot.repairs?.total, list(snapshot.repairs?.items).length) : 0;

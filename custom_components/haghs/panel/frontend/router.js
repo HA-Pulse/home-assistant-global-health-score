@@ -1,24 +1,28 @@
 // HAGHS panel router: which page a URL shows, the tabs, their counts and the links between pages. Pure functions,
 // so `node --test` covers them. Every page lives in pages/<id>.js and exports `available` and `render(ctx)`; a page
 // whose package is not shipped yet exports `available = false` and stays hidden (no tab, its URL shows the overview).
-import { needCounts } from "./list-pages.js";
+import { listCounts } from "./list-pages.js";
 
-// In tab order. `tab: false` pages are reached from the toolbar (Export) or from the overview's rows (Q4c: the lists
-// of repairs, updates and dead or empty devices, also at their own URL; b6: these three get a tab while there is
-// something on them, NEED_TABS). `snapshot: true` pages are drawn from the
-// snapshot and wait for it; the others read their own commands (history, options, export).
+// In tab order. b6 (owner decision B-20261216-104400): all eight pages are tabs, always there, in the same order on
+// every device (a row under the toolbar on a wide screen, the bottom bar on a phone, which scrolls sideways); each tab
+// is named like its page's title. `tab: false`: Export, reached from the toolbar. `count`: the key of its number in
+// tabCounts (a number shows only above 0, tabBadge). `snapshot: true` pages are drawn from the snapshot and wait for
+// it; the others read their own commands (history, options, export).
 export const PAGES = Object.freeze([
   { id: "overview", path: "", tab: true, icon: "home", label: "panel_tab_overview" },
   { id: "zombies", path: "zombies", tab: true, icon: "zombie", label: "panel_tab_zombies", count: "zombies",
+    snapshot: true },
+  { id: "updates", path: "updates", tab: true, icon: "refresh", label: "panel_tab_updates", count: "updates",
+    snapshot: true },
+  { id: "repairs", path: "repairs", tab: true, icon: "wrench", label: "panel_tab_repairs", count: "repairs",
+    snapshot: true },
+  { id: "devices", path: "devices", tab: true, icon: "alert", label: "panel_tab_devices", count: "devices",
     snapshot: true },
   { id: "excluded", path: "excluded", tab: true, icon: "eye_off", label: "panel_tab_excluded",
     count: "excluded", snapshot: true },
   { id: "history", path: "history", tab: true, icon: "history", label: "panel_tab_history" },
   { id: "settings", path: "settings", tab: true, icon: "cog", label: "panel_tab_settings" },
   { id: "export", path: "export", tab: false, icon: "download", label: "panel_tab_export" },
-  { id: "repairs", path: "repairs", tab: false, icon: "wrench", label: "panel_repairs_title", snapshot: true },
-  { id: "updates", path: "updates", tab: false, icon: "refresh", label: "panel_updates_title", snapshot: true },
-  { id: "devices", path: "devices", tab: false, icon: "alert", label: "panel_devices_title", snapshot: true },
 ]);
 
 // The query parameters every link between the pages keeps (SPEC item 10): the panel writes `?entry=<id>`;
@@ -140,19 +144,22 @@ export function withoutBackState(state) {
   return Object.keys(rest).length ? rest : null;
 }
 
-// The numbers on the tabs, from the snapshot (null until it is read).
+// The numbers on the tabs, from the snapshot (null until it is read): the zombies' total, every exclusion kind, and
+// (b6) the three list pages' counts (list-pages.js, listCounts: pending updates counted or waiting, counted repairs,
+// dead plus empty devices; a check that did not run adds 0).
 export function tabCounts(snapshot) {
-  if (!snapshot || typeof snapshot !== "object") return { zombies: null, excluded: null };
+  if (!snapshot || typeof snapshot !== "object") {
+    return { zombies: null, updates: null, repairs: null, devices: null, excluded: null };
+  }
   const zombies = typeof snapshot.zombies?.total === "number" ? snapshot.zombies.total : null;
   const counts = snapshot.exclusions?.counts;
   const excluded = counts && typeof counts === "object"
     ? Object.values(counts).reduce((sum, n) => sum + (typeof n === "number" ? n : 0), 0)
     : null;
-  return { zombies, excluded };
+  return { zombies, ...listCounts(snapshot), excluded };
 }
 
 // The tabs to draw: available tab pages with their label key, icon, count and whether they are the current page.
-// These are the fixed tabs (the phone's bottom bar); the tab row of a wide screen adds the need tabs (tabBar).
 export function tabs(available, current, snapshot) {
   const counts = tabCounts(snapshot);
   return PAGES.filter((page) => page.tab && available.includes(page.id)).map((page) => ({
@@ -164,32 +171,8 @@ export function tabs(available, current, snapshot) {
   }));
 }
 
-// b6 (owner order): the list pages that get a tab while there is something on them, in this order, with their
-// short tab label. They stay `tab: false` pages: at 0 the tab is gone and the URL keeps working without it.
-export const NEED_TABS = Object.freeze([
-  { id: "updates", label: "panel_tab_updates" },
-  { id: "repairs", label: "panel_tab_repairs" },
-  { id: "devices", label: "panel_tab_devices" },
-]);
-
-// The need tabs to draw: each available one whose count (list-pages.js, needCounts) is above 0; none before the
-// snapshot is read.
-export function needTabs(available, current, snapshot) {
-  const counts = needCounts(snapshot);
-  return NEED_TABS.filter((tab) => available.includes(tab.id) && counts[tab.id] > 0).map((tab) => ({
-    id: tab.id,
-    label: tab.label,
-    icon: PAGES.find((page) => page.id === tab.id).icon,
-    count: counts[tab.id],
-    on: tab.id === current,
-  }));
-}
-
-// The tab row of a wide screen: Overview, Zombies, then the need tabs (Updates, Repairs, Devices, each only while
-// it has something), then Excluded, History, Settings.
-export function tabBar(available, current, snapshot) {
-  const fixed = tabs(available, current, snapshot);
-  const zombies = fixed.findIndex((tab) => tab.id === "zombies");
-  const at = zombies < 0 ? Math.min(1, fixed.length) : zombies + 1;
-  return [...fixed.slice(0, at), ...needTabs(available, current, snapshot), ...fixed.slice(at)];
+// b6 (owner: "Zahl nur über 0"): the number a tab shows, as text, only above 0; null shows none (0, not read yet, or a
+// tab without a count). The spoken name carries the same number (haghs-panel.js, _tabLink).
+export function tabBadge(tab) {
+  return typeof tab?.count === "number" && tab.count > 0 ? String(tab.count) : null;
 }

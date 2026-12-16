@@ -1,6 +1,6 @@
 // Devices page (/haghs/devices, Q4c; reached from the overview's notes on dead devices and devices without
-// entities, b6: and its tab while there are some, router.js NEED_TABS): both lists of the last calculation as two cards, each device with its area and "Open in Home Assistant"
-// (its page there; b4). Information only (no points), read-only.
+// entities, and, b6, its tab): both lists of the last calculation as two cards, each device with its area and "Open
+// in Home Assistant" (its page there; b4). Information only (no points), read-only.
 import { el } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import {

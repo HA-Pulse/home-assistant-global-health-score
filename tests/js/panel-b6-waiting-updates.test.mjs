@@ -1,7 +1,8 @@
 // node --test: b6 updates in the 7-day grace period (#26) become visible. The snapshot sends `counts_from` on every
 // update it does not count yet; the overview says how many wait and from when the first counts (a note without
 // points that opens the updates page), and the updates page lists them after the counted ones with "counts from
-// {date}". The counted update row of the overview and its count stay as they are.
+// {date}". The counted update row of the overview and its count stay as they are. Since the owner decision
+// B-20261216-104400 (question 2) every installable row of the updates page has Install…, counted or waiting.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -32,9 +33,9 @@ test("updates model: the counted rows first, then the waiting ones (first to cou
   ]);
   assert.equal(model.total, 3);
   assert.equal(model.empty, null);
-  // Install per row keeps its rule: more than one counted update.
-  assert.equal(model.install, false);
-  assert.equal(updatesModel(q4cSnapshot({ updates: [update("update.a"), update("update.b"), waiting("update.c")] }), {}).install, true);
+  assert.equal(model.waiting, 2);
+  // b6 (owner decision B-20261216-104400, question 2): no page-wide Install rule any more; the page asks per row.
+  assert.equal("install" in model, false);
   assert.deepEqual(waitingUpdates(snapshot).map((item) => item.entity_id), ["update.c", "update.a"]);
 });
 
@@ -80,19 +81,42 @@ test("updates page: only waiting rows is a list, not the empty text; the head ke
   });
 });
 
-test("updates page: waiting rows have the counted rows' actions (Open in Home Assistant, ⋯ with Copy entity ID)", async () => {
+// Where a row's "Open in Home Assistant" sits: "menu" in its ⋯ menu, "row" as its main action.
+function openPlace(page, key) {
+  const row = rowsOf(page).find((node) => node.dataset.key === key);
+  const inMenu = byClass(row, "row-menu").some((menu) => byTag(menu, "a").some((link) => link.dataset.focusKey === `open-${key}`));
+  if (inMenu) return "menu";
+  return byTag(row, "a").some((link) => link.dataset.focusKey === `open-${key}`) ? "row" : null;
+}
+const installKeys = (page) => byTag(page, "button").filter((button) => button.dataset.focusKey?.startsWith("install-"))
+  .map((button) => button.dataset.focusKey);
+
+// b6 (owner decision B-20261216-104400, question 2): every installable row, counted or waiting, gets Install… as its
+// main action with "Open in Home Assistant" in its ⋯ menu, also with one counted update or a single row.
+test("updates page: Install… on every installable row, counted or waiting, also a single one; Open in HA in ⋯", async () => {
   await loadP7();
   await withDom(async () => {
-    // One counted update: Install stays on the overview; every row opens Home Assistant.
+    // One counted and one waiting update (before b6: no Install… at all, the overview's single Install instead).
     let page = renderUpdates(listCtx(q4cSnapshot({ updates: [update("update.b"), waiting("update.a")] })));
-    assert.equal(byFocus(page, "install-update.a"), null);
-    assert.ok(byFocus(page, "open-update.a"));
-    assert.ok(byFocus(page, "more-update.a"));
-    assert.ok(byFocus(page, "copy-update.a"));
-    // More than one counted update: Install… on every row Home Assistant can install, the waiting one too.
+    assert.deepEqual(installKeys(page), ["install-update.b", "install-update.a"]);
+    for (const key of ["update.b", "update.a"]) {
+      assert.equal(openPlace(page, key), "menu", key);
+      assert.ok(byFocus(page, `more-${key}`), key);
+      assert.ok(byFocus(page, `copy-${key}`), key);
+    }
+    // A single waiting update, and a single counted one.
+    page = renderUpdates(listCtx(q4cSnapshot({ updates: [waiting("update.a")] })));
+    assert.deepEqual(installKeys(page), ["install-update.a"]);
+    assert.equal(openPlace(page, "update.a"), "menu");
+    page = renderUpdates(listCtx(q4cSnapshot({ updates: [update("update.b")] })));
+    assert.deepEqual(installKeys(page), ["install-update.b"]);
+    // A waiting row Home Assistant cannot install keeps Open in Home Assistant as its main action.
+    page = renderUpdates(listCtx(q4cSnapshot({ updates: [update("update.b"), waiting("update.a", DEC_23, { installable: false })] })));
+    assert.deepEqual(installKeys(page), ["install-update.b"]);
+    assert.equal(openPlace(page, "update.a"), "row");
+    // More than one counted update: as before, every installable row, the waiting one too.
     page = renderUpdates(listCtx(q4cSnapshot({ updates: [update("update.b"), update("update.c"), waiting("update.a")] })));
-    assert.deepEqual(byTag(page, "button").filter((button) => button.dataset.focusKey?.startsWith("install-"))
-      .map((button) => button.dataset.focusKey), ["install-update.b", "install-update.c", "install-update.a"]);
+    assert.deepEqual(installKeys(page), ["install-update.b", "install-update.c", "install-update.a"]);
   });
   await loadP7(null);
 });

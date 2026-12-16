@@ -1,8 +1,8 @@
-// Updates page (/haghs/updates, Q4c; reached from the overview's updates row, b6: and its tab while updates are
-// pending, router.js NEED_TABS): the pending updates the last
-// calculation counted, with their versions and entity IDs. With more than one, each row has P7's "Install…": the same
-// dialog as the
-// overview's single Install (row-actions-irreversible.js, openUpdateDialog: its preview from the server, the backup
+// Updates page (/haghs/updates, Q4c; reached from the overview's updates row and, b6, its tab): the pending updates
+// the last calculation counted, with their versions and entity IDs. Each row Home Assistant can install has P7's
+// "Install…" (b6, owner decision B-20261216-104400: also with a single row, counted or waiting; before b6 only with
+// more than one counted update): the same dialog as the overview's single Install, which stays as it is
+// (row-actions-irreversible.js, openUpdateDialog: its preview from the server, the backup
 // choice, the progress) and the same `haghs/action/install_update` command. b4: the row's one main action is
 // Install… where it is offered, else "Open in Home Assistant" (the update's own dialog there); next to Install… that
 // link sits in the row's ⋯ menu (view-menu.js, rowMenu). One install at a time: while the dialog
@@ -84,8 +84,8 @@ export function render(ctx) {
   const hooks = rowHooks(ctx.redraw);
   const irreversible = hooks?.irreversible;
   const model = updatesModel(ctx.snapshot, ctx.hass?.states, state.open);
-  // Install per row only with more than one counted update, P7's module there and the action allowed.
-  const offers = model.install && typeof irreversible?.openUpdateDialog === "function"
+  // Install per row with P7's module there and the action allowed (offersInstall, per row below).
+  const offers = typeof irreversible?.openUpdateDialog === "function"
     && typeof irreversible?.offersInstall === "function";
   const page = el("div", "page");
   page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES), backLink(ctx));

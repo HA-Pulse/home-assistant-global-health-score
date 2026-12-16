@@ -267,14 +267,16 @@ test("D2: without a snapshot there is no list page, so the rows with a list keep
 
 // --- D3: the updates list -------------------------------------------------------------------------------------------
 
-test("D3: the updates list without counted updates says 'No counted updates pending.'", async () => {
-  assert.equal(EN.panel_updates_empty, "No counted updates pending.");
+// b6 (owner decision B-20261216-104400): what was checked and that nothing was found, without an absolute claim (the
+// page lists counted and waiting updates, so "counted" left the text).
+test("D3: the updates list without pending updates says 'No pending updates found.'", async () => {
+  assert.equal(EN.panel_updates_empty, "No pending updates found.");
   assert.equal(STRINGS.panel_updates_empty, EN.panel_updates_empty);
-  assert.equal(LANGUAGES.de.panel_updates_empty, "Keine gezählten Aktualisierungen ausstehend.");
+  assert.equal(LANGUAGES.de.panel_updates_empty, "Keine wartenden Updates gefunden.");
   for (const language of ["en", "ja", "pt-BR"]) assert.equal(LANGUAGES[language].panel_updates_empty, EN.panel_updates_empty);
   await loadP7(null);
   await withDom(async () => {
     const page = renderUpdates(listCtx(q4cSnapshot({ updates: [] })));
-    assert.ok(page.textContent.includes("No counted updates pending."));
+    assert.ok(page.textContent.includes("No pending updates found."));
   });
 });

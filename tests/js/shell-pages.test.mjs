@@ -23,8 +23,9 @@ test("every route has its page module with available and render(ctx)", async () 
 test("with P3 every page ships (P3: zombies, excluded, history; P5: settings; P6: export)", async () => {
   const modules = {};
   for (const page of PAGES) modules[page.id] = await pageModule(page.id);
+  // b6 (owner decision B-20261216-104400): PAGES is in tab order, the three list pages tabs after Zombies.
   assert.deepEqual(availablePages(modules), [
-    "overview", "zombies", "excluded", "history", "settings", "export", "repairs", "updates", "devices",
+    "overview", "zombies", "updates", "repairs", "devices", "excluded", "history", "settings", "export",
   ]);
 });
 
