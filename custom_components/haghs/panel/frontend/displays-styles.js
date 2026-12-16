@@ -240,20 +240,34 @@ details.list p { color: var(--hg-fg-2); }
 .legend .sym { font-family: var(--hg-mono); margin-right: 4px; }
 ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 .mv { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--hg-line); align-items: start; }
-/* b5: one line per entry, cut with an ellipsis on a phone; the reasons only under "Details". Theme colours where HA
-   has one (light and dark); the Details button uses the panel's accent text colour, because HA's --primary-color
+/* b6: an entry's line wraps over as many lines as it needs (never cut: every name readable on a phone without opening
+   it, so no tooltip); a note or times under "Details", the calculation behind "How was it calculated?" (inside Details,
+   or on the line when Details would only repeat it). Theme colours where HA has one (light and dark); the
+   Details and "How was it calculated?" buttons use the panel's accent text colour, because HA's --primary-color
    (#03a9f4) is 2.6:1 on a light card: #047857 is 5.5:1 on #fff (5.0:1 on the highlighted row), #34d399 8.9:1 on
-   #1c1c1c (7.4:1 highlighted). */
-.mv .head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.mv .line { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+   #1c1c1c (7.4:1 highlighted). A button that would squeeze the text (a long line on a phone) moves below it
+   (flex-wrap): the text keeps the full width; the 9 px row gap equals the button's negative top margin, so a
+   button below never covers the text. */
+.mv .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 9px 8px; min-width: 0; }
+.mv .line { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere;
             color: var(--primary-text-color); }
 .mv .more-btn { flex: none; background: none; border: 0; padding: 6px 8px; margin: -6px -4px; font: inherit; font-size: 11.5px;
                 color: var(--hg-accent-fg); cursor: pointer; border-radius: 4px; }
 .mv .more-btn:hover { text-decoration: underline; }
 .mv .more-btn:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }
 .mv .detail { display: block; margin-top: 4px; font-size: 12px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
-.mv .detail[hidden] { display: none; }
-.mv.open .line { white-space: normal; overflow-wrap: anywhere; }
+.mv .txt > .calc { margin: 4px 0 0; font-size: 12px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+.mv .detail[hidden], .mv .calc[hidden] { display: none; }
+.mv .detail p { margin: 0; }
+/* "How was it calculated?": a control of its own, 44 px high to tap on a phone. */
+.mv .calc-btn { display: inline-flex; align-items: center; min-height: 44px; background: none; border: 0; padding: 0 8px;
+                margin: 0 -8px; font: inherit; font-size: 11.5px; color: var(--hg-accent-fg); cursor: pointer;
+                border-radius: 4px; }
+.mv .calc-btn:hover { text-decoration: underline; }
+.mv .calc-btn:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: -2px; }
+/* On the line it keeps its 44 px and reaches into the row's 9 px padding (.mv), never past the row's edge, so a tap
+   near the divider never lands on the neighbouring row's button; the line may grow by a few px for it. */
+.mv .head > .calc-btn { flex: none; margin: -9px -8px; }
 .mv .when { font-family: var(--hg-mono); font-size: 11px; color: var(--hg-fg-2); padding-top: 2px; }
 .mv .delta { font-family: var(--hg-mono); font-size: 12.5px; white-space: nowrap; }
 .mv .delta.up { color: var(--hg-accent-fg); }
