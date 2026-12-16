@@ -328,8 +328,9 @@ function zombieCost(texts, deduction) {
 // before paging and whether its group is open or not (each group also has its own `matching`). view: {mode, query, open: {key: bool}, shown: {key: n}, titles}: in the
 // integration mode a group is headed by the integration's name (`titles` by domain), else its domain. `view.sort`
 // (#290, zombie-sort.js): the order of the zombies inside each group and in the flat list; `view.groupOrder`: the
-// groups by size (as sent) or by the name shown. `matching` follows both. A group of one entry (`single`) is always
-// open; the page draws it as a plain row with its gain chip (b4, U2).
+// groups by size (as sent) or by the name shown. `matching` follows both. A group of one entry (`single`) starts open;
+// b6 (Z-20261216-03) the page heads it like every other group (its name, count and gain chip), so its zombie never
+// reads as a row of the group above it.
 export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone = undefined) {
   const zombies = snapshot?.zombies ?? {};
   const items = Array.isArray(zombies.items) ? zombies.items : [];
@@ -376,12 +377,12 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
     const parts = [plural(texts, "panel_entities", group.count)];
     if (mode !== "device" && devices > 0) parts.push(plural(texts, "panel_devices", devices));
     const id = `${mode}:${group.key ?? ""}`;
-    // b4 (U2): a group of one entry is drawn as a plain row (no header, nothing to open or close), always shown.
+    // A group of one entry starts open (b4, U2: its one row stays in sight); b6: with its header, which closes it.
     const single = group.count === 1 && members.length === 1;
     // A search opens every matching group, but a group closed during the search stays closed. Without a search the
     // first group shown is open (3-7): groups without a zombie in the list and groups of one are skipped, so it is
     // not always index 0.
-    const isOpen = single || (open[id] ?? (query ? true : !result.groups.some((item) => !item.single)));
+    const isOpen = open[id] ?? (single || query ? true : !result.groups.some((item) => !item.single));
     result.matching.push(...members);
     result.groups.push({
       id,

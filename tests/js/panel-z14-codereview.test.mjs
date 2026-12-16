@@ -113,7 +113,7 @@ function zombiesWith(fields) {
 
 test("Zombies head: below one point of gain the zombies row's points, never '+0'; nothing without points", async () => {
   const cost = (fields, texts = EN) => displays.zombieView(zombiesWith(fields), texts, {}, "en", "UTC").head.cost;
-  assert.equal(cost({ gain: 12 }), "cost 12 points");
+  assert.equal(cost({ gain: 12 }), "cost 12 points of the global score"); // b6: "of the global score" added
   assert.equal(cost({ gain: 0, points: -20 }), "−20 application points");
   assert.equal(cost({ gain: 0.4, points: -6 }), "−6 application points");
   assert.equal(cost({ gain: undefined, points: -6 }), "−6 application points");

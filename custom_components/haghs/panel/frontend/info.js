@@ -11,6 +11,8 @@ export const HOVER_QUERY = "(hover: hover) and (pointer: fine)";
 
 export const INFO_STYLES = `
 .info-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.info-title { margin: 0; font-size: inherit; font-weight: 600; color: var(--primary-text-color); }
+.info-lines { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 2px; }
 .info-btn { flex: none; width: 24px; height: 24px; padding: 0; border-radius: 50%; cursor: pointer;
             display: inline-grid; place-items: center; font: italic 600 13px/1 Georgia, "Times New Roman", serif;
             border: 1px solid var(--hg-line); background: transparent; color: var(--hg-fg-2); }
@@ -99,8 +101,9 @@ function keyboardFocus(button) {
 
 // One note with its (i): `short` stays visible, `text` opens; `label` names the button ("More information").
 // Returns the element; `className` adds the classes of the place (for example "note"); `key` keeps a pinned text open
-// and the focus on its button across a redraw of the page.
-export function infoNote(short, text, label, { className = "note", key = null } = {}) {
+// and the focus on its button across a redraw of the page. `lines` (b6, Z-20261216-03): short lines that stay in sight
+// under `short`, which then is their title (a heading, the lines a list); the (i) keeps the rest.
+export function infoNote(short, text, label, { className = "note", key = null, lines = [] } = {}) {
   counter += 1;
   const id = `haghs-info-${counter}`;
   const doc = globalThis.document;
@@ -114,11 +117,19 @@ export function infoNote(short, text, label, { className = "note", key = null } 
   button.setAttribute("aria-controls", id);
   button.setAttribute("aria-describedby", id);
   if (key) button.dataset.focusKey = `info-${key}`;
-  line.append(el("span", null, short), button);
+  const shown = lines.filter(Boolean);
+  // The title is a level-2 heading: the list pages' title is their h1 (list-pages.js, pageHead).
+  line.append(shown.length ? el("h2", "info-title", short) : el("span", null, short), button);
   const pop = el("div", "info-pop", text);
   pop.id = id;
   pop.setAttribute("role", "tooltip");
-  wrap.append(style, line, pop);
+  wrap.append(style, line);
+  if (shown.length) {
+    const list = el("ul", "info-lines");
+    list.append(...shown.map((item) => el("li", null, item)));
+    wrap.append(list);
+  }
+  wrap.append(pop);
 
   let pinned = key !== null && pinnedKeys.has(key); // clicked or tapped open
   let focused = false; // keyboard focus

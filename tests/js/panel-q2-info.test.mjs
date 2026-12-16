@@ -148,7 +148,7 @@ test("(i): a pinned text stays open when the page draws again; a tap outside clo
   });
 });
 
-test("the Zombies page shows a short line with (i) instead of the long hint", async () => {
+test("the Zombies page shows a title with (i) instead of the long hint (b6: the title of three lines)", async () => {
   await withDocument({}, async () => {
     const { render } = await import(new URL("pages/zombies.js", FRONTEND));
     const ctx = {
@@ -160,7 +160,9 @@ test("the Zombies page shows a short line with (i) instead of the long hint", as
     const notes = all(page, (node) => node.classList?.contains("info"));
     assert.equal(notes.length, 1);
     const { button, pop } = parts(notes[0]);
-    assert.equal(all(notes[0], (node) => node.className === "info-line")[0].textContent, `${EN.panel_zombies_note_short}i`);
+    // b6 (Z-20261216-03): the visible line is the title "How the actions work" (b3: "About gains, undo and Delete").
+    assert.equal(all(notes[0], (node) => node.className === "info-line")[0].textContent,
+      `${EN.panel_zombies_actions_title}i`);
     assert.equal(pop.textContent, EN.panel_zombies_note);
     assert.equal(button.attributes["aria-label"], EN.panel_info_more);
     // No always-visible paragraph with the long text any more.
@@ -175,10 +177,13 @@ test("the footnote of What helps most is a short line with (i) holding how the g
 });
 
 test("the new texts exist in English and say less than the long ones", () => {
-  for (const key of ["panel_help_note_short", "panel_zombies_note_short", "panel_info_more",
+  // b6 (Z-20261216-03): the Zombies note's short line is its title panel_zombies_actions_title (b3:
+  // panel_zombies_note_short, gone).
+  for (const key of ["panel_help_note_short", "panel_zombies_actions_title", "panel_info_more",
     "panel_dialog_update_core_ack"]) {
     assert.equal(typeof EN[key], "string", key);
   }
+  assert.equal(EN.panel_zombies_note_short, undefined);
   assert.ok(EN.panel_help_note_short.length < EN.panel_help_note.length / 3);
-  assert.ok(EN.panel_zombies_note_short.length < EN.panel_zombies_note.length / 3);
+  assert.ok(EN.panel_zombies_actions_title.length < EN.panel_zombies_note.length / 3);
 });

@@ -5,6 +5,38 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16)
 
+### Panel: a zombie of its own integration gets its own group; details wrap; the actions note in three lines (b6)
+
+- A zombie that is the only one of its integration (or device, or area) is no longer drawn
+  as a plain row without a header, which right under another group read as part of that
+  group. It gets the same header as every group: its name, "1 entity · 1 device" and its
+  gain chip (from one point on), open at first; the header closes and opens it, and while
+  selecting it has its group checkbox like the others. Its row no longer repeats the
+  group's name, and grouped by device no longer the device its header names.
+- On a phone the second line of a Zombies or Excluded row (device · why · since when ·
+  "can be deleted") wraps onto a further line instead of being cut with an ellipsis, so the
+  time at its end stays readable.
+- The note under the zombie list is titled "How the actions work" (German "So
+  funktionieren die Aktionen") with three short lines in sight: what a chip like +3 means,
+  that Ignore and Disable can be undone in Excluded, and that Delete cannot be undone and
+  is offered only where Home Assistant allows it. Its (i) keeps why the gains of several
+  groups do not always add up and what "can be deleted" means.
+- The line under the page title names whose points it gives: "cost 2 points of the global
+  score" (German "kosten 2 Punkte im Gesamtscore"), the same number as before. The zombies'
+  own deduction on the application pillar (for example −3) is a different number: the
+  global score weighs the application pillar at 60 % and rounds down.
+- Display and texts only: no score, gain or counting changes. New texts
+  `panel_zombies_actions_title`, `panel_zombies_actions_gain`, `panel_zombies_actions_undo`,
+  `panel_zombies_actions_delete`; `panel_zombies_note` holds the (i) text, `panel_zombies_cost`
+  and `panel_zombies_cost_one` name the global score; `panel_zombies_note_short` is gone.
+  Japanese and Portuguese show English, like their neighbours.
+- Files: `panel/frontend/pages/zombies.js`, `displays.js`, `displays-styles.js`, `info.js`,
+  `list-pages.js`, `texts.js`, `strings.json`, `translations/*.json`, `docs/panel.md`;
+  tests `tests/js/panel-b6-zombie-groups.test.mjs`, `displays.test.mjs`,
+  `panel-b4-lists-rows.test.mjs`, `panel-q2-info.test.mjs`, `panel-q4-lists.test.mjs`,
+  `panel-z14-codereview.test.mjs`, `panel-z14-design.test.mjs`, `panel-z14-excluded.test.mjs`,
+  `panel-z14-zombies.test.mjs`.
+
 ### Panel: one selection mode on Zombies and Excluded (b6)
 
 - Every row gets its checkbox on the left while selecting (on Zombies in the place of the
