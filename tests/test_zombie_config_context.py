@@ -65,7 +65,13 @@ def _entity(
     entry unless ``entry_id`` names another one."""
     entry_id = entry_id or (SPEAKER_ENTRY if device_id is not None else None)
     _registered_entity(
-        hass, entity_id, state, device_id=device_id, entry_id=entry_id, minutes=minutes, attributes=attributes
+        hass,
+        entity_id,
+        state,
+        device_id=device_id,
+        entry_id=entry_id,
+        minutes=minutes,
+        attributes=attributes,
     )
     registry = er.async_get(hass)
     if category is not None:
