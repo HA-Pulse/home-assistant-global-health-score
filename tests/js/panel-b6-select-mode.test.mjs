@@ -12,7 +12,7 @@ const { BULK_PAGE_STYLES } = Bulk;
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { settle } from "./actions-support.mjs";
 import {
-  bulkPreview, buttonOf, byClass, byFocus, byTag, eligible, loadBulk, openDialogRoot, pageCtx, snapshotOf, t, withDom,
+  bulkPreview, buttonOf, byClass, byFocus, byTag, eligible, find, loadBulk, openDialogRoot, pageCtx, snapshotOf, t, withDom,
 } from "./panel-q8-fixtures.mjs";
 
 function rule(css, selector) {
@@ -164,4 +164,39 @@ test("Count again on Excluded: the dialog uses the button's words; Undo these af
     await buttonOf(root, EN.panel_cancel).click();
     await running;
   });
+});
+
+test("Undo these keeps Undo in the refused-preview and nothing-eligible dialogs; Count again uses its own words", async () => {
+  const RUN = "a".repeat(32);
+  const cases = [
+    { start: { undoOfBulk: RUN }, label: EN.panel_action_undo },
+    { start: { targets: ["sensor.one"] }, label: EN.panel_bulk_action_undo },
+  ];
+  for (const { start, label } of cases) {
+    // A refused preview: the error dialog carries the label as its title.
+    await withDom(async (doc) => {
+      const call = mock.fn(async () => {
+        throw { code: "changed", message: "changed" };
+      });
+      const running = Bulk.runBulk({ t, call }, { action: "undo", ...start });
+      await settle();
+      const [dialog] = find(doc.body, (node) => node.tagName === "DIALOG");
+      assert.equal(byTag(dialog, "h2")[0].textContent, label);
+      await buttonOf(doc.body, EN.panel_close).click();
+      assert.equal(await running, null);
+    });
+    // Nothing eligible: the dialog's heading is the label.
+    await withDom(async (doc) => {
+      const preview = bulkPreview("undo", {
+        skipped: [{ entity_id: "sensor.one", name: "sensor.one", code: "changed", reason: null }],
+      });
+      const call = mock.fn(async (type) => (type === "haghs/action/bulk_preview" ? preview : null));
+      const running = Bulk.runBulk({ t, call, snapshot: { rev: 5, scores: { global: 80 } } }, { action: "undo", ...start });
+      await settle();
+      const root = openDialogRoot(doc);
+      assert.equal(byTag(root, "h2")[0].textContent, label);
+      await buttonOf(root, EN.panel_close).click();
+      assert.equal(await running, null);
+    });
+  }
 });

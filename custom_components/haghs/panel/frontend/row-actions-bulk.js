@@ -461,18 +461,20 @@ export async function runBulk(ctx, { action, targets = null, undoOfBulk = null, 
   const t = textOf(ctx);
   const options = { dark: darkOf(ctx) };
   const before = ctx.snapshot?.scores ? { ...ctx.snapshot.scores } : null; // the score the run starts from
+  // "Undo these" after a run keeps "Undo" in every dialog; "Count again" is the selection's button on Excluded.
+  const label = t(undoOfBulk ? "panel_action_undo" : ACTION_LABEL[action]);
   let preview;
   try {
     preview = await ctx.call(COMMANDS.preview, undoOfBulk ? { action, undo_of_bulk: undoOfBulk } : { action, targets });
   } catch (error) {
-    await openErrorDialog(t(ACTION_LABEL[action]), errorOf(error, t), t("panel_close"), options).done;
+    await openErrorDialog(label, errorOf(error, t), t("panel_close"), options).done;
     return null;
   }
   const handle = openBulkDialog("", options);
   if (preview.eligible.length === 0) {
     // Only the skipped rows are shown; the delete has no confirm text of its own here (as confirmDelete).
     const content = previewContent(action === "delete_entity" ? { ...preview, action: "disable" } : preview, t);
-    handle.heading.textContent = t(ACTION_LABEL[action]);
+    handle.heading.textContent = label;
     handle.body.replaceChildren(...[handle.node("p", null, t("panel_bulk_nothing")), skippedNode(handle, content)]
       .filter(Boolean));
     handle.buttons.replaceChildren(dialogButton(handle, t("panel_close"), "primary", () => handle.close()));
