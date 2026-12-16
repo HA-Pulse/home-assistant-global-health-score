@@ -141,6 +141,8 @@ class HaghsPanel extends HTMLElement {
     this._vanishedAt = null;
     this._source.close();
     this._stopLayoutWatch();
+    // Out of the document the bar loses its scroll position: the next drawing brings the current tab into view again.
+    this._navDrawn = null;
   }
 
   // The selector is done (picked, left or the page closed): no hold, no pending catch-up redraw.

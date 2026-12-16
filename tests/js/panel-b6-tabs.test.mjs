@@ -461,6 +461,27 @@ test("phone: the current tab comes into view on the first drawing and on another
     });
   });
 
+test("phone: back on the page after Home Assistant took the panel out of the document, the current tab is in view again",
+  async () => {
+    await withDocument(async (doc) => {
+      const undo = phoneLayout(doc);
+      try {
+        const panel = await shell({ narrow: true, path: "/excluded", snapshot: counted() });
+        assert.ok(shownTab(panel, "excluded"));
+        // Home Assistant takes the panel out (for example while the app is hidden) and puts the same element back;
+        // the bar out of the document lost its scroll position, as in a browser.
+        panel.disconnectedCallback();
+        navOf(panel).scrollLeft = 0;
+        panel.connectedCallback();
+        await settle();
+        assert.ok(shownTab(panel, "excluded"), "the sixth tab is brought into view again");
+        panel._source.close();
+      } finally {
+        undo();
+      }
+    });
+  });
+
 // The shell on a phone, on Excluded, while its bar has no layout yet (every box has size 0, as before the panel is
 // shown), with a stand-in ResizeObserver: each instance keeps its callback and the nodes it watches. `layOut()` gives
 // the boxes their size again; the real ResizeObserver and the layout come back afterwards.
