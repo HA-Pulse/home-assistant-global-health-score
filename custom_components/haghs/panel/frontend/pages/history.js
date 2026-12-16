@@ -1,8 +1,9 @@
 // History page (/haghs/history, SPEC item 5, Q5): the global score over 24 hours, 7 days, 30 days or a year (own
 // SVG, no library; geometry in history-chart.js) with markers for the panel's actions and for restarts, then the moves
-// newest first, grouped by day (a fluctuation as one entry, b4; a short outage as one entry, b5). Each entry is one
-// line, what happened with the score change at its end; its reasons and points are behind "Details" (b5), opened by a
-// click, a tap or Enter and kept open across redraws. A point of the chart jumps to its entry in the list (click, tap,
+// newest first, grouped by day (a fluctuation as one entry, b4; a short outage as one entry, b5). Each entry is what
+// happened, wrapped over as many lines as it needs (b6), with the score change at its end; "Details" (b5) shows it in
+// words (names, directions, notes; b6) and the points per source behind "How was it calculated?" in it, each opened by
+// a click, a tap or Enter and kept open across redraws. A point of the chart jumps to its entry in the list (click, tap,
 // or the arrow keys and Enter). Read with `haghs/history/list`; read again when a newer result arrives (a move may
 // have been recorded).
 import { el, svgEl } from "../dom.js";
@@ -86,7 +87,9 @@ function pruneOpen(state) {
   for (const slot of Object.values(state.data ?? {})) {
     for (const move of Array.isArray(slot?.payload?.moves) ? slot.payload.moves : []) present.add(moveKey(move));
   }
-  for (const key of state.openDetails) if (!present.has(key)) state.openDetails.delete(key);
+  for (const opened of [state.openDetails, state.openCalc]) {
+    for (const key of opened) if (!present.has(key)) opened.delete(key);
+  }
 }
 
 // One read per range and result; an answer for an entry that is no longer shown is dropped.
@@ -309,10 +312,35 @@ export function unknownList(rows, hooks, hookCtx) {
 
 let detailCount = 0;
 
-// One entry: its time, one line of what happened (cut with an ellipsis where it does not fit, the whole text as its
-// tooltip), the score change; with reasons a "Details" button (aria-expanded) that opens them below without drawing
-// the page again and lets the line wrap. Which entries are open is kept in the page state (`openDetails`, set by
-// `historyState`); `ctx` (the page context: texts and state) is required.
+// A button (aria-expanded, aria-controls) that shows and hides `panel` without drawing the page again; whether it is
+// open is kept in `opened` (a set of the page state) by the entry's moves, not its key: an open entry stays open when a
+// move joins it (a drop that becomes "briefly failed", a run that becomes a fluctuation). `changed` hears each toggle.
+function disclosure(button, panel, opened, members, changed = () => {}) {
+  let open = members.some((key) => opened.has(key) === true);
+  detailCount += 1;
+  panel.id = `hg-mv-detail-${detailCount}`;
+  panel.hidden = !open;
+  button.type = "button";
+  button.setAttribute("aria-expanded", String(open));
+  button.setAttribute("aria-controls", panel.id);
+  changed(open);
+  button.addEventListener("click", () => {
+    open = !open;
+    panel.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    for (const key of members) {
+      if (open) opened.add(key);
+      else opened.delete(key);
+    }
+    changed(open);
+  });
+}
+
+// One entry: its time, what happened (wrapped over as many lines as it needs, b6: every name readable on a phone without
+// opening it), the score change. With details a "Details" button opens them below: what happened in words (`detail`:
+// names, directions, notes, times; no points) and, with a calculation, a "How was it calculated?" button that opens
+// the points per source (`calc`). Which entries and calculations are open is kept in the page state (`openDetails`,
+// `openCalc`, set by `historyState`); `ctx` (the page context: texts and state) is required.
 function moveNode(row, when, ctx) {
   const item = el("li", row.faded ? "mv restart" : "mv");
   item.dataset.kind = row.kind;
@@ -324,33 +352,23 @@ function moveNode(row, when, ctx) {
   line.title = row.title;
   head.append(line);
   body.append(head);
-  if (row.detail) {
-    const opened = ctx.state.openDetails;
-    // Kept by the entry's moves, not its key: an open entry stays open when a move joins it (a drop that becomes
-    // "briefly failed", a run that becomes a fluctuation). Focus follows its first move.
+  if (row.detail || row.calc) {
+    // Focus follows the entry's first move.
     const members = Array.isArray(row.keys) && row.keys.length ? row.keys : [row.key];
-    let open = members.some((key) => opened.has(key) === true);
-    const detail = el("small", "detail", row.detail);
-    detailCount += 1;
-    detail.id = `hg-mv-detail-${detailCount}`;
-    detail.hidden = !open;
+    const detail = el("div", "detail");
+    if (row.detail) detail.append(el("p", "words", row.detail));
+    if (row.calc) {
+      const calc = el("p", "calc", row.calc);
+      const how = el("button", "calc-btn", ctx.t("panel_history_calc"));
+      how.dataset.focusKey = `calc-${members.at(-1)}`;
+      disclosure(how, calc, ctx.state.openCalc, members);
+      detail.append(how, calc);
+    }
     const toggle = el("button", "more-btn", ctx.t("panel_history_details"));
-    toggle.type = "button";
     toggle.dataset.focusKey = `details-${members.at(-1)}`;
-    toggle.setAttribute("aria-expanded", String(open));
-    toggle.setAttribute("aria-controls", detail.id);
-    // Open, the line wraps too: on a phone the whole text (every name) is readable, not only the tooltip.
-    if (open) item.classList.add("open");
-    toggle.addEventListener("click", () => {
-      open = !open;
-      detail.hidden = !open;
+    disclosure(toggle, detail, ctx.state.openDetails, members, (open) => {
       if (open) item.classList.add("open");
       else item.classList.remove("open");
-      toggle.setAttribute("aria-expanded", String(open));
-      for (const key of members) {
-        if (open) opened.add(key);
-        else opened.delete(key);
-      }
     });
     head.append(toggle);
     body.append(detail);

@@ -2,8 +2,9 @@
 // `haghs/history/list` (`haghs-history/1`). Pure functions, no DOM, so `node --test` covers them. The kinds, reasons and
 // points come from Python; this module only words them (the chart geometry is in history-chart.js). From b5 a reason
 // can name what came and went (`added`, `removed`, at most three names each with their full counts): an entry then
-// says what happened ("Tuya failed", "2 new zombies: Kitchen light, Hall lamp"), one line, with the points behind
-// "Details". A move without names (recorded before b5, or a source whose items were not known) keeps the general text.
+// says what happened ("Tuya failed", "2 new zombies: Kitchen light, Hall lamp"). A move without names (recorded before
+// b5, or a source whose items were not known) keeps the general text. From b6 "Details" shows these words (names,
+// directions, notes), and the points per source only behind "How was it calculated?" in it (`calc`).
 import { format, pointsLabel } from "./view-model.js";
 import { shortDate } from "./displays.js";
 import { ERROR_CODES } from "./ws.js";
@@ -62,7 +63,8 @@ function points(value) {
   return value === 0 ? "0" : pointsLabel(value);
 }
 
-// One reason: "Zombies −20 → −16 (4 → 1)" (the counts when both are known and differ).
+// One reason's calculation: "Zombies −20 → −16 (count 4 → 1)" (the counts when both are known and differ); a swap
+// changed no points and gives its names.
 export function reasonText(reason, texts) {
   // A swap (b5) changed no points: its details are its names.
   const swapped = isSwap(reason) ? events(reason, texts) : [];
@@ -237,7 +239,8 @@ function worded(reasons) {
 // The title of a move by its kind and the note under it: a plain move says what happened (b5: with names where it has
 // them, else which way each source went), joined by " · "; a move whose sources all stayed within their shown points
 // (no reasons, 3-4), or one of the formula's caps and floor only, says that the score changed (the caps and floor are
-// never a line of their own: they stay in the details). A rise by excluding says so, then what came and went.
+// never a line of their own: they stay in the calculation under the details). A rise by excluding says so, then what
+// came and went.
 export function moveTitle(move, texts) {
   const reasons = causes(move);
   // A swap of names (its own field) rides along at the end of the line; it never explains the move.
@@ -280,9 +283,17 @@ function swapsOf(move) {
   return Array.isArray(move?.swaps) ? move.swaps.filter(isSwap) : [];
 }
 
-// The details of a move: each reason, then each swap by its names.
-function detailsOf(move, texts) {
-  return [...causes(move), ...swapsOf(move)].map((reason) => reasonText(reason, texts));
+// What "Details" says of a move (b6): what happened in words, as its line does (names where it has them, else which
+// way each source went), then each swap by its names; no points. A move that only the formula's caps or floor explain
+// says nothing here: its calculation (`calcOf`) is all there is.
+function wordsOf(move, texts) {
+  return [...saidOf(worded(causes(move)), texts), ...swapsOf(move).flatMap((reason) => events(reason, texts))];
+}
+
+// How a move was calculated (b6, behind "How was it calculated?"): each reason with its points and counts, the
+// formula's caps and floor included.
+function calcOf(move, texts) {
+  return causes(move).map((reason) => reasonText(reason, texts));
 }
 
 // The sources a plain move names (as its title does), sorted; null for any other kind or a move without reasons.
@@ -510,7 +521,7 @@ function fluctuationRow(group, texts, locale, timeZone) {
   });
   const times = format(texts, "panel_move_fluctuating_times", { first, last });
   // A swap one of its moves carries rides along at the end of the line and stands under the details, as for one move.
-  const swapDetails = oldestFirst(group).flatMap((move) => swapsOf(move).map((reason) => reasonText(reason, texts)));
+  const swapDetails = oldestFirst(group).flatMap((move) => swapsOf(move).flatMap((reason) => events(reason, texts)));
   return {
     key: fluctuationKey(group),
     keys: group.map(moveKey),
@@ -519,6 +530,7 @@ function fluctuationRow(group, texts, locale, timeZone) {
     kind: "move",
     title: [title, ...swappedOf(group, texts)].join(" · "),
     detail: [times, ...swapDetails].join(" · "),
+    calc: "",
     delta: `${oldest.from} → ${newest.to}`,
     dir: direction(oldest.from, newest.to),
     faded: false,
@@ -538,14 +550,15 @@ function swappedOf(group, texts) {
 }
 
 // One entry for a short outage (b5): "Tuya briefly failed (4 min)", from the score before the drop to the score after
-// the return, listed at the drop; its details give both moves' reasons with their times.
+// the return, listed at the drop; its details give both moves in words with their times ("10:00 Tuya failed · 10:04
+// Tuya back"), their calculation the same way behind "How was it calculated?".
 function briefRow(group, texts, locale, timeZone) {
   const [newer, older] = group;
   const title = [...changesOf(older, "added").map((change) => format(texts, `panel_event_${change.source}_brief`, {
     names: nameList(change.names, change.count, texts), minutes: minutes(older.t, newer.t),
   })), ...swappedOf(group, texts)].join(" · ");
-  const detail = [older, newer].map((move) => `${clock(move.t, locale, timeZone)} ${
-    detailsOf(move, texts).join(" · ")}`);
+  const timed = (of) => [older, newer].map((move) => `${clock(move.t, locale, timeZone)} ${of(move, texts).join(" · ")}`)
+    .join(" · ");
   return {
     key: groupKey(group),
     keys: group.map(moveKey),
@@ -553,7 +566,8 @@ function briefRow(group, texts, locale, timeZone) {
     when: shortDate(older.t, locale, timeZone) ?? "",
     kind: "move",
     title,
-    detail: detail.join(" · "),
+    detail: timed(wordsOf),
+    calc: timed(calcOf),
     delta: `${older.from} → ${newer.to}`,
     dir: direction(older.from, newer.to),
     faded: false,
@@ -561,14 +575,15 @@ function briefRow(group, texts, locale, timeZone) {
   };
 }
 
-// The moves, newest first: when, title by kind (a plain move says what happened or names its sources), the reasons
-// (shown under "Details"), from → to; a fluctuation (b4) and a short outage (b5) are one entry each.
+// The moves, newest first: when, title by kind (a plain move says what happened or names its sources), what "Details"
+// says (`detail`: the words, notes and times, no points) and the calculation behind "How was it calculated?" in it
+// (`calc`: the points per source, b6), from → to; a fluctuation (b4) and a short outage (b5) are one entry each.
 export function moveRows(payload, texts, locale = "en", timeZone = undefined) {
   return groupMoves(payload?.moves).map((group) => {
     if (group.length >= FLUCTUATION_MIN) return fluctuationRow(group, texts, locale, timeZone);
     if (group.brief) return briefRow(group, texts, locale, timeZone);
     const [move] = group;
-    const details = detailsOf(move, texts);
+    const words = wordsOf(move, texts);
     const { title, note } = moveTitle(move, texts);
     const restart = move.kind === "restart";
     return {
@@ -577,7 +592,8 @@ export function moveRows(payload, texts, locale = "en", timeZone = undefined) {
       when: shortDate(move.t, locale, timeZone) ?? "",
       kind: move.kind,
       title,
-      detail: [...details, ...(note ? [note] : [])].join(" · "),
+      detail: [...words, ...(note ? [note] : [])].join(" · "),
+      calc: calcOf(move, texts).join(" · "),
       delta: restart ? `${move.from} = ${move.to}` : `${move.from} → ${move.to}`,
       dir: move.to > move.from ? "up" : move.to < move.from ? "down" : "equal",
       faded: restart,
@@ -628,9 +644,12 @@ export function historyState(state, entryId, status = "ok", error = null) {
     state.data = {};
     state.days = 30;
     state.openDetails = new Set();
+    state.openCalc = new Set();
   }
-  // The entries whose "Details" are open (b5), kept across redraws.
+  // The entries whose "Details" are open (b5), and those whose "How was it calculated?" is open (b6), kept across
+  // redraws.
   state.openDetails ??= new Set();
+  state.openCalc ??= new Set();
   if (!VIEWS.some((view) => view.days === state.days)) state.days = 30;
   state.data ??= {};
   if (restarting(status, error)) {

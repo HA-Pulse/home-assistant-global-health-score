@@ -84,6 +84,30 @@ Files changed: `custom_components/haghs/coordinator.py`,
 `docs/attributes.md`, `docs/scoring.md`,
 `tests/test_zombie_config_context.py` (new), `CHANGELOG.md`.
 
+### Panel: history lines wrap and name what changed (b6)
+
+- **Lines wrap.** An entry of the History page was one line, cut with "…" on a phone
+  ("1 weitere Integration a…") and readable in full only when opened. Its text now wraps
+  over as many lines as it needs, open or not.
+- **Shorter count words.** A move without names says "Integration failed" / "Integration
+  back" (German "Integration ausgefallen" / "Integration wieder da") instead of "1 more
+  integration failed" / "1 integration back"; the other counted sources follow the same
+  pattern ("New zombie", "3 new zombies", "One zombie fewer", "Update counted", "2 updates
+  counted", "Update no longer counted", "New repair", "Repair solved", "Stopped reporting",
+  "Reporting again").
+- **Details name what changed.** "Details" shows what happened in words, without points:
+  the names ("New zombie: Kitchen light"), else the direction words a move without names
+  already had, then any note; a short outage both moves with their times ("10:00 Tuya
+  failed · 10:04 Tuya back"). The points per source with their counts and the formula's
+  caps and floor ("Zombies −2 → −3 (count 2 → 3)") moved behind a new button "How was it
+  calculated?" (German "Wie gerechnet?") inside Details, kept open across updates like
+  Details. The entry's own points stay its from → to. Display and texts only: the score,
+  what is counted and the stored history do not change.
+- Files: `panel/frontend/history-model.js`, `panel/frontend/pages/history.js`,
+  `panel/frontend/displays-styles.js`, `panel/frontend/texts.js`, `strings.json`,
+  `translations/*.json`, `docs/panel.md`, `tests/js/panel-b6-history-lines.test.mjs`,
+  `tests/js/panel-b5-history.test.mjs`, `tests/js/displays-history.test.mjs`, `CHANGELOG.md`.
+
 ### Docs: README pictures of the panel from b5
 
 The three panel pictures in the README (overview, zombie list and phone) show the

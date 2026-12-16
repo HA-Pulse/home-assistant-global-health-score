@@ -61,7 +61,9 @@ test("at most three names, then how many more; the points stay in the details", 
     reason("cap_99", -1, 0),
   ])]);
   assert.equal(row.title, "5 new zombies: A, B, C, +2 more");
-  assert.equal(row.detail, "Zombies −2 → −10 (count 1 → 6) · Cap at 99 −1 → 0");
+  // b6: the details name them; the points in the calculation behind "How was it calculated?".
+  assert.equal(row.detail, "5 new zombies: A, B, C, +2 more");
+  assert.equal(row.calc, "Zombies −2 → −10 (count 1 → 6) · Cap at 99 −1 → 0");
   assert.equal(row.delta, "90 → 80");
   assert.equal(nameList(["A", "B", "C", "D"], 4, EN), "A, B, C, +1 more");
 });
@@ -74,18 +76,18 @@ test("both directions, other sources and the formula: one line joined by a middl
   ])]);
   assert.equal(row.title, "New zombie: Kitchen light · No longer a zombie: Porch · CPU load high");
   assert.doesNotMatch(row.title, /Cap/);
-  assert.match(row.detail, /Cap at 100 0 → −1/);
+  assert.match(row.calc, /Cap at 100 0 → −1/); // b6: in the calculation, not in the details' words
 });
 
 test("a move without names says what happened by its counts; malformed names count as none", () => {
   const counted = (source, before, after) => reason(source, -5 * before, -5 * after, { count_before: before, count_after: after });
   assert.equal(rows([move(at("10:00"), 90, 80, [counted("integrations", 1, 2), counted("zombies", 0, 3)])])[0].title,
-    "1 more integration failed · 3 more zombies");
+    "Integration failed · 3 new zombies"); // b6: no "1 more", no "more"
   const fewer = [counted("integrations", 2, 0), counted("updates", 2, 1), counted("repairs", 3, 1), counted("stale", 1, 0)];
   assert.equal(rows([move(at("10:00"), 70, 90, fewer)])[0].title,
-    "2 integrations back · 1 update no longer counted · 2 repairs solved · 1 reporting again");
+    "2 integrations back · Update no longer counted · 2 repairs solved · Reporting again");
   assert.equal(rows([move(at("10:00"), 70, 90, [counted("updates", 0, 1), counted("repairs", 0, 2), counted("stale", 0, 1)])])[0].title,
-    "1 more update counted · 2 new repairs · 1 more stopped reporting");
+    "Update counted · 2 new repairs · Stopped reporting");
   // The zombie share moved with the same count (the denominator changed).
   assert.equal(rows([move(at("10:00"), 90, 88, [reason("zombies", -10, -12, { count_before: 4, count_after: 4 })])])[0].title,
     "Zombie share higher");
@@ -130,7 +132,7 @@ test("hardware reasons that moved with the measured components say so once, wher
     reason("disk", -3, -2.25, changed), reason("zombies", -10, 0, removed(["Kitchen light"])), reason("cpu", -1, -0.75, changed),
   ])]);
   assert.equal(both.title, "Measured hardware components changed · No longer a zombie: Kitchen light");
-  assert.match(both.detail, /Disk −3 → −2\.25/);
+  assert.match(both.calc, /Disk −3 → −2\.25/); // b6: in the calculation
   // The mark only counts on an averaged source; a move without it keeps the direction words.
   assert.equal(rows([move(at("10:00"), 90, 88, [reason("backup", 0, -30, changed)])])[0].title, "Backup overdue");
   assert.equal(rows([move(at("10:00"), 90, 88, [reason("disk", -2, -3)])])[0].title, "Free disk space lower");
@@ -150,8 +152,9 @@ test("a swap of names with the same count (its own field) says both in one line"
   const swapped = (m, swaps) => ({ ...m, swaps });
   const [row] = rows([swapped(move(at("10:00"), 90, 88, [reason("disk", -2, -4)]), [swap])]);
   assert.equal(row.title, "Free disk space lower · New zombie: Hall light · No longer a zombie: Kitchen light");
-  // Its details are its names, not "−10 → −10".
-  assert.equal(row.detail, "Disk −2 → −4 · New zombie: Hall light · No longer a zombie: Kitchen light");
+  // Its details are its names, not "−10 → −10" (b6: the disk in words too, its points in the calculation).
+  assert.equal(row.detail, "Free disk space lower · New zombie: Hall light · No longer a zombie: Kitchen light");
+  assert.equal(row.calc, "Disk −2 → −4");
   // A settings change says it too.
   assert.equal(rows([swapped(move(at("10:00"), 90, 92, [], "setting"), [swap])])[0].title,
     "Settings changed · New zombie: Hall light · No longer a zombie: Kitchen light");
@@ -205,7 +208,9 @@ test("a fluctuation over 90 minutes counts hours, over 48 hours days", () => {
 test("the formula's caps and floor are never a line; the two backup sources that hand over show only the new one", () => {
   const [caps] = rows([move(at("10:00"), 99, 98, [reason("cap_99", -1, 0), reason("floor_0", 0, 2)])]);
   assert.equal(caps.title, "Score changed");
-  assert.equal(caps.detail, "Cap at 99 −1 → 0 · Floor at 0 0 → +2");
+  // b6: no words for the caps and floor; they are the calculation.
+  assert.equal(caps.detail, "");
+  assert.equal(caps.calc, "Cap at 99 −1 → 0 · Floor at 0 0 → +2");
   const handover = [reason("backup", -30, 0), reason("backup_missing", 0, -30)];
   assert.equal(rows([move(at("10:00"), 80, 80, handover)])[0].title, "No backup detected for 14 days");
   const back = [reason("backup_missing", -30, 0), reason("backup", 0, -30)];
@@ -234,7 +239,7 @@ test("a rise by excluding says so, then what came and went in its own words; the
   // Without names: by the counts (review round 3).
   const [counted] = rows([move(at("10:00"), 80, 85, [reason("updates", -5, -15, { count_before: 1, count_after: 3 })],
     "exclusion")]);
-  assert.equal(counted.title, "Rise by excluding · 2 more updates counted");
+  assert.equal(counted.title, "Rise by excluding · 2 updates counted"); // b6: no "more"
 });
 
 // --- A short outage ----------------------------------------------------------------------------------------------------
@@ -250,7 +255,9 @@ test("a drop and the return of the same names within 15 minutes are one entry", 
   assert.equal(row.t, drop.t);
   assert.equal(row.delta, "90 → 90");
   assert.equal(row.dir, "equal");
-  assert.equal(row.detail, "10:00 Integrations 0 → −5 · 10:04 Integrations −5 → 0");
+  // b6: both moves in words with their times; the points in the calculation, timed the same way.
+  assert.equal(row.detail, "10:00 Tuya failed · 10:04 Tuya back");
+  assert.equal(row.calc, "10:00 Integrations 0 → −5 · 10:04 Integrations −5 → 0");
   // The chart's points jump to the one entry.
   assert.deepEqual([...entryKeys([drop, ret]).entries()], [[moveKey(ret), row.key], [moveKey(drop), row.key]]);
   assert.deepEqual(entryTimes([drop, ret]), [{ key: row.key, t: at("10:00") }]);
@@ -392,7 +399,9 @@ test("each entry is one line with its change; the details are folded behind a bu
   assert.equal(button.attributes["aria-expanded"], "false");
   assert.equal(button.attributes["aria-controls"], detail.id);
   assert.equal(detail.hidden, true);
-  assert.equal(detail.textContent, "Zombies 0 → −10 · Cap at 99 −1 → 0");
+  // b6: the details name what happened; the points sit behind "How was it calculated?" in them.
+  assert.equal(all(detail, (node) => node.className === "words")[0].textContent, "New zombie: Kitchen light");
+  assert.equal(all(detail, (node) => node.className === "calc")[0].textContent, "Zombies 0 → −10 · Cap at 99 −1 → 0");
   assert.equal(all(item, (node) => node.className === "delta down")[0].textContent, "90 → 80");
   assert.equal(item.classList.contains("open"), false);
   button.fire("click");
@@ -573,14 +582,16 @@ test("an entry without details (a settings change without reasons) has no Detail
 
 // --- Styles and texts --------------------------------------------------------------------------------------------------
 
-test("the line stays one line with an ellipsis; theme colours; the grid lets it shrink on a phone", () => {
+test("the line wraps (b6: no longer one line with an ellipsis); theme colours; the grid lets it shrink on a phone", () => {
   const styles = readFileSync(new URL("../../custom_components/haghs/panel/frontend/displays-styles.js", import.meta.url), "utf8");
   const rule = (selector) => styles.split("\n").findIndex((row) => row.startsWith(selector));
   const block = (selector) => styles.split("\n").slice(rule(selector), rule(selector) + 2).join(" ");
-  assert.match(block(".mv .line"), /white-space: nowrap;.*overflow: hidden;.*text-overflow: ellipsis;.*color: var\(--primary-text-color\)/);
+  assert.match(block(".mv .line"), /white-space: normal;.*overflow-wrap: anywhere;.*color: var\(--primary-text-color\)/);
+  assert.doesNotMatch(block(".mv .line"), /nowrap|ellipsis/);
   assert.match(block(".mv .detail {"), /color: var\(--secondary-text-color\)/);
-  assert.match(styles, /\.mv \.detail\[hidden\] \{ display: none; \}/);
-  assert.match(styles, /\.mv\.open \.line \{ white-space: normal;/);
+  assert.match(styles, /\.mv \.detail\[hidden\], \.mv \.calc\[hidden\] \{ display: none; \}/);
+  // b6: the line wraps whether the entry is open or not.
+  assert.doesNotMatch(styles, /\.mv\.open \.line/);
   assert.match(styles, /\.mv \.more-btn:focus-visible \{ outline: 2px solid var\(--primary-text-color\)/);
   for (const selector of [".mv {", ".days .mv {", ":host(.narrow) .mv {", ":host(.narrow) .days .mv {"]) {
     assert.match(styles.split("\n")[rule(selector)], /minmax\(0, 1fr\)/, selector);
