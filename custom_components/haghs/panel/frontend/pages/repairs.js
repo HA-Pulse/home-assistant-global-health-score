@@ -1,5 +1,5 @@
-// Repairs page (/haghs/repairs, Q4c; no tab, reached from the overview's repairs row): the open repairs the last
-// calculation counted, each with its title and integration as Home Assistant's repairs page shows them and its
+// Repairs page (/haghs/repairs, Q4c; reached from the overview's repairs row and, b6, its tab): the open repairs the
+// last calculation counted, each with its title and integration as Home Assistant's repairs page shows them and its
 // severity. Home Assistant has no address for a single repair, so every row's one action, "Open in Home Assistant"
 // (b4), opens its repairs page. Read-only.
 import { el } from "../dom.js";
@@ -7,7 +7,7 @@ import { DISPLAY_STYLES } from "../displays-styles.js";
 import { integrationTitles } from "../integration-names.js";
 import { issueTexts } from "../issue-titles.js";
 import {
-  LIST_STYLES, backLink, listHead, language, listBody, listRow, openLink, repairDomains, repairsModel,
+  LIST_STYLES, listHead, language, listBody, listRow, openLink, repairDomains, repairsModel,
 } from "../list-pages.js";
 
 export const available = true;
@@ -18,7 +18,7 @@ export function render(ctx) {
   const texts = issueTexts(ctx.hass, language(ctx), domains, ctx.redraw);
   const model = repairsModel(ctx.snapshot, ctx.texts, titles, texts);
   const page = el("div", "page");
-  page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES), backLink(ctx));
+  page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES));
   page.append(listHead(ctx, "panel_repairs_title", model.total, "panel_cap_repairs"));
   const card = el("section", "card");
   card.dataset.list = "repairs";

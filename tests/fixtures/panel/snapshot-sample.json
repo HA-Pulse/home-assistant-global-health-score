@@ -224,6 +224,7 @@
   {
    "core": false,
    "counted": true,
+   "counts_from": null,
    "entity_id": "update.zigbee_firmware",
    "has_release_notes": true,
    "installable": true,

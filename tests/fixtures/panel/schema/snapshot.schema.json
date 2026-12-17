@@ -782,6 +782,12 @@
      "counted": {
       "type": "boolean"
      },
+     "counts_from": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "core": {
       "type": "boolean"
      },
@@ -807,6 +813,7 @@
     "required": [
      "core",
      "counted",
+     "counts_from",
      "entity_id",
      "has_release_notes",
      "installable",

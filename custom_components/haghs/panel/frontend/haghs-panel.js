@@ -17,8 +17,8 @@ import * as settings from "./pages/settings.js";
 import * as updates from "./pages/updates.js";
 import * as zombies from "./pages/zombies.js";
 import {
-  PAGES, availablePages, backState, backTarget, entryOptions, entryParam, pageHref, resolveRoute, sameEntryUrl, tabs,
-  unlistedEntry, withoutBackState,
+  PAGES, availablePages, backState, backTarget, entryOptions, entryParam, pageHref, resolveRoute, sameEntryUrl,
+  tabBadge, tabs, unlistedEntry, withoutBackState,
 } from "./router.js";
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
@@ -52,6 +52,27 @@ export function scrollToTop(host, win) {
   } catch {
     win.scrollTo(0, 0); // a browser that does not know "instant" yet
   }
+}
+
+// b6: the tab bar scrolls sideways when its eight tabs do not fit (always on a phone): the current tab (`.on`) comes
+// into view when it is not fully visible, centred where the bar allows it. Only the bar's own `scrollLeft` moves,
+// never the page (scrollIntoView could also scroll the page up or down). Returns false while the bar has no layout
+// yet (the panel not shown, or a node without getBoundingClientRect), so the shell tries again on its next drawing.
+export function revealTab(nav) {
+  const tab = [...(nav?.children ?? [])].find((link) => link.classList?.contains("on"));
+  if (!tab) return true; // no current tab in the bar (Export): nothing to show
+  if (typeof nav.getBoundingClientRect !== "function" || typeof tab.getBoundingClientRect !== "function") return false;
+  const bar = nav.getBoundingClientRect();
+  if (!bar.width) return false;
+  const box = tab.getBoundingClientRect();
+  if (box.left < bar.left || box.right > bar.right) nav.scrollLeft += box.left + box.width / 2 - (bar.left + bar.width / 2);
+  return true;
+}
+
+// What a tab bar shows and where its links go (b6), to tell whether a redraw of the same page changed it.
+export function barKey(nav) {
+  return [...(nav?.children ?? [])].map((link) => [link.className, link.getAttribute?.("href"),
+    link.getAttribute?.("aria-current"), link.getAttribute?.("aria-label"), link.textContent].join("|")).join("\n");
 }
 
 // A page that keeps something open beyond its own drawing (the Excluded filter list and its listener on the document)
@@ -125,6 +146,9 @@ class HaghsPanel extends HTMLElement {
     this._vanishTimer = null;
     this._vanishedAt = null;
     this._source.close();
+    this._stopLayoutWatch();
+    // Out of the document the bar loses its scroll position: the next drawing brings the current tab into view again.
+    this._navDrawn = null;
   }
 
   // The selector is done (picked, left or the page closed): no hold, no pending catch-up redraw.
@@ -374,21 +398,54 @@ class HaghsPanel extends HTMLElement {
     // by hand): patchChildren never takes a kept node out of the document.
     const main = (this._main ??= el("main"));
     patchChildren(main, [...this._banners(view), this._page(view, ctx)]);
-    const nodes = [el("style", null, STYLES), this._toolbar(view)];
-    const tabList = tabs(view.available, view.page, view.source.snapshot);
-    const showTabs = tabList.length > 1; // the overview alone needs no tab bar
-    if (showTabs && !this._narrow) nodes.push(this._tabs(tabList));
-    nodes.push(main);
-    main.className = showTabs && this._narrow ? "above-bar" : "";
-    if (showTabs && this._narrow) nodes.push(this._bottomBar(tabList));
+    // b6: the tab bar is drawn anew like the page. On a redraw of the same page it keeps where the user scrolled it:
+    // a bar that shows and does the same stays the same node, so a swipe or its momentum goes on; one whose numbers
+    // moved is drawn anew at the old place. On another page (or the first drawing, or the other bar after `narrow`
+    // changed) the current tab comes into view. A bar without a layout yet (the panel not shown) is revealed once it
+    // gets one (_revealOnLayout).
+    const before = this._navDrawn;
+    const built = this._nav(view);
+    const same = Boolean(before?.nav && built && before.revealed && before.page === view.page
+      && before.nav.className === built.className);
+    const nav = same && barKey(before.nav) === barKey(built) ? before.nav : built;
+    const keep = same ? before.nav.scrollLeft : 0; // read before the old bar leaves the document
+    const bottom = nav?.className === "bottom";
+    const nodes = [el("style", null, STYLES), this._toolbar(view), ...(nav && !bottom ? [nav] : []), main];
+    main.className = bottom ? "above-bar" : "";
+    if (bottom) nodes.push(nav);
     patchChildren(this._root, nodes);
     infoNotesDrawn(); // an (i) note that was not drawn again loses its pin
+    if (same && nav !== before.nav) nav.scrollLeft = keep;
+    this._stopLayoutWatch(); // the bar drawn before is gone: its watch ends, at most one watch at a time
+    this._navDrawn = { nav, page: view.page, revealed: same || (nav ? revealTab(nav) : true) };
+    if (!this._navDrawn.revealed) this._revealOnLayout(this._navDrawn);
     if (focusKey) {
       for (const node of focusCandidates(this._root.querySelectorAll("[data-focus-key]"), focusKey)) {
         node.focus();
         if (this._root.activeElement === node) break;
       }
     }
+  }
+
+  // The tab bar was drawn without a layout (revealTab returned false): bring its current tab into view as soon as the
+  // bar gets a size, without waiting for a redraw; the watch ends then, on the next drawing and when the panel leaves
+  // the page (a bar that never gets a size would otherwise keep its observer and itself alive). Without
+  // ResizeObserver the next drawing tries again.
+  _revealOnLayout(drawn) {
+    if (typeof globalThis.ResizeObserver !== "function") return;
+    const observer = new globalThis.ResizeObserver(() => {
+      if (this._navDrawn === drawn && revealTab(drawn.nav)) {
+        drawn.revealed = true;
+        this._stopLayoutWatch();
+      }
+    });
+    this._layoutWatch = observer;
+    observer.observe(drawn.nav);
+  }
+
+  _stopLayoutWatch() {
+    this._layoutWatch?.disconnect();
+    this._layoutWatch = null;
   }
 
   _page(view, ctx) {
@@ -582,10 +639,19 @@ class HaghsPanel extends HTMLElement {
       pageHref(this._route?.prefix, tab.id, window.location.search));
     link.dataset.focusKey = `${className}-${tab.id}`;
     if (tab.on) link.setAttribute("aria-current", "page");
-    if (tab.count !== null) {
-      link.setAttribute("aria-label", this._t("panel_tab_count", { label: this._t(tab.label), count: tab.count }));
-    }
+    // The spoken name carries the number exactly when the tab shows one (above 0, router.js tabBadge).
+    const badge = tabBadge(tab);
+    if (badge !== null) link.setAttribute("aria-label", this._t("panel_tab_count", { label: this._t(tab.label), count: badge }));
     return link;
+  }
+
+  // The tab bar (b6, owner decision B-20261216-104400): all eight tabs, always, in the same order on every device; a
+  // number only above 0. A wide screen has the row under the toolbar; a phone (HA's `narrow`) the bottom bar, which
+  // scrolls sideways under the thumb (no second row). null when the overview is the only page (no bar needed).
+  _nav(view) {
+    const tabList = tabs(view.available, view.page, view.source.snapshot);
+    if (tabList.length <= 1) return null;
+    return this._narrow ? this._bottomBar(tabList) : this._tabs(tabList);
   }
 
   _tabs(tabList) {
@@ -594,21 +660,26 @@ class HaghsPanel extends HTMLElement {
     for (const tab of tabList) {
       const link = this._tabLink(tab, "tab");
       link.append(el("span", null, this._t(tab.label)));
-      if (tab.count !== null) link.append(el("span", "n", String(tab.count)));
+      const badge = tabBadge(tab);
+      if (badge !== null) link.append(el("span", "n", badge));
       nav.append(link);
     }
     return nav;
   }
 
-  // Phones (HA's `narrow`): the tabs as a bottom bar, icon above label, clear of the home indicator.
+  // Phones (HA's `narrow`): the tabs as a bottom bar, icon above label, clear of the home indicator. b6: all eight,
+  // each with a fixed width so about four and a half fit (the cut-off one at the edge shows there is more), scrolling
+  // sideways; the number of a tab sits on its icon.
   _bottomBar(tabList) {
     const nav = el("nav", "bottom");
     nav.setAttribute("aria-label", this._t("panel_tabs"));
     for (const tab of tabList) {
       const link = this._tabLink(tab, "bottom-tab");
-      const badge = el("span", "bi");
-      badge.append(icon(tab.icon));
-      link.append(badge, el("span", "bl", this._t(tab.label)));
+      const pill = el("span", "bi");
+      pill.append(icon(tab.icon));
+      const badge = tabBadge(tab);
+      if (badge !== null) pill.append(el("span", "n", badge));
+      link.append(pill, el("span", "bl", this._t(tab.label)));
       nav.append(link);
     }
     return nav;

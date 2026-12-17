@@ -40,7 +40,7 @@ export const DEVICES = Object.freeze({
 export function update(entityId, fields = {}) {
   return {
     entity_id: entityId, title: entityId.split(".")[1].replaceAll("_", " "), installed: "1.0", latest: "1.1",
-    counted: true, core: false, installable: true, supports_backup: true, supports_progress: true,
+    counted: true, counts_from: null, core: false, installable: true, supports_backup: true, supports_progress: true,
     release_url: null, has_release_notes: false, ...fields,
   };
 }

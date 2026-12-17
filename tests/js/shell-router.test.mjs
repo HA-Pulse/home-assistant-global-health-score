@@ -13,13 +13,14 @@ import * as router from "../../custom_components/haghs/panel/frontend/router.js"
 const ALL = PAGES.map((page) => page.id);
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/${name}.json`, import.meta.url)));
 
-test("the routes of SPEC item 10, five of them tabs", () => {
+// b6 (owner decision B-20261216-104400): eight of them tabs, in tab order; Export stays off the tab bar.
+test("the routes of SPEC item 10, eight of them tabs", () => {
   assert.deepEqual(PAGES.map((page) => `/haghs${page.path ? `/${page.path}` : ""}`), [
-    "/haghs", "/haghs/zombies", "/haghs/excluded", "/haghs/history", "/haghs/settings", "/haghs/export",
-    "/haghs/repairs", "/haghs/updates", "/haghs/devices",
+    "/haghs", "/haghs/zombies", "/haghs/updates", "/haghs/repairs", "/haghs/devices", "/haghs/excluded",
+    "/haghs/history", "/haghs/settings", "/haghs/export",
   ]);
   assert.deepEqual(PAGES.filter((page) => page.tab).map((page) => page.id), [
-    "overview", "zombies", "excluded", "history", "settings",
+    "overview", "zombies", "updates", "repairs", "devices", "excluded", "history", "settings",
   ]);
   assert.deepEqual(KEPT_PARAMS, ["entry", "section"]);
 });
@@ -102,13 +103,14 @@ test("hidden and unknown pages show the overview under its own URL, keeping the 
   assert.deepEqual(resolveRoute("/haghs", "", "", ALL), { page: "overview", replace: null, notLoaded: false });
 });
 
+// b6: the three list pages' counts join (list-pages.js, listCounts; covered in panel-b6-tabs.test.mjs).
 test("tab counts come from the snapshot: zombies total and every exclusion kind", () => {
-  assert.deepEqual(tabCounts(null), { zombies: null, excluded: null });
-  assert.deepEqual(tabCounts(fixture("snapshot-sample")), { zombies: 4, excluded: 0 });
+  assert.deepEqual(tabCounts(null), { zombies: null, updates: null, repairs: null, devices: null, excluded: null });
+  assert.deepEqual(tabCounts(fixture("snapshot-sample")), { zombies: 4, updates: 1, repairs: 1, devices: 2, excluded: 0 });
   const all = fixture("exclusions-all-kinds");
   const total = Object.values(all.exclusions.counts).reduce((sum, n) => sum + n, 0);
   assert.ok(total > 0);
-  assert.deepEqual(tabCounts(all), { zombies: all.zombies.total, excluded: total });
+  assert.deepEqual(tabCounts(all), { zombies: all.zombies.total, updates: 1, repairs: 0, devices: 0, excluded: total });
 });
 
 test("tabs lists the available tab pages in order, marks the current one and carries the counts", () => {
@@ -116,6 +118,9 @@ test("tabs lists the available tab pages in order, marks the current one and car
   assert.deepEqual(tabs(ALL, "zombies", snapshot), [
     { id: "overview", label: "panel_tab_overview", icon: "home", count: null, on: false },
     { id: "zombies", label: "panel_tab_zombies", icon: "zombie", count: 4, on: true },
+    { id: "updates", label: "panel_tab_updates", icon: "refresh", count: 1, on: false },
+    { id: "repairs", label: "panel_tab_repairs", icon: "wrench", count: 1, on: false },
+    { id: "devices", label: "panel_tab_devices", icon: "alert", count: 2, on: false },
     { id: "excluded", label: "panel_tab_excluded", icon: "eye_off", count: 0, on: false },
     { id: "history", label: "panel_tab_history", icon: "history", count: null, on: false },
     { id: "settings", label: "panel_tab_settings", icon: "cog", count: null, on: false },

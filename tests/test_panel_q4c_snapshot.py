@@ -292,9 +292,13 @@ def test_the_list_page_texts_exist_in_every_language() -> None:
         assert key in strings, key
         assert strings[key] == english[key], key
         assert german[key], key
-        assert german[key] != english[key], key
+        # b6 (owner decision B-20261216-104400): the German page title of the updates list is "Updates" too.
+        if key != "panel_updates_title":
+            assert german[key] != english[key], key
         for language in ("pt-BR", "ja"):
             assert _common(f"translations/{language}.json")[key] == english[key], (language, key)
         assert f"  {key}: {json.dumps(english[key], ensure_ascii=False)},\n" in shipped, key
     assert german["panel_severity_critical"] == "Kritisch"
     assert german["panel_repairs_title"] == "Reparaturen"
+    assert german["panel_updates_title"] == "Updates"
+    assert german["panel_devices_title"] == "Geräte"
