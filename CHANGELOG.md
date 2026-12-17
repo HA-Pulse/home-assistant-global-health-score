@@ -1206,6 +1206,8 @@ Beta tag `v2.6.0b6`, the manifest stays at 2.6.0; the release summary with
 upgrade notes in `docs/changelog.md`; the heading of this section names all
 six betas. `docs/panel.md` says which list pages start with a large title
 named like their tab (the release doc audit found the old sentence too broad).
+The summary also names #339 (the ⋯ menu on a phone), which was merged after
+the first head of this branch.
 Files changed: `docs/changelog.md`, `docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b5

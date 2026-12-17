@@ -15,6 +15,7 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 * **Eight fixed tabs, waiting updates shown (#337).** Overview, Zombies, Updates, Repairs, Devices, Excluded, History and Settings are tabs on every device; updates in their 7-day grace period are listed with the day they start to count and can be installed.
 * **One selection mode on Zombies and Excluded (#331, #332, #336).** Checkboxes on the left, a bar at the bottom with the actions, a note for a selected row that can no longer be selected; a zombie that is the only one of its integration (or device, or area) gets its own group header.
 * **History lines wrap and name what changed (#334, #335).** The points per source moved behind "How was it calculated?".
+* **The ⋯ menu stays open after a long search on a phone (#339).** Before, it closed at once, so **Delete entity** could not be reached there.
 
 **Upgrade notes:**
 - Integration Health keeps counting an integration already counted as failing also during a retry attempt, so while HA retries the score can be lower than in b5 (no longer the short jump up).
