@@ -1204,8 +1204,8 @@ Files changed: `custom_components/haghs/strings.json`,
 
 Beta tag `v2.6.0b6`, the manifest stays at 2.6.0; the release summary with
 upgrade notes in `docs/changelog.md`; the heading of this section names all
-six betas. `docs/panel.md` says which list pages are titled like their tab
-(the release doc audit found the old sentence too broad).
+six betas. `docs/panel.md` says which list pages start with a large title
+named like their tab (the release doc audit found the old sentence too broad).
 Files changed: `docs/changelog.md`, `docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b5
