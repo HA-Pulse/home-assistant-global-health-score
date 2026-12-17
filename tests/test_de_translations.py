@@ -9,8 +9,15 @@ import pytest
 from tests.factories import make_coordinator
 from tests.test_pt_br_translations import TRANSLATIONS, _assert_translation_matches
 
-# Proper names that read the same in German.
-SAME_AS_ENGLISH = {"pillar_hardware"}
+# Proper names that read the same in German, and (b6, owner decision B-20261216-104400) the panel's tab names and
+# page titles "Zombies" and "Updates", which the owner named the same in German.
+SAME_AS_ENGLISH = {
+    "pillar_hardware",
+    "panel_tab_zombies",
+    "panel_tab_updates",
+    "panel_zombies_title",
+    "panel_updates_title",
+}
 
 
 def _load(name: str) -> dict:

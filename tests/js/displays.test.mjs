@@ -144,8 +144,9 @@ test("zombies: grouped by integration by default, the first group open, the head
   const view = zombieView(sample, EN, {}, "en", "UTC");
   assert.equal(view.mode, "integration");
   // b5 (Z-20261214-14): the gain of all zombies (the zombies row's gain) in the page header.
-  // b5 (owner design): the page head reads "4 of 64 entities · cost 12 points" (no "// …" caption, no "+12 together").
-  assert.deepEqual(view.head, { total: 4, chip: "4 of 64 entities", cost: "cost 12 points" });
+  // b5 (owner design): the page head reads "4 of 64 entities · cost 12 points" (no "// …" caption, no "+12 together");
+  // b6 (Z-20261216-03) names the score these points are of: "… of the global score".
+  assert.deepEqual(view.head, { total: 4, chip: "4 of 64 entities", cost: "cost 12 points of the global score" });
   assert.equal(view.groups.length, 1);
   const [group] = view.groups;
   assert.equal(group.name, "test_platform");
@@ -160,7 +161,7 @@ test("zombies: grouped by integration by default, the first group open, the head
 
 test("zombies: by device and area; a group of one gains alone, a +0 group has no chip and no reason (b5); closed groups draw no rows", () => {
   const device = zombieView(sample, EN, { mode: "device" }, "en", "UTC");
-  // b4 (U2): a group of one is always shown (the page draws it as a plain row), never closed.
+  // b4 (U2): a group of one starts open (b6: with its own header, which can close it).
   assert.deepEqual(device.groups.map((group) => [group.name, group.sub, group.chip, group.open, group.rows.length]), [
     ["Smart Plug", "3 entities", "+5 together", true, 3],
     ["Desk Lamp", "1 entity", null, true, 1], // b5 (Z-20261214-14): a chip only from one point on
@@ -192,7 +193,7 @@ test("zombies: search opens the matching groups; nothing found; no grouping", ()
 });
 
 test("zombies: during a search a group can be closed and stays closed (review round 1, 4b)", () => {
-  // b4 (U2): a group of one (Desk Lamp) has nothing to close, so the closable group is the plug's three.
+  // The plug's three; b6: a group of one (Desk Lamp) has a header too and closes the same way (below).
   const open = zombieView(sample, EN, { mode: "device", query: "PLUG" }, "en", "UTC");
   const [plug] = open.groups;
   assert.equal(plug.open, true);
@@ -200,10 +201,13 @@ test("zombies: during a search a group can be closed and stays closed (review ro
   assert.deepEqual(closed.groups.map((group) => [group.name, group.open, group.rows.length]), [["Smart Plug", false, 0]]);
   const reopened = zombieView(sample, EN, { mode: "device", query: "PLUG", open: { [plug.id]: true } }, "en", "UTC");
   assert.equal(reopened.groups[0].open, true);
-  // The group of one stays shown under a search, whatever was stored for it.
+  // b6 (Z-20261216-03): the group of one has a header now; closed during the search it stays closed like the others
+  // (b4/b5: always open, as its plain row had nothing to close).
   const lamp = zombieView(sample, EN, { mode: "device", query: "LAMP", open: { "device:device_desk_lamp": false } },
     "en", "UTC");
-  assert.deepEqual(lamp.groups.map((group) => [group.name, group.open, group.rows.length]), [["Desk Lamp", true, 1]]);
+  assert.deepEqual(lamp.groups.map((group) => [group.name, group.open, group.rows.length]), [["Desk Lamp", false, 0]]);
+  const lampOpen = zombieView(sample, EN, { mode: "device", query: "LAMP" }, "en", "UTC");
+  assert.deepEqual(lampOpen.groups.map((group) => [group.name, group.open, group.rows.length]), [["Desk Lamp", true, 1]]);
 });
 
 test("zombies: one row says why, since when and whether it can be deleted (neutral chip)", () => {

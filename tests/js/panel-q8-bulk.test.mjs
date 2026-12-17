@@ -126,7 +126,7 @@ test("no Select button without actions_enabled.bulk or without the module; the p
   assert.deepEqual(Bulk.offeredActions(snapshotOf("snapshot-sample", { unignore: false }), "excluded"), ["undo"]);
 });
 
-test("Select mode on Zombies: checkboxes with names, no row buttons, the bar as a toolbar with a live count", async () => {
+test("Select mode on Zombies: checkboxes with names, the row keeps its buttons, the dock as a toolbar with a live count", async () => {
   await loadBulk();
   const snapshot = snapshotOf("snapshot-sample");
   const state = {};
@@ -140,27 +140,29 @@ test("Select mode on Zombies: checkboxes with names, no row buttons, the bar as 
   const rows = byClass(page, "zrow");
   assert.equal(rows.length, 4);
   for (const row of rows) {
-    assert.equal(byClass(row, "acts").length, 0, "the row's own buttons hide");
+    assert.equal(byClass(row, "acts").length, 1, "the row keeps its own buttons (b6: row layout unchanged)");
     const box = byTag(row, "input")[0];
     assert.equal(box.getAttribute("aria-label"), `Select ${row.dataset.entityId}`);
-    assert.ok(box.parent.classList.contains("bulk-check"), "the 40x40 hit area");
+    assert.ok(box.parent.classList.contains("bulk-check"), "the 44x44 hit area");
   }
   const [bar] = byClass(page, "bulk-bar");
-  assert.equal(bar.getAttribute("role"), "toolbar");
-  assert.equal(bar.getAttribute("aria-label"), EN.panel_bulk_toolbar);
-  const count = byFocus(bar, "bulk-count");
+  const [dock] = byClass(page, "bulk-dock");
+  assert.equal(dock.getAttribute("role"), "toolbar");
+  assert.equal(dock.getAttribute("aria-label"), EN.panel_bulk_toolbar);
+  const count = byFocus(dock, "bulk-count");
   assert.equal(count.getAttribute("aria-live"), "polite");
   assert.equal(count.textContent, "0 selected");
   assert.equal(byFocus(bar, "bulk-all").getAttribute("aria-label"), "Select all 4 matching");
-  assert.equal(byFocus(bar, "bulk-leave").getAttribute("aria-label"), EN.panel_bulk_leave);
-  assert.deepEqual(byClass(bar, "bulk-acts")[0].children.map((node) => node.textContent),
-    ["Ignore", "Disable", EN.panel_bulk_action_delete, "×"]);
-  assert.ok(byFocus(bar, "bulk-ignore").disabled, "nothing selected, nothing to run");
+  assert.equal(byClass(bar, "bulk-all-label")[0].textContent, "Select all 4 matching");
+  assert.equal(byFocus(dock, "bulk-leave").getAttribute("aria-label"), `${EN.panel_cancel}: ${EN.panel_bulk_leave}`);
+  assert.deepEqual(byClass(dock, "bulk-acts")[0].children.map((node) => node.textContent),
+    ["Ignore", "Disable", EN.panel_bulk_action_delete, EN.panel_cancel]);
+  assert.ok(byFocus(dock, "bulk-ignore").disabled, "nothing selected, nothing to run");
   // The group's checkbox selects its matching rows; the bar counts them.
   await byFocus(page, "bulk-group-integration:test_platform").click({});
   const again = (await zombiesPage(snapshot, state)).page;
   assert.equal(byFocus(again, "bulk-count").textContent, "4 selected");
-  assert.match(byClass(again, "bulk-bar")[0].textContent, /all 4 matching/);
+  assert.match(byClass(again, "bulk-dock")[0].textContent, /all 4 matching/);
   assert.equal(byFocus(again, "bulk-ignore").disabled, false);
   assert.equal(byClass(again, "on").length, 4);
   // Escape in the list leaves the mode and clears the selection.
@@ -210,7 +212,7 @@ test("typing in the search unselects the rows it hides and says so in the bar's 
   assert.equal(state.selection.ids.size, 0);
 });
 
-test("Excluded in Select mode: checkboxes only on one entity's own exclusion, link rows keep their link", async () => {
+test("Excluded in Select mode: checkboxes on one entity's own exclusion, a disabled one on the others, links stay", async () => {
   await loadBulk();
   const snapshot = snapshotOf("exclusions-all-kinds");
   const state = {};
@@ -219,14 +221,21 @@ test("Excluded in Select mode: checkboxes only on one entity's own exclusion, li
   state.selection.on = true;
   const page = await withDom(() => renderExcluded(ctx));
   const rows = byClass(page, "xrow");
-  const checked = rows.filter((row) => byTag(row, "input").length === 1);
+  const boxes = rows.map((row) => byTag(row, "input"));
+  assert.ok(boxes.every((inputs) => inputs.length === 1), "every row has its checkbox on the left (b6)");
+  const checked = rows.filter((row) => !byTag(row, "input")[0].disabled);
   assert.deepEqual(checked.map((row) => row.dataset.kind).sort(),
     ["conditional_label", "core_lag_ignored", "disabled_entity", "label", "label"]);
-  for (const row of rows.filter((item) => byTag(item, "input").length === 0)) {
-    assert.equal(byClass(row, "bulk-check").length, 1, "a link row keeps its place");
+  const off = rows.filter((row) => byTag(row, "input")[0].disabled);
+  assert.equal(off.length, rows.length - 5);
+  for (const row of off) {
+    const [box] = byClass(row, "bulk-check");
+    assert.ok(box.classList.contains("off"), "shown greyed out");
+    assert.equal(box.getAttribute("aria-hidden"), "true", "decorative: screen readers skip it");
   }
   assert.ok(rows.some((row) => byTag(row, "a").length === 1), "links stay");
-  assert.deepEqual(byClass(page, "bulk-acts")[0].children.map((node) => node.textContent), ["Undo", "×"]);
+  assert.deepEqual(byClass(page, "bulk-acts")[0].children.map((node) => node.textContent),
+    [EN.panel_bulk_action_undo, EN.panel_cancel]);
 });
 
 test("the bulk delete dialog: the single delete's list, why, warning and tick; only title, softer line and button differ", async () => {

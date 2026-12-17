@@ -894,7 +894,7 @@ def cycle_of(coord: HaghsDataUpdateCoordinator) -> Cycle | None:
     except Exception:  # names are a help: the cycle is still recorded, its reasons without names
         # Not an expected state (a changed result shape or attribute type): WARNING with the traceback the first
         # time in this run, DEBUG for repeats. Without names this move and the next one read with the general
-        # wording ("1 more integration failed"), as moves recorded before b5.
+        # wording ("Integration failed"), as moves recorded before b5.
         level = logging.DEBUG if _NAMES_FAILED else logging.WARNING
         _NAMES_FAILED.add(True)
         _LOGGER.log(

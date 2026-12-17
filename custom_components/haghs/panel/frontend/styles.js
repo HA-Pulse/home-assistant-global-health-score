@@ -73,31 +73,50 @@ export const STYLES = `
 .icon-btn:disabled { opacity: .38; cursor: default; }
 .icon-btn[aria-current="page"] { color: var(--hg-accent-fg); }
 .toolbar .menu { width: 32px; height: 32px; margin-left: -4px; }
+/* b6: on a desktop the eight tabs may be wider than the panel (a window just above HA's narrow breakpoint with the
+   sidebar open). The row then scrolls sideways with a thin visible scrollbar, so a mouse reaches every tab. */
 .tabs {
-  display: flex; gap: 2px; padding: 0 16px; overflow-x: auto; scrollbar-width: none;
+  display: flex; gap: 2px; padding: 0 16px; overflow-x: auto; scrollbar-width: thin;
   background: var(--app-header-background-color, var(--hg-card));
   border-bottom: 1px solid var(--hg-line);
 }
 .tabs .tab {
   padding: 12px 14px; color: var(--app-header-text-color, var(--hg-fg-2)); text-decoration: none; font-size: 14px;
   border-bottom: 2px solid transparent; display: flex; gap: 6px; align-items: center; white-space: nowrap;
+  box-sizing: border-box; min-height: 44px; flex: none;
 }
 .tabs .tab:not(.on) { opacity: .85; }
 .tabs .tab.on { color: var(--hg-accent-fg); border-bottom-color: var(--hg-accent); opacity: 1; }
 .tabs .tab:focus-visible { outline: 2px solid var(--hg-accent-line); outline-offset: -2px; }
 .tabs .n { font-family: var(--hg-mono); font-size: 11px; background: var(--hg-bg-2); color: var(--hg-fg-2); border-radius: 999px;
            padding: 1px 6px; }
+.tabs::-webkit-scrollbar { height: 6px; }
+.tabs::-webkit-scrollbar-thumb { background: var(--hg-line); border-radius: 3px; }
+.bottom::-webkit-scrollbar { display: none; }
+/* b6: on a phone all eight tabs sit in the bottom bar and scroll sideways under the thumb. Each keeps a fixed width
+   (4.5 per bar width, at least 64 px), so the tab at the edge is cut off and shows that there is more; with eight
+   tabs the bar always scrolls, also on a wider narrow screen. Clear of the gesture bar (safe area) at the bottom and
+   the sides. */
 .bottom {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none;
   height: calc(64px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); box-sizing: border-box;
   background: var(--app-header-background-color, var(--hg-card)); border-top: 1px solid var(--hg-line);
 }
 .bottom .bottom-tab {
-  display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 0; padding: 0 2px; font-size: 11px;
+  flex: 1 0 calc(100% / 4.5); min-width: 64px; min-height: 44px; box-sizing: border-box;
+  display: grid; justify-items: center; align-content: center; gap: 3px; padding: 0 2px; font-size: 11px;
   color: var(--app-header-text-color, var(--hg-fg-2)); text-decoration: none;
 }
-.bottom .bi { display: grid; place-items: center; width: 52px; height: 28px; border-radius: 999px; }
+.bottom .bi { position: relative; display: grid; place-items: center; width: 52px; height: 28px; border-radius: 999px; }
 .bottom .bi svg { width: 22px; height: 22px; }
+.bottom .bi .n {
+  position: absolute; top: -3px; left: 30px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 999px; background: var(--hg-bg-2); color: var(--hg-fg-2); font-family: var(--hg-mono);
+  font-size: 10px; line-height: 16px; text-align: center;
+  box-shadow: 0 0 0 2px var(--app-header-background-color, var(--hg-card));
+}
 .bottom .bl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bottom .bottom-tab.on { color: var(--hg-accent-fg); }
 .bottom .bottom-tab.on .bi { background: var(--hg-accent-soft); }

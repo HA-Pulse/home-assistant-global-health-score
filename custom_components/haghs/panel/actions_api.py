@@ -44,7 +44,7 @@ from ..const import (
 from ..coordinator import (
     DeviceEntry,
     available_devices_once,
-    context_button,
+    context_entity,
     zombie_domain,
     zombie_state,
 )
@@ -132,8 +132,8 @@ def available_devices_now(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, now: datetime
 ) -> Callable[[], set[DeviceEntry]]:
     """The devices with a sibling that vouches (#316) as the zombie check sees them at `now` (its regular grace):
-    computed on the first call only, so one preview builds them at most once and only when an unavailable button
-    needs them."""
+    computed on the first call only, so one preview builds them at most once and only when an unavailable button or
+    an `unknown` configuration entity (b6) needs them."""
 
     def recently_changed(sibling: State) -> bool:
         return coord._within_regular_grace(sibling, now)
@@ -163,11 +163,11 @@ def _would_count(
         zombie_state(state.domain, state.state)  # the zombie check's own state rule
         and coord._past_grace(state, now)
         and "integration_health" not in entity_id
-        # A context button of a working device (#316); the device pass runs only for an unavailable button.
-        and not context_button(
+        # A context button (#316) or configuration entity (b6) of a working device; the device pass runs only for an
+        # unavailable button or an `unknown` configuration entity.
+        and not context_entity(
             state,
-            reg_entry.device_id if reg_entry is not None else None,
-            reg_entry.config_entry_id if reg_entry is not None else None,
+            reg_entry,
             available_devices
             if available_devices is not None
             else available_devices_now(hass, coord, now),

@@ -5,10 +5,17 @@
 // updates, Home Assistant's config entries (reason and ID of a failed entry) and its states (friendly names).
 // Nothing here detects, counts or scores anything: each list only shows what the attribute behind its row holds.
 import { integrationName } from "./integration-names.js";
+import { waitingUpdates } from "./list-pages.js";
 import { format } from "./view-model.js";
 
 // The config entry states HAGHS counts as failed (coordinator `_unhealthy_entries`).
 export const FAILED_STATES = Object.freeze(["setup_error", "setup_retry", "failed_unload"]);
+// Home Assistant's state during each setup attempt, retries and reloads included. The coordinator keeps an entry it
+// counted before counting during such an attempt, so a listed entry can be in this state; it reads "Setting up
+// again". A namesake in a failed state is matched first: an entry in this state may be one the coordinator did not
+// count (a first setup or the reload of a working entry).
+export const SETUP_ATTEMPT = "setup_in_progress";
+const SHOWN_STATES = Object.freeze([...FAILED_STATES, SETUP_ATTEMPT]);
 const ENTITY_PATH = "/config/entities";
 const DEVICE_PATH = "/config/devices/device/";
 
@@ -74,12 +81,13 @@ export function failedEntries(attributes, configEntries, titles, texts, ignored 
   const items = strings(attributes?.integration_unhealthy_entries).map((label) => {
     const { domain, title } = splitEntryLabel(label);
     const same = pool.filter((entry) => entry.domain === domain && (entry.title || "") === title && !used.has(entry.entry_id));
-    const entry = same.find((item) => FAILED_STATES.includes(item.state)) ?? same[0] ?? null;
+    const entry = same.find((item) => FAILED_STATES.includes(item.state))
+      ?? same.find((item) => item.state === SETUP_ATTEMPT) ?? same[0] ?? null;
     if (entry) used.add(entry.entry_id);
     const integration = integrationName(titles, domain);
     const parts = [];
     if (title && title !== integration) parts.push(integration);
-    if (entry && FAILED_STATES.includes(entry.state)) parts.push(format(texts, `panel_failed_${entry.state}`));
+    if (entry && SHOWN_STATES.includes(entry.state)) parts.push(format(texts, `panel_failed_${entry.state}`));
     else if (entry && entry.state === "loaded") parts.push(format(texts, "panel_failed_recovered"));
     const reason = typeof entry?.reason === "string" ? entry.reason.trim() : "";
     if (reason && FAILED_STATES.includes(entry.state)) parts.push(reason);
@@ -236,6 +244,25 @@ export function recorderShort(attributes, texts, locale = "en") {
     parts.push(format(texts, "panel_db_audit", { bonus: attributes.config_audit_bonus }));
   }
   return parts.join(" · ");
+}
+
+// b6: the pending updates in their 7-day grace period (#26) as a note without points: how many wait and from when
+// the first of them counts ("1 update is waiting, counts from Dec 23"); it opens the updates page, which lists them.
+// `dateOf` writes a time the way the panel writes its dates. null when no update waits.
+export function waitingNote(snapshot, texts, dateOf) {
+  const times = waitingUpdates(snapshot).map((item) => item.counts_from);
+  if (times.length === 0) return null;
+  const first = times.reduce(
+    (earliest, time) => (Date.parse(time) < Date.parse(earliest) ? time : earliest),
+    times[0],
+  );
+  const key = times.length === 1 ? "panel_note_updates_waiting_one" : "panel_note_updates_waiting_other";
+  return {
+    source: "updates_waiting",
+    tag: "// updates waiting",
+    text: format(texts, key, { count: times.length, date: dateOf(first) }),
+    subtitle: format(texts, "panel_sub_note"),
+  };
 }
 
 // Conditional ignore labels switched on (`conditional_ignore_active`): a note that links to the Excluded page.

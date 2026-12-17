@@ -536,7 +536,13 @@ def test_mvp_languages_english_and_german_others_fall_back_to_english() -> None:
     english = {k: v for k, v in _common("en").items() if k.startswith("panel_")}
     german = {k: v for k, v in _common("de").items() if k.startswith("panel_")}
     assert german.keys() == english.keys()
-    assert not [key for key in english if german[key] == english[key]]
+    # b6 (owner decision B-20261216-104400): "Zombies" and "Updates" are the German tab names and page titles too.
+    assert [key for key in english if german[key] == english[key]] == [
+        "panel_tab_zombies",
+        "panel_tab_updates",
+        "panel_zombies_title",
+        "panel_updates_title",
+    ]
     for language in ("pt-BR", "ja"):
         assert {k: v for k, v in _common(language).items() if k.startswith("panel_")} == english
 

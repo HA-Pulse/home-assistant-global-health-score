@@ -57,8 +57,9 @@ test("texts: the design's words in all four languages (German from the mockup, E
   const keys = {
     panel_filter_all_reasons: ["All reasons", "Alle Gründe"],
     panel_excluded_sub: ["Not counted in the score · grouped by reason", "Zählt nicht im Score · gruppiert nach Grund"],
-    panel_zombies_cost: ["cost {points} points", "kosten {points} Punkte"],
-    panel_zombies_cost_one: ["cost {points} point", "kosten {points} Punkt"],
+    // b6 (Z-20261216-03): the points are named as the global score's (b5: "cost {points} points", "kosten … Punkte").
+    panel_zombies_cost: ["cost {points} points of the global score", "kosten {points} Punkte im Gesamtscore"],
+    panel_zombies_cost_one: ["cost {points} point of the global score", "kosten {points} Punkt im Gesamtscore"],
     panel_coverage_heading: ["What HAGHS measures", "Was HAGHS misst"],
     panel_tips_title: ["Tips without points", "Tipps ohne Punkte"],
     panel_search: ["Search name or device", "Name oder Gerät suchen"],
@@ -115,7 +116,7 @@ test("Zombies' head: 'n of m entities · cost p points' from one point on, the b
   const deduction = sample.gains.rows.find((row) => row.source === "zombies");
   const page = await withDom(() => renderZombies(pageCtx(sample, {})));
   const sub = textOf(page, "page-sub");
-  assert.ok(sub.endsWith(` · cost ${deduction.gain} point${deduction.gain === 1 ? "" : "s"}`), sub);
+  assert.ok(sub.endsWith(` · cost ${deduction.gain} point${deduction.gain === 1 ? "" : "s"} of the global score`), sub);
   sample.gains.rows = sample.gains.rows.filter((row) => row.source !== "zombies");
   const bare = await withDom(() => renderZombies(pageCtx(sample, {})));
   assert.ok(!textOf(bare, "page-sub").includes("·"), textOf(bare, "page-sub"));
@@ -293,9 +294,9 @@ test("Excluded: a link in place of Undo is named with the entity ID; no hit is a
   assert.equal(message.parent.className, "card");
 });
 
-test("selecting on Excluded: the lists keep room above the phone's floating bar; the bar is framed", async () => {
+test("selecting on Excluded: the dock stands above the phone's bottom bar (b6); the bar is framed", async () => {
   const { BULK_PAGE_STYLES } = await import("../../custom_components/haghs/panel/frontend/row-actions-bulk.js");
-  assert.match(BULK_PAGE_STYLES, /:host\(\.narrow\) \.card\.selecting, :host\(\.narrow\) \.xlist\.selecting \{ margin-bottom: 72px; \}/);
+  assert.match(BULK_PAGE_STYLES, /:host\(\.narrow\) \.bulk-dock \{ bottom: calc\(64px \+ env\(safe-area-inset-bottom, 0px\)\);/);
   assert.match(BULK_PAGE_STYLES, /\n\.card\.selecting, \.xlist\.selecting \{ overflow: visible; \}/);
   assert.match(BULK_PAGE_STYLES, /\n\.xlist > \.bulk-bar \{ border: 1px solid var\(--hg-line\); border-radius: 12px; \}/);
 });

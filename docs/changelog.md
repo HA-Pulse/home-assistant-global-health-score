@@ -6,11 +6,28 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
+### [v2.6.0b6] - 2026-12-18 (beta)
+
+**Highlights**
+
+* **Integrations in a retry attempt keep counting (#330).** An integration already counted as failing no longer drops out of `integration_unhealthy_count` for one update while Home Assistant retries it, so the score no longer jumps up and back; the panel shows it as "Setting up again".
+* **A configuration switch reading unknown on a working device is no zombie (#333).** Same rule as for context buttons (#316): while another entity of the same device and integration entry reports, a `config` entity reading `unknown` does not count.
+* **Eight fixed tabs, waiting updates shown (#337).** Overview, Zombies, Updates, Repairs, Devices, Excluded, History and Settings are tabs on every device; updates in their 7-day grace period are listed with the day they start to count and can be installed.
+* **One selection mode on Zombies and Excluded (#331, #332, #336).** Checkboxes on the left, a bar at the bottom with the actions, a note for a selected row that can no longer be selected; a zombie that is the only one of its integration (or device, or area) gets its own group header.
+* **History lines wrap and name what changed (#334, #335).** The points per source moved behind "How was it calculated?".
+* **The ⋯ menu stays open after a long search on a phone (#339).** Before, it closed at once, so **Delete entity** could not be reached there.
+
+**Upgrade notes:**
+- Integration Health keeps counting an integration already counted as failing also during a retry attempt, so while HA retries the score can be lower than in b5 (no longer the short jump up).
+- Zombies: a configuration entity reading `unknown` on a working device no longer counts, so the zombie count and points can go down. An `unavailable` configuration entity still counts; diagnostic entities and entities without a category keep the domain rule, so a normal switch reading `unknown` still counts.
+- The panel shows all eight tabs on every device. Updates in their grace period are listed and installable and still do not cost points.
+- No attribute was added, renamed or removed.
+
 ### [v2.6.0b5] - 2026-12-16 (beta)
 
 **Highlights**
 
-* **History lines with names (#323).** Each history entry is one line that says what happened, with the score change at its end ("Tuya failed", "Tuya back", "2 new zombies: Kitchen light, Porch"); the points per source, the caps and floor of the formula and the notes are behind **Details**. A failed integration or open repair that comes back within 15 minutes is one line ("Tuya briefly failed (12 min)").
+* **History lines with names (#323).** Each history entry says what happened, with the score change at its end ("Tuya failed", "Tuya back", "2 new zombies: Kitchen light, Porch"); from b6 the text wraps instead of being cut, the points per source, caps and floor sit behind **How was it calculated?**, and **Details** appears only for what the line does not say (notes, times). A failed integration or open repair that comes back within 15 minutes is one entry ("Tuya briefly failed (12 min)").
 * **Lists with a toolbar and list cards (#322).** Zombies, Excluded, Updates, Repairs and Devices start with a large title (all but Devices with one line below it); on Zombies and Excluded the search, the filters, View and Select sit in one toolbar above the list cards (on History the range); the entity ID moved into the row's ⋯ menu ("Copy entity ID"). The advisor card is gone: its notes are under "Best next step", the database facts in the database tile.
 * **Light theme contrast (#322).** Green and amber text and the warning icons meet at least 4.5:1 in a light theme.
 * **Best next step under the score on a phone (#320).** On a phone the best next step is the first thing under the gauge.

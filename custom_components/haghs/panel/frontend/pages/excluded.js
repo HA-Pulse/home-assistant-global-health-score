@@ -78,6 +78,7 @@ export function render(ctx) {
     // No toolbar without exclusions (the last one undone while the filter list was open): the list is closed and its
     // listener on the document goes, as when the page is left.
     leave(state);
+    bulk?.clear();
     const card = el("section", "card");
     card.append(el("div", "clear", ctx.t("panel_excluded_empty")));
     page.append(card);
@@ -98,12 +99,13 @@ export function render(ctx) {
       state.shown = PAGE_SIZE;
       const next = view();
       if (selecting) {
-        selecting.match(next.matching);
+        selecting.match(next.matching, items);
         const fresh = selecting.bar(state.query);
         bar.replaceWith(fresh);
         bar = fresh;
       }
-      body.replaceChildren(...(bar ? [bar] : []), ...listNodes(ctx, next, state, hooks, hookCtx, selecting));
+      body.replaceChildren(...(bar ? [bar] : []), ...listNodes(ctx, next, state, hooks, hookCtx, selecting),
+        ...(bar ? [bar.dock] : []));
     },
   });
   let filters = null;
@@ -121,11 +123,13 @@ export function render(ctx) {
     body.classList.add("selecting");
     // Escape in the lists or in the toolbar above them (search, filter, Select) leaves the selection mode.
     for (const node of [body, filters]) node.addEventListener("keydown", (event) => selecting.keydown(event));
-    selecting.match(model.matching);
+    selecting.match(model.matching, items);
     bar = selecting.bar(state.query);
     body.append(bar);
   }
   body.append(...listNodes(ctx, model, state, hooks, hookCtx, selecting));
+  // The selection's action bar (b6) follows the lists and stays at the bottom of the view while they scroll.
+  if (bar) body.append(bar.dock);
   page.append(body);
   if (model.truncated) page.append(el("div", "note", model.truncated));
   return page;
@@ -249,19 +253,19 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map()) {
   const classes = ["xrow"];
   let lead = null;
   if (bulk) {
-    // Selection mode: a checkbox for one entity's own exclusion, its place kept for a link row.
+    // Selection mode (b6, Z-20261216-03): a checkbox on the left of every row, the rest of the row as before. A row
+    // that cannot be undone together with others (a label on a device or an area, a pattern, a link) shows its
+    // checkbox greyed out.
     classes.push("sel");
     if (check && bulk.selection.ids.has(row.row.entity_id)) classes.push("on");
-    lead = check ? bulk.rowCheck(row.row.entity_id, row.name) : bulk.spacer();
+    lead = check ? bulk.rowCheck(row.row.entity_id, row.name) : bulk.disabledCheck();
   }
   // The device detail only where Python gives the row its entity's device (DEVICE_KINDS); "No device" when that
   // entity has none.
   const device = row.row.entity_id && DEVICE_KINDS.has(row.row.kind)
     ? row.row.device_name || ctx.t("panel_group_no_device") : null;
   let actions = [];
-  if (row.undo.kind === "button" && bulk) {
-    actions = []; // the row's own buttons hide while rows are selected
-  } else if (row.undo.kind === "button") {
+  if (row.undo.kind === "button") {
     actions = hookNodes(hooks?.reversible, "exclusionActions", row.row, hookCtx);
   } else if (row.undo.kind === "link") {
     const link = ctx.link(null, row.undo.href, row.undo.label);
@@ -272,7 +276,7 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map()) {
     link.dataset.focusKey = `undo-${row.row.kind}-${row.undo.entityId}`;
     actions = [link];
   }
-  if (!bulk && row.entityId) {
+  if (row.entityId) {
     // The ⋯ menu with "Copy entity ID" on every row of one entity, as on Zombies and Updates (a tooltip alone is
     // out of reach on touch); its keys tell the rows apart (rowKey), since one entity can have several rows.
     const key = rowKey(row.row, keys);

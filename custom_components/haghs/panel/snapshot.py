@@ -24,7 +24,7 @@ from homeassistant.util import dt as dt_util
 from ..const import CONF_IGNORED_INTEGRATION_ENTRIES
 from ..coordinator import (
     available_devices_once,
-    context_button,
+    context_entity,
     zombie_domain,
     zombie_state,
 )
@@ -291,12 +291,8 @@ def exclusions(
             and zombie_state(state.domain, state.state)  # the zombie check's own state rule
             and coord._past_grace(state, now)
             and "integration_health" not in entity_id  # skipped by the zombie check too
-            and not context_button(  # a context button of a working device (#316)
-                state,
-                reg_entry.device_id if reg_entry is not None else None,
-                reg_entry.config_entry_id if reg_entry is not None else None,
-                available_devices,
-            )
+            # a context button (#316) or configuration entity (b6) of a working device
+            and not context_entity(state, reg_entry, available_devices)
         )
 
     def row(
@@ -565,7 +561,10 @@ def coverage(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dic
 
 
 def updates(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dict[str, Any]]:
-    """The pending updates HAGHS looked at (not ignored), with what the panel may offer for each."""
+    """The pending updates HAGHS looked at (not ignored), with what the panel may offer for each.
+
+    b6: `counts_from` says when an update in its grace period (#26) starts to count (ISO 8601, UTC); null for a
+    counted update and for one without a first-seen time."""
     core = coord._detect_core_update_entity()
     result = []
     for entity_id, counted in sorted(coord.cycle_updates.items()):
@@ -573,6 +572,7 @@ def updates(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dict
         if state is None:
             continue
         features = int(state.attributes.get("supported_features") or 0)
+        counts_from = None if counted else coord.update_counts_from(entity_id)
         result.append(
             {
                 "entity_id": entity_id,
@@ -580,6 +580,7 @@ def updates(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[dict
                 "installed": state.attributes.get("installed_version"),
                 "latest": state.attributes.get("latest_version"),
                 "counted": counted,
+                "counts_from": counts_from.isoformat() if counts_from else None,
                 "core": entity_id == core,
                 "installable": bool(features & UpdateEntityFeature.INSTALL),
                 "supports_backup": bool(features & UpdateEntityFeature.BACKUP),

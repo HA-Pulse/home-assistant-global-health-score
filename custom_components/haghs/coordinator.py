@@ -21,6 +21,7 @@ from homeassistant.const import (
     STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
+    EntityCategory,
 )
 from homeassistant.core import CoreState, Event, HomeAssistant, State, callback
 from homeassistant.helpers import area_registry as ar
@@ -184,8 +185,9 @@ _PSI_SOME_AVG10_RE = re.compile(r"some\s+avg10=(\d+\.?\d*)")
 # (a broken automation, script or scene is a Home Assistant repair),
 # HA-internal entities, helpers, groups (they mirror their members, a double
 # count), Assist services and `update` (the update pillar covers it). The same
-# domains stay out of the denominator. One exception inside the counted domains:
-# an unavailable button of a working device (`context_button`, #316).
+# domains stay out of the denominator. Two exceptions inside the counted domains:
+# an unavailable button of a working device (`context_button`, #316) and a
+# configuration entity reading `unknown` on one (`context_config_entity`, b6).
 ZOMBIE_EXCLUDED_DOMAINS: frozenset[str] = frozenset(
     [
         "automation",
@@ -284,6 +286,10 @@ def devices_with_available_entity(
     outage does not turn a long-unavailable context button into a zombie at once. Each sibling counts for its own
     entry only, so an entity another integration attached to the device (for example Battery Notes) does not count
     for the device's buttons. Ignored and hidden siblings count: the rule is about reachability, not about scoring.
+    The same set serves configuration entities reading `unknown` (`context_config_entity`, b6): such an entity is no
+    reading, so once its regular grace has passed it vouches neither for itself nor for another one of its device;
+    inside that grace it vouches like any sibling that just changed (the short-outage window, at most the regular
+    grace period).
     """
     found: set[DeviceEntry] = set()
     for state in hass.states.async_all():
@@ -313,7 +319,8 @@ def available_devices_once(
     """`devices_with_available_entity`, computed on the first call only and then reused.
 
     For one check run (a cycle, a snapshot, one preview): the pass runs only when an unavailable
-    button with a device needs it, and at most once.
+    button or an `unknown` configuration entity with a device needs it (`context_entity`), and at
+    most once.
     """
     cache: list[set[DeviceEntry]] = []
 
@@ -354,6 +361,60 @@ def context_button(
         return False
     devices = available_devices() if callable(available_devices) else available_devices
     return (device_id, config_entry_id) in devices
+
+
+def context_config_entity(
+    state: State,
+    entity_category: EntityCategory | None,
+    device_id: str | None,
+    config_entry_id: str | None,
+    available_devices: Collection[DeviceEntry] | Callable[[], Collection[DeviceEntry]],
+) -> bool:
+    """A configuration entity (registry `entity_category` config) reading `unknown` whose device still has a
+    sibling of the same integration entry that vouches for it (`devices_with_available_entity`, b6): no zombie.
+
+    Some integrations leave a configuration switch of a working device `unknown` until it reports again (a
+    speaker's crossfade toggle after a Home Assistant restart, while the speaker plays). Only `unknown`: an
+    `unavailable` configuration entity stays a zombie (the integration cannot reach it). Only `config`:
+    diagnostic and primary entities keep the domain rule. A configuration entity without a device or config
+    entry, or whose device has no vouching sibling of its entry, stays a zombie. A state Home Assistant only
+    restored (the integration no longer provides the entity) reads `unavailable` and so stays a zombie with the
+    reason "not provided"; the `restored: True` check is a guard should such a state ever read `unknown`. It still
+    counts in the zombie denominator. `available_devices` as in `context_button` (called only for such an entity
+    with a device and entry).
+    """
+    if (
+        entity_category != EntityCategory.CONFIG
+        or state.state != STATE_UNKNOWN
+        or state.attributes.get("restored") is True
+        or device_id is None
+        or config_entry_id is None
+    ):
+        return False
+    devices = available_devices() if callable(available_devices) else available_devices
+    return (device_id, config_entry_id) in devices
+
+
+def context_entity(
+    state: State,
+    entity_entry: er.RegistryEntry | None,
+    available_devices: Collection[DeviceEntry] | Callable[[], Collection[DeviceEntry]],
+) -> bool:
+    """A zombie state that is context of a working device, not a zombie: an unavailable button (`context_button`,
+    #316) or a configuration entity reading `unknown` (`context_config_entity`, b6). The one check the sensor, the
+    panel's zombie and Excluded lists and the actions' previews share; an entity without a registry entry is
+    neither."""
+    if entity_entry is None:
+        return False
+    return context_button(
+        state, entity_entry.device_id, entity_entry.config_entry_id, available_devices
+    ) or context_config_entity(
+        state,
+        entity_entry.entity_category,
+        entity_entry.device_id,
+        entity_entry.config_entry_id,
+        available_devices,
+    )
 
 
 # Domains the dead-device check looks at (informational, no score impact).
@@ -807,6 +868,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._ignored_integration_entries: set[str] = set(
             opts.get(CONF_IGNORED_INTEGRATION_ENTRIES) or []
         )
+        # Entries counted as unhealthy in the last published result (_commit_cycle_facts): one of them keeps
+        # counting while Home Assistant retries it (SETUP_IN_PROGRESS), so a cycle during a retry attempt does not
+        # drop it.
+        self._counted_integration_entries: set[str] = set()
         self._ignore_pattern_list: list[IgnorePattern] = _compile_pattern_list(
             opts.get(CONF_IGNORE_PATTERNS)
         )
@@ -885,6 +950,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.cycle_zombies: dict[str, dict[str, str | None]] = {}
         self.cycle_zombie_denominator = 0
         self.cycle_updates: dict[str, bool] = {}
+        # b6: when each pending update of the result that does not count yet starts to count (first seen +
+        # UPDATE_GRACE_DAYS), taken with the same result as cycle_updates so the two never disagree (panel only).
+        self.cycle_update_counts_from: dict[str, datetime] = {}
         # The failed integration entries the result counted (entry ID -> title, else domain), read with the count.
         self.cycle_failed_entries: dict[str, str] = {}
         # Whether the result's zombie detection waited for the start (the registries may be ready by now).
@@ -895,6 +963,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.cycle_fallbacks: frozenset[str] = frozenset()
         self._attempt_zombies: dict[str, dict[str, str | None]] = {}
         self._attempt_updates: dict[str, bool] = {}
+        self._attempt_update_counts_from: dict[str, datetime] = {}
         self._attempt_failed_entries: dict[str, str] = {}
         # Counts every new result, so an open panel knows when to read again; and when it was computed.
         self.result_rev = 0
@@ -1230,12 +1299,17 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.cycle_zombies = self._attempt_zombies
             self.cycle_zombie_denominator = self._zombie_denominator
             self.cycle_updates = self._attempt_updates
+            self.cycle_update_counts_from = self._attempt_update_counts_from
             self.cycle_failed_entries = self._attempt_failed_entries
             self.cycle_zombies_deferred = self._attempt_zombies_deferred
         else:
             self.cycle_zombies, self.cycle_zombie_denominator, self.cycle_updates = {}, 0, {}
+            self.cycle_update_counts_from = {}
             self.cycle_failed_entries = {}
             self.cycle_zombies_deferred = False
+        # What the next cycle carries over during a retry attempt: the entries this result counts (none when the
+        # application pillar fell back, as the result counts none then).
+        self._counted_integration_entries = set(self.cycle_failed_entries)
 
     def _pillar_failed(self, name: str) -> bool:
         """Whether *name* fell back to its neutral result in the current update attempt."""
@@ -1892,8 +1966,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ZOMBIE_UNKNOWN_DOMAINS) longer than the grace period, with an
         entity-registry entry. An unavailable button of a device that still has
         a vouching sibling of the same integration entry is none
-        (`context_button`, #316) but stays in the denominator. These affect the
-        score.
+        (`context_button`, #316), and so is a configuration entity reading
+        `unknown` on such a device (`context_config_entity`, b6); both stay in
+        the denominator. These affect the score.
 
         Unregistered entities (#98): valid HA entities (YAML templates,
         Utility Meter, Riemann Sum, ...) without a registry entry. They are
@@ -1937,7 +2012,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return self._within_regular_grace(sibling, now)
 
         # Devices that still have a vouching sibling (#316): one complete pass,
-        # run on the first context-button decision below, if any.
+        # run on the first context-entity decision below (`context_entity`), if any.
         available_devices = available_devices_once(self.hass, ent_reg, recently_changed)
 
         for state in self.hass.states.async_all():
@@ -1959,13 +2034,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             entity_entry = ent_reg.async_get(entity_id)
             if self._is_ignored(entity_id, entity_entry):
                 continue
-            if entity_entry is not None and context_button(
-                state,
-                entity_entry.device_id,
-                entity_entry.config_entry_id,
-                available_devices,
-            ):
-                continue  # a context button of a working device (#316)
+            if context_entity(state, entity_entry, available_devices):
+                continue  # a context button (#316) or configuration entity (b6) of a working device
 
             if entity_entry is None:
                 # Unregistered entity (#98): exists in the state machine but
@@ -2260,7 +2330,14 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return True
 
     def _unhealthy_entries(self) -> Iterator[ConfigEntry]:
-        """Yield the config entries in an unhealthy state that are not ignored."""
+        """Yield the config entries in an unhealthy state that are not ignored.
+
+        Home Assistant sets an entry to SETUP_IN_PROGRESS for every retry attempt and back to
+        SETUP_RETRY (or SETUP_ERROR) when it fails again. An entry counted in the last published result that
+        is in SETUP_IN_PROGRESS now is such an attempt and keeps counting, so a cycle that runs during the
+        attempt does not lower the count for one interval. An entry not counted before (first setup,
+        start of Home Assistant, reload of a healthy entry) does not count while it sets up.
+        """
         unhealthy_states = {
             ConfigEntryState.SETUP_ERROR,
             ConfigEntryState.SETUP_RETRY,
@@ -2269,7 +2346,13 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return (
             entry
             for entry in self.hass.config_entries.async_entries()
-            if entry.state in unhealthy_states
+            if (
+                entry.state in unhealthy_states
+                or (
+                    entry.state is ConfigEntryState.SETUP_IN_PROGRESS
+                    and entry.entry_id in self._counted_integration_entries
+                )
+            )
             and entry.entry_id not in self._ignored_integration_entries
         )
 
@@ -2293,7 +2376,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Count unhealthy integrations via native ConfigEntry states.
 
         Checks for integrations stuck in SETUP_ERROR, SETUP_RETRY, or
-        FAILED_UNLOAD, excluding individually selected entry IDs.
+        FAILED_UNLOAD (a retry attempt in progress keeps counting, see
+        _unhealthy_entries), excluding individually selected entry IDs.
         Penalty: 5 pts per unhealthy integration, capped at 15.
         """
         if unhealthy_count is None:
@@ -2781,6 +2865,13 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._schedule_backup_missing_save()
         return since
 
+    def update_counts_from(self, entity_id: str) -> datetime | None:
+        """When a pending update that the last result did not count starts to count (#26): the time HAGHS first saw
+        its offered version plus UPDATE_GRACE_DAYS, in UTC, as of that result (so it always agrees with
+        ``cycle_updates``); None for a counted or unknown update. Read-only: the panel shows it for the updates that
+        wait in the grace period; counting stays with ``_calc_updates``."""
+        return self.cycle_update_counts_from.get(entity_id)
+
     def _calc_updates(
         self, backup: _BackupResult | None = None
     ) -> tuple[int, int, int, int, list[str]]:
@@ -2811,6 +2902,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         currently_pending: set[str] = set()
         changed = False
         self._attempt_updates = {}
+        self._attempt_update_counts_from = {}
 
         for state in self.hass.states.async_all():
             if state.domain != "update" or state.state != "on":
@@ -2837,6 +2929,11 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._attempt_updates[state.entity_id] = counted
             if counted:
                 update_count += 1
+            else:
+                # b6: when it starts to count, for the panel (not used for counting).
+                self._attempt_update_counts_from[state.entity_id] = (
+                    dt_util.as_utc(first_seen) + grace
+                )
 
         # Prune entries for updates that are done (installed or skipped: state
         # "off"), ignored, or gone (no state and no registry entry). An update

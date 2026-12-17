@@ -256,9 +256,11 @@ test("the Zombies page asks HA for the names of its integration groups and heads
   await settle();
   assert.deepEqual(calls, [{ type: "frontend/get_translations", language: "en", category: "title", integration: ["mobile_app"] }]);
   const page = withDocument(() => renderZombies(ctx));
-  // b4 (U2): a group of one is a plain row; it names its group next to the zombie's name.
-  assert.equal(page.find((node) => node.tag === "button" && node.className === "ghead").length, 0);
+  // b6 (Z-20261216-03; b4/b5: a plain row naming its group next to the zombie's name): a group of one is headed by
+  // HA's name of its integration like every group, the row no longer names it.
+  const [head] = page.find((node) => node.tag === "button" && node.className === "ghead");
+  assert.equal(head.find((node) => node.tag === "b")[0].textContent, "Mobile App");
   const row = page.find((node) => node.className === "zrow")[0];
-  assert.equal(row.find((node) => node.tag === "span" && node.className === "grp")[0].textContent, "Mobile App");
+  assert.equal(row.find((node) => node.tag === "span" && node.className === "grp").length, 0);
   resetIntegrationTitles();
 });

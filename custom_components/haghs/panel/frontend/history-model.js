@@ -2,8 +2,11 @@
 // `haghs/history/list` (`haghs-history/1`). Pure functions, no DOM, so `node --test` covers them. The kinds, reasons and
 // points come from Python; this module only words them (the chart geometry is in history-chart.js). From b5 a reason
 // can name what came and went (`added`, `removed`, at most three names each with their full counts): an entry then
-// says what happened ("Tuya failed", "2 new zombies: Kitchen light, Hall lamp"), one line, with the points behind
-// "Details". A move without names (recorded before b5, or a source whose items were not known) keeps the general text.
+// says what happened ("Tuya failed", "2 new zombies: Kitchen light, Hall lamp"). A move without names (recorded before
+// b5, or a source whose items were not known) keeps the general text. From b6 the line wraps, "Details" shows only
+// what the line does not say (a note, the times of a short outage or a fluctuation, the words of a settings change),
+// and the points per source sit behind "How was it calculated?" (`calc`): inside Details, or on the line itself when
+// there are no such words.
 import { format, pointsLabel } from "./view-model.js";
 import { shortDate } from "./displays.js";
 import { ERROR_CODES } from "./ws.js";
@@ -62,7 +65,8 @@ function points(value) {
   return value === 0 ? "0" : pointsLabel(value);
 }
 
-// One reason: "Zombies −20 → −16 (4 → 1)" (the counts when both are known and differ).
+// One reason's calculation: "Zombies −20 → −16 (count 4 → 1)" (the counts when both are known and differ); a swap
+// changed no points and gives its names.
 export function reasonText(reason, texts) {
   // A swap (b5) changed no points: its details are its names.
   const swapped = isSwap(reason) ? events(reason, texts) : [];
@@ -154,7 +158,7 @@ function step(reason) {
 }
 
 // The words of one reason (b5, every line says what happened): its names; else, for a source that lists what it
-// counts, how many more or fewer ("1 more integration failed"); else, for a measured source, which way it went ("CPU
+// counts, how many more or fewer ("Integration failed", "3 new zombies"); else, for a measured source, which way it went ("CPU
 // load high", "Backup up to date again"); else its source label. A zombie share that moved with the same count (the
 // denominator changed) says so; any other source whose count stayed keeps its label.
 function phrases(reason, texts) {
@@ -237,8 +241,14 @@ function worded(reasons) {
 // The title of a move by its kind and the note under it: a plain move says what happened (b5: with names where it has
 // them, else which way each source went), joined by " · "; a move whose sources all stayed within their shown points
 // (no reasons, 3-4), or one of the formula's caps and floor only, says that the score changed (the caps and floor are
-// never a line of their own: they stay in the details). A rise by excluding says so, then what came and went.
+// never a line of their own: they stay in the calculation). A rise by excluding says so, then what came and went.
+// `parts` are the phrases of the title (b6: what the details leave out, so no text shows twice).
 export function moveTitle(move, texts) {
+  const { parts, note } = titleParts(move, texts);
+  return { title: parts.join(" · "), note, parts };
+}
+
+function titleParts(move, texts) {
   const reasons = causes(move);
   // A swap of names (its own field) rides along at the end of the line; it never explains the move.
   const swapped = swapsOf(move).flatMap((reason) => events(reason, texts));
@@ -246,20 +256,19 @@ export function moveTitle(move, texts) {
   if (move?.kind === "exclusion") {
     // The move cannot tell which of the zombies or updates that went were excluded and which came back by themselves
     // in the same cycle: the line says it is a rise by excluding, then what came and went in its own words.
-    const said = saidOf(named, texts);
     return {
-      title: [format(texts, "panel_move_exclusion"), ...said, ...swapped].join(" · "),
+      parts: [format(texts, "panel_move_exclusion"), ...saidOf(named, texts), ...swapped],
       note: format(texts, "panel_move_exclusion_note"),
     };
   }
-  if (move?.kind === "setting") return { title: [format(texts, "panel_move_setting"), ...swapped].join(" · "), note: null };
+  if (move?.kind === "setting") return { parts: [format(texts, "panel_move_setting"), ...swapped], note: null };
   if (move?.kind === "restart") {
-    return { title: format(texts, "panel_move_restart"), note: format(texts, "panel_move_restart_note") };
+    return { parts: [format(texts, "panel_move_restart")], note: format(texts, "panel_move_restart_note") };
   }
-  const untitled = [format(texts, "panel_move_untitled"), ...swapped].join(" · ");
-  if (reasons.length === 0) return { title: untitled, note: format(texts, "panel_move_untitled_note") };
-  if (named.length === 0) return { title: untitled, note: null };
-  return { title: [...saidOf(named, texts), ...swapped].join(" · "), note: null };
+  const untitled = [format(texts, "panel_move_untitled"), ...swapped];
+  if (reasons.length === 0) return { parts: untitled, note: format(texts, "panel_move_untitled_note") };
+  if (named.length === 0) return { parts: untitled, note: null };
+  return { parts: [...saidOf(named, texts), ...swapped], note: null };
 }
 
 // A b5 swap: a named source whose points and count stayed while its items changed (one zombie went, another came),
@@ -280,9 +289,18 @@ function swapsOf(move) {
   return Array.isArray(move?.swaps) ? move.swaps.filter(isSwap) : [];
 }
 
-// The details of a move: each reason, then each swap by its names.
-function detailsOf(move, texts) {
-  return [...causes(move), ...swapsOf(move)].map((reason) => reasonText(reason, texts));
+// What a move says in words (b6): what happened, as a plain move's line does (names where it has them, else which way
+// each source went), then each swap by its names; no points. `line` are the phrases its entry's line already shows:
+// those are left out, so the details never repeat the line.
+function wordsOf(move, texts, line = []) {
+  const said = [...saidOf(worded(causes(move)), texts), ...swapsOf(move).flatMap((reason) => events(reason, texts))];
+  return said.filter((phrase) => !line.includes(phrase));
+}
+
+// How a move was calculated (b6, behind "How was it calculated?"): each reason with its points and counts, the
+// formula's caps and floor included.
+function calcOf(move, texts) {
+  return causes(move).map((reason) => reasonText(reason, texts));
 }
 
 // The sources a plain move names (as its title does), sorted; null for any other kind or a move without reasons.
@@ -509,8 +527,7 @@ function fluctuationRow(group, texts, locale, timeZone) {
     name, count: group.length, duration: duration(oldest.t, newest.t, texts), sources: name, first, last,
   });
   const times = format(texts, "panel_move_fluctuating_times", { first, last });
-  // A swap one of its moves carries rides along at the end of the line and stands under the details, as for one move.
-  const swapDetails = oldestFirst(group).flatMap((move) => swapsOf(move).map((reason) => reasonText(reason, texts)));
+  // A swap one of its moves carries rides along at the end of the line (b6: and only there, never twice).
   return {
     key: fluctuationKey(group),
     keys: group.map(moveKey),
@@ -518,7 +535,8 @@ function fluctuationRow(group, texts, locale, timeZone) {
     when: shortDate(oldest.t, locale, timeZone) ?? "",
     kind: "move",
     title: [title, ...swappedOf(group, texts)].join(" · "),
-    detail: [times, ...swapDetails].join(" · "),
+    detail: times,
+    calc: "",
     delta: `${oldest.from} → ${newest.to}`,
     dir: direction(oldest.from, newest.to),
     faded: false,
@@ -538,14 +556,16 @@ function swappedOf(group, texts) {
 }
 
 // One entry for a short outage (b5): "Tuya briefly failed (4 min)", from the score before the drop to the score after
-// the return, listed at the drop; its details give both moves' reasons with their times.
+// the return, listed at the drop; its details give both moves in words with their times ("10:00 Tuya failed · 10:04
+// Tuya back"; a swap only on the line), their calculation the same way behind "How was it calculated?".
 function briefRow(group, texts, locale, timeZone) {
   const [newer, older] = group;
+  const swapped = swappedOf(group, texts);
   const title = [...changesOf(older, "added").map((change) => format(texts, `panel_event_${change.source}_brief`, {
     names: nameList(change.names, change.count, texts), minutes: minutes(older.t, newer.t),
-  })), ...swappedOf(group, texts)].join(" · ");
-  const detail = [older, newer].map((move) => `${clock(move.t, locale, timeZone)} ${
-    detailsOf(move, texts).join(" · ")}`);
+  })), ...swapped].join(" · ");
+  const timed = (of) => [older, newer].map((move) => `${clock(move.t, locale, timeZone)} ${
+    of(move, texts, swapped).join(" · ")}`).join(" · ");
   return {
     key: groupKey(group),
     keys: group.map(moveKey),
@@ -553,7 +573,8 @@ function briefRow(group, texts, locale, timeZone) {
     when: shortDate(older.t, locale, timeZone) ?? "",
     kind: "move",
     title,
-    detail: detail.join(" · "),
+    detail: timed(wordsOf),
+    calc: timed(calcOf),
     delta: `${older.from} → ${newer.to}`,
     dir: direction(older.from, newer.to),
     faded: false,
@@ -561,15 +582,17 @@ function briefRow(group, texts, locale, timeZone) {
   };
 }
 
-// The moves, newest first: when, title by kind (a plain move says what happened or names its sources), the reasons
-// (shown under "Details"), from → to; a fluctuation (b4) and a short outage (b5) are one entry each.
+// The moves, newest first: when, title by kind (a plain move says what happened or names its sources), what "Details"
+// says beyond the line (`detail`, b6: notes, times and words the line does not show, no points; empty when the line
+// says it all), the calculation behind "How was it calculated?" (`calc`: the points per source, b6), from → to; a
+// fluctuation (b4) and a short outage (b5) are one entry each.
 export function moveRows(payload, texts, locale = "en", timeZone = undefined) {
   return groupMoves(payload?.moves).map((group) => {
     if (group.length >= FLUCTUATION_MIN) return fluctuationRow(group, texts, locale, timeZone);
     if (group.brief) return briefRow(group, texts, locale, timeZone);
     const [move] = group;
-    const details = detailsOf(move, texts);
-    const { title, note } = moveTitle(move, texts);
+    const { title, note, parts } = moveTitle(move, texts);
+    const words = wordsOf(move, texts, parts);
     const restart = move.kind === "restart";
     return {
       key: moveKey(move),
@@ -577,7 +600,8 @@ export function moveRows(payload, texts, locale = "en", timeZone = undefined) {
       when: shortDate(move.t, locale, timeZone) ?? "",
       kind: move.kind,
       title,
-      detail: [...details, ...(note ? [note] : [])].join(" · "),
+      detail: [...words, ...(note ? [note] : [])].join(" · "),
+      calc: calcOf(move, texts).join(" · "),
       delta: restart ? `${move.from} = ${move.to}` : `${move.from} → ${move.to}`,
       dir: move.to > move.from ? "up" : move.to < move.from ? "down" : "equal",
       faded: restart,
@@ -628,9 +652,12 @@ export function historyState(state, entryId, status = "ok", error = null) {
     state.data = {};
     state.days = 30;
     state.openDetails = new Set();
+    state.openCalc = new Set();
   }
-  // The entries whose "Details" are open (b5), kept across redraws.
+  // The entries whose "Details" are open (b5), and those whose "How was it calculated?" is open (b6), kept across
+  // redraws.
   state.openDetails ??= new Set();
+  state.openCalc ??= new Set();
   if (!VIEWS.some((view) => view.days === state.days)) state.days = 30;
   state.data ??= {};
   if (restarting(status, error)) {

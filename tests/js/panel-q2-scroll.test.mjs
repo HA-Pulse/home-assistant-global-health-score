@@ -7,37 +7,15 @@ import { test } from "node:test";
 
 import { all, settle } from "./actions-support.mjs";
 import { withDocument } from "./panel-q2-fixtures.mjs";
+import { loadPanel } from "./panel-shell-fixtures.mjs";
 
-const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
 const MANY = JSON.parse(readFileSync(new URL("../fixtures/panel/snapshot-many-zombies.json", import.meta.url)));
 const ENTRY = Object.freeze({ entry_id: "e1", title: "Home", entity_id: "sensor.home" });
 
-// Just enough of a browser to construct the panel element; its shadow root is a node of the fake document.
-globalThis.HTMLElement ??= class {
-  constructor() {
-    this.isConnected = true;
-    this.classList = { toggle: () => {} };
-  }
-
-  attachShadow() {
-    const root = globalThis.document.createElement("#shadow-root");
-    root.host = this;
-    root.querySelectorAll = () => all(root, (node) => node.dataset?.focusKey !== undefined);
-    return root;
-  }
-
-  dispatchEvent() {}
-};
-globalThis.customElements ??= { get: () => undefined, define: () => {} };
-globalThis.getComputedStyle ??= () => ({ getPropertyValue: () => "" });
-
-let Panel = null;
-const define = globalThis.customElements.define;
-globalThis.customElements.define = (name, cls) => {
-  Panel = cls;
-};
-const { scrollToTop } = await import(new URL("haghs-panel.js?scroll-test", FRONTEND));
-globalThis.customElements.define = define;
+const {
+  Panel,
+  module: { scrollToTop },
+} = await loadPanel("scroll-test");
 
 // A window that records scrollTo and the frames asked for and, like Home Assistant, hands a pushed URL to the panel
 // as its new route.

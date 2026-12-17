@@ -115,6 +115,48 @@ export function anchorMoved(start, now, tolerance = 1) {
   return Math.abs(now.top - start.top) > tolerance || Math.abs(now.left - start.left) > tolerance;
 }
 
+// Whether a scroll event can move the button: the page's own (the document, its root element or body, or no element
+// at all) or one of an element that holds the button, across shadow roots. The text of a field scrolling inside it (a
+// long search that loses the focus to ⋯ on a phone) or a scroller beside the button holds no button, so an open menu
+// stays; a real move of the button is still caught each frame (anchorMoved).
+export function scrollMovesAnchor(event, anchor) {
+  const target = event?.composedPath?.()[0] ?? event?.target;
+  const doc = globalThis.document;
+  if (!target || target.nodeType !== 1 || target === doc?.body || target === doc?.documentElement) return true;
+  for (let node = anchor; node; node = node.parentNode ?? node.host ?? null) {
+    if (node === target) return true;
+  }
+  return false;
+}
+
+// A control inside a closed panel (itself or an ancestor `hidden`) cannot take the focus.
+function shown(node) {
+  for (let at = node; at; at = at.parentElement) {
+    if (at.hidden) return false;
+  }
+  return true;
+}
+
+// The controls to try, in order, to focus again after the page was drawn anew (the shell keeps the focused control
+// focused), among the shown ones: those with the same `data-focus-key`, the last first (the shell's loop before b6
+// focused each in turn, so the last one that could take the focus kept it), then those that name the key in their
+// `data-focus-also` (b6: a history entry whose calculation was focused on its line hands the focus to its Details
+// button when that calculation is hidden in closed Details, a short outage, or gone, a fluctuation). The shell stops
+// at the first that takes the focus, so a disabled or otherwise unfocusable control is passed over as before.
+// `nodes`: the drawn nodes with a focus key.
+export function focusCandidates(nodes, focusKey) {
+  const list = [...nodes].filter(shown);
+  return [
+    ...list.filter((node) => node.dataset.focusKey === focusKey).reverse(),
+    ...list.filter((node) => (node.dataset.focusAlso ?? "").split(" ").includes(focusKey)),
+  ];
+}
+
+// The first of `focusCandidates`: the control that takes the focus when every candidate can.
+export function focusTarget(nodes, focusKey) {
+  return focusCandidates(nodes, focusKey)[0];
+}
+
 // b5 (Z-20261214-14): the entry of a row's ⋯ menu that holds the row's entity ID, out of the row itself: "Copy entity
 // ID" with the ID in monospace below. A click copies the ID with the export page's copy (export-model.js: the
 // Clipboard API in a secure context, else a selection and the browser's copy command, iOS included, focus and scroll

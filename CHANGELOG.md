@@ -3,7 +3,228 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16)
+## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
+
+### Panel: a zombie of its own integration gets its own group; details wrap; the actions note in three lines (b6)
+
+- A zombie that is the only one of its integration (or device, or area) is no longer drawn
+  as a plain row without a header, which right under another group read as part of that
+  group. It gets the same header as every group: its name, "1 entity · 1 device" and its
+  gain chip (from one point on), open at first; the header closes and opens it, and while
+  selecting it has its group checkbox like the others. Its row no longer repeats the
+  group's name, and grouped by device no longer the device its header names.
+- On a phone the second line of a Zombies or Excluded row (device · why · since when ·
+  "can be deleted") wraps onto a further line instead of being cut with an ellipsis, so the
+  time at its end stays readable.
+- The note under the zombie list is titled "How the actions work" (German "So
+  funktionieren die Aktionen") with three short lines in sight: what a chip like +3 means,
+  that Ignore and Disable can be undone in Excluded, and that Delete cannot be undone and
+  is offered only where Home Assistant allows it. Its (i) keeps why the gains of several
+  groups do not always add up and what "can be deleted" means.
+- The line under the page title names whose points it gives: "cost 2 points of the global
+  score" (German "kosten 2 Punkte im Gesamtscore"), the same number as before. The zombies'
+  own deduction on the application pillar (for example −3) is a different number: the
+  global score weighs the application pillar at 60 % and rounds down.
+- Display and texts only: no score, gain or counting changes. New texts
+  `panel_zombies_actions_title`, `panel_zombies_actions_gain`, `panel_zombies_actions_undo`,
+  `panel_zombies_actions_delete`; `panel_zombies_note` holds the (i) text, `panel_zombies_cost`
+  and `panel_zombies_cost_one` name the global score; `panel_zombies_note_short` is gone.
+  Japanese and Portuguese show English, like their neighbours.
+- Files: `panel/frontend/pages/zombies.js`, `displays.js`, `displays-styles.js`, `info.js`,
+  `list-pages.js`, `texts.js`, `strings.json`, `translations/*.json`, `docs/panel.md`;
+  tests `tests/js/panel-b6-zombie-groups.test.mjs`, `displays.test.mjs`,
+  `panel-b4-lists-rows.test.mjs`, `panel-q2-info.test.mjs`, `panel-q4-lists.test.mjs`,
+  `panel-z14-codereview.test.mjs`, `panel-z14-design.test.mjs`, `panel-z14-excluded.test.mjs`,
+  `panel-z14-zombies.test.mjs`.
+
+### Panel: the ⋯ menu stays open after a long search on a phone (b6)
+
+- On a phone, a search longer than the search field (for example a full entity ID) made
+  every ⋯ menu close at once: when the focus left the field, the browser scrolled the
+  field's text back, and the menu closed on every scroll in the panel. Delete entity and
+  the other entries were out of reach until the search was cleared. Already so in b5.
+- Now a scroll closes the menu only when it can move the ⋯ button: a scroll of the page or
+  of a container holding the row. The text of a field or a scroller beside the button
+  leaves it open. Wheel, touch move, resize, a click outside and a button that moves still
+  close it, as before.
+- Both ⋯ menus: a zombie row's, and the row menu of Updates, Repairs and Devices.
+- Display only: no score, gain or counting changes, no new texts.
+- Files: `panel/frontend/dom.js` (`scrollMovesAnchor`), `row-actions-irreversible.js`,
+  `view-menu.js`; test `tests/js/panel-b6-menu-field-scroll.test.mjs`.
+
+### Panel: one selection mode on Zombies and Excluded (b6)
+
+- Every row gets its checkbox on the left while selecting (on Zombies in the place of the
+  amber dot) and keeps its text and its own buttons; a selected row is tinted with a green
+  edge. On Excluded, rows that cannot be selected together (a label on a device or an area,
+  a pattern, a link) show their checkbox greyed out instead of none, so every row keeps its
+  layout (screen readers skip those boxes). A selected row that leaves the list with an
+  update (for example after its own button) is unselected with its own note instead of the
+  note about the search or filter; a selected row that stays listed but can no longer be
+  selected after an update (for example its label moved to its device) gets a note of its
+  own too. When the last row leaves that way and the list is empty, the selection ends.
+- Above the rows "Select all N matching" with its text; at the bottom of the list a bar that
+  stays in view while the list scrolls (on a phone above the tab bar): "N selected", the
+  actions and "Cancel" (before: a bar at the top with "×" and, on a phone, floating
+  buttons that looked like a notice with "Undo").
+- The bulk action on Excluded reads "Count again" (German "Wieder mitzählen") instead of
+  "Undo"; it does the same, and its dialog uses the same words from the question to the
+  result ("Count 3 entities again?", "Count 3 again", "3 of 3 counted again"); "Undo these"
+  after a run keeps "Undo". Checkboxes and buttons have a 44 px
+  hit area; "Cancel" is named "Cancel: Leave the selection" for screen readers. A row control
+  reached with Tab while selecting scrolls clear of the bar above and the dock below.
+- New texts `panel_bulk_action_undo`, `panel_bulk_left_one`, `panel_bulk_left_other`,
+  `panel_bulk_changed_one`, `panel_bulk_changed_other`,
+  `panel_bulk_count_title_one`, `panel_bulk_count_title_other`, `panel_bulk_confirm_count`,
+  `panel_bulk_running_count_one`, `panel_bulk_running_count_other`, `panel_bulk_result_count`; `panel_bulk_undo_note`
+  names the new button. Japanese and Portuguese show English, like the other bulk texts.
+- Files: `panel/frontend/row-actions-bulk.js`, `bulk-page.js`, `pages/zombies.js`,
+  `pages/excluded.js`, `texts.js`, `strings.json`, `translations/*.json`, `docs/panel.md`;
+  tests `tests/js/panel-q8-bulk.test.mjs`, `panel-spacing.test.mjs`,
+  `panel-z14-design.test.mjs`, `tests/js/panel-b6-select-*.test.mjs`.
+
+### Panel: eight fixed tabs; updates in their grace period are shown and can be installed (b6)
+
+- All eight pages are tabs, always there and in the same order on every device: Overview,
+  Zombies, Updates, Repairs, Devices, Excluded, History, Settings (before: Overview,
+  Zombies, Excluded, History, Settings; the lists of updates, repairs and devices only
+  opened from the overview). A tab shows its number only above 0 (Excluded no longer shows
+  "0"): Zombies, Updates (counted updates plus those in their 7-day grace period), Repairs,
+  Devices (dead devices plus devices without entities; a check that did not run adds
+  nothing) and Excluded.
+- On a desktop the tabs are one row under the top bar; a row wider than the panel scrolls
+  sideways with a thin scrollbar, so the mouse reaches every tab. On a phone they are the bottom bar,
+  with icon above a short name and the number on the icon; it holds all eight and scrolls
+  sideways under the thumb. Each tab keeps a fixed width (about four and a half fit, at
+  least 64 px, at least 44 px high), so the tab at the edge is cut off and shows that there
+  is more; the current tab is brought into view when a page opens and when the panel comes
+  back (for example after the app was in the background), and an update of the page leaves
+  the bar where it was scrolled, also in the middle of a swipe. The bar stays clear of the gesture bar (safe area).
+- Tab names are short and the page titles read the same: "Devices" (was "Dead and empty
+  devices"); in German "Zombies" (tab was "Zombieliste", title "Zombie-Entitäten"),
+  "Updates" (was "Aktualisierungen") and "Geräte" (was "Tote und leere Geräte").
+- An empty list says what was checked and that nothing was found: "No pending updates
+  found." (was "No counted updates pending."), "No open repairs found.", "No dead devices
+  found.", "No devices without entities found.", "No zombies found." (was "No zombies:
+  every counted entity reports."), "No exclusions found." (was "Nothing is excluded.";
+  Excluded also lists integration entries, devices and Core lag, not only entities); German
+  "Keine ausstehenden Updates gefunden." and so on. "Not checked" keeps its own text.
+- Updates and Repairs no longer show a Back button, now that they are tabs like Zombies;
+  Devices keeps it.
+- The updates list offers **Install…** on every row Home Assistant can install, counted or
+  waiting, also when it is the only one (before: only with more than one counted update);
+  "Open in Home Assistant" moves into the row's ⋯ menu there. The overview's own Install is
+  unchanged.
+- Updates in their 7-day grace period (#26) no longer stay hidden: the overview has a note
+  without points ("1 update is waiting, counts from Dec 23", or "N updates are waiting, the
+  first counts from …") that opens the updates list, and the updates list shows them after
+  the counted ones with "counts from" and the day, with the same actions. The count under
+  the title includes them; a list with only such updates is not empty. The overview's
+  updates row, its count, the score and the sensor attributes do not change.
+- The snapshot gives every pending update `counts_from`: when an update in its grace period
+  starts to count (ISO 8601, UTC), `null` on a counted one. The export is unchanged.
+- New texts `panel_tab_updates`, `panel_tab_repairs`, `panel_tab_devices`,
+  `panel_note_updates_waiting_one`, `panel_note_updates_waiting_other`,
+  `panel_note_updates_waiting_row`, `panel_cap_updates_waiting`; changed
+  `panel_tab_zombies` (German), `panel_zombies_title` (German), `panel_updates_title`
+  (German), `panel_devices_title`, `panel_zombies_empty`, `panel_updates_empty`,
+  `panel_repairs_empty`, `panel_devices_dead_none`, `panel_devices_empty_none`,
+  `panel_excluded_empty`. Japanese and Portuguese show English, like the other panel texts.
+- Files: `coordinator.py` (read-only `update_counts_from`), `panel/snapshot.py`,
+  `panel/frontend/router.js`, `haghs-panel.js`, `styles.js`, `list-pages.js`,
+  `overview-lists.js`, `pages/overview.js`, `pages/updates.js`, `pages/repairs.js` (no
+  Back button), `pages/devices.js` (comment only), `texts.js`, `strings.json`,
+  `translations/*.json`, `docs/panel.md`; tests `tests/test_panel_snapshot_counts_from.py`,
+  `tests/js/panel-b6-tabs.test.mjs`, `panel-b6-waiting-updates.test.mjs`,
+  `shell-router.test.mjs`, `shell-pages.test.mjs`, `panel-q4c-pages.test.mjs`,
+  `panel-b4-overview.test.mjs`, `panel-q2-scroll.test.mjs` (shared panel loader),
+  `panel-b6-zombie-groups.test.mjs` (waits until the bulk module is ready), the helpers
+  `panel-shell-fixtures.mjs` (new) and `panel-q4c-fixtures.mjs`,
+  `tests/test_de_translations.py`, `tests/test_panel.py`,
+  `tests/test_panel_q4c_snapshot.py` (German "Zombies" and "Updates" read as in English), the
+  snapshot schema and fixtures.
+
+### Fix: integrations that Home Assistant retries no longer drop out for one update (b6)
+
+- Home Assistant sets a config entry to "setup in progress" for every retry attempt and back
+  to "setup retry" when the attempt fails. An update of HAGHS during the attempt did not count
+  the entry, so `integration_unhealthy_count` dropped for one update interval and the score
+  jumped up and back (for example three retrying entries: 95, then 99 for one minute, then 95).
+- Now an entry counted in the previous update keeps counting while it is in "setup in
+  progress". An entry that was not counted before (first setup, start of Home Assistant,
+  reload of a working entry) still does not count while it sets up; an entry that recovers
+  stops counting at the next update. Excluded entries stay excluded. "Previous update" is the
+  published result: after a fallback of the application pillar nothing carries over.
+- Panel: such an entry shows as "Setting up again" in the list of failed integrations (before, the
+  row showed no state while the attempt ran); of two entries with the same name the failed one is
+  matched first. New text `panel_failed_setup_in_progress` (German translated; Japanese and
+  Portuguese show English, like the other states).
+- Files: `coordinator.py`, `panel/frontend/overview-lists.js`, `panel/frontend/texts.js`,
+  `strings.json`, `translations/*.json`, `script/docs_attributes.py`
+  (source of `docs/attributes.md`), `docs/attributes.md`, `docs/scoring.md`, `docs/panel.md`,
+  `tests/test_integration_retry_window.py`, `tests/js/panel-b6-retry-attempt.test.mjs`.
+
+### Fix: a configuration switch that reads unknown on a working device is no zombie (b6)
+
+**Score change:** a configuration entity (entity category `config` in its
+entity-registry entry) that reads `unknown` is no zombie while another entity of
+the same device and the same integration entry shows that the device is still
+reachable, by the same rule as a context button (#316): an enabled entity
+outside the excluded domains and other than a button that reports a real
+reading or changed less than the regular zombie grace period ago. Example: a
+speaker's crossfade switch reads `unknown` since a Home Assistant restart while
+the speaker's media player and its other entities report; it counted as a
+zombie because `unknown` counts for switches. Only `unknown`: an `unavailable`
+configuration entity stays a zombie (the integration cannot reach it). Only the
+`config` category: diagnostic entities and entities without a category keep
+the domain rule, so a normal switch reading `unknown` still counts. The entity
+still counts in the zombie denominator; one without a device or integration
+entry, or of a device where no vouching entity of its entry is left, stays a
+zombie. A state Home Assistant only restored because the integration no longer
+provides the entity reads `unavailable` and stays a zombie (reason
+`not_provided`). As for buttons, a sibling that keeps its last value while the
+device is offline still vouches. Buttons are unchanged. The panel's zombie
+list, the Excluded list's "would count" and the actions' previews follow the
+same rule (one shared check, `context_entity`).
+Files changed: `custom_components/haghs/coordinator.py`,
+`custom_components/haghs/panel/snapshot.py`,
+`custom_components/haghs/panel/actions_api.py`, `script/docs_attributes.py`,
+`docs/attributes.md`, `docs/scoring.md`,
+`tests/test_zombie_config_context.py` (new), `CHANGELOG.md`.
+
+### Panel: history lines wrap and name what changed (b6)
+
+- **Lines wrap.** An entry of the History page was one line, cut with "…" on a phone
+  ("1 weitere Integration a…") and readable in full only when opened. Its text now wraps
+  over as many lines as it needs, open or not.
+- **Shorter count words.** A move without names says "Integration failed" / "Integration
+  back" (German "Integration ausgefallen" / "Integration wieder da") instead of "1 more
+  integration failed" / "1 integration back"; the other counted sources follow the same
+  pattern ("New zombie", "3 new zombies", "One zombie fewer", "Update counted", "2 updates
+  counted", "Update no longer counted", "New repair", "Repair solved", "Stopped reporting",
+  "Reporting again").
+- **No text twice, points one step away.** The line says what happened; "Details" now
+  appears only when it says something the line does not, never points: the note of a rise
+  by excluding or of "Score changed", both moves of a short outage with their times
+  ("10:00 Tuya failed · 10:04 Tuya back"), a fluctuation's first and last time, or what a
+  "Settings changed" entry moved ("New zombie: Kitchen light"). The points per source with
+  their counts and the formula's caps and floor ("Zombies −2 → −3 (count 2 → 3)") moved
+  behind a new button "How was it calculated?" (German "Wie gerechnet?", 44 px to tap,
+  kept open across updates): inside Details where there are Details, otherwise on the
+  line itself. An entry with neither has no button. The line lost its tooltip (it is
+  never cut now). The entry's own points stay its from → to. On a phone a button that
+  would squeeze the text moves below it. When entries are grouped into a short outage or a
+  fluctuation, the keyboard focus of a line's calculation button moves to the entry's
+  Details button while the calculation is hidden or gone. Display and texts only: the
+  score, what is counted and the stored history do not change.
+- Files: `panel/frontend/history-model.js`, `panel/frontend/pages/history.js`,
+  `panel/frontend/displays-styles.js`, `panel/frontend/dom.js`,
+  `panel/frontend/haghs-panel.js` (focus kept by `focusTarget`), `panel/history.py`
+  (comment), `panel/frontend/texts.js`, `strings.json`,
+  `translations/*.json`, `docs/panel.md`, `docs/changelog.md`,
+  `tests/js/panel-b6-history-lines.test.mjs`, `tests/js/panel-b5-history.test.mjs`,
+  `tests/js/displays-history.test.mjs`, `tests/js/actions-support.mjs` (`parentElement`
+  in the test DOM), `CHANGELOG.md`.
 
 ### Docs: README pictures of the panel from b5
 
@@ -978,6 +1199,16 @@ Files changed: `custom_components/haghs/strings.json`,
 `custom_components/haghs/panel/frontend/texts.js`, `docs/panel.md`,
 `CONTRIBUTING.md`, `docs/images/panel-overview-dark.png`,
 `docs/images/panel-zombies.png`, `docs/images/panel-phone.png`, `CHANGELOG.md`.
+
+### Release v2.6.0b6
+
+Beta tag `v2.6.0b6`, the manifest stays at 2.6.0; the release summary with
+upgrade notes in `docs/changelog.md`; the heading of this section names all
+six betas. `docs/panel.md` says which list pages start with a large title
+named like their tab (the release doc audit found the old sentence too broad).
+The summary also names #339 (the ⋯ menu on a phone), which was merged after
+the first head of this branch.
+Files changed: `docs/changelog.md`, `docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b5
 

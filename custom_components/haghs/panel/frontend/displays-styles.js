@@ -87,17 +87,15 @@ a.tile-c:hover, a.tile-c:focus-visible { outline: 2px solid var(--hg-accent-line
 .xrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 14px;
         border-radius: 8px; }
 /* b4 (U2): one row layout on Zombies, Excluded and the list pages, the main action and the ⋯ menu on the right. b5
-   (Z-20261214-14): at most two lines on every width, the name above its details (device, since when); the entity ID
-   lives in the ⋯ menu (its area stays for a caller that still passes one). */
+   (Z-20261214-14): the name above its details (device, since when), which wrap where they do not fit (b6); the
+   entity ID lives in the ⋯ menu (its area stays for a caller that still passes one). */
 .txt.item { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "nm" "meta" "eid";
             column-gap: 12px; row-gap: 1px; align-items: center; }
 .txt.item .nm { grid-area: nm; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .txt.item .meta { grid-area: meta; color: var(--hg-fg-2); font-size: 12.5px; margin-top: 1px; }
 .txt.item .eid { grid-area: eid; font-family: var(--hg-mono); font-size: 10.5px; color: var(--hg-fg-2); }
 .txt.item .meta .hint { white-space: nowrap; }
-.txt.item .grp { font-size: 12px; color: var(--hg-fg-2); }
 .txt.item .why-zero { font-size: 11.5px; color: var(--hg-fg-2); }
-.group.single .zrow { padding-left: 20px; border-top: 0; }
 .row-menu, .view-menu { position: relative; display: inline-block; }
 .dots { width: 44px; height: 44px; padding: 12px; border: 0; border-radius: 50%; background: none; cursor: pointer;
         color: var(--hg-fg-2); display: inline-grid; place-items: center; }
@@ -240,20 +238,34 @@ details.list p { color: var(--hg-fg-2); }
 .legend .sym { font-family: var(--hg-mono); margin-right: 4px; }
 ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 .mv { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--hg-line); align-items: start; }
-/* b5: one line per entry, cut with an ellipsis on a phone; the reasons only under "Details". Theme colours where HA
-   has one (light and dark); the Details button uses the panel's accent text colour, because HA's --primary-color
+/* b6: an entry's line wraps over as many lines as it needs (never cut: every name readable on a phone without opening
+   it, so no tooltip); a note or times under "Details", the calculation behind "How was it calculated?" (inside Details,
+   or on the line when Details would only repeat it). Theme colours where HA has one (light and dark); the
+   Details and "How was it calculated?" buttons use the panel's accent text colour, because HA's --primary-color
    (#03a9f4) is 2.6:1 on a light card: #047857 is 5.5:1 on #fff (5.0:1 on the highlighted row), #34d399 8.9:1 on
-   #1c1c1c (7.4:1 highlighted). */
-.mv .head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.mv .line { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+   #1c1c1c (7.4:1 highlighted). A button that would squeeze the text (a long line on a phone) moves below it
+   (flex-wrap): the text keeps the full width; the 9 px row gap equals the button's negative top margin, so a
+   button below never covers the text. */
+.mv .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 9px 8px; min-width: 0; }
+.mv .line { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere;
             color: var(--primary-text-color); }
 .mv .more-btn { flex: none; background: none; border: 0; padding: 6px 8px; margin: -6px -4px; font: inherit; font-size: 11.5px;
                 color: var(--hg-accent-fg); cursor: pointer; border-radius: 4px; }
 .mv .more-btn:hover { text-decoration: underline; }
 .mv .more-btn:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }
 .mv .detail { display: block; margin-top: 4px; font-size: 12px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
-.mv .detail[hidden] { display: none; }
-.mv.open .line { white-space: normal; overflow-wrap: anywhere; }
+.mv .txt > .calc { margin: 9px 0 0; font-size: 12px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+.mv .detail[hidden], .mv .calc[hidden] { display: none; }
+.mv .detail p { margin: 0; }
+/* "How was it calculated?": a control of its own, 44 px high to tap on a phone. */
+.mv .calc-btn { display: inline-flex; align-items: center; min-height: 44px; background: none; border: 0; padding: 0 8px;
+                margin: 0 -8px; font: inherit; font-size: 11.5px; color: var(--hg-accent-fg); cursor: pointer;
+                border-radius: 4px; }
+.mv .calc-btn:hover { text-decoration: underline; }
+.mv .calc-btn:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: -2px; }
+/* On the line it keeps its 44 px and reaches into the row's 9 px padding (.mv), never past the row's edge, so a tap
+   near the divider never lands on the neighbouring row's button; the line may grow by a few px for it. */
+.mv .head > .calc-btn { flex: none; margin: -9px -8px; }
 .mv .when { font-family: var(--hg-mono); font-size: 11px; color: var(--hg-fg-2); padding-top: 2px; }
 .mv .delta { font-family: var(--hg-mono); font-size: 12.5px; white-space: nowrap; }
 .mv .delta.up { color: var(--hg-accent-fg); }
@@ -271,16 +283,9 @@ ul.moves { list-style: none; margin: 0; padding: 0 8px 10px; }
 :host(.narrow) .zrow { grid-template-columns: auto minmax(0, 1fr) auto; padding-left: 20px; }
 :host(.narrow) .zrow .acts, :host(.narrow) .xrow .acts { justify-content: flex-end; }
 :host(.narrow) .xrow { grid-template-columns: minmax(0, 1fr) auto; }
-/* b5: on a phone the details of a zombie or excluded row stay on one line, cut with an ellipsis (two lines a row). */
-:host(.narrow) .zrow .txt.item .meta, :host(.narrow) .xrow .txt.item .meta { white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; }
-/* With a label ("counts as a zombie otherwise", "can be deleted") the details take at most half the line, so the
-   label always keeps the other half in sight; both are cut with an ellipsis where they do not fit. */
-:host(.narrow) .txt.item .meta.tagged { display: flex; align-items: baseline; }
-:host(.narrow) .txt.item .meta.tagged > .det { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden;
-  text-overflow: ellipsis; }
-:host(.narrow) .txt.item .meta.tagged > .msep { flex: none; white-space: pre; }
-:host(.narrow) .txt.item .meta.tagged > .hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* b6 (Z-20261216-03): on a phone the details of a zombie or excluded row wrap onto a further line as on a desktop
+   (b5 cut them with an ellipsis, which hid the time at their end); a label ("can be deleted") stays whole. */
+:host(.narrow) .zrow .txt.item .meta, :host(.narrow) .xrow .txt.item .meta { white-space: normal; }
 :host(.narrow) .txt.item { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nm" "meta" "eid"; }
 :host(.narrow) .view-panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 80vh;
                              overflow-y: auto; border-radius: 16px 16px 0 0;

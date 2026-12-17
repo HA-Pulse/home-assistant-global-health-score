@@ -1,6 +1,6 @@
-// node --test: b4 (U2) the rows of the lists. A group of one entry is a plain row (no header, nothing to open) with
-// its gain chip; every row shows its name, its device ("No device" without one), since when (relative, the exact
-// time as tooltip; left out where the list has no time), the entity ID small below, one main action (zombies:
+// node --test: b4 (U2) the rows of the lists. A group of one entry was a plain row (no header, nothing to open) with
+// its gain chip (b6, Z-20261216-03: a header like every group, the chip in it); every row shows its name, its device
+// ("No device" without one), since when (relative, the exact time as tooltip; left out where the list has no time), the entity ID small below, one main action (zombies:
 // Ignore; Excluded: Undo or Enable; updates: Install… where offered, else the HA link; repairs and devices: the HA
 // link) and everything else in a ⋯ menu (zombies: Disable, Delete…, Open in Home Assistant; updates next to
 // Install…: Open in Home Assistant). The same layout on Zombies, Excluded, repairs, updates and devices.
@@ -64,7 +64,7 @@ test("relative since: the largest unit that fits, in the user's language; now, m
   assert.equal(relativeTime("not a time", "en", now), null);
 });
 
-test("a group of one is a plain row: no header, nothing to open, its gain chip and group name on the row", async () => {
+test("a group of one (b6): its own header with name and gain chip, open; the row carries neither", async () => {
   await loadHooks();
   const items = [
     zombie("sensor.z1", "Alpha", null, { device_id: "d1", device_name: "Hall" }),
@@ -80,22 +80,28 @@ test("a group of one is a plain row: no header, nothing to open, its gain chip a
     const boxes = byClass(page, "group");
     assert.equal(boxes.length, 2);
     assert.equal(byClass(boxes[0], "ghead").length, 1, "the group of two keeps its header");
-    const [single] = byClass(page, "single");
-    assert.equal(single, boxes[1]);
-    assert.equal(byClass(single, "ghead").length, 0);
+    // b6 (Z-20261216-03; b4/b5: a plain row without a header, the group's name and chip on the row): the group of one
+    // is headed like the others and starts open.
+    const single = boxes[1];
+    assert.equal(byClass(page, "single").length, 0);
+    const [head] = byClass(single, "ghead");
+    assert.equal(byTag(head, "b")[0].textContent, "hue");
+    assert.equal(head.getAttribute("aria-expanded"), "true");
     const rows = byClass(single, "zrow");
     assert.deepEqual(rows.map((node) => node.dataset.entityId), ["sensor.h1"]);
-    // On the row: the group's name (the integration, which the row does not show otherwise). b5 (Z-20261214-14): a
-    // group that gains nothing shows neither "+0" nor why.
-    assert.equal(textOf(rows[0], "grp"), "hue");
-    assert.equal(textOf(rows[0], "why-zero"), null);
-    assert.equal(byClass(rows[0], "gain").length, 0);
-    assert.ok(!rows[0].textContent.includes("+0"));
-    // By device the row shows its device already: no group name twice.
+    // No group name on the row any more. b5 (Z-20261214-14): a group that gains nothing shows neither "+0" nor why.
+    assert.equal(byClass(rows[0], "grp").length, 0);
+    assert.equal(textOf(single, "why-zero"), null);
+    assert.equal(byClass(single, "gain").length, 0);
+    assert.ok(!single.textContent.includes("+0"));
+    // By device: the header names the device and carries the gain chip; the row neither.
     const byDevice = renderZombies(pageCtx(snapshot, { mode: "device" }));
-    const [deviceRow] = byClass(byClass(byDevice, "single")[0], "zrow");
+    const garage = byClass(byDevice, "group")[1];
+    assert.equal(byTag(byClass(garage, "ghead")[0], "b")[0].textContent, "Garage");
+    assert.equal(textOf(byClass(garage, "ghead")[0], "gain"), "+1");
+    const [deviceRow] = byClass(garage, "zrow");
     assert.equal(byClass(deviceRow, "grp").length, 0);
-    assert.equal(textOf(deviceRow, "gain"), "+1");
+    assert.equal(byClass(deviceRow, "gain").length, 0);
   });
   resetRowHooks();
 });
@@ -317,7 +323,10 @@ test("the row layout (b5): name and details one under the other on every width, 
   assert.match(rule(DISPLAY_STYLES, ":host(.narrow) .txt.item"), /grid-template-areas: "nm" "meta" "eid";/);
   const phone = DISPLAY_STYLES.slice(DISPLAY_STYLES.indexOf("@media (max-width: 480px) {"));
   assert.match(rule(phone, ".txt.item"), /grid-template-areas: "nm" "meta" "eid";/);
-  assert.match(rule(DISPLAY_STYLES, ".group.single .zrow"), /padding-left: 20px;/);
+  // b6 (Z-20261216-03): no plain-row group of one any more (b4/b5: `.group.single .zrow` 20 px in); every zombie row
+  // starts 20 px in, under its group's header.
+  assert.ok(!DISPLAY_STYLES.includes(".group.single"));
+  assert.match(rule(DISPLAY_STYLES, ".zrow"), /padding: 6px 8px 6px 20px;/);
 });
 
 // The listeners on the fake document and window: what is added, what is taken off again (same type and function).

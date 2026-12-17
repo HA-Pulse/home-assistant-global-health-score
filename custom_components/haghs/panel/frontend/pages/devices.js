@@ -1,6 +1,6 @@
-// Devices page (/haghs/devices, Q4c; no tab, reached from the overview's notes on dead devices and devices without
-// entities): both lists of the last calculation as two cards, each device with its area and "Open in Home Assistant"
-// (its page there; b4). Information only (no points), read-only.
+// Devices page (/haghs/devices, Q4c; reached from the overview's notes on dead devices and devices without
+// entities, and, b6, its tab): both lists of the last calculation as two cards, each device with its area and "Open
+// in Home Assistant" (its page there; b4). Information only (no points), read-only.
 import { el } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import {

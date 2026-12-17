@@ -3,6 +3,7 @@
 // calculation counted (or, for the devices, reported); this module only picks words, links and the order sent. Pure
 // models first (node --test), then the few DOM parts the three pages share (Back, the card head, a row). Read-only:
 // the only write is P7's install, which the updates page opens through its own dialog.
+import { shortDate } from "./displays.js";
 import { el, icon } from "./dom.js";
 import { integrationName } from "./integration-names.js";
 import { repairTitle } from "./issue-titles.js";
@@ -84,23 +85,47 @@ export function installKey(snapshot, states) {
   return list(snapshot?.updates).map((item) => `${item.entity_id}:${installing(states?.[item.entity_id])}`).join(",");
 }
 
-// The updates page: the counted pending updates with their versions. `install`: Install shows per row only with
-// more than one counted update (with one, the overview's own Install stays the way). `busy`: the update whose
-// install runs (the panel's install dialog is open for it, `open`, or Home Assistant reports one running), so every
-// Install waits; null when none runs.
+function validTime(value) {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value));
+}
+
+// b6: the day a waiting update starts to count ("Dec 23"), in the user's language and Home Assistant's time zone,
+// like the panel's other dates (displays.js, shortDate).
+export function countsFromDate(ctx, iso) {
+  return shortDate(iso, language(ctx), ctx.hass?.config?.time_zone, false) ?? iso;
+}
+
+// b6: the pending updates in their 7-day grace period (#26), which do not count yet: the snapshot's rows with
+// `counted: false` and the time they start to count (`counts_from`). A row without that time is left out (no date to
+// show; Python sends one for every waiting update it has a first-seen time for). The one that counts first comes
+// first, the one the overview's note names.
+export function waitingUpdates(snapshot) {
+  return list(snapshot?.updates)
+    .filter((item) => item.counted === false && validTime(item.counts_from))
+    .sort((a, b) => Date.parse(a.counts_from) - Date.parse(b.counts_from));
+}
+
+// The updates page: the counted pending updates with their versions, then (b6) the waiting ones with the time they
+// start to count (`countsFrom`, null on a counted row); `total` counts both, like the tab. b6 (owner decision
+// B-20261216-104400, question 2): Install… is offered on every row Home Assistant can install, counted or waiting, also
+// with a single row (the page decides per row with P7's offersInstall; the overview's own Install is unchanged).
+// `busy`: the update whose install runs (the panel's install dialog is open for it, `open`, or Home Assistant reports
+// one running), so every Install waits; null when none runs.
 export function updatesModel(snapshot, states, open = null) {
   const counted = list(snapshot?.updates).filter((item) => item.counted === true);
-  const rows = counted.map((item) => ({
+  const row = (item) => ({
     key: item.entity_id,
     name: item.title || item.entity_id,
     versions: item.installed && item.latest ? `${item.installed} → ${item.latest}` : null,
     installable: item.installable !== false,
+    countsFrom: item.counted === true ? null : item.counts_from,
     update: item,
-  }));
+  });
+  const rows = [...counted, ...waitingUpdates(snapshot)].map(row);
   return {
     total: rows.length,
+    waiting: rows.length - counted.length,
     rows,
-    install: rows.length > 1,
     busy: open ?? runningInstall(snapshot, states),
     empty: emptyState(snapshot, "updates", rows),
   };
@@ -124,6 +149,21 @@ function deviceSection(snapshot, kind, check) {
 // Home Assistant ("Open in Home Assistant").
 export function devicesModel(snapshot) {
   return { dead: deviceSection(snapshot, "dead", "dead_devices"), empty: deviceSection(snapshot, "empty", "empty_devices") };
+}
+
+// --- Tab counts (b6) ----------------------------------------------------------------------------------------------
+
+// The counts on the tabs of the three list pages (router.js, tabCounts): updates = counted + waiting, repairs = the
+// repairs the last calculation counted, devices = dead + empty devices. A check that did not run in the last
+// calculation adds 0 (its page says "not checked"); null for all three until the snapshot is read.
+export function listCounts(snapshot) {
+  if (!snapshot || typeof snapshot !== "object") return { updates: null, repairs: null, devices: null };
+  const updates = checked(snapshot, "updates") ? updatesModel(snapshot).total : 0;
+  const repairs = checked(snapshot, "repairs") ? count(snapshot.repairs?.total, list(snapshot.repairs?.items).length) : 0;
+  const { dead, empty } = devicesModel(snapshot);
+  const devices = (checked(snapshot, "dead_devices") ? dead.total : 0)
+    + (checked(snapshot, "empty_devices") ? empty.total : 0);
+  return { updates, repairs, devices };
 }
 
 // --- Shared DOM ---------------------------------------------------------------------------------------------------
@@ -197,9 +237,9 @@ export function searchBox(input) {
 // One row of a list (b4, U2; the same on Zombies, Excluded, repairs, updates and devices): the name with its chips,
 // the details below it (device, since when and the like; a detail is a text or {text, title}, the title a tooltip
 // such as the exact time of a relative one; empty ones are left out) with `tags` after them (b5: inline labels,
-// `.hint`, behind a " · "), and on the right the row's one main action and its ⋯ menu (`actions`). b5: at most these
-// two lines; the lists put the entity ID into the ⋯ menu (dom.js, entityIdItem) and pass no `entityId` (a third
-// line, kept for a caller that needs it). `lead`: a node before the text (a checkbox while several are selected).
+// `.hint`, behind a " · "), and on the right the row's one main action and its ⋯ menu (`actions`). b5: these two
+// lines (b6: the details wrap where they do not fit); the lists put the entity ID into the ⋯ menu (dom.js,
+// entityIdItem) and pass no `entityId` (a third line, kept for a caller that needs it). `lead`: a node before the text (a checkbox while several are selected).
 // `className`: the row's class (the Zombies and Excluded rows keep theirs). `badges`: chips on a line of their own
 // under the details, only where a row has one (the Excluded row's "counts as a zombie otherwise", owner design).
 export function listRow(ctx, {
@@ -217,7 +257,7 @@ export function listRow(ctx, {
   const shownTags = tags.filter(Boolean);
   if (shown.length || shownTags.length) {
     const meta = el("small", shownTags.length ? "meta tagged" : "meta");
-    // b5: with labels the details sit in their own span, which gives way first on a phone (displays-styles.js).
+    // b5: with labels the details sit in their own span (b6: on a phone the line wraps instead, displays-styles.js).
     const detailNode = shownTags.length ? el("span", "det") : meta;
     shown.forEach((detail, index) => {
       if (index > 0) detailNode.append(document.createTextNode(" · "));

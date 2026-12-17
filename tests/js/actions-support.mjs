@@ -63,6 +63,11 @@ class FakeNode {
     this._text = "";
   }
 
+  // Like the DOM: the parent node (b6, focusTarget skips a control inside a hidden panel).
+  get parentElement() {
+    return this.parent;
+  }
+
   get textContent() {
     return this._text + this.children.map((child) => child.textContent).join("");
   }

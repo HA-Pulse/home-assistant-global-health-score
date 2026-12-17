@@ -50,7 +50,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "zombie_count": (
         "int",
-        "Total number of zombie entities (past the grace period, with an entity-registry entry): `unavailable` in every domain except helpers, automations, scripts, scenes, groups, HA-internal, Assist and update entities (an unavailable button is none while another entity of its device and integration entry, not a button, still reports a reading or changed less than the regular grace period ago; a button whose state Home Assistant only restored stays a zombie; see docs/scoring.md); `unknown` only in device domains such as lights, switches and device trackers (see the zombie rule in docs/scoring.md)",
+        "Total number of zombie entities (past the grace period, with an entity-registry entry): `unavailable` in every domain except helpers, automations, scripts, scenes, groups, HA-internal, Assist and update entities (an unavailable button is none while another entity of its device and integration entry, not a button, still reports a reading or changed less than the regular grace period ago; a button whose state Home Assistant only restored stays a zombie; see docs/scoring.md); `unknown` only in device domains such as lights, switches and device trackers (a configuration entity, entity category `config`, reading `unknown` is none under the same condition as such a button; see the zombie rule in docs/scoring.md)",
     ),
     "zombie_entities": (
         "list",
@@ -171,7 +171,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "integration_unhealthy_count": (
         "int",
-        "Number of config entries in `SETUP_ERROR`, `SETUP_RETRY`, or `FAILED_UNLOAD` (source of the Integration Health penalty)",
+        "Number of config entries in `SETUP_ERROR`, `SETUP_RETRY`, or `FAILED_UNLOAD` (source of the Integration Health penalty); an entry counted in the previous update keeps counting while Home Assistant retries it (`SETUP_IN_PROGRESS`)",
     ),
     "integration_unhealthy_entries": (
         "list",

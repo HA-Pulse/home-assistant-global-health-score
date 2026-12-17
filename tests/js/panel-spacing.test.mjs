@@ -153,8 +153,8 @@ test("B2 (b5, owner design): the Excluded page head stands outside any card, tit
     assert.match(rule(DISPLAY_STYLES, ":host(.narrow) .card-head.wrap .cap"), /flex-basis: 100%; margin-left: 0;/);
   }));
 
-test("B4: the floating bulk buttons on a phone keep 12 px from the bar's border at the sides", () => {
-  const padding = sides(px(rule(BULK_PAGE_STYLES, ":host(.narrow) .bulk-acts"), "padding"));
+test("B4: the selection's dock on a phone keeps 12 px at the sides and 8 px above (b6: the dock replaces the floating buttons)", () => {
+  const padding = sides(px(rule(BULK_PAGE_STYLES, ":host(.narrow) .bulk-dock"), "padding"));
   assert.equal(padding.left, 12);
   assert.equal(padding.right, 12);
   assert.equal(padding.top, 8);

@@ -6,7 +6,8 @@
 // shipped means no buttons (b5: without P7 a ⋯ menu with only "Copy entity ID"). Q8: "Select" picks several zombies for one bulk action (bulk-page.js).
 // #290 (Q4b): the order of the groups (by size or by name) and of the zombies inside them (name, since newest or
 // oldest first), both kept per browser (zombie-sort.js). b4 (U2): the three choices sit in one View menu
-// (view-menu.js); a group of one entry is a plain row with its gain chip, without a header. b5 (Z-20261214-14): the
+// (view-menu.js); a group of one entry was a plain row with its gain chip, without a header (b6: headed like every
+// group, Z-20261216-03). b5 (Z-20261214-14): the
 // search, View and Select stand in their own toolbar above the list card; a gain chip only from one point on (no "+0"
 // and no reason why), the gain of all zombies in the page header; the entity ID sits in the row's ⋯ menu; grouped by
 // device, a row no longer repeats the device its group is headed by. Owner design (2026-12-14): the title with
@@ -65,6 +66,7 @@ export function render(ctx) {
   page.append(pageHead(ctx.t("panel_zombies_title"),
     [model.head.chip, model.head.cost].filter(Boolean).join(" · ")));
   if (model.empty) {
+    bulk?.clear();
     card.append(el("div", "clear", ctx.t("panel_zombies_empty")));
     page.append(card);
     return page;
@@ -95,7 +97,7 @@ export function render(ctx) {
     card.classList.add("selecting");
     // Escape in the list or in the toolbar above it (search, View, Select) leaves the selection mode, as before b5.
     for (const node of [card, filters]) node.addEventListener("keydown", (event) => selecting.keydown(event));
-    selecting.match(model.matching);
+    selecting.match(model.matching, ctx.snapshot?.zombies?.items);
     bar = selecting.bar(state.query);
     card.append(bar);
   }
@@ -104,16 +106,23 @@ export function render(ctx) {
     state.query = search.value;
     const next = view();
     if (selecting) {
-      selecting.match(next.matching);
+      selecting.match(next.matching, ctx.snapshot?.zombies?.items);
       const fresh = selecting.bar(state.query);
       bar.replaceWith(fresh);
+      bar.dock.replaceWith(fresh.dock);
       bar = fresh;
     }
     body.replaceChildren(...listNodes(ctx, next, state, hooks, selecting));
   });
   body.append(...listNodes(ctx, model, state, hooks, selecting));
-  card.append(body, infoNote(ctx.t("panel_zombies_note_short"), ctx.t("panel_zombies_note"), ctx.t("panel_info_more"),
-    { key: "zombies" }));
+  // The selection's action bar (b6) follows the rows and stays at the bottom of the view while they scroll.
+  // b6 (Z-20261216-03): "How the actions work" with its three lines in sight (gain chip, undo, Delete); the rest of
+  // the explanation behind its (i).
+  const lines = ["panel_zombies_actions_gain", "panel_zombies_actions_undo", "panel_zombies_actions_delete"]
+    .map((key) => ctx.t(key));
+  const note = infoNote(ctx.t("panel_zombies_actions_title"), ctx.t("panel_zombies_note"), ctx.t("panel_info_more"),
+    { key: "zombies", lines });
+  card.append(body, ...(bar ? [bar.dock] : []), note);
   page.append(card);
   return page;
 }
@@ -122,20 +131,14 @@ function listNodes(ctx, model, state, hooks, bulk = null) {
   if (model.noMatch) return [el("div", "clear", ctx.t("panel_no_match"))];
   if (model.flat) {
     return [
-      ...model.flat.rows.map((row) => zombieRowNode(ctx, row, hooks, bulk, null, model.mode, model.titles)),
+      ...model.flat.rows.map((row) => zombieRowNode(ctx, row, hooks, bulk, model.mode, model.titles)),
       ...moreButton(ctx, state, "none", model.flat.more),
     ];
   }
   const nodes = [];
   for (const group of model.groups) {
-    if (group.single) {
-      // A group of one: its zombie as a plain row (no header, nothing to open), the group's gain chip on the row.
-      const box = el("div", "group single");
-      box.append(...group.rows.map((row) => zombieRowNode(ctx, row, hooks, bulk, { group, mode: model.mode }, model.mode,
-        model.titles)));
-      nodes.push(box);
-      continue;
-    }
+    // b6 (Z-20261216-03): a group of one has the same header as the others (name, count, its gain chip), open at
+    // first; drawn as a plain row it read as a row of the group above it.
     const box = el("div", "group");
     const toggle = el("button", "ghead");
     toggle.type = "button";
@@ -161,7 +164,7 @@ function listNodes(ctx, model, state, hooks, bulk = null) {
       box.append(toggle);
     }
     if (group.open) {
-      for (const row of group.rows) box.append(zombieRowNode(ctx, row, hooks, bulk, null, model.mode, model.titles));
+      for (const row of group.rows) box.append(zombieRowNode(ctx, row, hooks, bulk, model.mode, model.titles));
       box.append(...moreButton(ctx, state, group.id, group.more));
     }
     nodes.push(box);
@@ -183,8 +186,8 @@ function moreButton(ctx, state, key, more) {
 
 // One zombie (b4, U2; b5 at most two lines): name, then device ("No device" without one; left out under a device's
 // group heading), why and since when (relative; the exact time as tooltip), Ignore and the ⋯ menu (with the entity
-// ID) on the right. `single`: the group of one this row stands for ({group, mode}): its gain chip (from one point on)
-// on the row, its name where the row does not show it. `mode`: the page's grouping.
+// ID) on the right. `mode`: the page's grouping. b6: no group name or gain chip on the row any more; every group,
+// also a group of one, carries them in its header.
 // The row's first detail (owner design: "<device or integration> · …"): its device, else its integration's name;
 // grouped by integration (the heading names it) or by device (its group is "No device") "No device" as before, and
 // where neither is known.
@@ -200,38 +203,28 @@ function statusDot() {
   return dot;
 }
 
-function zombieRowNode(ctx, row, hooks, bulk = null, single = null, mode = null, titles = {}) {
+function zombieRowNode(ctx, row, hooks, bulk = null, mode = null, titles = {}) {
   const item = row.item ?? {};
   const classes = ["zrow"];
   if (bulk) {
-    // Selection mode: a checkbox instead of the row's buttons.
+    // Selection mode (b6, Z-20261216-03): the checkbox on the left in the dot's place, text and buttons as before.
     classes.push("sel");
     if (bulk.selection.ids.has(row.entityId)) classes.push("on");
   }
-  const chips = [];
-  if (single) {
-    const { group, mode } = single;
-    if (mode !== "device") chips.push(el("span", "grp", group.name));
-    if (group.chip) chips.push(el("span", "gain", group.chip));
-  }
-  // Under a device's group heading the device stands once, in the heading; a group of one shows it on its row.
-  const underDevice = mode === "device" && !single;
+  // Under a device's group heading the device stands once, in the heading (b6: also in a group of one).
+  const underDevice = mode === "device";
   const ago = relativeTime(item.since, locale(ctx));
-  let actions = [];
-  if (!bulk) {
-    const hookCtx = hookContext(ctx);
-    const more = hookNodes(hooks?.irreversible, "zombieMoreMenu", item, hookCtx);
-    // Without P7 (not shipped, or not loaded yet) the entity ID keeps a ⋯ menu of its own (b5).
-    if (more.length === 0 && row.entityId) {
-      const copy = entityIdItem(ctx.t("panel_action_copy_id"), row.entityId, { failed: ctx.t("panel_copy_failed") });
-      more.push(...rowMenu(ctx, [copy], `menu-${row.entityId}`)); // not "more-": that is Show more
-    }
-    actions = [...hookNodes(hooks?.reversible, "zombieActions", item, hookCtx), ...more];
+  const hookCtx = hookContext(ctx);
+  const more = hookNodes(hooks?.irreversible, "zombieMoreMenu", item, hookCtx);
+  // Without P7 (not shipped, or not loaded yet) the entity ID keeps a ⋯ menu of its own (b5).
+  if (more.length === 0 && row.entityId) {
+    const copy = entityIdItem(ctx.t("panel_action_copy_id"), row.entityId, { failed: ctx.t("panel_copy_failed") });
+    more.push(...rowMenu(ctx, [copy], `menu-${row.entityId}`)); // not "more-": that is Show more
   }
+  const actions = [...hookNodes(hooks?.reversible, "zombieActions", item, hookCtx), ...more];
   const node = listRow(ctx, {
     className: classes.join(" "),
     name: row.name,
-    chips,
     details: [
       underDevice ? null : origin(ctx, item, mode, titles),
       row.why,

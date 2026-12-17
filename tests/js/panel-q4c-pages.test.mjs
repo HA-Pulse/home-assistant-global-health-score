@@ -1,6 +1,6 @@
-// node --test: Q4c list pages (repairs, updates, dead and empty devices): routes without tabs, what each row shows
-// and where it links (a repair always to Home Assistant's repairs page, a device to its device page), the capped
-// and empty lists, Back, and Install only with more than one counted update.
+// node --test: Q4c list pages (repairs, updates, dead and empty devices): their routes (b6: tabs too), what each row
+// shows and where it links (a repair always to Home Assistant's repairs page, a device to its device page), the capped
+// and empty lists, Back, and (b6) Install… on every row Home Assistant can install.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -38,17 +38,19 @@ function assertOnlyMenuButtons(root, keys, message = undefined) {
 }
 const linksOf = (node) => byTag(node, "a").filter((link) => !link.classList.contains("page-back"));
 
-test("the list pages have their own URL, no tab, wait for the snapshot, and Back returns to the overview", () => {
+// b6 (owner decision B-20261216-104400): the three list pages are tabs too, always there (before: no tab).
+test("the list pages have their own URL and a tab, wait for the snapshot, and Back returns to the overview", () => {
   for (const id of ["repairs", "updates", "devices"]) {
     const page = PAGES.find((item) => item.id === id);
     assert.ok(page, `the router knows the page ${id}`);
-    assert.deepEqual([page.path, page.tab, page.snapshot], [id, false, true], id);
+    assert.deepEqual([page.path, page.tab, page.snapshot], [id, true, true], id);
     assert.equal(pageForPath(`/${id}`, ALL), id);
     assert.equal(pageHref("/haghs", id, "?config_entry=e1&x=1"), `/haghs/${id}?entry=e1`);
     assert.deepEqual(resolveRoute("/haghs", `/${id}`, "?entry=e1", ALL), { page: id, replace: null, notLoaded: false });
     assert.ok(page.label in EN, page.label);
   }
-  assert.deepEqual(tabs(ALL, "repairs", null).map((tab) => tab.id), ["overview", "zombies", "excluded", "history", "settings"]);
+  assert.deepEqual(tabs(ALL, "repairs", null).map((tab) => tab.id),
+    ["overview", "zombies", "updates", "repairs", "devices", "excluded", "history", "settings"]);
   // Back on a list page opened from the overview steps back; opened by URL it leads to the overview.
   assert.deepEqual(backTarget(backState("overview", "?entry=e1"), "/haghs", "?entry=e1", ALL),
     { href: "/haghs?entry=e1", pop: true });
@@ -97,11 +99,8 @@ test("the repairs page draws title, integration and severity per counted repair 
         `met: gonemet${EN.panel_fix_open}`,
       ]);
       assert.deepEqual(linksOf(page).map((link) => link.href), ["/config/repairs", "/config/repairs", "/config/repairs"]);
-      const back = byClass(page, "page-back")[0];
-      assert.equal(back.href, "/haghs?entry=e1");
-      assert.equal(back.textContent, EN.panel_back);
-      await back.dispatch("click", { button: 0 });
-      assert.equal(ctx.back.follow.mock.callCount(), 1);
+      // b6 (Deniz, Z-20261216-09): Repairs is a tab like Zombies, so it has no Back button.
+      assert.equal(byClass(page, "page-back").length, 0);
       assert.ok(page.textContent.includes(EN.panel_repairs_note));
       // b5 (owner design): the count in the page head's line, outside the card ("3 · …", no "// …" caption).
       assert.equal(byClass(page, "page-sub")[0].textContent, `3 · ${EN.panel_cap_repairs.replace(/^\/\/\s*/, "")}`);
@@ -167,17 +166,26 @@ test("devices: a capped list says how many more; an empty one says none; a faile
   });
 });
 
-test("updates: the counted updates with their versions; Install per row only with more than one", async () => {
+// b6 (owner decision B-20261216-104400, question 2): Install… on every row Home Assistant can install, also with one
+// counted update (before b6: only with more than one; the overview's own Install is unchanged).
+test("updates: the counted updates with their versions; Install per row, also with a single one", async () => {
   await loadP7();
   await withDom(async () => {
+    // update.b does not count and has no counts_from: not listed (panel-b6-waiting-updates.test.mjs).
     const one = q4cSnapshot({ updates: [update("update.a"), update("update.b", { counted: false })] });
-    assert.equal(updatesModel(one, {}).install, false);
+    assert.deepEqual(updatesModel(one, {}).rows.map((row) => row.key), ["update.a"]);
     let page = renderUpdates(listCtx(one));
-    // b4 (U2): "Open in Home Assistant" as the row's one action. b5 (Z-20261214-14): no entity ID line under the name
-    // (two lines at most); the ID is the row's ⋯ menu ("Copy entity ID").
+    // b4 (U2): Install… as the row's one main action, "Open in Home Assistant" in its ⋯ menu. b5 (Z-20261214-14): no
+    // entity ID line under the name (two lines at most); the ID is the row's ⋯ menu ("Copy entity ID").
     assert.deepEqual(rowsOf(page).map((row) => row.textContent),
-      [`a1.0 → 1.1${EN.panel_fix_open}${EN.panel_action_copy_id}update.a`]);
-    assertOnlyMenuButtons(page, ["update.a"], "one counted update: the overview's single Install stays the way");
+      [`a1.0 → 1.1${EN.panel_action_install}${EN.panel_fix_open}${EN.panel_action_copy_id}update.a`]);
+    assert.deepEqual(byTag(page, "button").map((button) => [button.textContent, button.dataset.focusKey, button.disabled]), [
+      [EN.panel_action_install, "install-update.a", false],
+      ["", "more-update.a", false],
+      [`${EN.panel_action_copy_id}update.a`, "copy-update.a", false],
+    ]);
+    const menu = byClass(page, "row-menu")[0];
+    assert.ok(byTag(menu, "a").some((link) => link.dataset.focusKey === "open-update.a"), "Open in Home Assistant in ⋯");
 
     const two = q4cSnapshot({ updates: [update("update.a"), update("update.b"), update("update.c", { installable: false })] });
     page = renderUpdates(listCtx(two));
