@@ -115,6 +115,20 @@ export function anchorMoved(start, now, tolerance = 1) {
   return Math.abs(now.top - start.top) > tolerance || Math.abs(now.left - start.left) > tolerance;
 }
 
+// Whether a scroll event can move the button: the page's own (the document, its root element or body, or no element
+// at all) or one of an element that holds the button, across shadow roots. The text of a field scrolling inside it (a
+// long search that loses the focus to ⋯ on a phone) or a scroller beside the button holds no button, so an open menu
+// stays; a real move of the button is still caught each frame (anchorMoved).
+export function scrollMovesAnchor(event, anchor) {
+  const target = event?.composedPath?.()[0] ?? event?.target;
+  const doc = globalThis.document;
+  if (!target || target.nodeType !== 1 || target === doc?.body || target === doc?.documentElement) return true;
+  for (let node = anchor; node; node = node.parentNode ?? node.host ?? null) {
+    if (node === target) return true;
+  }
+  return false;
+}
+
 // A control inside a closed panel (itself or an ancestor `hidden`) cannot take the focus.
 function shown(node) {
   for (let at = node; at; at = at.parentElement) {

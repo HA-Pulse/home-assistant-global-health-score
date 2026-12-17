@@ -11,7 +11,7 @@
 // `rowMenu`: the ⋯ button of a list row with its other actions (the updates page: Open in Home Assistant next to
 // Install…). The zombie row's ⋯ comes from P7's module (row-actions-irreversible.js, zombieMoreMenu).
 import { groupModes, groupOrderModes, sortModes } from "./displays.js";
-import { anchorMoved, el, icon, scrollRoots } from "./dom.js";
+import { anchorMoved, el, icon, scrollMovesAnchor, scrollRoots } from "./dom.js";
 import { format } from "./view-model.js";
 import { writeGroupOrder, writeSortOrder } from "./zombie-sort.js";
 
@@ -207,8 +207,11 @@ export function rowMenu(ctx, items, focusKey) {
   const outside = (event) => {
     if (!event.composedPath?.().includes(wrap)) close();
   };
+  // A scroll that cannot move the button (the search field's own text, b6) leaves the menu open (scrollMovesAnchor).
   const moved = (event) => {
-    if (!event?.composedPath?.().includes(menu)) close();
+    if (event?.composedPath?.().includes(menu)) return;
+    if (event?.type === "scroll" && !scrollMovesAnchor(event, button)) return;
+    close();
   };
   let roots = [];
   let frame = null;

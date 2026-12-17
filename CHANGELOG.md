@@ -37,6 +37,21 @@ Every change per release, newest first. A short summary per release with upgrade
   `panel-z14-codereview.test.mjs`, `panel-z14-design.test.mjs`, `panel-z14-excluded.test.mjs`,
   `panel-z14-zombies.test.mjs`.
 
+### Panel: the ⋯ menu stays open after a long search on a phone (b6)
+
+- On a phone, a search longer than the search field (for example a full entity ID) made
+  every ⋯ menu close at once: when the focus left the field, the browser scrolled the
+  field's text back, and the menu closed on every scroll in the panel. Delete entity and
+  the other entries were out of reach until the search was cleared. Already so in b5.
+- Now a scroll closes the menu only when it can move the ⋯ button: a scroll of the page or
+  of a container holding the row. The text of a field or a scroller beside the button
+  leaves it open. Wheel, touch move, resize, a click outside and a button that moves still
+  close it, as before.
+- Both ⋯ menus: a zombie row's, and the row menu of Updates, Repairs and Devices.
+- Display only: no score, gain or counting changes, no new texts.
+- Files: `panel/frontend/dom.js` (`scrollMovesAnchor`), `row-actions-irreversible.js`,
+  `view-menu.js`; test `tests/js/panel-b6-menu-field-scroll.test.mjs`.
+
 ### Panel: one selection mode on Zombies and Excluded (b6)
 
 - Every row gets its checkbox on the left while selecting (on Zombies in the place of the
