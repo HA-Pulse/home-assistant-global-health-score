@@ -13,12 +13,12 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 * **Integrations in a retry attempt keep counting (#330).** An integration that Home Assistant retries no longer drops out of `integration_unhealthy_count` for one update during the attempt, so the score no longer jumps up and back; the panel shows it as "Setting up again".
 * **A configuration switch reading unknown on a working device is no zombie (#333).** Same rule as for context buttons (#316): while another entity of the same device and integration entry reports, a `config` entity reading `unknown` does not count.
 * **Eight fixed tabs, waiting updates shown (#337).** Overview, Zombies, Updates, Repairs, Devices, Excluded, History and Settings are tabs on every device; updates in their 7-day grace period are listed with the day they start to count and can be installed.
-* **One selection mode on Zombies and Excluded (#331, #336).** Checkboxes on the left, a bar at the bottom with the actions; a lone zombie gets its own group header.
+* **One selection mode on Zombies and Excluded (#331, #336).** Checkboxes on the left, a bar at the bottom with the actions; a zombie that is the only one of its integration (or device, or area) gets its own group header.
 * **History lines wrap and name what changed (#334, #335).** The points per source moved behind "How was it calculated?".
 
 **Upgrade notes:**
 - Integration Health counts an integration that Home Assistant retries also during the retry attempt, so while HA retries the score can be lower than in b5 (no longer the short jump up).
-- Zombies: a configuration entity reading `unknown` on a working device no longer counts, so the zombie count and points can go down. An `unavailable` one, a diagnostic entity or a normal switch reading `unknown` still count.
+- Zombies: a configuration entity reading `unknown` on a working device no longer counts, so the zombie count and points can go down. An `unavailable` configuration entity still counts; diagnostic entities and entities without a category keep the domain rule, so a normal switch reading `unknown` still counts.
 - The panel shows all eight tabs on every device. Updates in their grace period are listed and installable and still do not cost points.
 - No attribute was added, renamed or removed.
 
