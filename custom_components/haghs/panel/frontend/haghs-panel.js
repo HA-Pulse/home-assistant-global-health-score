@@ -69,6 +69,12 @@ export function revealTab(nav) {
   return true;
 }
 
+// What a tab bar shows and where its links go (b6), to tell whether a redraw of the same page changed it.
+export function barKey(nav) {
+  return [...(nav?.children ?? [])].map((link) => [link.className, link.getAttribute?.("href"),
+    link.getAttribute?.("aria-current"), link.getAttribute?.("aria-label"), link.textContent].join("|")).join("\n");
+}
+
 // A page that keeps something open beyond its own drawing (the Excluded filter list and its listener on the document)
 // says so with `leave(state)`: called with its state when another page is drawn in its place and when the panel
 // leaves the document. Pages without `leave` are left alone.
@@ -392,21 +398,24 @@ class HaghsPanel extends HTMLElement {
     // by hand): patchChildren never takes a kept node out of the document.
     const main = (this._main ??= el("main"));
     patchChildren(main, [...this._banners(view), this._page(view, ctx)]);
-    const nav = this._nav(view);
+    // b6: the tab bar is drawn anew like the page. On a redraw of the same page it keeps where the user scrolled it:
+    // a bar that shows and does the same stays the same node, so a swipe or its momentum goes on; one whose numbers
+    // moved is drawn anew at the old place. On another page (or the first drawing, or the other bar after `narrow`
+    // changed) the current tab comes into view. A bar without a layout yet (the panel not shown) is revealed once it
+    // gets one (_revealOnLayout).
+    const before = this._navDrawn;
+    const built = this._nav(view);
+    const same = Boolean(before?.nav && built && before.revealed && before.page === view.page
+      && before.nav.className === built.className);
+    const nav = same && barKey(before.nav) === barKey(built) ? before.nav : built;
+    const keep = same ? before.nav.scrollLeft : 0; // read before the old bar leaves the document
     const bottom = nav?.className === "bottom";
     const nodes = [el("style", null, STYLES), this._toolbar(view), ...(nav && !bottom ? [nav] : []), main];
     main.className = bottom ? "above-bar" : "";
     if (bottom) nodes.push(nav);
-    // b6: the tab bar is drawn anew like the page. On a redraw of the same page it keeps where the user scrolled it;
-    // on another page (or the first drawing, or the other bar after `narrow` changed) the current tab comes into view.
-    // A bar without a layout yet (the panel not shown) is revealed once it gets one (_revealOnLayout).
-    const before = this._navDrawn;
-    const same = Boolean(before?.nav && nav && before.revealed && before.page === view.page
-      && before.nav.className === nav.className);
-    const keep = same ? before.nav.scrollLeft : 0; // read before the old bar leaves the document
     patchChildren(this._root, nodes);
     infoNotesDrawn(); // an (i) note that was not drawn again loses its pin
-    if (same) nav.scrollLeft = keep;
+    if (same && nav !== before.nav) nav.scrollLeft = keep;
     this._stopLayoutWatch(); // the bar drawn before is gone: its watch ends, at most one watch at a time
     this._navDrawn = { nav, page: view.page, revealed: same || (nav ? revealTab(nav) : true) };
     if (!this._navDrawn.revealed) this._revealOnLayout(this._navDrawn);

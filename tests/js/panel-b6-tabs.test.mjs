@@ -482,6 +482,30 @@ test("phone: back on the page after Home Assistant took the panel out of the doc
     });
   });
 
+test("phone: a redraw that leaves the bar as it was keeps the same bar, so a swipe goes on; changed numbers keep the place",
+  async () => {
+    await withDocument(async (doc) => {
+      const undo = phoneLayout(doc);
+      try {
+        const panel = await shell({ narrow: true, path: "/excluded", snapshot: counted() });
+        const bar = navOf(panel);
+        bar.scrollLeft = 40; // the user is swiping
+        panel._update(true); // for example an install's progress on the page
+        assert.equal(navOf(panel), bar, "the same bar node: the swipe and its momentum are not cut off");
+        assert.equal(navOf(panel).scrollLeft, 40);
+        // A number on a tab moved (an update is pending now): the bar is drawn anew where it was.
+        panel._source.state = { ...panel._source.state, snapshot: q4cSnapshot({ updates: [update("update.a")] }) };
+        panel._update(true);
+        assert.notEqual(navOf(panel), bar, "a bar that shows something else is drawn anew");
+        assert.equal(navOf(panel).scrollLeft, 40, "at the same place");
+        assert.equal(navs(panel).length, 1);
+        panel._source.close();
+      } finally {
+        undo();
+      }
+    });
+  });
+
 // The shell on a phone, on Excluded, while its bar has no layout yet (every box has size 0, as before the panel is
 // shown), with a stand-in ResizeObserver: each instance keeps its callback and the nodes it watches. `layOut()` gives
 // the boxes their size again; the real ResizeObserver and the layout come back afterwards.

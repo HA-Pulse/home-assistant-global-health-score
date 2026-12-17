@@ -84,7 +84,7 @@ Every change per release, newest first. A short summary per release with upgrade
   least 64 px, at least 44 px high), so the tab at the edge is cut off and shows that there
   is more; the current tab is brought into view when a page opens and when the panel comes
   back (for example after the app was in the background), and an update of the page leaves
-  the bar where it was scrolled. The bar stays clear of the gesture bar (safe area).
+  the bar where it was scrolled, also in the middle of a swipe. The bar stays clear of the gesture bar (safe area).
 - Tab names are short and the page titles read the same: "Devices" (was "Dead and empty
   devices"); in German "Zombies" (tab was "Zombieliste", title "Zombie-Entitäten"),
   "Updates" (was "Aktualisierungen") and "Geräte" (was "Tote und leere Geräte").
