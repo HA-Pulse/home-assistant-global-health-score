@@ -11,7 +11,7 @@
 // offers) and sends back what it showed; the server checks everything again. The dialogs live in their own shadow
 // root on document.body, so a redraw of the page never closes one. Until P4's shared dialog component is merged this
 // module has its own minimal dialog.
-import { anchorMoved, el, entityIdItem, icon, scrollRoots } from "./dom.js";
+import { anchorMoved, el, entityIdItem, icon, scrollMovesAnchor, scrollRoots } from "./dom.js";
 import { EN } from "./texts.js";
 import { format } from "./view-model.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
@@ -561,9 +561,12 @@ export function zombieMoreMenu(item, ctx) {
   };
   // The menu is fixed to the viewport: scrolling the page or resizing the window closes it (not a scroll inside it).
   // A scroll event does not leave its shadow root, so every root up from the button listens too; and a button that
-  // moves or leaves the page (a scrollbar drag, keys, a redraw) closes the menu as well.
+  // moves or leaves the page (a scrollbar drag, keys, a redraw) closes the menu as well. A scroll that cannot move the
+  // button (the search field's own text, b6) leaves it open (scrollMovesAnchor).
   const moved = (event) => {
-    if (!menu || !event?.composedPath?.().includes(menu)) close();
+    if (menu && event?.composedPath?.().includes(menu)) return;
+    if (event?.type === "scroll" && !scrollMovesAnchor(event, more)) return;
+    close();
   };
   const MOVES = ["scroll", "wheel", "touchmove", "resize"];
   let roots = [];
