@@ -3,7 +3,7 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16)
+## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 
 ### Panel: a zombie of its own integration gets its own group; details wrap; the actions note in three lines (b6)
 
@@ -1199,6 +1199,16 @@ Files changed: `custom_components/haghs/strings.json`,
 `custom_components/haghs/panel/frontend/texts.js`, `docs/panel.md`,
 `CONTRIBUTING.md`, `docs/images/panel-overview-dark.png`,
 `docs/images/panel-zombies.png`, `docs/images/panel-phone.png`, `CHANGELOG.md`.
+
+### Release v2.6.0b6
+
+Beta tag `v2.6.0b6`, the manifest stays at 2.6.0; the release summary with
+upgrade notes in `docs/changelog.md`; the heading of this section names all
+six betas. `docs/panel.md` says which list pages start with a large title
+named like their tab (the release doc audit found the old sentence too broad).
+The summary also names #339 (the ⋯ menu on a phone), which was merged after
+the first head of this branch.
+Files changed: `docs/changelog.md`, `docs/panel.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b5
 
