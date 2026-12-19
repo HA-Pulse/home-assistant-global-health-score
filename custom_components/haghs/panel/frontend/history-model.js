@@ -129,7 +129,7 @@ export function nameList(names, count, texts) {
   return [...shown, ...(more > 0 ? [format(texts, "panel_more", { count: more })] : [])].join(", ");
 }
 
-// What happened in one reason, as words: one phrase per side with names ("Tuya failed", "Update available: Core
+// What happened in one reason, as words: one phrase per side with names ("Tuya failed", "Update counts now: Core
 // 2026.12.3"); empty without names.
 function events(reason, texts) {
   const found = [];
