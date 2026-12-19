@@ -31,7 +31,7 @@ test("moves newest first: a restart is faded and says it is no move, a plain mov
       "86 = 86", "equal", true],
     // b5: the fixture (a real run) names the update that came; b6: the details do not repeat the line (no words), the
     // points stay in the calculation.
-    ["Dec 8, 09:12", "move", "Update available: update.mosquitto 2.0.20", "", "Updates 0 → −5 (count 0 → 1)", "89 → 86",
+    ["Dec 8, 09:12", "move", "Update counts now: update.mosquitto 2.0.20", "", "Updates 0 → −5 (count 0 → 1)", "89 → 86",
       "down", false],
   ]);
   // Without names (a move recorded before b5) the source as before.
