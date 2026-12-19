@@ -110,6 +110,17 @@ export function scrollRoots(node) {
   return roots;
 }
 
+// The viewport a ⋯ menu may use: the layout viewport without the scrollbars (the root element's client size, the
+// window's inner size where there is none), above the phone's bottom tab bar (the shell's `nav.bottom`, fixed).
+export function menuViewport(anchor, win, doc) {
+  const page = doc?.documentElement;
+  let bottom = page?.clientHeight || win?.innerHeight || 0;
+  const bar = anchor.getRootNode?.()?.querySelector?.("nav.bottom");
+  const barTop = bar?.getBoundingClientRect?.().top;
+  if (typeof barTop === "number" && barTop > 0 && barTop < bottom) bottom = barTop;
+  return { top: 0, bottom, width: page?.clientWidth || win?.innerWidth || 0 };
+}
+
 // The button moved since the menu opened (more than a pixel either way): the page scrolled under the fixed menu.
 export function anchorMoved(start, now, tolerance = 1) {
   return Math.abs(now.top - start.top) > tolerance || Math.abs(now.left - start.left) > tolerance;

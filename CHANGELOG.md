@@ -57,6 +57,22 @@ Every change per release, newest first. A short summary per release with upgrade
   `panel-z14-codereview.test.mjs`, `panel-z14-design.test.mjs`, `panel-z14-excluded.test.mjs`,
   `panel-z14-zombies.test.mjs`.
 
+### Panel: the ⋯ menu of a list row stays on a narrow screen (stable)
+
+- On a phone or a narrow window (390 to 500 px) the ⋯ menu of an Updates row (and of a
+  Zombies or Excluded row without the zombie actions) could open past the left edge of the
+  screen, with "Open in Home Assistant" and "Copy entity ID" only half visible. The menu
+  now moves right until it keeps a small gap to the left edge and is never wider than the
+  screen. It is placed like the zombie actions menu: measured at its final width first,
+  inside the screen without its scrollbar, above the phone's bottom tab bar (it opens
+  upwards when the room below the bar is too small and there is more room above), no
+  taller than the room on its side (a longer menu scrolls), and corrected when the page
+  sits in a container that shifts fixed elements.
+- Display only: no score, count or action changes.
+- Files: `panel/frontend/view-menu.js` (`rowMenuPlacement`, `placeRowMenu`), `dom.js`
+  (`menuViewport`, moved), `row-actions-irreversible.js`; test
+  `tests/js/panel-s1-menu-clamp.test.mjs`.
+
 ### Panel: the ⋯ menu stays open after a long search on a phone (b6)
 
 - On a phone, a search longer than the search field (for example a full entity ID) made
