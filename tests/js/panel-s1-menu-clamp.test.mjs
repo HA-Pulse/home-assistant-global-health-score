@@ -143,7 +143,7 @@ test("the row ⋯ menu taller than the room on its side gets that room as its he
   // 844 px high, tab bar from 788: 444 px below a button ending at 340, 296 above; a 500 px menu stays below.
   const down = openOn({ anchor: { ...MID, top: 300, bottom: 340 }, size: { width: 220, height: 500 }, height: 844,
     bar: 788 });
-  assert.deepEqual([down.style.top, down.style.maxHeight, down.style.overflowY], ["344px", "440px", "auto"]);
+  assert.deepEqual([down.style.top, down.style.maxHeight, down.style.overflowY], ["344px", "444px", "auto"]);
   // More room above than below: flipped up, from the top edge to 4 px above the button.
   const up = openOn({ anchor: { ...MID, top: 600, bottom: 640 }, size: { width: 220, height: 700 }, height: 844,
     bar: 788 });
@@ -159,12 +159,23 @@ test("the row ⋯ menu that fits up to rounding is not capped; half a pixel more
   const anchor = { ...MID, top: 600.33, bottom: 640.33 };
   const fits = openOn({ anchor, size: { width: 220, height: 120.7 }, height: 844, bar: 700 });
   assert.deepEqual([fits.style.maxHeight, fits.style.overflowY], ["", ""]);
-  // Down, 440 px of room below a button ending at 340 (tab bar at 788): 440.3 fits, 440.6 is capped to 440.
+  // Down, 444 px of room below a button ending at 340 (tab bar at 788): 444.3 fits, 444.6 is capped to 444.
   const low = { ...MID, top: 300, bottom: 340 };
-  const just = openOn({ anchor: low, size: { width: 220, height: 440.3 }, height: 844, bar: 788 });
+  const just = openOn({ anchor: low, size: { width: 220, height: 444.3 }, height: 844, bar: 788 });
   assert.deepEqual([just.style.top, just.style.maxHeight], ["344px", ""]);
-  const over = openOn({ anchor: low, size: { width: 220, height: 440.6 }, height: 844, bar: 788 });
-  assert.deepEqual([over.style.maxHeight, over.style.overflowY], ["440px", "auto"]);
+  const over = openOn({ anchor: low, size: { width: 220, height: 444.6 }, height: 844, bar: 788 });
+  assert.deepEqual([over.style.maxHeight, over.style.overflowY], ["444px", "auto"]);
+});
+
+// Review round 4 (/code-review on d3102fe): the height cap uses the room the up/down choice uses, so a menu that the
+// choice keeps below (it fits above the tab bar) never gets a scrollbar.
+test("the row ⋯ menu that fits below by the up/down choice gets no height cap", () => {
+  // 444 px below a button ending at 340 (tab bar at 788): a 443 px menu opens down to 787 and is drawn whole.
+  const low = { ...MID, top: 300, bottom: 340 };
+  for (const height of [441, 443, 444]) {
+    const menu = openOn({ anchor: low, size: { width: 220, height }, height: 844, bar: 788 });
+    assert.deepEqual([menu.drawn.top, menu.style.maxHeight, menu.style.overflowY], [344, "", ""], `${height} px`);
+  }
 });
 
 test("the row ⋯ menu without a viewport width gets no width limits instead of a zero width", () => {
