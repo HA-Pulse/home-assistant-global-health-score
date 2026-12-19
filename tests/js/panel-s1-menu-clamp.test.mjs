@@ -137,6 +137,28 @@ test("the row ⋯ menu opens above its button when the phone's bottom tab bar le
   assert.equal(free.drawn.top, 704);
 });
 
+// Review round 2 (/code-review on 84d6813): a menu taller than the room on its side is capped to that room and
+// scrolls, as the zombie menu's placeMenu does; one that fits gets no height limit.
+test("the row ⋯ menu taller than the room on its side gets that room as its height and scrolls", () => {
+  // 844 px high, tab bar from 788: 444 px below a button ending at 340, 296 above; a 500 px menu stays below.
+  const down = openOn({ anchor: { ...MID, top: 300, bottom: 340 }, size: { width: 220, height: 500 }, height: 844,
+    bar: 788 });
+  assert.deepEqual([down.style.top, down.style.maxHeight, down.style.overflowY], ["344px", "440px", "auto"]);
+  // More room above than below: flipped up, from the top edge to 4 px above the button.
+  const up = openOn({ anchor: { ...MID, top: 600, bottom: 640 }, size: { width: 220, height: 700 }, height: 844,
+    bar: 788 });
+  assert.deepEqual([up.style.top, up.style.maxHeight, up.style.overflowY], ["0px", "596px", "auto"]);
+  // A menu that fits: no height limit, no scrolling.
+  const fits = openOn({ anchor: MID, size: MENU });
+  assert.deepEqual([fits.style.maxHeight, fits.style.overflowY], ["", ""]);
+});
+
+test("the row ⋯ menu without a viewport width gets no width limits instead of a zero width", () => {
+  const blind = openOn({ anchor: MID, size: MENU, client: 0, inner: 0 });
+  assert.deepEqual([blind.style.maxWidth, blind.style.minWidth], ["", ""]);
+  assert.equal(blind.style.position, "fixed");
+});
+
 test("placeRowMenu without layout leaves the menu alone", () => {
   assert.equal(placeRowMenu({ style: {} }, {}, {}), null);
   assert.equal(placeRowMenu({ style: {}, getBoundingClientRect: () => ({}) }, {}, {}), null);
