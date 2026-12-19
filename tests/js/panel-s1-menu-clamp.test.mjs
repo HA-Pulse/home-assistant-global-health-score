@@ -3,8 +3,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { menuViewport as domViewport } from "../../custom_components/haghs/panel/frontend/dom.js";
+import { menuViewport } from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { rowMenu, rowMenuPlacement } from "../../custom_components/haghs/panel/frontend/view-menu.js";
+import { placeRowMenu, rowMenu, rowMenuPlacement } from "../../custom_components/haghs/panel/frontend/view-menu.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
 import { FakeTarget, LayoutNode, setGlobals } from "./panel-290-fixtures.mjs";
 
@@ -30,36 +32,54 @@ test("row ⋯ menu placement: a button mid-screen moves the menu right until its
     { up: false, top: 240, right: 170 });
 });
 
-// A node whose menu is drawn where its style puts it, in a container whose right edge (the reference of a fixed
-// `right` under a transform on an ancestor) is `shift` px left of the viewport's, and whose ⋯ button sits at `anchor`.
-function layout(anchor, shift, menuSize) {
-  return class extends LayoutNode {
+test("menuViewport moved to dom.js; the zombie menu module still exports the same function", () => {
+  assert.equal(menuViewport, domViewport);
+});
+
+// A layout: the viewport is `client` wide (a scrollbar makes innerWidth larger), the fixed origin of the menu's
+// container is moved by `shift` ({ x, y }: its right edge x px left of the viewport's, its top y px down), a bottom
+// tab bar may start at `bar`, and the menu is drawn `size` big where its style puts it (width capped by maxWidth).
+function layout({ anchor, size, client = 390, inner = client, height = 900, shift = { x: 0, y: 0 }, bar = null }) {
+  const root = {
+    querySelector: (selector) => (selector === "nav.bottom" && bar !== null
+      ? { getBoundingClientRect: () => ({ top: bar }) } : null),
+  };
+  class Node extends LayoutNode {
     getBoundingClientRect() {
       if (this.className === "row-menu-list") {
-        const right = 390 - shift - Number.parseFloat(this.style.right ?? "0");
-        return { left: right - menuSize.width, right, top: 0, bottom: menuSize.height, ...menuSize };
+        const cap = Number.parseFloat(this.style.maxWidth ?? "Infinity");
+        const width = Math.min(size.width, cap);
+        const right = client - shift.x - Number.parseFloat(this.style.right ?? "0");
+        const top = shift.y + Number.parseFloat(this.style.top ?? "0");
+        return { left: right - width, right, top, bottom: top + size.height, width, height: size.height };
       }
       if (this.className === "dots") return { ...anchor };
       return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
     }
-  };
-}
 
-function openOn(anchor, shift) {
-  const Node = layout(anchor, shift, { width: 220, height: 120 });
+    getRootNode() {
+      return root;
+    }
+  }
   const doc = Object.assign(new FakeTarget(), {
     createElement: (tag) => new Node(tag),
     createElementNS: (_ns, tag) => new Node(tag),
+    documentElement: { clientWidth: client, clientHeight: height },
   });
-  const win = new FakeTarget();
+  return { doc, win: { innerWidth: inner, innerHeight: height, document: doc } };
+}
+
+function openOn(options) {
+  const { doc, win } = layout(options);
+  const events = new FakeTarget();
   const restore = setGlobals({
     document: doc,
-    addEventListener: win.addEventListener.bind(win),
-    removeEventListener: win.removeEventListener.bind(win),
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
     requestAnimationFrame: () => 1,
     cancelAnimationFrame: () => {},
-    innerHeight: 900,
-    innerWidth: 390,
+    innerHeight: win.innerHeight,
+    innerWidth: win.innerWidth,
   });
   try {
     const link = Object.assign(doc.createElement("a"), { href: "/config/updates", _text: EN.panel_fix_open });
@@ -72,19 +92,52 @@ function openOn(anchor, shift) {
   }
 }
 
-test("the row ⋯ menu opens inside a 390 px viewport with a max-width, also when a container moves its origin", () => {
-  const anchor = { top: 200, bottom: 240, left: 172, right: 216, width: 44, height: 40 };
-  const plain = openOn(anchor, 0);
+const MID = { top: 200, bottom: 240, left: 172, right: 216, width: 44, height: 40 };
+const MENU = { width: 220, height: 120 };
+
+test("the row ⋯ menu opens inside a 390 px viewport, with its width limits set before it is measured", () => {
+  const plain = openOn({ anchor: MID, size: MENU });
+  assert.equal(plain.style.position, "fixed");
   assert.equal(plain.style.right, "166px");
+  assert.equal(plain.style.top, "244px");
   assert.equal(plain.style.maxWidth, "382px");
-  assert.equal(plain.drawn.left, 4);
-  // The container's right edge sits 30 px left of the viewport's: the placement alone leaves the menu at -26,
-  // the measured correction moves it back to the gap.
-  const moved = openOn(anchor, 30);
-  assert.equal(moved.style.right, "136px");
-  assert.equal(moved.drawn.left, 4);
-  // A button at the right edge: nothing to correct.
-  const wide = openOn({ ...anchor, left: 330, right: 374 }, 0);
-  assert.equal(wide.style.right, "16px");
-  assert.equal(wide.drawn.left, 154);
+  assert.equal(plain.style.minWidth, "min(220px, 382px)");
+  assert.deepEqual([plain.drawn.left, plain.drawn.top], [4, 244]);
+  // A button at the right edge: right edges aligned as before.
+  const wide = openOn({ anchor: { ...MID, left: 330, right: 374 }, size: MENU });
+  assert.deepEqual([wide.style.right, wide.drawn.left], ["16px", 154]);
+  // A menu wider than the screen is drawn at the max-width, 4 px from both edges.
+  const big = openOn({ anchor: MID, size: { width: 500, height: 120 } });
+  assert.deepEqual([big.drawn.left, big.drawn.right], [4, 386]);
+});
+
+test("the row ⋯ menu uses the layout viewport: a scrollbar does not shift it off its button", () => {
+  // 400 px window, 15 px scrollbar: the layout viewport is 385 px, a button at the right edge of the content.
+  const placed = openOn({ anchor: { ...MID, left: 330, right: 374 }, size: MENU, client: 385, inner: 400 });
+  assert.equal(placed.drawn.right, 374);
+  assert.equal(placed.style.maxWidth, "377px");
+});
+
+test("the row ⋯ menu is corrected on both axes for a container that moves the fixed origin", () => {
+  // The container's right edge sits 30 px left of the viewport's and its top 50 px down.
+  const moved = openOn({ anchor: MID, size: MENU, shift: { x: 30, y: 50 } });
+  assert.deepEqual([moved.drawn.left, moved.drawn.top], [4, 244]);
+  assert.deepEqual([moved.style.right, moved.style.top], ["136px", "194px"]);
+  // Its right edge 20 px right of the viewport's (shift < 0): still under the button, right edges aligned.
+  const wider = openOn({ anchor: { ...MID, left: 330, right: 374 }, size: MENU, shift: { x: -20, y: 0 } });
+  assert.deepEqual([wider.drawn.right, wider.style.right], [374, "36px"]);
+});
+
+test("the row ⋯ menu opens above its button when the phone's bottom tab bar leaves too little room below", () => {
+  // 844 px high, tab bar from 788: a button ending at 700 has 84 px below the gap, less than the 120 px menu.
+  const phone = openOn({ anchor: { ...MID, top: 660, bottom: 700 }, size: MENU, height: 844, bar: 788 });
+  assert.deepEqual([phone.drawn.top, phone.drawn.top + MENU.height], [536, 656]);
+  // Without the bar the same button has room below.
+  const free = openOn({ anchor: { ...MID, top: 660, bottom: 700 }, size: MENU, height: 844 });
+  assert.equal(free.drawn.top, 704);
+});
+
+test("placeRowMenu without layout leaves the menu alone", () => {
+  assert.equal(placeRowMenu({ style: {} }, {}, {}), null);
+  assert.equal(placeRowMenu({ style: {}, getBoundingClientRect: () => ({}) }, {}, {}), null);
 });

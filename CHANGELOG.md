@@ -10,9 +10,11 @@ Every change per release, newest first. A short summary per release with upgrade
 - On a phone or a narrow window (390 to 500 px) the ⋯ menu of an Updates row (and of a
   Zombies or Excluded row without the zombie actions) could open past the left edge of the
   screen, with "Open in Home Assistant" and "Copy entity ID" only half visible. The menu
-  now moves right until it keeps a small gap to the left edge, is never wider than the
-  screen, and is corrected once more after it is drawn when the page sits in a container
-  that shifts fixed elements.
+  now moves right until it keeps a small gap to the left edge and is never wider than the
+  screen. It is placed like the zombie actions menu: measured at its final width first,
+  inside the screen without its scrollbar, above the phone's bottom tab bar (it opens
+  upwards when the room below the bar is too small), and corrected when the page sits in a
+  container that shifts fixed elements.
 - Display only: no score, count or action changes.
 
 ### Panel: a zombie of its own integration gets its own group; details wrap; the actions note in three lines (b6)

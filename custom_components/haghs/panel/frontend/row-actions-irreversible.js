@@ -11,7 +11,7 @@
 // offers) and sends back what it showed; the server checks everything again. The dialogs live in their own shadow
 // root on document.body, so a redraw of the page never closes one. Until P4's shared dialog component is merged this
 // module has its own minimal dialog.
-import { anchorMoved, el, entityIdItem, icon, scrollMovesAnchor, scrollRoots } from "./dom.js";
+import { anchorMoved, el, entityIdItem, icon, menuViewport, scrollMovesAnchor, scrollRoots } from "./dom.js";
 import { EN } from "./texts.js";
 import { format } from "./view-model.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
@@ -639,20 +639,9 @@ export function zombieMoreMenu(item, ctx) {
   return [wrap];
 }
 
-// scrollRoots and anchorMoved live in dom.js since b4 (the updates row's ⋯ menu uses them too), exported here as
-// before.
-export { anchorMoved, scrollRoots };
-
-// The viewport the menu may use: the layout viewport without the scrollbars (the root element's client size, the
-// window's inner size where there is none), above the phone's bottom tab bar (the shell's `nav.bottom`, fixed).
-export function menuViewport(anchor, win, doc) {
-  const page = doc?.documentElement;
-  let bottom = page?.clientHeight || win?.innerHeight || 0;
-  const bar = anchor.getRootNode?.()?.querySelector?.("nav.bottom");
-  const barTop = bar?.getBoundingClientRect?.().top;
-  if (typeof barTop === "number" && barTop > 0 && barTop < bottom) bottom = barTop;
-  return { top: 0, bottom, width: page?.clientWidth || win?.innerWidth || 0 };
-}
+// scrollRoots and anchorMoved live in dom.js since b4 (the updates row's ⋯ menu uses them too), menuViewport since
+// the stable (the same row menu places itself with it), exported here as before.
+export { anchorMoved, menuViewport, scrollRoots };
 
 // Puts the open menu next to its button (menuPlacement). It is measured at the fixed origin first: that gives its size
 // and corrects for a container that moves the origin of fixed elements (a transform). Without layout (no
