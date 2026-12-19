@@ -41,7 +41,7 @@ test("a named move says what happened, per source and direction, the count when 
     ["zombies", removed(["Kitchen light"]), "No longer a zombie: Kitchen light"],
     ["integrations", added(["Tuya"]), "Tuya failed"],
     ["integrations", removed(["Hue", "Tuya"]), "2 integrations back: Hue, Tuya"],
-    ["updates", added(["Core 2026.12.3"]), "Update available: Core 2026.12.3"],
+    ["updates", added(["Core 2026.12.3"]), "Update counts now: Core 2026.12.3"],
     // Neutral: an update also stops counting when a newer version restarts its grace period (review).
     ["updates", removed(["Core 2026.12.3"]), "Update no longer counted: Core 2026.12.3"],
     ["repairs", added(["zha: old_firmware"]), "New repair: zha: old_firmware"],
@@ -635,7 +635,7 @@ test("the words exist for every source with names, in every language file", () =
   }
   assert.equal(de.panel_event_integrations_added_one, "{names} ausgefallen");
   assert.equal(de.panel_event_integrations_removed_one, "{names} wieder da");
-  assert.equal(de.panel_event_updates_added_one, "Update verfügbar: {names}");
+  assert.equal(de.panel_event_updates_added_one, "Update zählt jetzt: {names}");
   for (const name of ["ja", "pt-BR"]) {
     const other = JSON.parse(readFileSync(new URL(`../../custom_components/haghs/translations/${name}.json`, import.meta.url))).common;
     for (const key of keys) assert.equal(other[key], EN[key], `${name} ${key}`);

@@ -212,6 +212,16 @@ Files changed: `custom_components/haghs/coordinator.py`,
 `docs/attributes.md`, `docs/scoring.md`,
 `tests/test_zombie_config_context.py` (new), `CHANGELOG.md`.
 
+### Panel: the history says "Update counts now" when an update starts to count (stable)
+
+- An update enters the history when it starts to count, usually when its grace period
+  ends. The line read "Update available: <name>", although the update had been available
+  for days.
+  It now reads "Update counts now: <name>" ("2 updates count now: …"; German "Update zählt
+  jetzt: …").
+- Texts only: the score, and when an update starts to count, stay the same. Changed texts
+  `panel_event_updates_added_one`, `panel_event_updates_added_other`.
+
 ### Panel: history lines wrap and name what changed (b6)
 
 - **Lines wrap.** An entry of the History page was one line, cut with "…" on a phone
