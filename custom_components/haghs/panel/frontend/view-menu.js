@@ -154,13 +154,16 @@ export function viewMenu(ctx, state, model, scope = null, host = null) {
 
 // Where the open menu sits: under its button with the right edges aligned, or above it when the room below is
 // smaller than the menu and the room above larger; fixed to the viewport, so a card's `overflow: hidden` never cuts it.
+// A button in the middle of a narrow screen (the row wraps, b6 test at 390–500 px) moves the menu right until its left
+// edge keeps `gap` to the viewport's left edge.
 export function rowMenuPlacement(anchor, menu, viewport, gap = 4) {
   const below = viewport.height - anchor.bottom - gap;
   const up = menu.height > below && anchor.top > below;
+  const fits = viewport.width - gap - (menu.width ?? 0);
   return {
     up,
     top: up ? Math.max(0, anchor.top - gap - menu.height) : anchor.bottom + gap,
-    right: Math.max(0, viewport.width - anchor.right),
+    right: Math.max(0, Math.min(viewport.width - anchor.right, fits)),
   };
 }
 
@@ -250,7 +253,15 @@ export function rowMenu(ctx, items, focusKey) {
     if (rect && size) {
       const view = { width: globalThis.innerWidth ?? 0, height: globalThis.innerHeight ?? 0 };
       const place = rowMenuPlacement(rect, size, view);
-      Object.assign(menu.style, { position: "fixed", top: `${place.top}px`, right: `${place.right}px`, left: "auto" });
+      Object.assign(menu.style, {
+        position: "fixed", top: `${place.top}px`, right: `${place.right}px`, left: "auto",
+        maxWidth: `${Math.max(0, view.width - 8)}px`,
+      });
+      // A container that moves the origin of fixed elements (a transform) or a scrollbar can still put it past the
+      // left edge: moved right by what is missing.
+      const drawn = menu.getBoundingClientRect?.();
+      const missing = drawn ? 4 - drawn.left : 0;
+      if (missing > 0) menu.style.right = `${Math.max(0, place.right - missing)}px`;
     }
     globalThis.document?.addEventListener?.("click", outside, true);
     for (const type of MOVES) globalThis.addEventListener?.(type, moved, { capture: true, passive: true });
