@@ -11,8 +11,11 @@ Every change per release, newest first. A short summary per release with upgrade
   Aktualisierungen, die zählen") for a single entry. One entry now reads in the singular:
   "1 · update that counts", "1 · repair that counts" (German "1 · Aktualisierung, die
   zählt", "1 · Reparatur, die zählt"); none and several stay in the plural.
+- The same for a single update in its grace period on the Updates page: "1 · pending,
+  1 of them waiting to count" now reads "1 · pending, waiting to count" (German "1 ·
+  ausstehend, in der Wartezeit").
 - Texts only: no score or count changes. New texts `panel_cap_updates_one`,
-  `panel_cap_repairs_one`.
+  `panel_cap_repairs_one`, `panel_cap_updates_waiting_one`.
 
 ### Panel: a zombie of its own integration gets its own group; details wrap; the actions note in three lines (b6)
 

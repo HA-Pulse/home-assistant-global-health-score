@@ -91,10 +91,12 @@ export function render(ctx) {
   page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES));
   const card = el("section", "card");
   card.dataset.list = "updates";
-  // b6: with updates in the grace period the line under the title says how many of them wait.
+  // b6: with updates in the grace period the line under the title says how many of them wait; a single update (then
+  // the waiting one) in the singular.
   page.append(model.waiting > 0
-    ? pageHead(ctx.t("panel_updates_title"),
-      `${model.total} · ${plain(ctx.t("panel_cap_updates_waiting", { count: model.waiting }))}`)
+    ? pageHead(ctx.t("panel_updates_title"), `${model.total} · ${plain(model.total === 1
+      ? ctx.t("panel_cap_updates_waiting_one")
+      : ctx.t("panel_cap_updates_waiting", { count: model.waiting }))}`)
     : listHead(ctx, "panel_updates_title", model.total, "panel_cap_updates"));
   let buttons = 0;
   const rows = (row) => {
