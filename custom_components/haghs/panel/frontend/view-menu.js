@@ -11,7 +11,7 @@
 // `rowMenu`: the ⋯ button of a list row with its other actions (the updates page: Open in Home Assistant next to
 // Install…). The zombie row's ⋯ comes from P7's module (row-actions-irreversible.js, zombieMoreMenu).
 import { groupModes, groupOrderModes, sortModes } from "./displays.js";
-import { anchorMoved, el, icon, scrollMovesAnchor, scrollRoots } from "./dom.js";
+import { anchorMoved, el, icon, menuViewport, scrollMovesAnchor, scrollRoots } from "./dom.js";
 import { format } from "./view-model.js";
 import { writeGroupOrder, writeSortOrder } from "./zombie-sort.js";
 
@@ -154,14 +154,52 @@ export function viewMenu(ctx, state, model, scope = null, host = null) {
 
 // Where the open menu sits: under its button with the right edges aligned, or above it when the room below is
 // smaller than the menu and the room above larger; fixed to the viewport, so a card's `overflow: hidden` never cuts it.
+// A button in the middle of a narrow screen (the row wraps, b6 test at 390–500 px) moves the menu right until its left
+// edge keeps `gap` to the viewport's left edge.
 export function rowMenuPlacement(anchor, menu, viewport, gap = 4) {
   const below = viewport.height - anchor.bottom - gap;
   const up = menu.height > below && anchor.top > below;
+  const fits = viewport.width - gap - (menu.width ?? 0);
   return {
     up,
     top: up ? Math.max(0, anchor.top - gap - menu.height) : anchor.bottom + gap,
-    right: Math.max(0, viewport.width - anchor.right),
+    right: Math.max(0, Math.min(viewport.width - anchor.right, fits)),
   };
+}
+
+// The gap between the row menu and its button; the menu keeps it to the viewport's left edge. On the right the menu
+// stays aligned with its button (0 px from the edge at the least); its max-width is the viewport less this gap on each
+// side. Opening downwards it may reach the bottom of the viewport (above the tab bar), as rowMenuPlacement counts it.
+const ROW_MENU_GAP = 4;
+// A menu at most this much taller than its room is not capped: rounding of fractional boxes, not a real overflow.
+const ROW_MENU_SLACK = 0.5;
+
+// Puts the open row menu next to its button (rowMenuPlacement) inside the viewport a menu may use (menuViewport: no
+// scrollbar, above the phone's bottom tab bar). It is first fixed at the origin with its final width limits and
+// measured there: that gives the size it will be drawn at and corrects both axes for a container that moves the origin
+// of fixed elements (a transform), as placeMenu does for the zombie menu. A menu taller than the room on its side gets
+// that room as its height and scrolls (as placeMenu's maxHeight). Without layout it stays where the style puts it;
+// without a viewport width it gets no width limits. Returns the placement, or null.
+export function placeRowMenu(menu, anchor, win = globalThis, doc = win?.document ?? globalThis.document) {
+  if (typeof anchor?.getBoundingClientRect !== "function" || typeof menu?.getBoundingClientRect !== "function") return null;
+  const view = menuViewport(anchor, win, doc);
+  const widest = view.width - 2 * ROW_MENU_GAP;
+  Object.assign(menu.style, {
+    position: "fixed", top: "0px", right: "0px", left: "auto", maxHeight: "", overflowY: "",
+    maxWidth: widest > 0 ? `${widest}px` : "", minWidth: widest > 0 ? `min(220px, ${widest}px)` : "",
+  });
+  const origin = menu.getBoundingClientRect();
+  const rect = anchor.getBoundingClientRect();
+  const place = rowMenuPlacement(rect, origin, { width: view.width, height: view.bottom }, ROW_MENU_GAP);
+  // Up: from its top (0 at the least) to the gap above the button; down: from its top to the bottom, the same room
+  // rowMenuPlacement uses to decide that the menu fits below.
+  const room = Math.max(0, place.up ? rect.top - ROW_MENU_GAP - place.top : view.bottom - place.top);
+  // `right: 0` lands on the container's right edge (origin.right), `top: 0` on its top (origin.top).
+  Object.assign(menu.style, {
+    top: `${place.top - origin.top}px`, right: `${place.right - (view.width - origin.right)}px`,
+    ...(origin.height > room + ROW_MENU_SLACK ? { maxHeight: `${room}px`, overflowY: "auto" } : {}),
+  });
+  return place;
 }
 
 // What moves the fixed menu away from its button: on the window, and a scroll on every root up from the button.
@@ -246,12 +284,7 @@ export function rowMenu(ctx, items, focusKey) {
     menu.hidden = false;
     button.setAttribute("aria-expanded", "true");
     const rect = button.getBoundingClientRect?.();
-    const size = menu.getBoundingClientRect?.();
-    if (rect && size) {
-      const view = { width: globalThis.innerWidth ?? 0, height: globalThis.innerHeight ?? 0 };
-      const place = rowMenuPlacement(rect, size, view);
-      Object.assign(menu.style, { position: "fixed", top: `${place.top}px`, right: `${place.right}px`, left: "auto" });
-    }
+    placeRowMenu(menu, button);
     globalThis.document?.addEventListener?.("click", outside, true);
     for (const type of MOVES) globalThis.addEventListener?.(type, moved, { capture: true, passive: true });
     roots = scrollRoots(button);
