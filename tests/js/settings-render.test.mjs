@@ -80,7 +80,8 @@ test("the settings page reads its data once and then draws the section with its 
   const fields = page.all((node) => node.className === "field").map((node) => node.dataset.key);
   assert.deepEqual(fields, ["backup_external_sensor", "backup_external_max_age_days", "backup_outside_ha"]);
   assert.match(page.text, /Backups are made outside/);
-  assert.match(page.text, /\/haghs\/settings\?section=backup/);
+  // b6 finding 4 (Deniz A1): the section card shows no literal path any more.
+  assert.doesNotMatch(page.text, /\/haghs\/settings\?section=/);
   const toggle = page.all((node) => node.attributes.role === "switch");
   assert.equal(toggle.length, 1);
   assert.equal(toggle[0].checked, false);
