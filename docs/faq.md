@@ -43,7 +43,7 @@ To remove one, open its device page and use **⋮ > Delete**. This option only a
 Open the HAGHS panel: **Best next step** shows the fix that gains the most, and every recommendation says in one sentence what costs points (for example "5 updates pending" or "Stale backup detected").
 
 ## Does HAGHS send any data to external servers?
-No. All data collection is strictly local. HAGHS reads directly from Linux kernel interfaces (`/proc/pressure/*`), `psutil`, and the HA internal state machine. HAGHS sends nothing to outside servers; an update installed from the panel is downloaded by Home Assistant itself.
+No. All data collection is strictly local. HAGHS reads directly from Linux kernel interfaces (`/proc/pressure/*`), `psutil`, and the HA internal state machine. HAGHS sends nothing to outside servers. An update or a backup you start from the panel is handled by Home Assistant itself, as from its own pages.
 
 ## How many people use HAGHS?
 The installs badge shows Home Assistant's opt-in analytics ([custom_integrations.json](https://analytics.home-assistant.io/custom_integrations.json), key `haghs`). Only installations whose owners enabled analytics are counted, and most do not. Home Assistant estimates "4-5x more installations than people that opt-in to analytics" ([100,000 installations in analytics!](https://www.home-assistant.io/blog/2021/11/12/100k-analytics/)), so the real number of HAGHS installations is higher than the badge.

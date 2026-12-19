@@ -9,9 +9,9 @@ Every change per release, newest first. A short summary per release with upgrade
 
 - README, HAGHS_PHILOSOPHY.md (vision line) and the docs speak with one voice: the
   question "Is your Home Assistant healthy, and what should you do next?", a calm tone, no
-  superlatives, and no undo promised without "where Home Assistant allows one". The FAQ
-  points to the panel's Best next step and says that an update installed from the panel is
-  downloaded by Home Assistant itself. "(beta)" is gone from the README and the FAQ.
+  superlatives, and undo is named only for the actions that have one. The FAQ points to the
+  panel's Best next step and says that an update or a backup started from the panel is
+  handled by Home Assistant itself. "(beta)" is gone from the README and the FAQ.
 - docs/panel.md: the Devices page has its title below its Back link; History and Settings
   do not start with cards; the Updates page lists the pending updates. docs/changelog.md:
   waiting updates are installable where Home Assistant offers it.

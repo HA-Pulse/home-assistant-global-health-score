@@ -14,7 +14,9 @@
 [![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=HA-Pulse_home-assistant-global-health-score&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=HA-Pulse_home-assistant-global-health-score)
 
 ## Abstract
-**HAGHS** gives your Home Assistant one **health score from 0 to 100** and says in one sentence what costs each missing point. Its own page shows the best next step and lets you fix it, with a preview first and an undo where Home Assistant allows one. HAGHS is designed not to raise false alarms: it tells a short load peak from maintenance that has been put off, and a zombie or a pending update counts only after its grace period. Every rule is in the open code, with no hidden penalties. Everything runs locally. More at [hapulse.dev](https://hapulse.dev).
+**HAGHS** gives your Home Assistant a **health score from 0 to 100** and says what costs each missing point. Its page shows the best next step and lets you fix it: preview first, undo where Home Assistant allows it.
+
+Built to avoid false alarms: a short load peak is not neglect, and a zombie or pending update counts only after its grace period. Every rule is open code; everything runs locally. More at [hapulse.dev](https://hapulse.dev).
 
 ---
 
@@ -86,7 +88,7 @@ The index is calculated via a weighted average of two core pillars, prioritizing
 
 $$Score_{Global} = \lfloor (Score_{Hardware} \cdot 0.4) + (Score_{Application} \cdot 0.6) \rfloor$$
 
-*Note: We use **Floor Rounding** (Integer) so that 100 means nothing costs points. A penalty drops the score below 100 unless the Config-Audit bonus offsets it in the application pillar; zombies, open repairs and overdue watched entities always cap the application score at 99.*
+*Note: We use **Floor Rounding** (Integer) so that 100 means no penalty is left. A penalty drops the score below 100 unless the Config-Audit bonus offsets it in the application pillar; zombies, open repairs and overdue watched entities always cap the application score at 99.*
 
 ---
 
@@ -214,7 +216,7 @@ Since v2.6.0 HAGHS also has its own page for administrators, see [The HAGHS pane
 > **Short version.** All questions and full answers are in [docs/faq.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/faq.md).
 
 **Why is my score so low?**
-Open the HAGHS panel: **Best next step** shows the fix that gains the most, and every recommendation says in one sentence what costs points (for example "5 updates pending" or "Stale backup detected").
+Open the HAGHS panel: **Best next step** shows the biggest gain; each recommendation says what costs points.
 
 **Can I delete all zombie entities?**
 No, not without checking them. A zombie only means that the entity has been `unavailable` (device domains also `unknown`) for longer than the grace period. Check its integration, device and config entry first; `zombie_reasons` tells you why each one is listed.
@@ -223,7 +225,7 @@ No, not without checking them. A zombie only means that the entity has been `una
 The [release summaries](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md) list the behavior changes per release. The recommendations and `rec_*` flags show which factors cost points right now.
 
 **Does HAGHS send any data to external servers?**
-No. HAGHS reads everything locally and sends nothing to outside servers. An update you install from the panel is downloaded by Home Assistant itself, as from its own updates page.
+No. HAGHS works locally and sends nothing out; Home Assistant itself handles updates and backups you start from the panel.
 
 **How does PSI work and why does HAGHS use it?**
 [PSI (Pressure Stall Information)](https://docs.kernel.org/accounting/psi.html) is a Linux kernel feature that measures how long tasks wait for CPU, memory, or I/O, rather than how busy a resource is. HAGHS uses it where available and falls back to classic utilization sensors otherwise.
