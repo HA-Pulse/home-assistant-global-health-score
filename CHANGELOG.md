@@ -5,6 +5,15 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 
+### Panel: the history says "Update counts now" when an update starts to count (stable)
+
+- An update enters the history when its grace period ends and it starts to count. The
+  line read "Update available: <name>", although the update had been available for days.
+  It now reads "Update counts now: <name>" ("2 updates count now: …"; German "Update zählt
+  jetzt: …").
+- Texts only: when an update counts and the score do not change. Changed texts
+  `panel_event_updates_added_one`, `panel_event_updates_added_other`.
+
 ### Panel: a zombie of its own integration gets its own group; details wrap; the actions note in three lines (b6)
 
 - A zombie that is the only one of its integration (or device, or area) is no longer drawn
