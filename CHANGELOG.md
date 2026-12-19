@@ -65,8 +65,9 @@ Every change per release, newest first. A short summary per release with upgrade
   now moves right until it keeps a small gap to the left edge and is never wider than the
   screen. It is placed like the zombie actions menu: measured at its final width first,
   inside the screen without its scrollbar, above the phone's bottom tab bar (it opens
-  upwards when the room below the bar is too small), and corrected when the page sits in a
-  container that shifts fixed elements.
+  upwards when the room below the bar is too small), no taller than the room on its side
+  (a longer menu scrolls), and corrected when the page sits in a container that shifts
+  fixed elements.
 - Display only: no score, count or action changes.
 
 ### Panel: the ⋯ menu stays open after a long search on a phone (b6)
