@@ -11,7 +11,7 @@ Every change per release, newest first. A short summary per release with upgrade
   line read "Update available: <name>", although the update had been available for days.
   It now reads "Update counts now: <name>" ("2 updates count now: …"; German "Update zählt
   jetzt: …").
-- Texts only: when an update counts and the score do not change. Changed texts
+- Texts only: the score, and when an update starts to count, stay the same. Changed texts
   `panel_event_updates_added_one`, `panel_event_updates_added_other`.
 
 ### Panel: a zombie of its own integration gets its own group; details wrap; the actions note in three lines (b6)
