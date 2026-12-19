@@ -9,8 +9,8 @@
 - **Pragmatism:** The simplest solution that measures correctly wins; when in doubt, correctness beats simplicity.
 - **Transparency:** All scoring logic must be fully visible in the codebase. No hidden penalties, no obfuscated thresholds.
 - **Backward Compatibility:** Score changes between versions must be documented and justified. Users should understand why their score changed after an update. Renaming or removing sensor attributes is a breaking change.
-- **Vision of HAGHS:** Short-term: establish HAGHS as the community standard for instance
-  health monitoring. Long-term: propose adoption into HA Core.
+- **Vision of HAGHS:** Short-term: give every Home Assistant user a calm, accurate answer to
+  "is my system healthy, and what do I do now?" Long-term: propose adoption into HA Core.
 - **Health Telemetry (optional, opt-in, future):** Separately from the local-only runtime,
   HAGHS may one day offer an *optional* way to contribute aggregated, anonymized health
   metrics, so the wider Home Assistant project can understand how instances are actually used

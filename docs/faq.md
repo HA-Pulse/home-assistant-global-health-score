@@ -6,13 +6,13 @@ Every frequently asked question in full. The README keeps the most important one
 
 ## What is the HAGHS panel?
 
-Since v2.6.0 (beta) HAGHS has its own page at `/haghs` for administrators, with an optional sidebar item; the gear of the HAGHS entry under **Settings > Devices & services** opens its settings there. It shows what helps your score most, with the points each fix gains, what each check measures, the zombies grouped by integration, device or area, what is excluded and why, and the score history. From there you can recalculate, ignore, disable or undo, delete zombies, install updates and start a backup, change every HAGHS setting and export a report for an AI assistant or the zombie list as CSV. It runs locally and loads nothing from the internet. Details in [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
+Since v2.6.0 HAGHS has its own page at `/haghs` for administrators, with an optional sidebar item; the gear of the HAGHS entry under **Settings > Devices & services** opens its settings there. It shows what helps your score most, with the points each fix gains, what each check measures, the zombies grouped by integration, device or area, what is excluded and why, and the score history. From there you can recalculate, ignore, disable or undo, delete zombies, install updates and start a backup, change every HAGHS setting and export a report for an AI assistant or the zombie list as CSV. It runs locally and loads nothing from the internet. Details in [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
 
 ## Why do I still see zombies or Repairs after excluding an integration entry?
 
 The integration-entry exclusion only changes Integration Health. It does not suppress entity or device detection, update checks or Repairs. Review those findings separately and use their existing exclusion or ignore mechanisms where appropriate.
 
-## How do I hide entities during a vacation without Spook?
+## How do I hide entities during a vacation?
 
 Use the **Conditional ignore labels** with a helper such as `input_boolean.vacation_mode`. While the helper is `on`, the labels act as ignore labels (a backup sensor hidden only by them is not read, like a missing one, see [Backup Health](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md#pillar-2-application-hygiene-60)); switch it from your vacation automation. Details in [Dynamic exclusions via automation](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md#dynamic-exclusions-via-automation).
 
@@ -40,10 +40,10 @@ An empty device has no entity at all, often a leftover after removing or re-pair
 To remove one, open its device page and use **⋮ > Delete**. This option only appears when the integration supports removing devices; otherwise remove the device in the integration itself (for example exclude or remove it there, or delete the integration entry it belongs to). To keep a device and stop the report, give the device (or its area) the `haghs_ignore` label; on a parent device the label also covers its child devices, and a label on the parent's area covers a child device that has no area of its own. Empty devices never cost points.
 
 ## Why is my score so low?
-Check the Advisor recommendations in the dashboard card. They tell you exactly where penalties come from (e.g., "5 updates pending", "Stale backup detected").
+Open the HAGHS panel: **Best next step** shows the fix that gains the most, and every recommendation says in one sentence what costs points (for example "5 updates pending" or "Stale backup detected").
 
 ## Does HAGHS send any data to external servers?
-No. All data collection is strictly local. HAGHS reads directly from Linux kernel interfaces (`/proc/pressure/*`), `psutil`, and the HA internal state machine. No outbound network traffic is ever initiated by this integration.
+No. All data collection is strictly local. HAGHS reads directly from Linux kernel interfaces (`/proc/pressure/*`), `psutil`, and the HA internal state machine. HAGHS sends nothing to outside servers; an update installed from the panel is downloaded by Home Assistant itself.
 
 ## How many people use HAGHS?
 The installs badge shows Home Assistant's opt-in analytics ([custom_integrations.json](https://analytics.home-assistant.io/custom_integrations.json), key `haghs`). Only installations whose owners enabled analytics are counted, and most do not. Home Assistant estimates "4-5x more installations than people that opt-in to analytics" ([100,000 installations in analytics!](https://www.home-assistant.io/blog/2021/11/12/100k-analytics/)), so the real number of HAGHS installations is higher than the badge.

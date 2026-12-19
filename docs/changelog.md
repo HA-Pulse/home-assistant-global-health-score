@@ -12,7 +12,7 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 * **Integrations in a retry attempt keep counting (#330).** An integration already counted as failing no longer drops out of `integration_unhealthy_count` for one update while Home Assistant retries it, so the score no longer jumps up and back; the panel shows it as "Setting up again".
 * **A configuration switch reading unknown on a working device is no zombie (#333).** Same rule as for context buttons (#316): while another entity of the same device and integration entry reports, a `config` entity reading `unknown` does not count.
-* **Eight fixed tabs, waiting updates shown (#337).** Overview, Zombies, Updates, Repairs, Devices, Excluded, History and Settings are tabs on every device; updates in their 7-day grace period are listed with the day they start to count and can be installed.
+* **Eight fixed tabs, waiting updates shown (#337).** Overview, Zombies, Updates, Repairs, Devices, Excluded, History and Settings are tabs on every device; updates in their 7-day grace period are listed with the day they start to count and can be installed where Home Assistant offers it.
 * **One selection mode on Zombies and Excluded (#331, #332, #336).** Checkboxes on the left, a bar at the bottom with the actions, a note for a selected row that can no longer be selected; a zombie that is the only one of its integration (or device, or area) gets its own group header.
 * **History lines wrap and name what changed (#334, #335).** The points per source moved behind "How was it calculated?".
 * **The ⋯ menu stays open after a long search on a phone (#339).** Before, it closed at once, so **Delete entity** could not be reached there.
@@ -20,7 +20,7 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 **Upgrade notes:**
 - Integration Health keeps counting an integration already counted as failing also during a retry attempt, so while HA retries the score can be lower than in b5 (no longer the short jump up).
 - Zombies: a configuration entity reading `unknown` on a working device no longer counts, so the zombie count and points can go down. An `unavailable` configuration entity still counts; diagnostic entities and entities without a category keep the domain rule, so a normal switch reading `unknown` still counts.
-- The panel shows all eight tabs on every device. Updates in their grace period are listed and installable and still do not cost points.
+- The panel shows all eight tabs on every device. Updates in their grace period are listed, installable where Home Assistant offers it, and still do not cost points.
 - No attribute was added, renamed or removed.
 
 ### [v2.6.0b5] - 2026-12-16 (beta)
