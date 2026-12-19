@@ -5,6 +5,14 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 
+### Panel: the settings sections no longer show their path (stable)
+
+- The head of each settings section showed its address, for example
+  "/haghs/settings?section=backup", next to its name, which read like developer text. The
+  head now shows only the section's name. Each section keeps its own address, so a
+  bookmark or a link to it works as before. The "// " before list captions stays.
+- Display only: no score, count, option or text changes.
+
 ### Panel: a zombie of its own integration gets its own group; details wrap; the actions note in three lines (b6)
 
 - A zombie that is the only one of its integration (or device, or area) is no longer drawn
