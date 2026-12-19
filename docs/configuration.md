@@ -135,7 +135,7 @@ To use ignore labels:
 2.  The `haghs_ignore` label is created automatically during setup. Create additional labels if needed (e.g. `vacation`, `guest_mode`).
 3.  Open the HAGHS settings (the gear of the HAGHS entry, see [Options Flow](#3-options-flow-runtime-settings); in the panel the section Ignore) and add every label you want HAGHS to honour to the **Ignore labels** field. The field accepts a list, so all listed labels are evaluated.
 4.  Assign any of those labels to any **Area**, **Device**, **Entity**, or **Update Entity**.
-    * **Pro Tip:** Assigning a label to a **Device** automatically whitelists **all underlying entities** belonging to that specific device. On a parent device (Home Assistant 2026.11+) the label also covers the entities of its child devices, for example every socket of a power strip.
+    * **Tip:** Assigning a label to a **Device** automatically whitelists **all underlying entities** belonging to that specific device. On a parent device (Home Assistant 2026.11+) the label also covers the entities of its child devices, for example every socket of a power strip.
     * **Area Tip:** An ignore label on an area excludes entities whose effective Home Assistant area is that area. An entity's own area takes precedence over its device's area; entities without their own area inherit the effective device area. Existing entity and device ignore labels remain independent exclusion rules. Area and label changes take effect on the next regular evaluation.
     * **Update Tip:** Labelled update entities are excluded from the update count and penalty. Since v2.6.0 this includes Core lag (Home Assistant Core 3 or more months behind): with an ignore label on the Core update entity, its device or its area (a conditional label while it is active, or an ignore pattern, too) it costs no points and is shown as a note without points (disabling that entity turns the Core lag check off). A Core version you skip in Home Assistant (**Skip** on the Core update) costs no Core lag points either and shows the same kind of note, until a newer version is offered.
     * **Note on `hidden_by`:** Hiding an entity from auto-generated dashboards does **not** exclude it from HAGHS. To exclude a hidden entity, disable it or apply an ignore label.
@@ -144,7 +144,7 @@ To use ignore labels:
 
 Area, device and entity ignore labels do not exclude whole integration entries from Integration Health. Use the separate integration-entry selection in the HAGHS options for that purpose.
 
-**Without Spook: conditional ignore labels.** In the HAGHS options, put a label like
+**Conditional ignore labels.** In the HAGHS options, put a label like
 `vacation` into **Conditional ignore labels** and pick a helper (for example
 `input_boolean.vacation_mode`) in **Active while (helper)**. While the helper is `on`,
 entities, devices and areas with that label are excluded like with a normal ignore
@@ -167,9 +167,9 @@ whether the labels currently apply.
         entity_id: input_boolean.vacation_mode
 ```
 
-**With Spook: switch the label on the entities.** The label actions used below are provided by the
-[Spook](https://spook.boo) custom integration. Without Spook, assign or remove the
-labels in the UI. List a label like `vacation` in the HAGHS *Ignore labels* field, then
+**Switch the label on the entities.** The label actions used below come from the
+[Spook](https://spook.boo) custom integration; Home Assistant has none of its own.
+Without it, assign or remove the labels in the UI. List a label like `vacation` in the HAGHS *Ignore labels* field, then
 assign/remove it from automations:
 
 ```yaml

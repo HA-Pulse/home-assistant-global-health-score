@@ -5,6 +5,23 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 
+### Docs: one voice for README and docs, stable doc sentences, panel pictures (stable)
+
+- README, HAGHS_PHILOSOPHY.md (vision line) and the docs speak with one voice: the
+  question "Is your Home Assistant healthy, and what should you do next?", a calm tone, no
+  superlatives, and undo is named only for the actions that have one. The FAQ points to the
+  panel's Best next step and says that an update or a backup started from the panel is
+  handled by Home Assistant itself. "(beta)" is gone from the README and the FAQ.
+- docs/panel.md: the Devices page has its title below its Back link; History and Settings
+  do not start with cards; the Updates page lists the pending updates. docs/changelog.md:
+  waiting updates are installable where Home Assistant offers it.
+- The three README pictures show the panel of the stable candidate.
+- Docs only: no code, score or behaviour change.
+- Files changed: `README.md`, `HAGHS_PHILOSOPHY.md`, `docs/faq.md`,
+  `docs/configuration.md`, `docs/cards.md`, `docs/scoring.md`, `docs/panel.md`,
+  `docs/changelog.md`, `docs/images/panel-overview-dark.png`, `docs/images/panel-zombies.png`,
+  `docs/images/panel-phone.png`, `CHANGELOG.md`.
+
 ### Panel: the settings sections no longer show their path (stable)
 
 - The head of each settings section showed its address, for example
