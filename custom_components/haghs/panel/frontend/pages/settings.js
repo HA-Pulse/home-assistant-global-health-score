@@ -858,7 +858,8 @@ function sectionNav(ctx, state, current) {
 function sectionCard(ctx, state, id) {
   const card = el("section", "card settings-card");
   const head = el("div", "card-head");
-  head.append(el("span", "t", ctx.t(`panel_settings_section_${id}`)), el("span", "cap", `/haghs/settings?section=${id}`));
+  // b6 finding 4 (Deniz A1): no literal path in the caption; the section keeps its own address in the URL.
+  head.append(el("span", "t", ctx.t(`panel_settings_section_${id}`)));
   card.append(head);
   if (state.baseError) card.append(el("div", "field-err base", errorText(ctx.t, state.texts, null, state.baseError)));
   const values = shownValues(state);

@@ -5,6 +5,14 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 
+### Panel: the settings sections no longer show their path (stable)
+
+- The head of each settings section showed its address, for example
+  "/haghs/settings?section=backup", next to its name, which read like developer text. The
+  head now shows only the section's name. Each section keeps its own address, so a
+  bookmark or a link to it works as before. The "// " before list captions stays.
+- Display only: no score, count, option or text changes.
+
 ### Panel: "1 update that counts" in the singular (stable)
 
 - The line under the Updates and Repairs titles read "1 · updates that count" (German "1 ·
