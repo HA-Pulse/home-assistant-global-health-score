@@ -153,6 +153,20 @@ test("the row ⋯ menu taller than the room on its side gets that room as its he
   assert.deepEqual([fits.style.maxHeight, fits.style.overflowY], ["", ""]);
 });
 
+// Review round 3 (/code-review on d2299c6): fractional boxes must not cap a menu that fits.
+test("the row ⋯ menu that fits up to rounding is not capped; half a pixel more is", () => {
+  // Up: the room above is 600.33 - 4 - top, which comes out as 120.69999999999999 for a 120.7 px menu.
+  const anchor = { ...MID, top: 600.33, bottom: 640.33 };
+  const fits = openOn({ anchor, size: { width: 220, height: 120.7 }, height: 844, bar: 700 });
+  assert.deepEqual([fits.style.maxHeight, fits.style.overflowY], ["", ""]);
+  // Down, 440 px of room below a button ending at 340 (tab bar at 788): 440.3 fits, 440.6 is capped to 440.
+  const low = { ...MID, top: 300, bottom: 340 };
+  const just = openOn({ anchor: low, size: { width: 220, height: 440.3 }, height: 844, bar: 788 });
+  assert.deepEqual([just.style.top, just.style.maxHeight], ["344px", ""]);
+  const over = openOn({ anchor: low, size: { width: 220, height: 440.6 }, height: 844, bar: 788 });
+  assert.deepEqual([over.style.maxHeight, over.style.overflowY], ["440px", "auto"]);
+});
+
 test("the row ⋯ menu without a viewport width gets no width limits instead of a zero width", () => {
   const blind = openOn({ anchor: MID, size: MENU, client: 0, inner: 0 });
   assert.deepEqual([blind.style.maxWidth, blind.style.minWidth], ["", ""]);

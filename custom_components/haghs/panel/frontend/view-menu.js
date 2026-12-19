@@ -167,9 +167,12 @@ export function rowMenuPlacement(anchor, menu, viewport, gap = 4) {
   };
 }
 
-// The gap between the row menu and its button, the least room it keeps to the viewport's left edge, and (as its
-// width limit) to both side edges and to the bottom when it opens downwards.
+// The gap between the row menu and its button; the menu keeps it to the viewport's left edge and to the bottom when it
+// opens downwards. On the right the menu stays aligned with its button (0 px from the edge at the least); its
+// max-width is the viewport less this gap on each side.
 const ROW_MENU_GAP = 4;
+// A menu at most this much taller than its room is not capped: rounding of fractional boxes, not a real overflow.
+const ROW_MENU_SLACK = 0.5;
 
 // Puts the open row menu next to its button (rowMenuPlacement) inside the viewport a menu may use (menuViewport: no
 // scrollbar, above the phone's bottom tab bar). It is first fixed at the origin with its final width limits and
@@ -193,7 +196,7 @@ export function placeRowMenu(menu, anchor, win = globalThis, doc = win?.document
   // `right: 0` lands on the container's right edge (origin.right), `top: 0` on its top (origin.top).
   Object.assign(menu.style, {
     top: `${place.top - origin.top}px`, right: `${place.right - (view.width - origin.right)}px`,
-    ...(origin.height > room ? { maxHeight: `${room}px`, overflowY: "auto" } : {}),
+    ...(origin.height > room + ROW_MENU_SLACK ? { maxHeight: `${room}px`, overflowY: "auto" } : {}),
   });
   return place;
 }
