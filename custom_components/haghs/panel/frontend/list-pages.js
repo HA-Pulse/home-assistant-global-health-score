@@ -214,9 +214,10 @@ export function plain(text) {
   return String(text ?? "").replace(/^\/\/\s*/, "");
 }
 
-// "Repairs" with "3 · repairs that count" below it: the head of a list page (updates, repairs).
+// "Repairs" with "3 · repairs that count" below it: the head of a list page (updates, repairs). One of them reads in
+// the singular ("1 · repair that counts", key `<cap>_one`; b6 test 18.12.).
 export function listHead(ctx, title, total, cap) {
-  return pageHead(ctx.t(title), `${total} · ${plain(ctx.t(cap))}`);
+  return pageHead(ctx.t(title), `${total} · ${plain(ctx.t(total === 1 ? `${cap}_one` : cap))}`);
 }
 
 // The heading of one list outside its card ("DEAD DEVICES · 2", small and uppercase), with a muted note.

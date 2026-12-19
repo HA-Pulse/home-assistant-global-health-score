@@ -77,7 +77,7 @@ test("updates page: only waiting rows is a list, not the empty text; the head ke
     assert.deepEqual(rowsOf(page).map((row) => row.dataset.key), ["update.c", "update.a"]);
     assert.ok(rowsOf(page)[0].textContent.includes(t("panel_note_updates_waiting_row", { date: "Dec 20" })));
     const counted = renderUpdates(listCtx(q4cSnapshot({ updates: [update("update.a")] })));
-    assert.equal(byClass(counted, "page-sub")[0].textContent, `1 · ${EN.panel_cap_updates.replace(/^\/\/\s*/, "")}`);
+    assert.equal(byClass(counted, "page-sub")[0].textContent, "1 · update that counts");
   });
 });
 

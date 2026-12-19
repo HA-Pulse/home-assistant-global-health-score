@@ -5,6 +5,15 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 
+### Panel: "1 update that counts" in the singular (stable)
+
+- The line under the Updates and Repairs titles read "1 · updates that count" (German "1 ·
+  Aktualisierungen, die zählen") for a single entry. One entry now reads in the singular:
+  "1 · update that counts", "1 · repair that counts" (German "1 · Aktualisierung, die
+  zählt", "1 · Reparatur, die zählt"); none and several stay in the plural.
+- Texts only: no score or count changes. New texts `panel_cap_updates_one`,
+  `panel_cap_repairs_one`.
+
 ### Panel: a zombie of its own integration gets its own group; details wrap; the actions note in three lines (b6)
 
 - A zombie that is the only one of its integration (or device, or area) is no longer drawn
