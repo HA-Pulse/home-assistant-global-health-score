@@ -11,7 +11,7 @@
 // `rowMenu`: the ⋯ button of a list row with its other actions (the updates page: Open in Home Assistant next to
 // Install…). The zombie row's ⋯ comes from P7's module (row-actions-irreversible.js, zombieMoreMenu).
 import { groupModes, groupOrderModes, sortModes } from "./displays.js";
-import { anchorMoved, el, icon, scrollMovesAnchor, scrollRoots } from "./dom.js";
+import { anchorMoved, el, icon, menuViewport, scrollMovesAnchor, scrollRoots } from "./dom.js";
 import { format } from "./view-model.js";
 import { writeGroupOrder, writeSortOrder } from "./zombie-sort.js";
 
@@ -167,6 +167,32 @@ export function rowMenuPlacement(anchor, menu, viewport, gap = 4) {
   };
 }
 
+// The gap between the row menu and the edges of the viewport, on every side.
+const ROW_MENU_GAP = 4;
+
+// Puts the open row menu next to its button (rowMenuPlacement) inside the viewport a menu may use (menuViewport: no
+// scrollbar, above the phone's bottom tab bar). It is first fixed at the origin with its final width limits and
+// measured there: that gives the size it will be drawn at and corrects both axes for a container that moves the origin
+// of fixed elements (a transform), as placeMenu does for the zombie menu. Without layout it stays where the style puts
+// it. Returns the placement, or null.
+export function placeRowMenu(menu, anchor, win = globalThis, doc = win?.document ?? globalThis.document) {
+  if (typeof anchor?.getBoundingClientRect !== "function" || typeof menu?.getBoundingClientRect !== "function") return null;
+  const view = menuViewport(anchor, win, doc);
+  const widest = Math.max(0, view.width - 2 * ROW_MENU_GAP);
+  Object.assign(menu.style, {
+    position: "fixed", top: "0px", right: "0px", left: "auto", maxWidth: `${widest}px`,
+    minWidth: `min(220px, ${widest}px)`,
+  });
+  const origin = menu.getBoundingClientRect();
+  const place = rowMenuPlacement(anchor.getBoundingClientRect(), origin, { width: view.width, height: view.bottom },
+    ROW_MENU_GAP);
+  // `right: 0` lands on the container's right edge (origin.right), `top: 0` on its top (origin.top).
+  Object.assign(menu.style, {
+    top: `${place.top - origin.top}px`, right: `${place.right - (view.width - origin.right)}px`,
+  });
+  return place;
+}
+
 // What moves the fixed menu away from its button: on the window, and a scroll on every root up from the button.
 const MOVES = ["scroll", "wheel", "touchmove", "resize"];
 
@@ -249,20 +275,7 @@ export function rowMenu(ctx, items, focusKey) {
     menu.hidden = false;
     button.setAttribute("aria-expanded", "true");
     const rect = button.getBoundingClientRect?.();
-    const size = menu.getBoundingClientRect?.();
-    if (rect && size) {
-      const view = { width: globalThis.innerWidth ?? 0, height: globalThis.innerHeight ?? 0 };
-      const place = rowMenuPlacement(rect, size, view);
-      Object.assign(menu.style, {
-        position: "fixed", top: `${place.top}px`, right: `${place.right}px`, left: "auto",
-        maxWidth: `${Math.max(0, view.width - 8)}px`,
-      });
-      // A container that moves the origin of fixed elements (a transform) or a scrollbar can still put it past the
-      // left edge: moved right by what is missing.
-      const drawn = menu.getBoundingClientRect?.();
-      const missing = drawn ? 4 - drawn.left : 0;
-      if (missing > 0) menu.style.right = `${Math.max(0, place.right - missing)}px`;
-    }
+    placeRowMenu(menu, button);
     globalThis.document?.addEventListener?.("click", outside, true);
     for (const type of MOVES) globalThis.addEventListener?.(type, moved, { capture: true, passive: true });
     roots = scrollRoots(button);
