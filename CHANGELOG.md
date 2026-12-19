@@ -206,8 +206,9 @@ Files changed: `custom_components/haghs/coordinator.py`,
 
 ### Panel: the history says "Update counts now" when an update starts to count (stable)
 
-- An update enters the history when its grace period ends and it starts to count. The
-  line read "Update available: <name>", although the update had been available for days.
+- An update enters the history when it starts to count, usually when its grace period
+  ends. The line read "Update available: <name>", although the update had been available
+  for days.
   It now reads "Update counts now: <name>" ("2 updates count now: …"; German "Update zählt
   jetzt: …").
 - Texts only: the score, and when an update starts to count, stay the same. Changed texts
