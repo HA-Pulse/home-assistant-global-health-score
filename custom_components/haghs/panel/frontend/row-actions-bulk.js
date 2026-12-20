@@ -436,8 +436,10 @@ function listNode(handle, rows, statusOf = null) {
   const list = handle.node("ul", "list");
   for (const row of rows) {
     const item = handle.node("li");
-    const text = handle.node("div", "n", row.name);
-    if (row.id && row.id !== row.name) text.append(handle.node("span", "id", row.id));
+    // Z-20261220-01: the name (the ID where the entity has none) and the ID on its own line below break only after
+    // "." and "_" (id-text.js).
+    const text = handle.idText(handle.node("div", "n"), row.name);
+    if (row.id && row.id !== row.name) text.append(handle.idText(handle.node("span", "id"), row.id));
     if (row.why) text.append(handle.node("span", "why", row.why));
     item.append(text);
     const status = statusOf?.(row);

@@ -16,6 +16,7 @@ import { bulkPage } from "../bulk-page.js";
 import { el, entityIdItem, icon } from "../dom.js";
 import { PAGE_SIZE, excludedView, settingsLink } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
+import { idText } from "../id-text.js";
 import { integrationTitles } from "../integration-names.js";
 import { integrationNames, rowDomains, searchField } from "../list-filter.js";
 import { listRow, listToolbar, pageHead, searchBox } from "../list-pages.js";
@@ -210,7 +211,9 @@ function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
       const list = el("ul", "rows");
       for (const row of group.rows) list.append(rowNode(ctx, row, hooks, hookCtx, bulk, keys));
       card.append(list);
-      nodes.push(el("h2", "xgroup", group.origin), card); // under the page's h1, like the other lists' headings
+      // Under the page's h1, like the other lists' headings; a label ID, helper entity ID or pattern in it breaks only
+      // after "." and "_" (Z-20261220-01, id-text.js).
+      nodes.push(idText(el("h2", "xgroup"), group.origin), card);
     }
   }
   if (model.more > 0) {

@@ -5,6 +5,25 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 
+### Panel: entity IDs no longer break in the middle of a word (stable)
+
+- Long technical IDs (entity, device, entry, issue and label IDs) broke at any letter, so on
+  a tablet a single letter could end up alone on the next line, for example the "s" of
+  `binary_sensor.galaxy_tab_a9_kioskmodus` in the overview's zombie list. IDs now break only
+  after a "." or "_", on every panel page, in the dialogs and in the ⋯ menus, through one
+  shared helper. Nothing is shortened: the full ID stays visible.
+- The overview's lists (Best next step) show the name on top and the entity ID on its own
+  line below, as the other pages do.
+- Texts without "." or "_" (most names) wrap as before. Export, copy and screen reader texts
+  keep the raw ID.
+- Display only: no score, count or text change.
+- Files changed: `custom_components/haghs/panel/frontend/id-text.js` (new), `dom.js`,
+  `list-pages.js`, `dialogs.js`, `bulk-dialog.js`, `row-actions-bulk.js`,
+  `row-actions-irreversible.js`, `styles.js`, `displays-styles.js`, `pages/overview.js`,
+  `pages/settings.js`, `pages/history.js`, `pages/excluded.js`, `pages/zombies.js`,
+  `tests/js/panel-id-wrap.test.mjs` (new), `tests/js/panel-z14-overview.test.mjs`,
+  `docs/panel.md`, `CHANGELOG.md`.
+
 ### Docs: one voice for README and docs, stable doc sentences, panel pictures (stable)
 
 - README, HAGHS_PHILOSOPHY.md (vision line) and the docs speak with one voice: the

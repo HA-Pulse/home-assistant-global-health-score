@@ -12,6 +12,7 @@
 // root on document.body, so a redraw of the page never closes one. Until P4's shared dialog component is merged this
 // module has its own minimal dialog.
 import { anchorMoved, el, entityIdItem, icon, menuViewport, scrollMovesAnchor, scrollRoots } from "./dom.js";
+import { ID_STYLES, idText } from "./id-text.js";
 import { EN } from "./texts.js";
 import { format } from "./view-model.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
@@ -248,7 +249,7 @@ a { color: var(--primary-color, #047857); }
 .bar.indeterminate > div { width: 30%; animation: slide 1.2s infinite linear; }
 @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
 .notes { white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: 13px; }
-`;
+` + ID_STYLES;
 
 const MENU_STYLES = `
 .hg-irr-more { position: relative; display: inline-block; }
@@ -275,7 +276,7 @@ const MENU_STYLES = `
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; color: var(--secondary-text-color, #5f6368);
   user-select: text; }
 .hg-irr-menu .eid-item.failed .eid-label { color: var(--hg-warn-fg, #9a4507); }
-`;
+` + ID_STYLES;
 
 export function openDialog(title) {
   const host = document.createElement("div");
@@ -284,7 +285,7 @@ export function openDialog(title) {
   const style = document.createElement("style");
   style.textContent = DIALOG_STYLES;
   const dialog = document.createElement("dialog");
-  const heading = el("h2", null, title);
+  const heading = idText(el("h2"), title); // Z-20261220-01: names an entity or device, often by its ID
   const body = el("div");
   const buttons = el("div", "buttons");
   dialog.append(heading, body, buttons);
@@ -422,12 +423,12 @@ export function removedList(ctx, preview) {
   for (const row of preview.items) {
     const li = el("li");
     if (row.kind === "device") {
-      li.append(tr(ctx, "panel_dialog_delete_device_item", { name: `${row.name ?? row.device_id} (${row.integration_title || row.integration})` }));
+      idText(li, tr(ctx, "panel_dialog_delete_device_item", { name: `${row.name ?? row.device_id} (${row.integration_title || row.integration})` }));
     } else {
       // A disabled entity goes with its device too: named so explicitly (Deniz 2026-12-11, round 4).
       const key = row.disabled ? "panel_dialog_delete_disabled_item" : "panel_dialog_delete_entity_item";
       const [before, after] = tr(ctx, key, { entity_id: "\u0000" }).split("\u0000");
-      li.append(before ?? "", el("code", null, row.entity_id), after ?? "");
+      li.append(before ?? "", idText(el("code"), row.entity_id), after ?? "");
     }
     list.append(li);
   }
@@ -481,7 +482,7 @@ export async function openDeleteDialog(item, ctx, kind, anchor) {
     removed.append(el("div", null, tr(ctx, "panel_dialog_delete_list")), removedList(ctx, preview));
     if (preview.unlinked?.length) {
       const kept = el("ul");
-      for (const row of preview.unlinked) kept.append(el("li", null, row.entity_id));
+      for (const row of preview.unlinked) kept.append(idText(el("li"), row.entity_id));
       removed.append(el("div", null, tr(ctx, "panel_dialog_delete_unlinked")), kept);
     }
     const why = whyLines(ctx, preview);
@@ -611,7 +612,8 @@ export function zombieMoreMenu(item, ctx) {
       });
       node.setAttribute("role", "menuitem");
       node.disabled = !entry.enabled;
-      if (entry.note) node.append(el("small", null, tr(ctx, entry.note, entry.values)));
+      // The note may name an integration by its domain (Z-20261220-01, id-text.js).
+      if (entry.note) node.append(idText(el("small"), tr(ctx, entry.note, entry.values)));
       menu.append(node);
     }
     // b5 (Z-20261214-14): the entity ID, out of the row, as the menu's last entry ("Copy entity ID").

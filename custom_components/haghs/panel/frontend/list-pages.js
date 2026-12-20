@@ -5,6 +5,7 @@
 // the only write is P7's install, which the updates page opens through its own dialog.
 import { shortDate } from "./displays.js";
 import { el, icon } from "./dom.js";
+import { idText } from "./id-text.js";
 import { integrationName } from "./integration-names.js";
 import { repairTitle } from "./issue-titles.js";
 import { format } from "./view-model.js";
@@ -252,7 +253,8 @@ export function listRow(ctx, {
   if (lead) row.append(lead);
   const text = el("div", "txt item");
   const title = el("div", "nm");
-  title.append(el("span", "name", name), ...chips.filter(Boolean));
+  // Z-20261220-01: names, IDs where a row has no name, and the details break only after "." and "_" (id-text.js).
+  title.append(idText(el("span", "name"), name), ...chips.filter(Boolean));
   text.append(title);
   const shown = details.filter((detail) => detail && (typeof detail === "string" || detail.text));
   const shownTags = tags.filter(Boolean);
@@ -263,7 +265,7 @@ export function listRow(ctx, {
     shown.forEach((detail, index) => {
       if (index > 0) detailNode.append(document.createTextNode(" · "));
       if (typeof detail === "string") {
-        detailNode.append(document.createTextNode(detail));
+        detailNode.append(idText(el("span"), detail));
         return;
       }
       const part = el("span", "since", detail.text);
@@ -284,7 +286,7 @@ export function listRow(ctx, {
     line.append(...shownBadges);
     text.append(line);
   }
-  if (entityId && entityId !== name) text.append(el("span", "eid", entityId));
+  if (entityId && entityId !== name) text.append(idText(el("span", "eid"), entityId));
   row.append(text);
   const shownActions = actions.filter(Boolean);
   if (shownActions.length) {

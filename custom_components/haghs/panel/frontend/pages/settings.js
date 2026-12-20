@@ -16,6 +16,7 @@
 // themselves: a change still waiting when the user picks another entry is saved for the entry it was made for, by that
 // entry's one queue.
 import { el, icon } from "../dom.js";
+import { idText } from "../id-text.js";
 import { toError } from "../ws.js";
 
 export const available = true;
@@ -731,7 +732,8 @@ export function render(ctx) {
   page.append(banner);
   if (!ctx.listed) {
     const title = state.others.find((item) => item.entry_id === state.entryId)?.title;
-    page.append(el("div", "banner", ctx.t("panel_settings_not_loaded", { title: title || state.entryId })));
+    // The entry ID stands in for a missing title (Z-20261220-01, id-text.js).
+    page.append(idText(el("div", "banner"), ctx.t("panel_settings_not_loaded", { title: title || state.entryId })));
   }
   const others = notLoadedEntries(state.others, state.entryId);
   if (others.length) page.append(otherEntries(ctx, others));
@@ -782,7 +784,7 @@ export function sensorLine(ctx) {
   if (typeof entityId !== "string" || !entityId) return null;
   const line = el("div", "settings-sensor");
   const id = el("span", "eid");
-  id.append(el("span", "dot"), el("span", null, entityId));
+  id.append(el("span", "dot"), idText(el("span"), entityId)); // Z-20261220-01: breaks only after "." and "_"
   line.append(el("span", null, ctx.t("panel_settings_sensor")), id);
   return line;
 }

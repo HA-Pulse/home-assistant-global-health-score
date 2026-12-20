@@ -212,6 +212,7 @@ details.list { padding: 0 14px 6px 54px; font-size: 12.5px; }
 details.list summary { padding: 2px 0 4px; color: var(--hg-accent-fg); }
 details.list ul { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 6px; }
 details.list li { color: var(--primary-text-color); overflow-wrap: anywhere; line-height: 1.4; }
+details.list li .why { display: block; margin-left: 0; } /* Z-20261220-01: the ID on its own line under the name */
 details.list li a { color: var(--hg-accent-fg); text-decoration: none; }
 details.list li a:hover, details.list li a:focus-visible { text-decoration: underline; outline: none; }
 details.list small { display: block; color: var(--hg-fg-3); font-size: 11.5px; }

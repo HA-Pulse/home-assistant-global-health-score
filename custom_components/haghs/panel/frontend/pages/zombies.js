@@ -16,6 +16,7 @@
 import { bulkPage } from "../bulk-page.js";
 import { el, entityIdItem } from "../dom.js";
 import { PAGE_SIZE, relativeTime, zombieView } from "../displays.js";
+import { idText } from "../id-text.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
 
@@ -144,7 +145,8 @@ function listNodes(ctx, model, state, hooks, bulk = null) {
     toggle.type = "button";
     toggle.dataset.focusKey = `group-${group.id}`;
     toggle.setAttribute("aria-expanded", String(group.open));
-    toggle.append(el("span", "caret", group.open ? "▾" : "▸"), el("b", null, group.name), el("span", "sub", group.sub));
+    // The group name may be an integration's domain (Z-20261220-01, id-text.js).
+    toggle.append(el("span", "caret", group.open ? "▾" : "▸"), idText(el("b"), group.name), el("span", "sub", group.sub));
     const end = el("span", "end");
     if (group.chip) end.append(el("span", "gain", group.chip));
     toggle.append(end);

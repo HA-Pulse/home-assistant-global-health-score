@@ -1,5 +1,6 @@
 // HAGHS panel: small DOM helpers shared by the shell and the pages. Text always goes in through textContent
 // (entity and entry names come from users), never as HTML.
+import { idText } from "./id-text.js";
 import { copyText } from "./pages/export-model.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -181,7 +182,7 @@ export function entityIdItem(label, entityId, { focusKey = `copy-${entityId}`, f
   item.dataset.focusKey = focusKey;
   item.dataset.selfClose = "";
   const caption = el("span", "eid-label", label);
-  item.append(caption, el("span", "eid", entityId));
+  item.append(caption, idText(el("span", "eid"), entityId)); // Z-20261220-01: breaks only after "." and "_"
   item.resetCopy = () => {
     caption.textContent = label;
     item.classList.remove("failed");

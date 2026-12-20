@@ -3,6 +3,7 @@
 // own shadow root on document.body, so a redraw of the page on a new result never touches it. Escape closes it like
 // Cancel, never while the run works (`handle.busy`). Text goes in through textContent only (names come from users).
 import { DIALOG_STYLES } from "./dialogs.js";
+import { idText } from "./id-text.js";
 
 export const BULK_DIALOG_STYLES = `
 dialog { width: min(560px, calc(100vw - 32px)); }
@@ -45,7 +46,8 @@ function node(doc, tag, className, text) {
 }
 
 // Opens the dialog with a title; the caller fills `body` and `buttons`. Returns the handle {host, dialog, heading,
-// body, buttons, busy, closed, close(), node(tag, className, text)}; `done` resolves when it closes.
+// body, buttons, busy, closed, close(), node(tag, className, text), idText: id-text.js with this dialog's document};
+// `done` resolves when it closes.
 export function openBulkDialog(title, { doc = globalThis.document, dark = false } = {}) {
   const host = node(doc, "div", "haghs-bulk-dialog");
   const root = host.attachShadow({ mode: "open" });
@@ -65,6 +67,7 @@ export function openBulkDialog(title, { doc = globalThis.document, dark = false 
       finish = resolve;
     }),
     node: (tag, className, text) => node(doc, tag, className, text),
+    idText: (target, text) => idText(target, text, { doc }),
   };
   handle.close = () => {
     if (handle.closed) return;

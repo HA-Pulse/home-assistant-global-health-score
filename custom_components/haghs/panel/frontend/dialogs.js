@@ -4,6 +4,7 @@
 // (HAGHS adds only its emerald accent); a destructive confirmation uses the theme's --error-color. Text goes in
 // through textContent only (names come from users).
 
+import { ID_STYLES, idText } from "./id-text.js";
 import { isDarkColor } from "./view-model.js";
 
 export const DIALOG_STYLES = `
@@ -47,7 +48,7 @@ button:focus-visible { outline: 2px solid var(--hg-accent); outline-offset: 2px;
 button.primary { border-color: transparent; background: var(--hg-accent-button); color: #fff; }
 button.danger { border-color: transparent; background: var(--error-color, #db4437); color: #fff; }
 button:disabled { opacity: .5; cursor: default; }
-`;
+` + ID_STYLES;
 
 // What `onConfirm` throws to show a text in the dialog (the action was refused or failed).
 export class DialogError extends Error {
@@ -87,14 +88,16 @@ export function openDialog(content, onConfirm, { doc = globalThis.document, dark
   if (isDark(doc, dark)) host.classList.add("dark");
   const dialog = node(doc, "dialog");
   dialog.setAttribute("aria-labelledby", "haghs-dialog-title");
-  const title = node(doc, "h2", null, content.title);
+  // Z-20261220-01: the title names an entity, often by its ID, and the box's mono line starts with the ID; both
+  // break only after "." and "_" (id-text.js).
+  const title = idText(node(doc, "h2"), content.title, { doc });
   title.id = "haghs-dialog-title";
   dialog.append(title);
   for (const line of content.lines ?? []) dialog.append(node(doc, "p", null, line));
   if (content.box) {
     const box = node(doc, "div", "box");
     if (content.box.main) box.append(node(doc, "p", "main", content.box.main));
-    if (content.box.mono) box.append(node(doc, "p", "mono", content.box.mono));
+    if (content.box.mono) box.append(idText(node(doc, "p", "mono"), content.box.mono, { doc }));
     dialog.append(box);
   }
   let select = null;
