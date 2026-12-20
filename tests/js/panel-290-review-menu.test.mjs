@@ -28,6 +28,8 @@ function setup() {
   Object.assign(doc, {
     createElement: (tag) => new LayoutNode(tag, { rect: BUTTON_RECT, root: panelRoot }),
     createElementNS: (_ns, tag) => new LayoutNode(tag, { rect: BUTTON_RECT, root: panelRoot }),
+    // The menu's "Copy entity ID" writes the ID as parts between <wbr> (Z-20261220-01), as text nodes.
+    createTextNode: (text) => Object.assign(new LayoutNode("#text"), { _text: String(text) }),
     documentElement: { clientWidth: 1265, clientHeight: 900 },
   });
   const restore = setGlobals({

@@ -5,8 +5,6 @@
 // the glow (R8). b5 (Z-20261214-15): green and amber text in the light theme are one step darker (#046c4e, #9a4507),
 // so they keep 4.5:1 on the card, the page, the toolbar tint and the light green chips; surfaces, borders and text
 // colours stay the theme's own variables (HA has no variable for the emerald accent or a dark amber).
-import { ID_STYLES } from "./id-text.js";
-
 export const STYLES = `
 :host {
   display: block;
@@ -309,4 +307,4 @@ a.vchip { padding: 3px 10px; }
 @media (prefers-reduced-motion: no-preference) {
   .icon-btn.spin svg { animation: hg-spin 1s linear infinite; }
 }
-` + ID_STYLES;
+`;

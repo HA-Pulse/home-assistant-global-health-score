@@ -12,7 +12,7 @@
 // root on document.body, so a redraw of the page never closes one. Until P4's shared dialog component is merged this
 // module has its own minimal dialog.
 import { anchorMoved, el, entityIdItem, icon, menuViewport, scrollMovesAnchor, scrollRoots } from "./dom.js";
-import { ID_STYLES, idText } from "./id-text.js";
+import { idText } from "./id-text.js";
 import { EN } from "./texts.js";
 import { format } from "./view-model.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
@@ -249,7 +249,7 @@ a { color: var(--primary-color, #047857); }
 .bar.indeterminate > div { width: 30%; animation: slide 1.2s infinite linear; }
 @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
 .notes { white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: 13px; }
-` + ID_STYLES;
+`;
 
 const MENU_STYLES = `
 .hg-irr-more { position: relative; display: inline-block; }
@@ -276,7 +276,7 @@ const MENU_STYLES = `
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; color: var(--secondary-text-color, #5f6368);
   user-select: text; }
 .hg-irr-menu .eid-item.failed .eid-label { color: var(--hg-warn-fg, #9a4507); }
-` + ID_STYLES;
+`;
 
 export function openDialog(title) {
   const host = document.createElement("div");

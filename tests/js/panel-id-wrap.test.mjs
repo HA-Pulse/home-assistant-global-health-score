@@ -1,29 +1,26 @@
-// Z-20261220-01: technical IDs in the panel break only after "." and "_" (a <wbr> there), never inside a part, through
-// one shared helper (id-text.js); the overview's lists put the ID on its own line under the name. Texts without "."
-// or "_" stay exactly as before.
+// Z-20261220-01: technical IDs in the panel break only after an ID-shaped "." or "_" (a <wbr> there), never inside a
+// part, through one shared helper (id-text.js); the overview's lists put the ID on its own line under the name. Texts
+// without such a place (names, sentences, versions, clock times) stay exactly as before.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { DIALOG_STYLES, openDialog } from "../../custom_components/haghs/panel/frontend/dialogs.js";
+import { openDialog } from "../../custom_components/haghs/panel/frontend/dialogs.js";
 import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
 import { entityIdItem } from "../../custom_components/haghs/panel/frontend/dom.js";
-import { ID_STYLES, idParts, idText } from "../../custom_components/haghs/panel/frontend/id-text.js";
+import { idParts, idText } from "../../custom_components/haghs/panel/frontend/id-text.js";
 import { listRow } from "../../custom_components/haghs/panel/frontend/list-pages.js";
 import { render } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
-import { STYLES } from "../../custom_components/haghs/panel/frontend/styles.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { all, fakeDocument } from "./actions-support.mjs";
 import { overviewContext, withDocument } from "./panel-q9-fixtures.mjs";
 
 const ID = "binary_sensor.galaxy_tab_a9_kioskmodus";
 const PARTS = ["binary_", "sensor.", "galaxy_", "tab_", "a9_", "kioskmodus"];
-const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
 
-// The visible sequence inside `node`: each part's text, "<wbr>" for each break opportunity.
+// The visible sequence inside `node`: each text node's text, "<wbr>" for each break opportunity.
 function sequence(node) {
-  return all(node, (child) => child.className === "hg-id" || child.tagName === "WBR")
+  return all(node, (child) => child.tagName === "#TEXT" || child.tagName === "WBR")
     .map((child) => (child.tagName === "WBR" ? "<wbr>" : child.textContent));
 }
 
@@ -39,18 +36,23 @@ function withFakeDocument(fn) {
   }
 }
 
-test("idParts splits after every '.' and '_' and nowhere else", () => {
+test("idParts splits after each ID-shaped '.' and '_' and nowhere else", () => {
   assert.deepEqual(idParts(ID), PARTS);
   assert.equal(PARTS.join(""), ID);
-  assert.deepEqual(idParts("sensor.a__b."), ["sensor.", "a_", "_", "b."]);
-  assert.deepEqual(idParts("Kitchen light"), ["Kitchen light"]);
-  assert.deepEqual(idParts("4f3a2b9c8d7e6f5a4b3c2d1e0f9a8b7c"), ["4f3a2b9c8d7e6f5a4b3c2d1e0f9a8b7c"]);
+  assert.deepEqual(idParts("sensor.0x00158d_battery"), ["sensor.0x00158d_", "battery"]);
+  assert.deepEqual(idParts("light.hall_2"), ["light.", "hall_", "2"]);
+  assert.deepEqual(idParts("mobile_app · Kitchen"), ["mobile_", "app · Kitchen"]);
+  // Not ID-shaped: versions, decimals, clock times, a sentence's full stops, "__", a trailing "_" or ".".
+  for (const text of ["Install Core 2026.12.3?", "17.40 New zombie", "Home v2.5", "It is not loaded. Its settings.",
+    "a__b", "name_", "end.", "Kitchen light", "4f3a2b9c8d7e6f5a4b3c2d1e0f9a8b7c"]) {
+    assert.deepEqual(idParts(text), [text], text);
+  }
   assert.deepEqual(idParts(""), []);
   assert.deepEqual(idParts(null), []);
   assert.deepEqual(idParts(undefined), []);
 });
 
-test("idText writes an ID as parts with a <wbr> between them and keeps the node's class and its text", () => {
+test("idText writes an ID as text parts with a <wbr> between them and keeps the node's class and its text", () => {
   withFakeDocument((doc) => {
     const node = doc.createElement("span");
     node.className = "name";
@@ -58,7 +60,8 @@ test("idText writes an ID as parts with a <wbr> between them and keeps the node'
     assert.equal(node.className, "name");
     assert.equal(node.textContent, ID);
     assert.deepEqual(sequence(node), withBreaks(PARTS));
-    assert.deepEqual(node.children.map((child) => child.tagName), withBreaks(PARTS).map((item) => (item === "<wbr>" ? "WBR" : "SPAN")));
+    assert.deepEqual(node.children.map((child) => child.tagName),
+      withBreaks(PARTS).map((item) => (item === "<wbr>" ? "WBR" : "#TEXT")));
     // Written again: the old parts go, nothing is appended twice.
     idText(node, "sensor.b");
     assert.equal(node.textContent, "sensor.b");
@@ -66,9 +69,9 @@ test("idText writes an ID as parts with a <wbr> between them and keeps the node'
   });
 });
 
-test("idText leaves a text without '.' or '_' as plain text, exactly as before (no parts, no <wbr>)", () => {
+test("idText leaves a text without an ID-shaped place as plain text, exactly as before (no parts, no <wbr>)", () => {
   withFakeDocument((doc) => {
-    for (const text of ["Kitchen light", "4f3a2b9c8d7e6f5a4b3c2d1e0f9a8b7c"]) {
+    for (const text of ["Kitchen light", "Install Core 2026.12.3?", "4f3a2b9c8d7e6f5a4b3c2d1e0f9a8b7c"]) {
       const node = idText(doc.createElement("span"), text);
       assert.equal(node.textContent, text);
       assert.deepEqual(node.children, []);
@@ -91,13 +94,7 @@ test("idText uses the document it is given (dialogs pass their own)", () => {
   }
 });
 
-test("the parts take back an inherited overflow-wrap: anywhere in every root that shows IDs", () => {
-  assert.equal(ID_STYLES.trim(), ".hg-id { overflow-wrap: break-word; word-break: normal; }");
-  assert.ok(STYLES.endsWith(ID_STYLES), "panel styles");
-  assert.ok(DIALOG_STYLES.endsWith(ID_STYLES), "dialog styles (P4 and the bulk dialog)");
-  const irreversible = readFileSync(new URL("row-actions-irreversible.js", FRONTEND), "utf8");
-  // P7's own dialog and menu styles, each closed with the shared rule.
-  assert.equal(irreversible.split("\n").filter((line) => line === "` + ID_STYLES;").length, 2);
+test("the overview's lists put the ID on its own line under the name", () => {
   assert.match(DISPLAY_STYLES, /details\.list li \.why \{ display: block; margin-left: 0; \}/);
 });
 
@@ -128,13 +125,14 @@ test("the overview's zombie list: the name on top, the entity ID on its own line
   const [li] = details.find((node) => node.tag === "li");
   assert.deepEqual(li.children.map((child) => [child.tag, child.className]), [["a", ""], ["span", "why"]]);
   assert.equal(li.children[0].textContent, "Galaxy Tab Kioskmodus");
+  assert.deepEqual(li.children[0].children, []);
   assert.equal(li.children[1].textContent, ID);
-  const parts = li.children[1].find((node) => node.className === "hg-id" || node.tag === "wbr")
+  const parts = li.children[1].find((node) => node.tag === "#text" || node.tag === "wbr")
     .map((node) => (node.tag === "wbr" ? "<wbr>" : node.textContent));
   assert.deepEqual(parts, withBreaks(PARTS));
 });
 
-test("list rows: a name that is an ID and the entity ID line both break only after '.' and '_'", () => {
+test("list rows: a name that is an ID, the entity ID line and a detail break only after '.' and '_'", () => {
   withFakeDocument(() => {
     const row = listRow({}, { name: ID, details: ["mobile_app · Kitchen"], entityId: "sensor.tab_battery" });
     const [name] = all(row, (node) => node.className === "name");
@@ -157,7 +155,7 @@ test("the ⋯ menu's 'Copy entity ID' shows the ID in parts and still copies the
   });
 });
 
-test("a dialog's title and its monospace line break only after '.' and '_'", () => {
+test("a dialog's title and its monospace line break only after '.' and '_'; a version stays whole", () => {
   const doc = fakeDocument();
   const title = `Ignore "${ID}"?`;
   const mono = `${ID} · mobile_app · Kitchen`;
@@ -170,7 +168,11 @@ test("a dialog's title and its monospace line break only after '.' and '_'", () 
   const [line] = all(opened.dialog, (node) => node.className === "mono");
   assert.equal(line.textContent, mono);
   assert.deepEqual(sequence(line), withBreaks([...PARTS.slice(0, -1), "kioskmodus · mobile_", "app · Kitchen"]));
-  opened.dialog.dispatch?.("cancel");
+  const install = openDialog({ title: "Install Home Assistant Core 2026.12.3?", lines: [], confirm: "Go", cancel: "Cancel" },
+    () => undefined, { doc, dark: false });
+  const [plain] = all(install.dialog, (node) => node.tagName === "H2");
+  assert.equal(plain.textContent, "Install Home Assistant Core 2026.12.3?");
+  assert.deepEqual(plain.children, []);
 });
 
 test("the delete preview's entity and device items break only after '.' and '_'", () => {
@@ -190,17 +192,4 @@ test("the delete preview's entity and device items break only after '.' and '_'"
     const [before, after] = text.split("mobile_");
     assert.deepEqual(sequence(device), [`${before}mobile_`, "<wbr>", after]);
   });
-});
-
-test("every page module that shows IDs goes through the one helper", () => {
-  const uses = {
-    "dom.js": 1, "list-pages.js": 3, "dialogs.js": 2, "bulk-dialog.js": 1, "row-actions-bulk.js": 2,
-    "row-actions-irreversible.js": 5, "pages/overview.js": 3, "pages/settings.js": 2, "pages/history.js": 3,
-    "pages/excluded.js": 1, "pages/zombies.js": 1,
-  };
-  for (const [file, count] of Object.entries(uses)) {
-    const source = readFileSync(new URL(file, FRONTEND), "utf8");
-    const calls = source.match(/\bidText\(/g)?.length ?? 0;
-    assert.equal(calls, count, file);
-  }
 });

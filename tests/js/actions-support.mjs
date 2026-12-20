@@ -163,6 +163,8 @@ export function fakeDocument() {
     defaultView: null,
     createElement: (tag) => new FakeNode(tag),
     createElementNS: (_ns, tag) => new FakeNode(tag),
+    // Like the DOM's text node, as append makes from a string (Z-20261220-01: IDs go in as parts between <wbr>).
+    createTextNode: (text) => Object.assign(new FakeNode("#text"), { _text: String(text) }),
   };
   return doc;
 }

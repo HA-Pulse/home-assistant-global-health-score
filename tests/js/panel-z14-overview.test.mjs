@@ -163,7 +163,8 @@ test("the overview no longer names the sensor's entity ID; Settings does", async
   const page = settings.render(ctx);
   const line = page.children.at(-1);
   // The settings stand-in keeps each node's own text: the label, then the ID in monospace (class eid). Z-20261220-01:
-  // the ID in its parts, a <wbr> after every "." and "_" and nowhere else, so it never breaks inside a part.
+  // the ID in its parts (text nodes), a <wbr> after every "." and "_" between letters or digits and nowhere else, so it
+  // never breaks inside a part.
   const words = (node) => node.all((child) => child.textContent !== "").map((child) => child.textContent);
   const parts = ["sensor.", "system_", "ha_", "global_", "health_", "score"];
   assert.equal(parts.join(""), SENSOR);
@@ -171,7 +172,7 @@ test("the overview no longer names the sensor's entity ID; Settings does", async
   assert.deepEqual(words(line), [EN.panel_settings_sensor, ...parts]);
   const eid = line.all((child) => child.className === "eid");
   assert.equal(eid.length, 1);
-  const shown = eid[0].all((child) => child.className === "hg-id" || child.tagName === "WBR");
+  const shown = eid[0].all((child) => child.tagName === "#TEXT" || child.tagName === "WBR");
   assert.deepEqual(shown.map((child) => (child.tagName === "WBR" ? "<wbr>" : child.textContent)),
     parts.flatMap((part, index) => (index ? ["<wbr>", part] : [part])));
   assert.equal(EN.panel_settings_sensor, "Score sensor");

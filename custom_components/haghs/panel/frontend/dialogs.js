@@ -4,7 +4,7 @@
 // (HAGHS adds only its emerald accent); a destructive confirmation uses the theme's --error-color. Text goes in
 // through textContent only (names come from users).
 
-import { ID_STYLES, idText } from "./id-text.js";
+import { idText } from "./id-text.js";
 import { isDarkColor } from "./view-model.js";
 
 export const DIALOG_STYLES = `
@@ -48,7 +48,7 @@ button:focus-visible { outline: 2px solid var(--hg-accent); outline-offset: 2px;
 button.primary { border-color: transparent; background: var(--hg-accent-button); color: #fff; }
 button.danger { border-color: transparent; background: var(--error-color, #db4437); color: #fff; }
 button:disabled { opacity: .5; cursor: default; }
-` + ID_STYLES;
+`;
 
 // What `onConfirm` throws to show a text in the dialog (the action was refused or failed).
 export class DialogError extends Error {

@@ -9,20 +9,22 @@ Every change per release, newest first. A short summary per release with upgrade
 
 - Long technical IDs (entity, device, entry, issue and label IDs) broke at any letter, so on
   a tablet a single letter could end up alone on the next line, for example the "s" of
-  `binary_sensor.galaxy_tab_a9_kioskmodus` in the overview's zombie list. IDs now break only
-  after a "." or "_", on every panel page, in the dialogs and in the ⋯ menus, through one
-  shared helper. Nothing is shortened: the full ID stays visible.
+  `binary_sensor.galaxy_tab_a9_kioskmodus` in the overview's zombie list. IDs now break after
+  the "." and "_" inside them (a line break opportunity there), on every panel page, in the
+  dialogs and in the ⋯ menus, through one shared helper; a part breaks only when it alone is
+  wider than the line. Nothing is shortened: the full ID stays visible.
 - The overview's lists (Best next step) show the name on top and the entity ID on its own
   line below, as the other pages do.
-- Texts without "." or "_" (most names) wrap as before. Export, copy and screen reader texts
-  keep the raw ID.
+- Names, sentences, version numbers and clock times ("2026.12.3", "17.40") wrap as before.
+  Export, copy, tooltips and screen reader labels keep the raw ID.
 - Display only: no score, count or text change.
 - Files changed: `custom_components/haghs/panel/frontend/id-text.js` (new), `dom.js`,
   `list-pages.js`, `dialogs.js`, `bulk-dialog.js`, `row-actions-bulk.js`,
-  `row-actions-irreversible.js`, `styles.js`, `displays-styles.js`, `pages/overview.js`,
+  `row-actions-irreversible.js`, `displays-styles.js`, `pages/overview.js`,
   `pages/settings.js`, `pages/history.js`, `pages/excluded.js`, `pages/zombies.js`,
   `tests/js/panel-id-wrap.test.mjs` (new), `tests/js/panel-z14-overview.test.mjs`,
-  `docs/panel.md`, `CHANGELOG.md`.
+  `tests/js/panel-290-review-menu.test.mjs`, `tests/js/actions-support.mjs`,
+  `tests/js/settings-support.mjs`, `docs/panel.md`, `CHANGELOG.md`.
 
 ### Docs: one voice for README and docs, stable doc sentences, panel pictures (stable)
 

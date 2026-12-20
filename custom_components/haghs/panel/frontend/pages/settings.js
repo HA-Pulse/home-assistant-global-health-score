@@ -732,8 +732,7 @@ export function render(ctx) {
   page.append(banner);
   if (!ctx.listed) {
     const title = state.others.find((item) => item.entry_id === state.entryId)?.title;
-    // The entry ID stands in for a missing title (Z-20261220-01, id-text.js).
-    page.append(idText(el("div", "banner"), ctx.t("panel_settings_not_loaded", { title: title || state.entryId })));
+    page.append(el("div", "banner", ctx.t("panel_settings_not_loaded", { title: title || state.entryId })));
   }
   const others = notLoadedEntries(state.others, state.entryId);
   if (others.length) page.append(otherEntries(ctx, others));
