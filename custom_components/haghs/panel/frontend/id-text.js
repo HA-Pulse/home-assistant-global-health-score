@@ -7,7 +7,9 @@
 // the word before it is a domain (only lowercase letters and "_", as in "sensor.0x00158d_battery"). So
 // "binary_sensor.tab_a9" breaks after "binary_", "sensor." and "tab_", and file names such as "configuration.yaml"
 // after the ".". Version numbers, decimals and clock times ("2026.12.3", "v2.5", "17.40"), short abbreviations
-// ("e.g.") and a sentence's full stop before a space stay as they are. Texts without such a place stay plain text,
+// ("e.g.") and a sentence's full stop before a space stay as they are. Names and sentences get the same points
+// where they hold an ID-shaped place ("Kitchen_Tablet", or a word joined to the next by a "." without a space, as in
+// "bzw.die"); the browser uses such a point only at the end of a line. Texts without such a place stay plain text,
 // exactly as before. Plain text (export, copy, aria-label, title) keeps the raw string; this is for the visible DOM
 // only. The scan uses no regex lookbehind, which older Safari and iOS WebViews (before 16.4) cannot parse.
 
