@@ -61,6 +61,35 @@ test("idParts splits after each ID-shaped '.' and '_' and nowhere else", () => {
   assert.deepEqual(idParts("𠮷_x"), ["𠮷_", "x"]);
   assert.deepEqual(idParts("𠮷.x"), ["𠮷.x"]);
   assert.deepEqual(idParts("𠮷𠮷.x"), ["𠮷𠮷.", "x"]);
+  // A combining mark counts with its letter: a vowel sign, or an accent written apart (decomposed, NFD). The invisible
+  // characters are built from their code points, so the source shows which one each case holds.
+  const ACUTE = String.fromCodePoint(0x301); // combining acute accent
+  const EMOJI_VS = String.fromCodePoint(0xfe0f); // emoji presentation selector
+  const KEYCAP = String.fromCodePoint(0x20e3); // combining enclosing keycap
+  const IVS = String.fromCodePoint(0xe0100); // ideographic variation selector
+  const ZWJ = String.fromCodePoint(0x200d); // zero-width joiner
+  const ZWNJ = String.fromCodePoint(0x200c); // zero-width non-joiner
+  assert.deepEqual(idParts("कमरे_लाइट"), ["कमरे_", "लाइट"]);
+  assert.deepEqual(idParts(`Cafe${ACUTE}_Kitchen`), [`Cafe${ACUTE}_`, "Kitchen"]);
+  assert.deepEqual(idParts(`Cafe${ACUTE}.Bar`), [`Cafe${ACUTE}.`, "Bar"]);
+  // A variation selector of a kanji and the zero-width joiners count with the letter before them too.
+  assert.deepEqual(idParts(`葛${IVS}_Kitchen`), [`葛${IVS}_`, "Kitchen"]);
+  assert.deepEqual(idParts(`ab${ZWJ}.cd`), [`ab${ZWJ}.`, "cd"]);
+  assert.deepEqual(idParts(`می${ZWNJ}_x`), [`می${ZWNJ}_`, "x"]);
+  // ...but none of them is a letter of its own: not after the "_", not as a word's second letter, not without a
+  // letter before it; emoji with a presentation selector or a keycap are no letters either.
+  for (const text of [`a_${ACUTE}b`, `e${ACUTE}.g.`, "डॉ.शर्मा", `${ACUTE}_x`, `x ${ACUTE}_y`, `⚠${EMOJI_VS}_note`,
+    `1${EMOJI_VS}${KEYCAP}_x`, `a${ZWJ}.x`, `${ZWJ}_x`]) {
+    assert.deepEqual(idParts(text), [text], text);
+  }
+  // A "_" still counts toward the word before a ".", as before the mark rule.
+  assert.deepEqual(idParts("_x.yaml"), ["_x.", "yaml"]);
+  // A long run of marks is skipped in one pass (decorated "zalgo" names must not stall the panel). The scan takes
+  // milliseconds; the quadratic one took 13 s, so the generous bound only catches that.
+  const zalgo = `a${ACUTE.repeat(20000)}b.c`;
+  const started = performance.now();
+  assert.deepEqual(idParts(zalgo), [zalgo.slice(0, -1), "c"]);
+  assert.ok(performance.now() - started < 5000, "a run of 20000 marks takes less than 5 s");
   // Not ID-shaped: versions, decimals, clock times, a sentence's full stops, short abbreviations, "__", a trailing
   // "_" or ".".
   for (const text of ["Install Core 2026.12.3?", "17.40 New zombie", "Home v2.5", "It is not loaded. Its settings.",

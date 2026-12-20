@@ -8,7 +8,11 @@
 // and "_" inside an ID gives the browser those break points; `anywhere` then breaks inside a part only when that part
 // alone is wider than the line. Nothing is shortened. Only ID-shaped places get a <wbr>: a "_" between two letters or
 // digits; a "." inside a word of at least two letters or digits, followed by a letter, or followed by a digit when
-// the word before it is a domain (only lowercase letters and "_", as in "sensor.0x00158d_battery"). So
+// the word before it is a domain (only lowercase letters and "_", as in "sensor.0x00158d_battery"). A combining
+// mark (a vowel sign, an accent written apart) counts with the letter before it: it lets that letter stand before
+// the "_" or ".", but adds no letter to the word and never stands for one after it (so "डॉ." and "e" + U+0301 + "."
+// stay whole like "e."); variation selectors of a letter and the zero-width joiners count the same way. Emoji are no
+// letters. So
 // "binary_sensor.tab_a9" breaks after "binary_", "sensor." and "tab_", and file names such as "configuration.yaml"
 // after the ".". Version numbers, decimals and clock times ("2026.12.3", "v2.5", "17.40"), short abbreviations
 // ("e.g.") and a sentence's full stop before a space stay as they are. Names and sentences get the same points
@@ -20,7 +24,7 @@
 // "Küchen_", "𠮷野家_Kitchen" after "𠮷野家_"); a domain is lowercase ASCII, as in Home Assistant.
 
 const ALNUM = /[\p{L}\p{N}]/u;
-const WORD = /[\p{L}\p{N}_]/u;
+const COMBINING = /[\p{Mn}\p{Mc}]/u;
 const LETTER = /\p{L}/u;
 const DIGIT = /[0-9]/;
 const DOMAIN = /^[a-z_]+$/;
@@ -42,27 +46,63 @@ function charAt(text, i) {
   return i < text.length ? String.fromCodePoint(text.codePointAt(i)) : "";
 }
 
-// The word of letters, digits and "_" that ends right before index `end` of `text`.
-function wordBefore(text, end) {
-  let start = end;
-  while (start > 0) {
-    const char = charBefore(text, start);
-    if (!WORD.test(char)) break;
-    start -= char.length;
-  }
-  return text.slice(start, end);
+// A character that belongs to the letter or digit before it: a combining mark such as a vowel sign ("कमरे_") or an
+// accent written apart ("e" + U+0301), a variation selector of a letter (also the ideographic ones after a kanji,
+// U+E0100 to U+E01EF), and the zero-width joiner and non-joiner (U+200D, U+200C) used inside words in Persian and
+// Indic scripts. Not taken in: the emoji presentation selectors U+FE0E and U+FE0F (so "⚠" + U+FE0F + "_" has no
+// letter before the "_") and enclosing marks such as the keycap U+20E3.
+function isCombining(char) {
+  const code = char.codePointAt(0);
+  if (code === 0x200c || code === 0x200d) return true;
+  if (code === 0xfe0e || code === 0xfe0f) return false;
+  return COMBINING.test(char);
 }
 
-// True when the browser may break right after the "." or "_" at index `i`.
+// The letter, digit or other character that ends right before index `end` of `text`, after skipping the combining
+// marks that follow it; "" when only marks (or nothing) come before. A mark alone is never a letter here.
+function baseBefore(text, end) {
+  let pos = end;
+  while (pos > 0) {
+    const char = charBefore(text, pos);
+    if (!isCombining(char)) return char;
+    pos -= char.length;
+  }
+  return "";
+}
+
+// The letters and digits (each with its combining marks) and "_" that end right before index `end` of `text`, and
+// how many characters that word holds, marks not counted: "e" + U+0301 and "डॉ" are one, "_x" is two. It counts
+// characters, not written syllables: a conjunct such as "क्ष" or decomposed Hangul jamo are more than one. Each run
+// of marks is skipped once, so a long run (decorated "zalgo" text) costs one pass.
+function wordBefore(text, end) {
+  let start = end;
+  let count = 0;
+  while (start > 0) {
+    let pos = start;
+    let char = charBefore(text, pos);
+    while (char && isCombining(char)) {
+      pos -= char.length;
+      char = charBefore(text, pos);
+    }
+    // Marks belong only to a letter or digit; marks after "_" or anything else end the word before them.
+    if (!ALNUM.test(char) && (char !== "_" || pos < start)) break;
+    count += 1;
+    start = pos - char.length;
+  }
+  return { word: text.slice(start, end), count };
+}
+
+// True when the browser may break right after the "." or "_" at index `i`. The character before it (its marks
+// aside) must be a letter or digit, and the one after it a letter or digit itself, never a mark.
 function breaksAfter(text, i) {
-  const mark = text[i];
-  if (mark !== "_" && mark !== ".") return false;
-  const prev = charBefore(text, i);
+  const sign = text[i];
+  if (sign !== "_" && sign !== ".") return false;
+  const prev = baseBefore(text, i);
   const next = charAt(text, i + 1);
-  if (!prev || !next || !ALNUM.test(prev)) return false;
-  if (mark === "_") return ALNUM.test(next);
-  const word = wordBefore(text, i);
-  if ([...word].length < 2) return false;
+  if (!ALNUM.test(prev) || !next) return false;
+  if (sign === "_") return ALNUM.test(next);
+  const { word, count } = wordBefore(text, i);
+  if (count < 2) return false;
   return LETTER.test(next) || (DIGIT.test(next) && DOMAIN.test(word));
 }
 
