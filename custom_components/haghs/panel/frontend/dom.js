@@ -46,7 +46,8 @@ export const EVENODD = new Set(["zombie"]);
 export function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = text;
+  // Z-20261220-01: every text through id-text.js, so an ID anywhere in it breaks only after "." and "_".
+  if (text !== undefined && text !== null) idText(node, text);
   return node;
 }
 
@@ -182,7 +183,7 @@ export function entityIdItem(label, entityId, { focusKey = `copy-${entityId}`, f
   item.dataset.focusKey = focusKey;
   item.dataset.selfClose = "";
   const caption = el("span", "eid-label", label);
-  item.append(caption, idText(el("span", "eid"), entityId)); // Z-20261220-01: breaks only after "." and "_"
+  item.append(caption, el("span", "eid", entityId));
   item.resetCopy = () => {
     caption.textContent = label;
     item.classList.remove("failed");

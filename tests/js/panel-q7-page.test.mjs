@@ -23,6 +23,7 @@ function fakeNode(tag) {
   const node = {
     isFakeNode: true, tag, children: [], attributes: {}, dataset: {}, listeners: {}, textContent: "", className: "",
     style: { setProperty() {} },
+    tagName: tag.toUpperCase(), // Z-20261220-01: id-text.js reads the tag (a style sheet stays one plain text)
   };
   // Children with a parent, as patchChildren (dom.js) uses them: a node that goes in elsewhere leaves its old parent.
   node.parent = null;

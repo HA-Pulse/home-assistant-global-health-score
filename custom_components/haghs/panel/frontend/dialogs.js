@@ -59,10 +59,11 @@ export class DialogError extends Error {
   }
 }
 
+// Z-20261220-01: every text through id-text.js, so an ID anywhere in it breaks only after "." and "_".
 function node(doc, tag, className, text) {
   const item = doc.createElement(tag);
   if (className) item.className = className;
-  if (text !== undefined && text !== null) item.textContent = text;
+  if (text !== undefined && text !== null) idText(item, text, { doc });
   return item;
 }
 
@@ -88,16 +89,14 @@ export function openDialog(content, onConfirm, { doc = globalThis.document, dark
   if (isDark(doc, dark)) host.classList.add("dark");
   const dialog = node(doc, "dialog");
   dialog.setAttribute("aria-labelledby", "haghs-dialog-title");
-  // Z-20261220-01: the title names an entity, often by its ID, and the box's mono line starts with the ID; both
-  // break only after "." and "_" (id-text.js).
-  const title = idText(node(doc, "h2"), content.title, { doc });
+  const title = node(doc, "h2", null, content.title);
   title.id = "haghs-dialog-title";
   dialog.append(title);
   for (const line of content.lines ?? []) dialog.append(node(doc, "p", null, line));
   if (content.box) {
     const box = node(doc, "div", "box");
     if (content.box.main) box.append(node(doc, "p", "main", content.box.main));
-    if (content.box.mono) box.append(idText(node(doc, "p", "mono"), content.box.mono, { doc }));
+    if (content.box.mono) box.append(node(doc, "p", "mono", content.box.mono));
     dialog.append(box);
   }
   let select = null;
@@ -193,7 +192,7 @@ export function openDialog(content, onConfirm, { doc = globalThis.document, dark
       close();
     } catch (failure) {
       busy = false;
-      error.textContent = failure instanceof DialogError ? failure.text : String(failure?.message ?? failure);
+      idText(error, failure instanceof DialogError ? failure.text : String(failure?.message ?? failure), { doc });
       confirm.textContent = label;
       confirm.disabled = false;
       if (cancel) cancel.disabled = false;

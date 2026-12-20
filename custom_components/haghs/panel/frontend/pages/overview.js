@@ -15,7 +15,6 @@
 // b6: a note without points says how many pending updates wait in their grace period and from when the first counts
 // (from the snapshot's `counts_from`); it opens the updates page. The counted updates row stays as it was.
 import { el, icon, svgEl } from "../dom.js";
-import { idText } from "../id-text.js";
 import { coverageModel, helpModel, reachableScore } from "../displays.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
 import { infoNote } from "../info.js";
@@ -293,11 +292,9 @@ function listNode(ctx, source, lists) {
   const list = el("ul");
   for (const item of model.items) {
     const li = el("li");
-    // Z-20261220-01: the name (an ID where the entity has none) on top, the ID on its own line below, both breaking
-    // only after "." and "_" (id-text.js).
-    li.append(idText(item.href ? ctx.link(null, item.href) : el("span"), item.name));
-    // A line of its own here (displays-styles.js, details.list li .why).
-    if (item.code) li.append(idText(el("span", "why"), item.code));
+    li.append(item.href ? ctx.link(null, item.href, item.name) : el("span", null, item.name));
+    // Z-20261220-01: the ID on a line of its own under the name (displays-styles.js, details.list li .why).
+    if (item.code) li.append(el("span", "why", item.code));
     if (item.parts.length) li.append(el("small", null, item.parts.join(" · ")));
     list.append(li);
   }
@@ -482,7 +479,7 @@ function helpRow(ctx, row, kind, hooks, lists = null, best = false) {
     link.dataset.focusKey = `help-${row.source}`;
     parts.push(link);
   }
-  if (row.group) parts.push(idText(el("span"), row.group)); // may name an integration by its domain (Z-20261220-01)
+  if (row.group) parts.push(el("span", null, row.group)); // may name an integration by its domain (Z-20261220-01)
   if (row.blocked) parts.push(document.createTextNode(row.blocked));
   const small = el("small");
   parts.forEach((part, index) => {

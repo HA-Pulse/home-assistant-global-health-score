@@ -38,16 +38,16 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--hg-accent)
 .score { font-family: var(--hg-mono); font-size: 13px; }
 `;
 
+// Z-20261220-01: every text through id-text.js, so an ID anywhere in it breaks only after "." and "_".
 function node(doc, tag, className, text) {
   const item = doc.createElement(tag);
   if (className) item.className = className;
-  if (text !== undefined && text !== null) item.textContent = text;
+  if (text !== undefined && text !== null) idText(item, text, { doc });
   return item;
 }
 
 // Opens the dialog with a title; the caller fills `body` and `buttons`. Returns the handle {host, dialog, heading,
-// body, buttons, busy, closed, close(), node(tag, className, text), idText: id-text.js with this dialog's document};
-// `done` resolves when it closes.
+// body, buttons, busy, closed, close(), node(tag, className, text)}; `done` resolves when it closes.
 export function openBulkDialog(title, { doc = globalThis.document, dark = false } = {}) {
   const host = node(doc, "div", "haghs-bulk-dialog");
   const root = host.attachShadow({ mode: "open" });
@@ -67,7 +67,6 @@ export function openBulkDialog(title, { doc = globalThis.document, dark = false 
       finish = resolve;
     }),
     node: (tag, className, text) => node(doc, tag, className, text),
-    idText: (target, text) => idText(target, text, { doc }),
   };
   handle.close = () => {
     if (handle.closed) return;

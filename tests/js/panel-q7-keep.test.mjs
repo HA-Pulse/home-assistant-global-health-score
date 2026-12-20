@@ -23,6 +23,11 @@ class TreeNode {
     Object.assign(this, { selectionStart: 0, selectionEnd: 0 });
   }
 
+  // Z-20261220-01: id-text.js reads the tag (a style sheet stays one plain text).
+  get tagName() {
+    return this.tag.toUpperCase();
+  }
+
   insertBefore(child, before) {
     if (child.parent) child.remove();
     const at = before === null ? this.childNodes.length : this.childNodes.indexOf(before);

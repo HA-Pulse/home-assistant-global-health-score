@@ -6,12 +6,13 @@ import { mock, test } from "node:test";
 
 import { openDialog } from "../../custom_components/haghs/panel/frontend/dialogs.js";
 import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
-import { entityIdItem } from "../../custom_components/haghs/panel/frontend/dom.js";
+import { el, entityIdItem } from "../../custom_components/haghs/panel/frontend/dom.js";
 import { idParts, idText } from "../../custom_components/haghs/panel/frontend/id-text.js";
 import { listRow } from "../../custom_components/haghs/panel/frontend/list-pages.js";
 import { render } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
 import * as Bulk from "../../custom_components/haghs/panel/frontend/row-actions-bulk.js";
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
+import { STYLES } from "../../custom_components/haghs/panel/frontend/styles.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { all, fakeDocument, settle } from "./actions-support.mjs";
 import {
@@ -50,6 +51,16 @@ test("idParts splits after each ID-shaped '.' and '_' and nowhere else", () => {
   assert.deepEqual(idParts("light.hall_2"), ["light.", "hall_", "2"]);
   assert.deepEqual(idParts("mobile_app · Kitchen"), ["mobile_", "app · Kitchen"]);
   assert.deepEqual(idParts("see configuration.yaml"), ["see configuration.", "yaml"]);
+  // Letters and digits of every script; a domain stays lowercase ASCII.
+  assert.deepEqual(idParts("Küchen_Übersicht_Tablet"), ["Küchen_", "Übersicht_", "Tablet"]);
+  assert.deepEqual(idParts("Wohnzimmer.Ämter"), ["Wohnzimmer.", "Ämter"]);
+  assert.deepEqual(idParts("Kü.5"), ["Kü.5"]);
+  // Letters outside the Basic Multilingual Plane are two UTF-16 code units and still count as one letter.
+  assert.deepEqual(idParts("𠮷野家_Kitchen"), ["𠮷野家_", "Kitchen"]);
+  assert.deepEqual(idParts("Kitchen_𠮷野家"), ["Kitchen_", "𠮷野家"]);
+  assert.deepEqual(idParts("𠮷_x"), ["𠮷_", "x"]);
+  assert.deepEqual(idParts("𠮷.x"), ["𠮷.x"]);
+  assert.deepEqual(idParts("𠮷𠮷.x"), ["𠮷𠮷.", "x"]);
   // Not ID-shaped: versions, decimals, clock times, a sentence's full stops, short abbreviations, "__", a trailing
   // "_" or ".".
   for (const text of ["Install Core 2026.12.3?", "17.40 New zombie", "Home v2.5", "It is not loaded. Its settings.",
@@ -69,7 +80,7 @@ test("id-text.js uses no regex lookbehind, so Safari and iOS WebViews before 16.
   assert.equal(code.includes("(?<=") || code.includes("(?<!"), false);
 });
 
-test("idText writes an ID as text parts with a <wbr> between them and keeps the node's class and its text", () => {
+test("idText writes an ID as text parts with a <wbr> between them, in one inline span, and keeps class and text", () => {
   withFakeDocument((doc) => {
     const node = doc.createElement("span");
     node.className = "name";
@@ -77,12 +88,15 @@ test("idText writes an ID as text parts with a <wbr> between them and keeps the 
     assert.equal(node.className, "name");
     assert.equal(node.textContent, ID);
     assert.deepEqual(sequence(node), withBreaks(PARTS));
-    assert.deepEqual(node.children.map((child) => child.tagName),
+    // One child: a classless span (one flex or grid item where `node` is a container), holding the parts.
+    assert.deepEqual(node.children.map((child) => [child.tagName, child.className]), [["SPAN", ""]]);
+    assert.deepEqual(node.children[0].children.map((child) => child.tagName),
       withBreaks(PARTS).map((item) => (item === "<wbr>" ? "WBR" : "#TEXT")));
     // Written again: the old parts go, nothing is appended twice.
     idText(node, "sensor.b");
     assert.equal(node.textContent, "sensor.b");
     assert.deepEqual(sequence(node), ["sensor.", "<wbr>", "b"]);
+    assert.equal(node.children.length, 1);
   });
 });
 
@@ -190,6 +204,52 @@ test("a dialog's title and its monospace line break only after '.' and '_'; a ve
   const [plain] = all(install.dialog, (node) => node.tagName === "H2");
   assert.equal(plain.textContent, "Install Home Assistant Core 2026.12.3?");
   assert.deepEqual(plain.children, []);
+});
+
+test("every text the panel's element helper writes breaks an ID in it after '.' and '_'; style, option, pre stay plain", () => {
+  withFakeDocument(() => {
+    const reason = "It stays excluded: input_boolean.kiosk_mode_override.";
+    const line = el("p", "note", reason);
+    assert.equal(line.className, "note");
+    assert.equal(line.textContent, reason);
+    assert.deepEqual(sequence(line), withBreaks(["It stays excluded: input_", "boolean.", "kiosk_", "mode_",
+      "override."]));
+    const sentence = el("small", null, "Install Core 2026.12.3 · 17.40");
+    assert.equal(sentence.textContent, "Install Core 2026.12.3 · 17.40");
+    assert.deepEqual(sentence.children, []);
+    for (const tag of ["style", "option", "pre", "textarea"]) {
+      const node = el(tag, null, `details.list li { x: 1 } ${ID}`);
+      assert.equal(node.textContent, `details.list li { x: 1 } ${ID}`, tag);
+      assert.deepEqual(node.children, [], tag);
+    }
+    assert.equal(el("span").textContent, "");
+  });
+});
+
+test("only the Settings value chip's own text span ends in '…'; a link chip's title keeps wrapping", () => {
+  assert.ok(STYLES.includes("span.vchip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }"));
+  assert.equal(STYLES.includes(".vchip span {"), false);
+});
+
+test("a dialog's body lines, notes and its error break an ID in them after '.' and '_'", async () => {
+  const doc = fakeDocument();
+  const helper = "input_boolean.kiosk_mode_override";
+  const line = EN.panel_dialog_unignore_still_excluded.replace("{label}", "haghs_ignore").replace("{reason}", helper);
+  const opened = openDialog({ title: "Undo?", lines: [line], notes: [`Note on ${helper}`], confirm: "Go",
+    cancel: "Cancel" }, async () => { throw new Error(`Entity ${ID} is read-only`); }, { doc, dark: false });
+  const paragraphs = all(opened.dialog, (node) => node.tagName === "P");
+  const body = paragraphs.find((node) => node.textContent === line);
+  assert.ok(body, "body line drawn");
+  assert.deepEqual(sequence(body), withBreaks(idParts(line)));
+  assert.ok(sequence(body).includes("kiosk_"));
+  const note = paragraphs.find((node) => node.textContent === `Note on ${helper}`);
+  assert.deepEqual(sequence(note), withBreaks(["Note on input_", "boolean.", "kiosk_", "mode_", "override"]));
+  const [confirm] = all(opened.dialog, (node) => node.tagName === "BUTTON" && node.textContent === "Go");
+  await confirm.click();
+  await settle();
+  const [error] = all(opened.dialog, (node) => node.className === "error");
+  assert.equal(error.textContent, `Entity ${ID} is read-only`);
+  assert.deepEqual(sequence(error), withBreaks(["Entity binary_", ...PARTS.slice(1, -1), "kioskmodus is read-only"]));
 });
 
 test("the bulk dialog's skipped list: Home Assistant's reason with an entity ID breaks only after '.' and '_'", async () => {

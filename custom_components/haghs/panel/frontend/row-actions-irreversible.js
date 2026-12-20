@@ -285,7 +285,7 @@ export function openDialog(title) {
   const style = document.createElement("style");
   style.textContent = DIALOG_STYLES;
   const dialog = document.createElement("dialog");
-  const heading = idText(el("h2"), title); // Z-20261220-01: names an entity or device, often by its ID
+  const heading = el("h2", null, title);
   const body = el("div");
   const buttons = el("div", "buttons");
   dialog.append(heading, body, buttons);
@@ -356,7 +356,8 @@ export function refreshFailedText(ctx, error, done = true) {
 async function refreshInto(ctx, node, done = true) {
   const shown = node.textContent;
   const failed = await awaitRefresh(ctx);
-  if (failed && node.textContent === shown) node.append(` ${refreshFailedText(ctx, failed, done)}`);
+  // Z-20261220-01: Home Assistant's message can name an entity ID; through el, it breaks only after "." and "_".
+  if (failed && node.textContent === shown) node.append(" ", el("span", null, refreshFailedText(ctx, failed, done)));
 }
 
 function cancelButton(handle, ctx, key = "panel_cancel") {
@@ -428,7 +429,7 @@ export function removedList(ctx, preview) {
       // A disabled entity goes with its device too: named so explicitly (Deniz 2026-12-11, round 4).
       const key = row.disabled ? "panel_dialog_delete_disabled_item" : "panel_dialog_delete_entity_item";
       const [before, after] = tr(ctx, key, { entity_id: "\u0000" }).split("\u0000");
-      li.append(before ?? "", idText(el("code"), row.entity_id), after ?? "");
+      li.append(before ?? "", el("code", null, row.entity_id), after ?? "");
     }
     list.append(li);
   }
@@ -482,7 +483,7 @@ export async function openDeleteDialog(item, ctx, kind, anchor) {
     removed.append(el("div", null, tr(ctx, "panel_dialog_delete_list")), removedList(ctx, preview));
     if (preview.unlinked?.length) {
       const kept = el("ul");
-      for (const row of preview.unlinked) kept.append(idText(el("li"), row.entity_id));
+      for (const row of preview.unlinked) kept.append(el("li", null, row.entity_id));
       removed.append(el("div", null, tr(ctx, "panel_dialog_delete_unlinked")), kept);
     }
     const why = whyLines(ctx, preview);
@@ -612,8 +613,7 @@ export function zombieMoreMenu(item, ctx) {
       });
       node.setAttribute("role", "menuitem");
       node.disabled = !entry.enabled;
-      // The note may name an integration by its domain (Z-20261220-01, id-text.js).
-      if (entry.note) node.append(idText(el("small"), tr(ctx, entry.note, entry.values)));
+      if (entry.note) node.append(el("small", null, tr(ctx, entry.note, entry.values)));
       menu.append(node);
     }
     // b5 (Z-20261214-14): the entity ID, out of the row, as the menu's last entry ("Copy entity ID").
@@ -710,7 +710,7 @@ export async function openUpdateDialog(update, ctx) {
         notesBox.textContent = text ?? ""; // plain text, never HTML
         notesBox.dataset.loaded = "1";
       } catch (error) {
-        notesBox.textContent = errorText(ctx, { code: "ha_refused", message: error?.message });
+        idText(notesBox, errorText(ctx, { code: "ha_refused", message: error?.message }));
       }
     });
     head.append(notes);
@@ -881,7 +881,7 @@ export function openBackupDialog(ctx) {
     } catch (error) {
       result.hidden = false;
       result.className = "error";
-      result.textContent = errorText(ctx, error);
+      idText(result, errorText(ctx, error));
       if (error?.code === "ha_refused") {
         result.append(" ", link(tr(ctx, "panel_dialog_backup_settings"), BACKUP_SETTINGS, false));
       }

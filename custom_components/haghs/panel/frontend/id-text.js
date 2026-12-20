@@ -1,4 +1,8 @@
-// HAGHS panel (Z-20261220-01): technical IDs (entity, device, entry, issue and label IDs) and texts that hold one.
+// HAGHS panel (Z-20261220-01): technical IDs with "." or "_" (entity, issue and label IDs) and texts that hold one.
+// IDs without them (32-hex device IDs, ULID entry IDs) have no break point here and wrap as before.
+// The panel's element helpers (dom.js `el`, the `node` of dialogs.js and bulk-dialog.js) write their text through
+// `idText`, so an ID breaks the same way wherever it appears: a name, an ID line, a sentence, a note or Home
+// Assistant's own message. A few places that set a text later call `idText` themselves.
 // Without a break opportunity inside an ID, `overflow-wrap: anywhere` (inherited by most of the panel's text) let the
 // browser break the ID at any letter, so a single letter could end up alone on the next line. A <wbr> after each "."
 // and "_" inside an ID gives the browser those break points; `anywhere` then breaks inside a part only when that part
@@ -11,29 +15,54 @@
 // where they hold an ID-shaped place ("Kitchen_Tablet", or a word joined to the next by a "." without a space, as in
 // "bzw.die"); the browser uses such a point only at the end of a line. Texts without such a place stay plain text,
 // exactly as before. Plain text (export, copy, aria-label, title) keeps the raw string; this is for the visible DOM
-// only. The scan uses no regex lookbehind, which older Safari and iOS WebViews (before 16.4) cannot parse.
+// only. The scan uses no regex lookbehind, which older Safari and iOS WebViews (before 16.4) cannot parse. Letters and
+// digits are those of every script, also outside the Basic Multilingual Plane ("Küchen_Übersicht" breaks after
+// "Küchen_", "𠮷野家_Kitchen" after "𠮷野家_"); a domain is lowercase ASCII, as in Home Assistant.
 
-const ALNUM = /[A-Za-z0-9]/;
-const LETTER = /[A-Za-z]/;
+const ALNUM = /[\p{L}\p{N}]/u;
+const WORD = /[\p{L}\p{N}_]/u;
+const LETTER = /\p{L}/u;
 const DIGIT = /[0-9]/;
 const DOMAIN = /^[a-z_]+$/;
+
+// The whole character (code point) that ends right before index `end` of `text`, or "" at the start. A letter outside
+// the Basic Multilingual Plane ("𠮷") is two UTF-16 code units; read alone, either half is no letter.
+function charBefore(text, end) {
+  if (end <= 0) return "";
+  const low = text.charCodeAt(end - 1);
+  if (end >= 2 && low >= 0xdc00 && low <= 0xdfff) {
+    const high = text.charCodeAt(end - 2);
+    if (high >= 0xd800 && high <= 0xdbff) return text.slice(end - 2, end);
+  }
+  return text[end - 1];
+}
+
+// The whole character (code point) that starts at index `i` of `text`, or "" after the end.
+function charAt(text, i) {
+  return i < text.length ? String.fromCodePoint(text.codePointAt(i)) : "";
+}
 
 // The word of letters, digits and "_" that ends right before index `end` of `text`.
 function wordBefore(text, end) {
   let start = end;
-  while (start > 0 && /[A-Za-z0-9_]/.test(text[start - 1])) start -= 1;
+  while (start > 0) {
+    const char = charBefore(text, start);
+    if (!WORD.test(char)) break;
+    start -= char.length;
+  }
   return text.slice(start, end);
 }
 
 // True when the browser may break right after the "." or "_" at index `i`.
 function breaksAfter(text, i) {
-  const prev = text[i - 1];
-  const next = text[i + 1];
-  if (prev === undefined || next === undefined || !ALNUM.test(prev)) return false;
-  if (text[i] === "_") return ALNUM.test(next);
-  if (text[i] !== ".") return false;
+  const mark = text[i];
+  if (mark !== "_" && mark !== ".") return false;
+  const prev = charBefore(text, i);
+  const next = charAt(text, i + 1);
+  if (!prev || !next || !ALNUM.test(prev)) return false;
+  if (mark === "_") return ALNUM.test(next);
   const word = wordBefore(text, i);
-  if (word.length < 2) return false;
+  if ([...word].length < 2) return false;
   return LETTER.test(next) || (DIGIT.test(next) && DOMAIN.test(word));
 }
 
@@ -41,6 +70,8 @@ function breaksAfter(text, i) {
 // ["binary_", "sensor.", "tab_", "a9"]; "Install 2026.12.3?" stays one part.
 export function idParts(text) {
   const value = String(text ?? "");
+  // Most texts the panel draws hold neither "." nor "_": no scan for them.
+  if (!value.includes(".") && !value.includes("_")) return value ? [value] : [];
   const parts = [];
   let start = 0;
   for (let i = 0; i < value.length; i += 1) {
@@ -53,20 +84,28 @@ export function idParts(text) {
   return parts;
 }
 
+// Elements whose content must stay one plain text: style sheets, scripts, native drop-down choices (an <option> shows
+// only its text), preformatted export text and text fields.
+const PLAIN_TAGS = new Set(["STYLE", "SCRIPT", "OPTION", "PRE", "TEXTAREA", "TITLE"]);
+
 // Writes `text` into `node` (an element the caller made, its class untouched) and returns `node`. With an ID-shaped
-// "." or "_" in it: the parts as text nodes with a <wbr> between them; otherwise plain textContent, as before. Either
-// way `node.textContent` is `text`. Text goes in through text nodes and textContent only (names come from users).
+// "." or "_" in it: one inline <span> holding the parts as text nodes with a <wbr> between them; otherwise plain
+// textContent, as before. The one span keeps the text a single item where `node` is a flex or grid container (loose
+// text runs and a <wbr> would each become an item there, with the container's gap between them). Either way
+// `node.textContent` is `text`. Text goes in through text nodes and textContent only (names come from users).
 // `doc`: the document the node is for (dialogs pass their own).
 export function idText(node, text, { doc = globalThis.document } = {}) {
-  const parts = idParts(text);
+  const parts = PLAIN_TAGS.has(String(node.tagName ?? "").toUpperCase()) ? [String(text ?? "")] : idParts(text);
   if (parts.length < 2) {
     node.textContent = parts[0] ?? "";
     return node;
   }
   node.textContent = "";
+  const run = doc.createElement("span");
   parts.forEach((part, index) => {
-    if (index > 0) node.append(doc.createElement("wbr"));
-    node.append(doc.createTextNode(part));
+    if (index > 0) run.append(doc.createElement("wbr"));
+    run.append(doc.createTextNode(part));
   });
+  node.append(run);
   return node;
 }

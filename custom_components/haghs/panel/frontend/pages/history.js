@@ -9,7 +9,6 @@
 // have been recorded).
 import { el, svgEl } from "../dom.js";
 import { DISPLAY_STYLES } from "../displays-styles.js";
-import { idText } from "../id-text.js";
 import { chartView, dayGroups, viewPayload } from "../history-chart.js";
 import {
   LIST, VIEWS, errorKey, historyState, moveKey, moveRows, needsRead, readDays, readKey, unknownRows,
@@ -339,7 +338,7 @@ function disclosure(button, panel, opened, members, toggled = () => {}) {
 
 // The "How was it calculated?" button and the calculation it opens (b6): 44 px to tap, kept open in `openCalc`.
 function calcNodes(row, members, ctx, toggled) {
-  const calc = idText(el("p", "calc"), row.calc); // Z-20261220-01: names, IDs among them
+  const calc = el("p", "calc", row.calc);
   const how = el("button", "calc-btn", ctx.t("panel_history_calc"));
   how.dataset.focusKey = `calc-${members.at(-1)}`;
   disclosure(how, calc, ctx.state.openCalc, members, toggled);
@@ -359,13 +358,13 @@ function moveNode(row, when, ctx) {
   item.tabIndex = -1;
   const body = el("div", "txt");
   const head = el("div", "head");
-  head.append(idText(el("span", "line"), row.title)); // Z-20261220-01: names, IDs among them
+  head.append(el("span", "line", row.title));
   body.append(head);
   // Focus follows the entry's first move.
   const members = Array.isArray(row.keys) && row.keys.length ? row.keys : [row.key];
   if (row.detail) {
     const detail = el("div", "detail");
-    detail.append(idText(el("p", "words"), row.detail));
+    detail.append(el("p", "words", row.detail));
     if (row.calc) detail.append(...calcNodes(row, members, ctx));
     const toggle = el("button", "more-btn", ctx.t("panel_history_details"));
     toggle.dataset.focusKey = `details-${members.at(-1)}`;

@@ -260,7 +260,9 @@ select.input {
   text-decoration: none;
 }
 a.vchip { padding: 3px 10px; }
-.vchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The value chip's own text span only (Z-20261220-01: a link chip's title may hold the ID helper's span, id-text.js,
+   and keeps wrapping as before). */
+span.vchip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vchip .x {
   width: 22px; height: 22px; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer;
   color: var(--hg-fg-2); font-size: 15px; line-height: 1;

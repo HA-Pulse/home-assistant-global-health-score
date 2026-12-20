@@ -16,7 +16,6 @@
 // themselves: a change still waiting when the user picks another entry is saved for the entry it was made for, by that
 // entry's one queue.
 import { el, icon } from "../dom.js";
-import { idText } from "../id-text.js";
 import { toError } from "../ws.js";
 
 export const available = true;
@@ -783,7 +782,7 @@ export function sensorLine(ctx) {
   if (typeof entityId !== "string" || !entityId) return null;
   const line = el("div", "settings-sensor");
   const id = el("span", "eid");
-  id.append(el("span", "dot"), idText(el("span"), entityId)); // Z-20261220-01: breaks only after "." and "_"
+  id.append(el("span", "dot"), el("span", null, entityId));
   line.append(el("span", null, ctx.t("panel_settings_sensor")), id);
   return line;
 }

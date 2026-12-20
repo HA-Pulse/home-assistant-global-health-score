@@ -7,16 +7,18 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ### Panel: entity IDs no longer break in the middle of a word (stable)
 
-- Long technical IDs (entity, device, entry, issue and label IDs) broke at any letter, so on
-  a tablet a single letter could end up alone on the next line, for example the "s" of
-  `binary_sensor.galaxy_tab_a9_kioskmodus` in the overview's zombie list. Wherever the panel
-  shows an ID in its text (every page, the dialogs, the ⋯ menus and Home Assistant's reasons
-  in the bulk dialog), IDs now break after the "." and "_" inside them (a line break opportunity there),
-  through one shared helper; a part breaks only when it alone is wider than the line. This
-  also holds for IDs whose object ID starts with a digit (`sensor.0x00158d…_battery`).
-  Nothing is shortened: the full ID stays visible. Unchanged are two one-line places: the
-  Settings value chips still end in "…" where an ID does not fit, and drop-down choices (the
-  entry switcher, the Settings selects) show the text as the browser does.
+- Long technical IDs broke at any letter, so on a tablet a single letter could end up alone
+  on the next line, for example the "s" of `binary_sensor.galaxy_tab_a9_kioskmodus` in the
+  overview's zombie list. IDs with "." or "_" (entity, issue and label IDs, helper entity IDs)
+  now break only after the "." and "_" inside them (a line break opportunity there); a part
+  breaks only when it alone is wider than the line. One shared helper does this for the texts
+  the pages, dialogs and ⋯ menus draw (names, ID lines, details, dialog lines and notes, and
+  Home Assistant's messages), also for IDs whose object ID starts with a digit
+  (`sensor.0x00158d…_battery`) and for names in any script (`Küchen_Übersicht`). IDs without
+  "." or "_" (device IDs, entry IDs) have no such place and wrap as before. The full ID stays
+  visible; places that are one line by design keep their "…" as before (for example the
+  Settings value chips and the toolbar's entry name), and drop-down choices (the entry
+  switcher, the Settings selects) show the text as the browser does.
 - The overview's lists (Best next step) show the name on top and the ID on its own line
   below (the entity ID; in the repairs list the issue ID), as the other pages do.
 - Version numbers, clock times ("2026.12.3", "v2.5", "17.40"), short abbreviations ("e.g.")
@@ -27,12 +29,12 @@ Every change per release, newest first. A short summary per release with upgrade
   ID.
 - Display only: no score, count or text change.
 - Files changed: `custom_components/haghs/panel/frontend/id-text.js` (new), `dom.js`,
-  `list-pages.js`, `dialogs.js`, `bulk-dialog.js`, `row-actions-bulk.js`,
-  `row-actions-irreversible.js`, `displays-styles.js`, `pages/overview.js`,
-  `pages/settings.js`, `pages/history.js`, `pages/excluded.js`, `pages/zombies.js`,
-  `tests/js/panel-id-wrap.test.mjs` (new), `tests/js/panel-z14-overview.test.mjs`,
+  `list-pages.js`, `dialogs.js`, `bulk-dialog.js`, `row-actions-irreversible.js`,
+  `displays-styles.js`, `styles.js`, `pages/overview.js`, `tests/js/panel-id-wrap.test.mjs` (new), `tests/js/panel-z14-overview.test.mjs`,
   `tests/js/panel-290-review-menu.test.mjs`, `tests/js/actions-support.mjs`,
-  `tests/js/settings-support.mjs`, `docs/panel.md`, `CHANGELOG.md`.
+  `tests/js/settings-support.mjs`, `tests/js/export-page.test.mjs`,
+  `tests/js/panel-q7-keep.test.mjs`, `tests/js/panel-q7-page.test.mjs`, `docs/panel.md`,
+  `CHANGELOG.md`.
 
 ### Docs: one voice for README and docs, stable doc sentences, panel pictures (stable)
 
