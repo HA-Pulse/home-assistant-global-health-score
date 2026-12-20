@@ -9,14 +9,18 @@ Every change per release, newest first. A short summary per release with upgrade
 
 - Long technical IDs (entity, device, entry, issue and label IDs) broke at any letter, so on
   a tablet a single letter could end up alone on the next line, for example the "s" of
-  `binary_sensor.galaxy_tab_a9_kioskmodus` in the overview's zombie list. IDs now break after
-  the "." and "_" inside them (a line break opportunity there), on every panel page, in the
-  dialogs and in the ⋯ menus, through one shared helper; a part breaks only when it alone is
-  wider than the line. Nothing is shortened: the full ID stays visible.
-- The overview's lists (Best next step) show the name on top and the entity ID on its own
-  line below, as the other pages do.
-- Names, sentences, version numbers and clock times ("2026.12.3", "17.40") wrap as before.
-  Export, copy, tooltips and screen reader labels keep the raw ID.
+  `binary_sensor.galaxy_tab_a9_kioskmodus` in the overview's zombie list. Wherever the panel
+  shows an ID (every page, the dialogs, the ⋯ menus and Home Assistant's reasons in the bulk
+  dialog), IDs now break after the "." and "_" inside them (a line break opportunity there),
+  through one shared helper; a part breaks only when it alone is wider than the line. This
+  also holds for IDs whose object ID starts with a digit (`sensor.0x00158d…_battery`).
+  Nothing is shortened: the full ID stays visible.
+- The overview's lists (Best next step) show the name on top and the ID on its own line
+  below (the entity ID; in the repairs list the issue ID), as the other pages do.
+- Names, version numbers, clock times ("2026.12.3", "v2.5", "17.40"), short abbreviations
+  ("e.g.") and a sentence's full stops wrap as before; a file name in a text
+  (`configuration.yaml`) may break after its ".". Export, copy, tooltips and screen reader
+  labels keep the raw ID.
 - Display only: no score, count or text change.
 - Files changed: `custom_components/haghs/panel/frontend/id-text.js` (new), `dom.js`,
   `list-pages.js`, `dialogs.js`, `bulk-dialog.js`, `row-actions-bulk.js`,

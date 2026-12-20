@@ -440,7 +440,8 @@ function listNode(handle, rows, statusOf = null) {
     // "." and "_" (id-text.js).
     const text = handle.idText(handle.node("div", "n"), row.name);
     if (row.id && row.id !== row.name) text.append(handle.idText(handle.node("span", "id"), row.id));
-    if (row.why) text.append(handle.node("span", "why", row.why));
+    // Z-20261220-01: Home Assistant's reason can name an entity ID.
+    if (row.why) text.append(handle.idText(handle.node("span", "why"), row.why));
     item.append(text);
     const status = statusOf?.(row);
     if (status) item.append(handle.node("span", status.className, status.text));

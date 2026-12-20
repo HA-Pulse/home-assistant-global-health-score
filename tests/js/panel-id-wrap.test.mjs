@@ -2,7 +2,7 @@
 // part, through one shared helper (id-text.js); the overview's lists put the ID on its own line under the name. Texts
 // without such a place (names, sentences, versions, clock times) stay exactly as before.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 
 import { openDialog } from "../../custom_components/haghs/panel/frontend/dialogs.js";
 import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
@@ -10,9 +10,13 @@ import { entityIdItem } from "../../custom_components/haghs/panel/frontend/dom.j
 import { idParts, idText } from "../../custom_components/haghs/panel/frontend/id-text.js";
 import { listRow } from "../../custom_components/haghs/panel/frontend/list-pages.js";
 import { render } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
+import * as Bulk from "../../custom_components/haghs/panel/frontend/row-actions-bulk.js";
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { all, fakeDocument } from "./actions-support.mjs";
+import { all, fakeDocument, settle } from "./actions-support.mjs";
+import {
+  bulkPreview, eligible, fakeSubscription, find as findQ8, openDialogRoot, t, withDom,
+} from "./panel-q8-fixtures.mjs";
 import { overviewContext, withDocument } from "./panel-q9-fixtures.mjs";
 
 const ID = "binary_sensor.galaxy_tab_a9_kioskmodus";
@@ -39,17 +43,30 @@ function withFakeDocument(fn) {
 test("idParts splits after each ID-shaped '.' and '_' and nowhere else", () => {
   assert.deepEqual(idParts(ID), PARTS);
   assert.equal(PARTS.join(""), ID);
-  assert.deepEqual(idParts("sensor.0x00158d_battery"), ["sensor.0x00158d_", "battery"]);
+  // An object ID that starts with a digit still breaks after the domain's ".".
+  assert.deepEqual(idParts("sensor.0x00158d_battery"), ["sensor.", "0x00158d_", "battery"]);
+  assert.deepEqual(idParts("light.2nd_floor"), ["light.", "2nd_", "floor"]);
+  assert.deepEqual(idParts("binary_sensor.0x1"), ["binary_", "sensor.", "0x1"]);
   assert.deepEqual(idParts("light.hall_2"), ["light.", "hall_", "2"]);
   assert.deepEqual(idParts("mobile_app · Kitchen"), ["mobile_", "app · Kitchen"]);
-  // Not ID-shaped: versions, decimals, clock times, a sentence's full stops, "__", a trailing "_" or ".".
+  assert.deepEqual(idParts("see configuration.yaml"), ["see configuration.", "yaml"]);
+  // Not ID-shaped: versions, decimals, clock times, a sentence's full stops, short abbreviations, "__", a trailing
+  // "_" or ".".
   for (const text of ["Install Core 2026.12.3?", "17.40 New zombie", "Home v2.5", "It is not loaded. Its settings.",
-    "a__b", "name_", "end.", "Kitchen light", "4f3a2b9c8d7e6f5a4b3c2d1e0f9a8b7c"]) {
+    "e.g. a light", "i.e.", "Version 2.5", "Core v2026.12", "a__b", "name_", "end.", "Kitchen light",
+    "4f3a2b9c8d7e6f5a4b3c2d1e0f9a8b7c"]) {
     assert.deepEqual(idParts(text), [text], text);
   }
   assert.deepEqual(idParts(""), []);
   assert.deepEqual(idParts(null), []);
   assert.deepEqual(idParts(undefined), []);
+});
+
+test("id-text.js uses no regex lookbehind, so Safari and iOS WebViews before 16.4 can load the panel", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../../custom_components/haghs/panel/frontend/id-text.js", import.meta.url), "utf8");
+  const code = source.split("\n").filter((line) => !line.trimStart().startsWith("//")).join("\n");
+  assert.equal(code.includes("(?<=") || code.includes("(?<!"), false);
 });
 
 test("idText writes an ID as text parts with a <wbr> between them and keeps the node's class and its text", () => {
@@ -173,6 +190,26 @@ test("a dialog's title and its monospace line break only after '.' and '_'; a ve
   const [plain] = all(install.dialog, (node) => node.tagName === "H2");
   assert.equal(plain.textContent, "Install Home Assistant Core 2026.12.3?");
   assert.deepEqual(plain.children, []);
+});
+
+test("the bulk dialog's skipped list: Home Assistant's reason with an entity ID breaks only after '.' and '_'", async () => {
+  await withDom(async (doc) => {
+    const reason = `${ID} is read-only`;
+    const preview = bulkPreview("disable", {
+      eligible: [eligible("sensor.one")],
+      skipped: [{ entity_id: ID, name: "Kiosk mode", code: "ha_refused", reason }],
+    });
+    const ctx = { t, call: mock.fn(async () => preview), subscribe: fakeSubscription().subscribe,
+      snapshot: { scores: { global: 80 } } };
+    Bulk.runBulk(ctx, { action: "disable", targets: ["sensor.one", ID] });
+    await settle();
+    const [why] = findQ8(openDialogRoot(doc), (node) => node.className === "why");
+    assert.ok(why.textContent.includes(reason), why.textContent);
+    const shown = findQ8(why, (node) => node.tagName === "#TEXT" || node.tagName === "WBR")
+      .map((node) => (node.tagName === "WBR" ? "<wbr>" : node.textContent));
+    assert.deepEqual(shown, withBreaks(idParts(why.textContent)));
+    assert.ok(shown.includes("galaxy_") && shown.includes("tab_"), shown.join(""));
+  });
 });
 
 test("the delete preview's entity and device items break only after '.' and '_'", () => {
