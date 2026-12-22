@@ -50,16 +50,21 @@ export function names(text, entityId) {
 
 // What to ask for a cause: its devices when they are gone as a whole, else the missing entities themselves (another
 // value of the same device being used says nothing about this one).
-export function usageTargets(cause) {
+function usageIds(cause) {
   const devices = Array.isArray(cause?.device_ids) ? cause.device_ids : [];
   const whole = ["integration", "network", "device"].includes(cause?.kind) && devices.length > 0;
   const ids = whole ? devices : Array.isArray(cause?.entity_ids) ? cause.entity_ids : [];
-  return ids.slice(0, LIMIT).map((id) => ({ item_type: whole ? "device" : "entity", item_id: id }));
+  return { type: whole ? "device" : "entity", ids };
+}
+
+export function usageTargets(cause) {
+  const { type, ids } = usageIds(cause);
+  return ids.slice(0, LIMIT).map((id) => ({ item_type: type, item_id: id }));
 }
 
 // {status: "reading"} until the answers are there, then {status: "ok", items: [{kind, id, name?}], dashboards: all
-// of them read}; {status: "none"} for a
-// cause without a target, or when Home Assistant does not answer (then the page says nothing rather than "unused").
+// of them read}; {status: "none"} for a cause without a target, when Home Assistant does not answer, or when nothing
+// was found but not all of it was asked for (LIMIT): then the page says nothing rather than "unused".
 export function usageOf(ctx, cause, now = Date.now()) {
   const targets = usageTargets(cause);
   if (!targets.length || typeof ctx.hass?.callWS !== "function") return { status: "none" };
@@ -82,7 +87,8 @@ export function usageOf(ctx, cause, now = Date.now()) {
         items.set(`/${board.id}`, { kind: "dashboard", id: `/${board.id}`, name: board.name });
       }
     }
-    Object.assign(entry, { status: "ok", items: [...items.values()], dashboards: dashboards.ok });
+    const all = usageIds(cause).ids.length <= targets.length;
+    Object.assign(entry, { status: items.size || all ? "ok" : "none", items: [...items.values()], dashboards: dashboards.ok });
     ctx.redraw?.();
   }, (error) => {
     console.warn("HAGHS: Home Assistant did not say who uses this", error);

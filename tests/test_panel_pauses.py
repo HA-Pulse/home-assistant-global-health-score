@@ -353,6 +353,7 @@ async def test_a_conditional_label_hides_the_device_and_leaves_its_pause(
             dt_util.utcnow(),
             0,
             lambda _state: False,
+            lambda _state: True,
             entry.runtime_data._counts_without_pause,
             lambda _device: set(),
         )
@@ -412,21 +413,56 @@ async def test_an_entity_deleted_since_the_calculation_cannot_be_paused(
     assert refused["error"]["code"] == "changed"
 
 
-async def test_a_paused_button_is_back_before_it_is_pressed(
+@pytest.mark.parametrize(
+    ("entity_id", "attributes", "state", "back"),
+    [
+        ("button.gate", {}, "unknown", True),
+        ("sensor.gate", {}, "unknown", True),
+        ("light.gate", {}, "unknown", False),
+        ("light.gate", {}, "off", True),
+        ("binary_sensor.gate", {"device_class": "connectivity"}, "off", False),
+        ("binary_sensor.gate", {"device_class": "connectivity"}, "on", True),
+    ],
+)
+@pytest.mark.parametrize("with_device", [False, True])
+async def test_a_paused_entry_is_back_once_the_zombie_check_misses_nothing(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+    freezer: Any,
+    entity_id: str,
+    attributes: dict[str, str],
+    state: str,
+    back: bool,
+    with_device: bool,
+) -> None:
+    """`unknown` is a value of a sensor or a button, not of a light; `off` of a connectivity sensor means away."""
+    entry = await _setup(hass)
+    device = pf._device(hass, "gate") if with_device else None
+    pf.zombie(hass, entity_id, device.id if device else None)
+    await _refresh(entry)
+    await _pause(client, entry, f"device:{device.id}" if device else f"entity:{entity_id}")
+    hass.states.async_set(entity_id, state, attributes)
+    await _later(entry, freezer)
+    assert (entry.runtime_data.pauses.all() == []) is back
+
+
+async def test_an_idle_sensor_does_not_bring_a_lamp_back(
     hass: HomeAssistant,
     client: Any,  # noqa: F811
     freezer: Any,
 ) -> None:
     entry = await _setup(hass)
-    pf.zombie(hass, "button.gate")
+    device = pf._device(hass, "lamp")
+    for entity_id in ("light.lamp", "sensor.lamp_power"):
+        pf.zombie(hass, entity_id, device.id)
     await _refresh(entry)
-    await _pause(client, entry, "entity:button.gate")
-    await _pause(client, entry, f"entity:{ZOMBIE}")
-    hass.states.async_set("button.gate", "unknown")
-    hass.states.async_set(ZOMBIE, "unknown")
+    await _pause(client, entry, f"device:{device.id}")
+    hass.states.async_set("sensor.lamp_power", "unknown")
     await _later(entry, freezer)
-    (left,) = entry.runtime_data.pauses.all()
-    assert er.async_get(hass).entities.get_entry(left.target).entity_id == ZOMBIE
+    assert len(entry.runtime_data.pauses.all()) == 1
+    hass.states.async_set("light.lamp", "off")
+    await _later(entry, freezer)
+    assert entry.runtime_data.pauses.all() == []
 
 
 async def test_a_pause_leaves_backup_health_alone(

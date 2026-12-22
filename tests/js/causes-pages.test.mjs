@@ -14,7 +14,7 @@ import { render as renderExcluded } from "../../custom_components/haghs/panel/fr
 import { render as renderToday } from "../../custom_components/haghs/panel/frontend/pages/today.js";
 import { advance, leave, render as renderTour } from "../../custom_components/haghs/panel/frontend/pages/tour.js";
 import { render as renderWhy } from "../../custom_components/haghs/panel/frontend/pages/why.js";
-import { names, resetUsage, usageOf, usageTargets } from "../../custom_components/haghs/panel/frontend/usage.js";
+import { RELATED, names, resetUsage, usageOf, usageTargets } from "../../custom_components/haghs/panel/frontend/usage.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { settle, stillClock } from "./actions-support.mjs";
 import { listCtx, withPageDom as withDom } from "./panel-q4c-fixtures.mjs";
@@ -371,6 +371,15 @@ test("usage: what to ask, IDs that only look alike, and no claim without an answ
   usageOf(partly, cause);
   await settle();
   assert.deepEqual([usageOf(partly, cause).items, usageOf(partly, cause).dashboards], [[], false]);
+  // More than it asks for: "nothing uses it" would be a guess, so it says nothing.
+  resetUsage();
+  const many = { kind: "leftover", device_ids: [], entity_ids: Array.from({ length: 9 }, (_, i) => `light.l${i}`) };
+  const silent = { redraw: mock.fn(), hass: { callWS: async ({ type }) => (type === RELATED ? {} : []) } };
+  usageOf(silent, many);
+  usageOf(silent, { ...many, entity_ids: many.entity_ids.slice(1) });
+  await settle();
+  assert.equal(usageOf(silent, many).status, "none");
+  assert.equal(usageOf(silent, { ...many, entity_ids: many.entity_ids.slice(1) }).status, "ok");
 });
 
 test("all measured values: one row per check, the points of each part add up, notes with their list", async () => {

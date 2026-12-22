@@ -1200,6 +1200,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 dt_util.utcnow(),
                 self._zombie_grace_seconds,
                 reports_a_reading,
+                lambda state: zombie_state(state.domain, state.state),
                 self._counts_without_pause,
                 _device_config_entry_ids,
                 self._ignored_integration_entries,

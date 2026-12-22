@@ -183,20 +183,28 @@ class Pauses:
         now: datetime,
         grace_seconds: float,
         reports: Callable[[State], bool],
+        missing: Callable[[State], bool],
         counts: Callable[[er.RegistryEntry], bool | None],
         entries_of: Callable[[dr.DeviceEntry], set[str]],
         ignored_entries: Collection[str] = (),
     ) -> list[Pause]:
         """End every pause whose target answered for ``grace_seconds`` without a break, or that no longer exists.
 
-        ``reports``: whether a state is a real reading; ``counts``: whether HAGHS counts the entity apart
+        ``reports``: whether a state is a real reading; ``missing``: whether the zombie check takes it for a missing
+        value (a sensor reading `unknown` is there and only has nothing to say yet); ``counts``: whether HAGHS counts the entity apart
         from pauses, None when it never does (its domain, disabled, ignored for good), False while only a conditional
         label hides it; ``entries_of``: the integration entries of a device; ``ignored_entries``: the integration
         entries whose failure never counts. The wait costs nothing (a target that answers does not count anyway) and
         keeps a tablet that wakes up for a moment at night paused."""
         ended = []
         for key, pause in list(self._pauses.items()):
-            back = self._is_back(pause, reports, counts, entries_of, ignored_entries)
+            back = self._is_back(
+                pause,
+                functools.partial(_present, reports, missing),
+                counts,
+                entries_of,
+                ignored_entries,
+            )
             if back is None:
                 ended.append(pause)  # deleted, disabled or ignored: nothing is left to wait for
             elif not back:
@@ -238,7 +246,7 @@ class Pauses:
     def _is_back(
         self,
         pause: Pause,
-        reports: Callable[[State], bool],
+        present: Callable[[State | None], bool | None],
         counts: Callable[[er.RegistryEntry], bool | None],
         entries_of: Callable[[dr.DeviceEntry], set[str]],
         ignored_entries: Collection[str],
@@ -247,14 +255,14 @@ class Pauses:
         ignored for good).
 
         A device answers through the integration entry it belongs to (#316): what another entry attached to it (for
-        example Battery Notes) can have a value while the device is off."""
+        example Battery Notes) can have a value while the device is off. One reading is enough; without any, every
+        entity must be there (`_present`), or a lamp that is still away would be back with its idle sensor."""
         ent_reg = er.async_get(self._hass)
         if pause.kind == "entity":
             entity = ent_reg.entities.get_entry(pause.target)
             if entity is None or counts(entity) is None:
                 return None
-            state = self._hass.states.get(entity.entity_id)
-            return state is not None and _answers(state)
+            return present(self._hass.states.get(entity.entity_id)) is not False
         if pause.kind == "device":
             device = dr.async_get(self._hass).async_get(pause.target)
             if device is None:
@@ -266,10 +274,10 @@ class Pauses:
             deciding = _deciding(item for item, counted in found if counted)
             own = entries_of(device)  # one entry; before Home Assistant 2026.9 every one attached
             deciding = [item for item in deciding if item.config_entry_id in own] or deciding
-            answers = {item.config_entry_id: False for item in deciding}
+            by_entry: dict[str | None, list[er.RegistryEntry]] = {}
             for item in deciding:
-                answers[item.config_entry_id] |= self._reads(item, reports)
-            return bool(answers) and all(answers.values())
+                by_entry.setdefault(item.config_entry_id, []).append(item)
+            return bool(by_entry) and all(self._answers(i, present) for i in by_entry.values())
         config_entry = self._hass.config_entries.async_get_entry(pause.target)
         if config_entry is None or config_entry.disabled_by is not None:
             return None
@@ -280,13 +288,13 @@ class Pauses:
             return False
         deciding = _deciding(item for item in entities if counts(item))
         # Without anything to read, a loaded entry is all there is.
-        return not deciding or any(self._reads(item, reports) for item in deciding)
+        return not deciding or self._answers(deciding, present)
 
-    def _reads(self, entity: er.RegistryEntry, reports: Callable[[State], bool]) -> bool:
-        state = self._hass.states.get(entity.entity_id)
-        if state is None:
-            return False
-        return _answers(state) if entity.domain in _USED_ONLY else reports(state)
+    def _answers(
+        self, entities: list[er.RegistryEntry], present: Callable[[State | None], bool | None]
+    ) -> bool:
+        found = [present(self._hass.states.get(item.entity_id)) for item in entities]
+        return any(found) or all(value is None for value in found)
 
 
 def _deciding(entities: Iterable[er.RegistryEntry]) -> list[er.RegistryEntry]:
@@ -296,8 +304,13 @@ def _deciding(entities: Iterable[er.RegistryEntry]) -> list[er.RegistryEntry]:
     return [item for item in found if item.domain not in _USED_ONLY] or found
 
 
-def _answers(state: State) -> bool:
-    """A paused entity has a value again. A button or an event entity without one has only never been used."""
-    if state.state == STATE_UNAVAILABLE:
+def _present(
+    reports: Callable[[State], bool], missing: Callable[[State], bool], state: State | None
+) -> bool | None:
+    """True: it reports, or it is a button or an event entity that is available (without a value it has only never
+    been used). None: it is there without a value (`unknown`), and the zombie check does not miss one. False: away."""
+    if state is None or state.state == STATE_UNAVAILABLE:
         return False
-    return state.state != STATE_UNKNOWN or state.domain in _USED_ONLY
+    if state.domain in _USED_ONLY or reports(state):
+        return True
+    return None if state.state == STATE_UNKNOWN and not missing(state) else False
