@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ChangeQueue, SAVED_MS, change, render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+import { stillClock } from "./actions-support.mjs";
 import { fixture, loaded, server, tick } from "./settings-support.mjs";
 
 test("a failure while handling one save's answer does not stop the next save; the page shows it on that field", async (t) => {
@@ -103,11 +104,11 @@ test("a stored value outside a select's choices is shown as such and selected; p
 test("'Saved' stands next to the field for a moment only", async (t) => {
   const { ctx, state } = await loaded(server(), { section: "measurement" });
   state.status.update_interval = { kind: "saved" };
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const clock = stillClock(t);
   ctx.later = t.mock.fn();
   const said = () => render(ctx).text.includes(ctx.t("panel_settings_saved"));
   assert.equal(said(), true);
   assert.equal(ctx.later.mock.calls.at(-1).arguments[0], SAVED_MS);
-  t.mock.timers.tick(SAVED_MS);
+  clock.tick(SAVED_MS);
   assert.equal(said(), false);
 });

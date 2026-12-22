@@ -16,7 +16,7 @@ import { advance, leave, render as renderTour } from "../../custom_components/ha
 import { render as renderWhy } from "../../custom_components/haghs/panel/frontend/pages/why.js";
 import { names, resetUsage, usageOf, usageTargets } from "../../custom_components/haghs/panel/frontend/usage.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { settle } from "./actions-support.mjs";
+import { settle, stillClock } from "./actions-support.mjs";
 import { listCtx, withPageDom as withDom } from "./panel-q4c-fixtures.mjs";
 import { byClass, byTag, snapshotOf, t } from "./panel-q8-fixtures.mjs";
 
@@ -155,7 +155,7 @@ test("'It is off on purpose' pauses with one tap, leaves the page and can be und
 });
 
 test("the note after an answer goes by itself, whatever page is drawn, and nothing keeps it", async (tc) => {
-  tc.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const clock = stillClock(tc, 1_000_000);
   await withDom(async () => {
     const ctx = ctxOf();
     ctx.later = mock.fn();
@@ -166,23 +166,23 @@ test("the note after an answer goes by itself, whatever page is drawn, and nothi
     // Its time starts with the first drawing; a redraw keeps the node, so it neither fades in nor is read out again.
     const first = note();
     assert.equal(ctx.later.mock.calls.at(-1).arguments[0], FLASH_MS);
-    tc.mock.timers.tick(FLASH_MS - 1);
+    clock.tick(FLASH_MS - 1);
     assert.equal(flashNode(ctx), first);
     assert.equal(ctx.later.mock.calls.at(-1).arguments[0], 1);
-    tc.mock.timers.tick(1);
+    clock.tick(1);
     assert.equal(flashNode(ctx), null);
     assert.equal(session(ctx).flash, null);
     // With Undo, or with what went wrong, it stays a little longer.
     for (const more of [{ before: new Set() }, { failed: true }]) {
       note(more);
-      tc.mock.timers.tick(FLASH_LONG_MS - 1);
+      clock.tick(FLASH_LONG_MS - 1);
       assert.ok(flashNode(ctx));
-      tc.mock.timers.tick(1);
+      clock.tick(1);
       assert.equal(flashNode(ctx), null);
     }
     // One nobody was shown in time never comes up later.
     session(ctx).flash = { text: "old", before: null, at: Date.now() };
-    tc.mock.timers.tick(200_000);
+    clock.tick(200_000);
     assert.equal(flashNode(ctx), null);
   });
 });
@@ -206,14 +206,14 @@ test("an undo that fails says so in the note, and a failed answer is forgotten o
 });
 
 test("'Just checked' does not stay on the page: Today asks to be drawn again when a minute is over", async (tc) => {
-  tc.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-22T17:44:00Z") });
+  const clock = stillClock(tc, Date.parse("2026-12-22T17:44:00Z"));
   await withDom(async () => {
     const ctx = ctxOf();
     ctx.later = mock.fn();
     ctx.snapshot = { ...ctx.snapshot, computed_at: "2026-12-22T17:43:20Z" };
     assert.ok(renderToday(ctx).textContent.includes(EN.panel_today_checked_now));
     assert.equal(ctx.later.mock.calls.at(-1).arguments[0], 20_000);
-    tc.mock.timers.tick(20_000);
+    clock.tick(20_000);
     assert.ok(!renderToday(ctx).textContent.includes(EN.panel_today_checked_now));
   });
 });
