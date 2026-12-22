@@ -1,5 +1,6 @@
 // HAGHS panel: small DOM helpers shared by the shell and the pages. Text always goes in through textContent
 // (entity and entry names come from users), never as HTML.
+import { idText } from "./id-text.js";
 import { copyText } from "./pages/export-model.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -45,7 +46,8 @@ export const EVENODD = new Set(["zombie"]);
 export function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = text;
+  // Z-20261220-01: every text through id-text.js, so an ID anywhere in it breaks only after "." and "_".
+  if (text !== undefined && text !== null) idText(node, text);
   return node;
 }
 

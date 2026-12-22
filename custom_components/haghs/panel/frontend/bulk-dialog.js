@@ -3,6 +3,7 @@
 // own shadow root on document.body, so a redraw of the page on a new result never touches it. Escape closes it like
 // Cancel, never while the run works (`handle.busy`). Text goes in through textContent only (names come from users).
 import { DIALOG_STYLES } from "./dialogs.js";
+import { idText } from "./id-text.js";
 
 export const BULK_DIALOG_STYLES = `
 dialog { width: min(560px, calc(100vw - 32px)); }
@@ -37,10 +38,11 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--hg-accent)
 .score { font-family: var(--hg-mono); font-size: 13px; }
 `;
 
+// Z-20261220-01: every text through id-text.js, so an ID anywhere in it breaks only after "." and "_".
 function node(doc, tag, className, text) {
   const item = doc.createElement(tag);
   if (className) item.className = className;
-  if (text !== undefined && text !== null) item.textContent = text;
+  if (text !== undefined && text !== null) idText(item, text, { doc });
   return item;
 }
 

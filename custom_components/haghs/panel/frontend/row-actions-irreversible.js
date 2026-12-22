@@ -12,6 +12,7 @@
 // root on document.body, so a redraw of the page never closes one. Until P4's shared dialog component is merged this
 // module has its own minimal dialog.
 import { anchorMoved, el, entityIdItem, icon, menuViewport, scrollMovesAnchor, scrollRoots } from "./dom.js";
+import { idText } from "./id-text.js";
 import { EN } from "./texts.js";
 import { format } from "./view-model.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
@@ -355,7 +356,8 @@ export function refreshFailedText(ctx, error, done = true) {
 async function refreshInto(ctx, node, done = true) {
   const shown = node.textContent;
   const failed = await awaitRefresh(ctx);
-  if (failed && node.textContent === shown) node.append(` ${refreshFailedText(ctx, failed, done)}`);
+  // Z-20261220-01: Home Assistant's message can name an entity ID; through el, it breaks only after "." and "_".
+  if (failed && node.textContent === shown) node.append(" ", el("span", null, refreshFailedText(ctx, failed, done)));
 }
 
 function cancelButton(handle, ctx, key = "panel_cancel") {
@@ -422,7 +424,7 @@ export function removedList(ctx, preview) {
   for (const row of preview.items) {
     const li = el("li");
     if (row.kind === "device") {
-      li.append(tr(ctx, "panel_dialog_delete_device_item", { name: `${row.name ?? row.device_id} (${row.integration_title || row.integration})` }));
+      idText(li, tr(ctx, "panel_dialog_delete_device_item", { name: `${row.name ?? row.device_id} (${row.integration_title || row.integration})` }));
     } else {
       // A disabled entity goes with its device too: named so explicitly (Deniz 2026-12-11, round 4).
       const key = row.disabled ? "panel_dialog_delete_disabled_item" : "panel_dialog_delete_entity_item";
@@ -708,7 +710,7 @@ export async function openUpdateDialog(update, ctx) {
         notesBox.textContent = text ?? ""; // plain text, never HTML
         notesBox.dataset.loaded = "1";
       } catch (error) {
-        notesBox.textContent = errorText(ctx, { code: "ha_refused", message: error?.message });
+        idText(notesBox, errorText(ctx, { code: "ha_refused", message: error?.message }));
       }
     });
     head.append(notes);
@@ -879,7 +881,7 @@ export function openBackupDialog(ctx) {
     } catch (error) {
       result.hidden = false;
       result.className = "error";
-      result.textContent = errorText(ctx, error);
+      idText(result, errorText(ctx, error));
       if (error?.code === "ha_refused") {
         result.append(" ", link(tr(ctx, "panel_dialog_backup_settings"), BACKUP_SETTINGS, false));
       }

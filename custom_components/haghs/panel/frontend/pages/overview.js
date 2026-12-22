@@ -293,6 +293,7 @@ function listNode(ctx, source, lists) {
   for (const item of model.items) {
     const li = el("li");
     li.append(item.href ? ctx.link(null, item.href, item.name) : el("span", null, item.name));
+    // Z-20261220-01: the ID on a line of its own under the name (displays-styles.js, details.list li .why).
     if (item.code) li.append(el("span", "why", item.code));
     if (item.parts.length) li.append(el("small", null, item.parts.join(" · ")));
     list.append(li);
@@ -478,7 +479,7 @@ function helpRow(ctx, row, kind, hooks, lists = null, best = false) {
     link.dataset.focusKey = `help-${row.source}`;
     parts.push(link);
   }
-  if (row.group) parts.push(document.createTextNode(row.group));
+  if (row.group) parts.push(el("span", null, row.group)); // may name an integration by its domain (Z-20261220-01)
   if (row.blocked) parts.push(document.createTextNode(row.blocked));
   const small = el("small");
   parts.forEach((part, index) => {

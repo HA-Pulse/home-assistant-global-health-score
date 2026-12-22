@@ -162,17 +162,25 @@ test("the overview no longer names the sensor's entity ID; Settings does", async
   await tick();
   const page = settings.render(ctx);
   const line = page.children.at(-1);
-  // The settings stand-in keeps each node's own text: the label, then the ID in monospace (class eid).
+  // The settings stand-in keeps each node's own text: the label, then the ID in monospace (class eid). Z-20261220-01:
+  // the ID in its parts (text nodes), a <wbr> after every "." and "_" between letters or digits and nowhere else, so it
+  // never breaks inside a part.
   const words = (node) => node.all((child) => child.textContent !== "").map((child) => child.textContent);
+  const parts = ["sensor.", "system_", "ha_", "global_", "health_", "score"];
+  assert.equal(parts.join(""), SENSOR);
   assert.equal(line.className, "settings-sensor");
-  assert.deepEqual(words(line), [EN.panel_settings_sensor, SENSOR]);
-  assert.equal(line.all((child) => child.className === "eid")[0].all((child) => child.textContent === SENSOR).length, 1);
+  assert.deepEqual(words(line), [EN.panel_settings_sensor, ...parts]);
+  const eid = line.all((child) => child.className === "eid");
+  assert.equal(eid.length, 1);
+  const shown = eid[0].all((child) => child.tagName === "#TEXT" || child.tagName === "WBR");
+  assert.deepEqual(shown.map((child) => (child.tagName === "WBR" ? "<wbr>" : child.textContent)),
+    parts.flatMap((part, index) => (index ? ["<wbr>", part] : [part])));
   assert.equal(EN.panel_settings_sensor, "Score sensor");
   assert.equal(LANGUAGES.de.panel_settings_sensor, "Score-Sensor");
   for (const language of ["en", "ja", "pt-BR"]) assert.equal(LANGUAGES[language].panel_settings_sensor, "Score sensor");
   // The entry's own entity ID when the state is not there; nothing without either.
   const byEntry = settings.sensorLine({ ...ctx, stateObj: undefined, entry: { entry_id: "home", entity_id: SENSOR } });
-  assert.deepEqual(words(byEntry), [EN.panel_settings_sensor, SENSOR]);
+  assert.deepEqual(words(byEntry), [EN.panel_settings_sensor, ...parts]);
   assert.equal(settings.sensorLine({ ...ctx, stateObj: undefined, entry: { entry_id: "home" } }), null);
 });
 

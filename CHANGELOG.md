@@ -5,6 +5,37 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 
+### Panel: entity IDs no longer break in the middle of a word (stable)
+
+- Long technical IDs broke at any letter, so on a tablet a single letter could end up alone
+  on the next line, for example the "s" of `binary_sensor.galaxy_tab_a9_kioskmodus` in the
+  overview's zombie list. IDs with "." or "_" (entity, issue and label IDs, helper entity IDs)
+  now break only after the "." and "_" inside them (a line break opportunity there); a part
+  breaks only when it alone is wider than the line. One shared helper does this for the texts
+  the pages, dialogs and ⋯ menus draw (names, ID lines, details, dialog lines and notes, and
+  Home Assistant's messages), also for IDs whose object ID starts with a digit
+  (`sensor.0x00158d…_battery`) and for names in any script (`Küchen_Übersicht`). IDs without
+  "." or "_" (device IDs, entry IDs) have no such place and wrap as before. The full ID stays
+  visible; places that are one line by design keep their "…" as before (for example the
+  Settings value chips and the toolbar's entry name), and drop-down choices (the entry
+  switcher, the Settings selects) show the text as the browser does.
+- The overview's lists (Best next step) show the name on top and the ID on its own line
+  below (the entity ID; in the repairs list the issue ID), as the other pages do.
+- Version numbers, clock times ("2026.12.3", "v2.5", "17.40"), short abbreviations ("e.g.")
+  and a sentence's full stops before a space wrap as before. Names and texts get the same
+  break points where they hold an ID-shaped "." or "_": a name that is an ID or contains
+  one (`Kitchen_Tablet`), a file name (`configuration.yaml`), or a word joined to the next
+  by a "." without a space. Export, copy, tooltips and screen reader labels keep the raw
+  ID.
+- Display only: no score, count or text change.
+- Files changed: `custom_components/haghs/panel/frontend/id-text.js` (new), `dom.js`,
+  `list-pages.js`, `dialogs.js`, `bulk-dialog.js`, `row-actions-irreversible.js`,
+  `displays-styles.js`, `styles.js`, `pages/overview.js`, `tests/js/panel-id-wrap.test.mjs` (new), `tests/js/panel-z14-overview.test.mjs`,
+  `tests/js/panel-290-review-menu.test.mjs`, `tests/js/actions-support.mjs`,
+  `tests/js/settings-support.mjs`, `tests/js/export-page.test.mjs`,
+  `tests/js/panel-q7-keep.test.mjs`, `tests/js/panel-q7-page.test.mjs`, `docs/panel.md`,
+  `CHANGELOG.md`.
+
 ### Docs: one voice for README and docs, stable doc sentences, panel pictures (stable)
 
 - README, HAGHS_PHILOSOPHY.md (vision line) and the docs speak with one voice: the

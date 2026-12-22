@@ -263,7 +263,7 @@ export function listRow(ctx, {
     shown.forEach((detail, index) => {
       if (index > 0) detailNode.append(document.createTextNode(" · "));
       if (typeof detail === "string") {
-        detailNode.append(document.createTextNode(detail));
+        detailNode.append(el("span", null, detail)); // Z-20261220-01: through el, so an ID in it breaks after "." and "_"
         return;
       }
       const part = el("span", "since", detail.text);

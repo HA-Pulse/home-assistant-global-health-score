@@ -23,6 +23,11 @@ class FakeNode {
     this.className = "";
   }
 
+  // Z-20261220-01: id-text.js reads the tag (a style sheet stays one plain text).
+  get tagName() {
+    return this.tag.toUpperCase();
+  }
+
   append(...nodes) {
     this.children.push(...nodes);
   }

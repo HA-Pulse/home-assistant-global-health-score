@@ -4,6 +4,7 @@
 // (HAGHS adds only its emerald accent); a destructive confirmation uses the theme's --error-color. Text goes in
 // through textContent only (names come from users).
 
+import { idText } from "./id-text.js";
 import { isDarkColor } from "./view-model.js";
 
 export const DIALOG_STYLES = `
@@ -58,10 +59,11 @@ export class DialogError extends Error {
   }
 }
 
+// Z-20261220-01: every text through id-text.js, so an ID anywhere in it breaks only after "." and "_".
 function node(doc, tag, className, text) {
   const item = doc.createElement(tag);
   if (className) item.className = className;
-  if (text !== undefined && text !== null) item.textContent = text;
+  if (text !== undefined && text !== null) idText(item, text, { doc });
   return item;
 }
 
@@ -190,7 +192,7 @@ export function openDialog(content, onConfirm, { doc = globalThis.document, dark
       close();
     } catch (failure) {
       busy = false;
-      error.textContent = failure instanceof DialogError ? failure.text : String(failure?.message ?? failure);
+      idText(error, failure instanceof DialogError ? failure.text : String(failure?.message ?? failure), { doc });
       confirm.textContent = label;
       confirm.disabled = false;
       if (cancel) cancel.disabled = false;
