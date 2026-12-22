@@ -21,6 +21,9 @@ Every change per release, newest first. A short summary per release with upgrade
   the grace period. Paused targets are listed under Excluded with **Count again**. New
   commands `haghs/action/pause` and `haghs/action/resume`, new file
   `.storage/haghs.pauses.<entry id>`.
+- A pause ends only when the paused device answers itself: an update entity, a button, an
+  ignored entity or one that another integration attached to the device does not end it.
+  Backup Health reads a paused backup sensor as before, and open repairs keep counting.
 - The **walk-through** asks one question per cause, one after the other.
 - On a desktop the score, the bill and the chosen cause stand side by side.
 - Three tabs instead of eight: Today, History, All. **All** has every list with its number,
@@ -50,6 +53,8 @@ Every change per release, newest first. A short summary per release with upgrade
 - The panel's texts are rewritten in plain words, in English and German.
 - The snapshot carries `causes`; the actions `pause` and `resume` join `actions_enabled`, and
   exclusion rows carry `since`. The score, its formula and the sensor attributes are unchanged.
+- Today changes between one and two columns at once when a tablet is turned or the window is
+  resized.
 - Deleting a HAGHS entry now also deletes its stored update times
   (`haghs.update_first_seen.<entry id>`), which stayed behind before.
 

@@ -90,6 +90,7 @@ class HaghsPanel extends HTMLElement {
     this._recalculating = null; // the snapshot rev a running recalculation started from
     this._actionError = null; // {error, rev}: the failed action and the snapshot rev it failed on
     this._queued = false;
+    this._resize = null;
     this._source = new SnapshotSource(() => this._queueUpdate());
     // Development only (the browser harness sets it): also show the pages whose package is not shipped yet.
     this.showAllPages = false;
@@ -122,6 +123,11 @@ class HaghsPanel extends HTMLElement {
 
   connectedCallback() {
     this._update(true);
+    // Today has one or two columns by its own width: draw it anew when a turned tablet or a resized window crosses it.
+    if (typeof ResizeObserver !== "function") return;
+    const watch = today.columnsWatch(() => this._queueUpdate());
+    this._resize = new ResizeObserver(() => watch(this.clientWidth));
+    this._resize.observe(this);
   }
 
   disconnectedCallback() {
@@ -130,6 +136,8 @@ class HaghsPanel extends HTMLElement {
     clearTimeout(this._vanishTimer);
     this._vanishTimer = null;
     this._vanishedAt = null;
+    this._resize?.disconnect();
+    this._resize = null;
     this._source.close();
   }
 

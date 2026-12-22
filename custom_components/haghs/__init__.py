@@ -130,12 +130,16 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         ir.async_delete_issue(hass, DOMAIN, entry_issue_id(issue, entry.entry_id))
     # What the deleted entry kept in .storage: its pauses and its update first-seen times (the store the coordinator
     # used, so a write it still had waiting is dropped too).
-    await Store(hass, PAUSES_STORE_VERSION, pauses_store_key(entry.entry_id)).async_remove()
     first_seen = hass.data.get(DOMAIN, {}).get(DATA_UPDATE_FIRST_SEEN_STORE, {})
-    await (
+    for leftover in (
+        Store(hass, PAUSES_STORE_VERSION, pauses_store_key(entry.entry_id)),
         first_seen.pop(entry.entry_id, None)
-        or Store(hass, UPDATE_FIRST_SEEN_STORE_VERSION, entry_store_key(entry.entry_id))
-    ).async_remove()
+        or Store(hass, UPDATE_FIRST_SEEN_STORE_VERSION, entry_store_key(entry.entry_id)),
+    ):
+        try:
+            await leftover.async_remove()
+        except OSError:  # a leftover file must never block the removal
+            _LOGGER.warning("HAGHS: Could not remove %s", leftover.path, exc_info=True)
     # The "no backup detected" time of the deleted entry (#254); a later entry starts its own.
     stores = hass.data.get(DOMAIN, {}).get(DATA_BACKUP_MISSING_STORE, {})
     store = stores.pop(entry.entry_id, None) or Store(

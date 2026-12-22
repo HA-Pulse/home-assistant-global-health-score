@@ -11,11 +11,14 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs.pauses import Pause, _read, pauses_store_key
+from custom_components.haghs.panel.export import Names, _exclusion
+from custom_components.haghs.panel.snapshot import build_snapshot
+from custom_components.haghs.pauses import Pause, Pauses, _read, pauses_store_key
 from tests import panel_fixtures as pf
 from tests.test_panel_actions_api import (
     ZOMBIE,
@@ -266,3 +269,164 @@ async def test_the_anonymized_report_hides_the_names_of_pauses(
     assert "paused" in str(response["result"])
     assert "Secret" not in str(response["result"])
     assert "garage" not in str(response["result"])
+
+
+async def _paused_tablet(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+) -> tuple[MockConfigEntry, str]:
+    entry, device_id = await _tablet(hass)
+    await _pause(client, entry, _cause(await _snapshot(client, entry), "device")["id"])
+    return entry, device_id
+
+
+async def _later(entry: MockConfigEntry, freezer: Any) -> None:
+    """Longer than the grace period, with a cycle before and after it."""
+    await _refresh(entry)
+    freezer.tick(timedelta(minutes=6))
+    await _refresh(entry)
+
+
+async def test_only_the_device_itself_ends_its_pause(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+    freezer: Any,
+) -> None:
+    """An update entity, a button, another integration's entity and an ignored one have a value while it is off."""
+    entry, device_id = await _paused_tablet(hass, client)
+    MockConfigEntry(domain="battery_notes", entry_id="notes").add_to_hass(hass)
+    ent_reg = er.async_get(hass)
+    for entity_id, options, state in (
+        ("update.tablet_firmware", {}, "off"),
+        ("button.tablet_restart", {}, "2026-12-22T10:00:00+00:00"),
+        ("sensor.tablet_battery_type", {"config_entry_id": "notes"}, "2x AA"),
+        ("sensor.tablet_last_seen", {"labels": {"haghs_ignore"}}, "2026-12-22T10:00:00+00:00"),
+    ):
+        pf.zombie(hass, entity_id, device_id, **options)
+        hass.states.async_set(entity_id, state)
+    assert ent_reg.async_get("sensor.tablet_battery_type").config_entry_id == "notes"
+    await _later(entry, freezer)
+    assert [pause.name for pause in entry.runtime_data.pauses.all()] == ["Tablet"]
+    hass.states.async_set(TABLET[0], "21.5")
+    await _later(entry, freezer)
+    assert entry.runtime_data.pauses.all() == []
+
+
+async def test_a_device_with_nothing_enabled_has_nothing_to_wait_for(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+) -> None:
+    entry, _device_id = await _paused_tablet(hass, client)
+    for entity_id in TABLET:
+        er.async_get(hass).async_update_entity(entity_id, disabled_by=er.RegistryEntryDisabler.USER)
+    await _refresh(entry)
+    assert entry.runtime_data.pauses.all() == []
+
+
+async def test_a_paused_button_is_back_before_it_is_pressed(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+    freezer: Any,
+) -> None:
+    entry = await _setup(hass)
+    pf.zombie(hass, "button.gate")
+    await _refresh(entry)
+    await _pause(client, entry, "entity:button.gate")
+    await _pause(client, entry, f"entity:{ZOMBIE}")
+    hass.states.async_set("button.gate", "unknown")
+    hass.states.async_set(ZOMBIE, "unknown")
+    await _later(entry, freezer)
+    (left,) = entry.runtime_data.pauses.all()
+    assert er.async_get(hass).entities.get_entry(left.target).entity_id == ZOMBIE
+
+
+async def test_a_pause_leaves_backup_health_alone(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+) -> None:
+    """A paused NAS with the external backup sensor: its last backup is still read, and its silence still shows."""
+    entry = await _setup(hass, options={"backup_external_sensor": "sensor.nas_backup"})
+    coord = entry.runtime_data
+    device = pf._device(hass, "nas")
+    pf.zombie(hass, "sensor.nas_backup", device.id)
+    await _refresh(entry)
+    silent = coord._calc_backup()
+    await coord.pauses.async_add([Pause("device", device.id, "NAS", dt_util.utcnow())])
+    await _refresh(entry)
+    assert "sensor.nas_backup" not in coord.cycle_zombies
+    assert coord._calc_backup() == silent
+    assert coord._external_backup_present() is True
+    hass.states.async_set("sensor.nas_backup", dt_util.utcnow().isoformat())
+    assert coord._calc_backup().status == "ok"
+
+
+async def test_the_preview_says_the_score_the_pause_brings(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+) -> None:
+    """A repair of the same integration keeps counting while its entry is paused."""
+    entry = await _setup(hass)
+    broken = MockConfigEntry(domain="fully", entry_id="tab", title="Kitchen tablet")
+    broken.add_to_hass(hass)
+    broken.mock_state(hass, ConfigEntryState.SETUP_RETRY, "timeout")
+    ir.async_create_issue(
+        hass,
+        "fully",
+        "old",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="old",
+    )
+    await _refresh(entry)
+    cause = _cause(await _snapshot(client, entry), "integration")
+    assert cause["repairs"]
+    preview = await _pause(client, entry, cause["id"])
+    assert preview["score_after"] == _score(entry) < preview["score_before"] + cause["gain"]
+
+
+async def test_a_paused_entity_that_is_also_ignored_keeps_its_name_in_the_report(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+) -> None:
+    entry = await _setup(hass)
+    entity = er.async_get(hass).async_get(ZOMBIE)
+    await entry.runtime_data.pauses.async_add(
+        [Pause("entity", entity.id, "Secret garage", dt_util.utcnow())]
+    )
+    er.async_get(hass).async_update_entity(ZOMBIE, labels={"haghs_ignore"})
+    await _refresh(entry)
+    snapshot = build_snapshot(hass, entry, entry.runtime_data)
+    (row,) = [row for row in snapshot["exclusions"]["items"] if row["kind"] == "paused"]
+    assert row["entity_ids"] == []
+    for anonymize, name in ((True, "Entity 001"), (False, "Secret garage")):
+        assert _exclusion(hass, row, Names(anonymize))["name"] == name
+
+
+async def test_a_stored_pause_that_cannot_be_read_is_logged(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    hass_storage[pauses_store_key("one")] = {"version": 1, "data": {"pauses": [{"kind": "area"}]}}
+    pauses = Pauses(hass, "one")
+    await pauses.async_load()
+    assert pauses.all() == []
+    assert "1 of 1 stored pauses could not be read" in caplog.text
+
+
+async def test_a_file_that_cannot_be_removed_does_not_stop_the_removal(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    entry = await _setup(hass)
+    original = Store.async_remove
+
+    async def remove(self: Store[Any]) -> None:
+        if ".pauses." in self.key:
+            raise OSError("disk")
+        await original(self)
+
+    with patch.object(Store, "async_remove", remove):
+        await hass.config_entries.async_remove(entry.entry_id)
+    assert "Could not remove" in caplog.text
+    assert not hass.config_entries.async_entries("haghs")

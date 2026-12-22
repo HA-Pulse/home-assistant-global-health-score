@@ -2,13 +2,14 @@
 
 `haghs/action/pause` takes the ID of a cause (`causes.py`), looks it up in the cycle the panel shows and pauses what
 stands behind it: the failed integration entry, the devices that are gone, or the single entities. Without
-``confirm: true`` it answers with the preview (what would be paused and the gain). `haghs/action/resume` ends pauses.
+``confirm: true`` it answers with the preview (what would be paused and the score after it). `haghs/action/resume` ends pauses.
 Nothing in Home Assistant changes: a pause is HAGHS's own note (`pauses.py`), so both can be taken back at any time.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -17,10 +18,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from ..pauses import KINDS, Pause
+from ..pauses import KINDS, Pause, covering
 from .actions import ActionContext, ActionError, async_run_action, require_complete_cycle
 from .api import async_entry_context
 from .cause_facts import current_cause
+from .causes import without
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
@@ -46,6 +48,23 @@ def pauses_for(hass: HomeAssistant, cause: Cause) -> list[Pause]:
     ent_reg = er.async_get(hass)
     entries = [(ent_reg.async_get(item.entity_id), item) for item in cause.lost]
     return [Pause("entity", entry.id, item.name, now) for entry, item in entries if entry]
+
+
+def score_after(
+    hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, cause: Cause, pauses: list[Pause]
+) -> int:
+    """The score once the cause is paused. A repair in the cause keeps counting (only Home Assistant can take it back),
+    a pending update of what is paused no longer does."""
+    after = without(coord.score_inputs, [replace(cause, repairs=[])])
+    ent_reg = er.async_get(hass)
+    keyed = {pause.key: pause for pause in pauses}
+    updates = sum(
+        1
+        for entity_id, counts in coord.cycle_updates.items()
+        if counts and covering(keyed, ent_reg.async_get(entity_id)) is not None
+    )
+    app = replace(after.app, update_count=max(0, after.app.update_count - updates))
+    return replace(after, app=app).score
 
 
 def _writable(coord: HaghsDataUpdateCoordinator) -> None:
@@ -127,13 +146,12 @@ async def ws_pause(
 
         def preview(context: ActionContext) -> dict[str, Any]:
             cause = context.extra["cause"]
-            inputs = coord.score_inputs
             return {
                 "format": PAUSE_FORMAT,
                 "cause": cause.as_dict(),
                 "names": [pause.name for pause in context.extra["pauses"]],
-                "score_before": inputs.score,
-                "score_after": inputs.score + cause.gain,
+                "score_before": coord.score_inputs.score,
+                "score_after": score_after(hass, coord, cause, context.extra["pauses"]),
             }
 
         async def execute(context: ActionContext) -> None:

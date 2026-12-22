@@ -1053,6 +1053,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         entity_id: str,
         entity_entry: er.RegistryEntry | None,
         labels: list[str] | None = None,
+        *,
+        pauses: bool = True,
     ) -> bool:
         """Return True if an entity should be excluded from health checks.
 
@@ -1078,22 +1080,35 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         service), not via a HAGHS-specific service.
 
         ``labels`` replaces the active ignore labels (Backup Health #254 checks the
-        configured ones without the conditional labels).
+        configured ones without the conditional labels). ``pauses=False`` leaves the pauses out: Backup Health reads
+        a paused backup sensor as before, so a pause never hides that backups are missing.
         """
-        return self.exclusion_for(entity_id, entity_entry, labels) is not None
+        return self.exclusion_for(entity_id, entity_entry, labels, pauses=pauses) is not None
+
+    def _vouches_for_a_pause(self, entity_entry: er.RegistryEntry) -> bool:
+        """Whether a reading of the entity says that its paused device or integration entry is back: the rule of
+        `devices_with_available_entity` (no update entity, no button), and only what HAGHS would count. An entity the
+        user ignores can have a value while the device is off, for example the time it was last seen."""
+        return (
+            zombie_domain(entity_entry.domain)
+            and entity_entry.domain != "button"
+            and not self._is_ignored(entity_entry.entity_id, entity_entry, pauses=False)
+        )
 
     def exclusion_for(
         self,
         entity_id: str,
         entity_entry: er.RegistryEntry | None,
         labels: list[str] | None = None,
+        *,
+        pauses: bool = True,
     ) -> Exclusion | None:
         """Why the entity is not counted (`exclusions.exclusion_for`), or None when it is.
 
         A pause (v2.6) comes last, and only for the active rules: a check with explicit ``labels`` asks what the user
         configured for good."""
         found = exclusion_for(self.hass, entity_id, entity_entry, self._exclusion_context(labels))
-        if found is None and labels is None:
+        if found is None and labels is None and pauses:
             pause = self.pauses.covering(entity_entry)
             if pause is not None:
                 return Exclusion("paused", target_id=pause.target, extra={"pause": pause.kind})
@@ -1178,7 +1193,11 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.pauses.async_load()
         if self._registries_ready:  # before that, nothing has a state yet that could say "back"
             self.pauses.end_returned(
-                dt_util.utcnow(), self._zombie_grace_seconds, reports_a_reading
+                dt_util.utcnow(),
+                self._zombie_grace_seconds,
+                reports_a_reading,
+                self._vouches_for_a_pause,
+                _device_config_entry_ids,
             )
         # Recorder info — read before app pillar so config audit can use it
         self.recorder_info = self._read_recorder_info()
@@ -2667,7 +2686,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return None
             entity_entry = ent_reg.async_get(entity_id)
             state = self.hass.states.get(entity_id)
-            if not self._is_ignored(entity_id, entity_entry):
+            if not self._is_ignored(entity_id, entity_entry, pauses=False):
                 return state
             if state is None and entity_entry is None:
                 return None  # a broad pattern alone is no source
@@ -2818,9 +2837,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         state = self.hass.states.get(self._backup_external)
         if _disabled_not_by_user(self.hass, entity_entry):
             return False
-        if self._is_ignored(self._backup_external, entity_entry) and not self._is_ignored(
-            self._backup_external, entity_entry, self._base_ignore_labels
-        ):
+        if self._is_ignored(
+            self._backup_external, entity_entry, pauses=False
+        ) and not self._is_ignored(self._backup_external, entity_entry, self._base_ignore_labels):
             return False  # hidden only by an active conditional label: not read, like a missing one
         if state is not None:
             return not state.attributes.get("restored", False)

@@ -339,3 +339,16 @@ test("the history in one sentence", () => {
   assert.equal(trend({ points: [payload.points[0]] }, 30, now, EN), null);
   assert.equal(trend(null, 30, now, EN), null);
 });
+
+test("Today is drawn anew only when a new width changes the number of columns", async () => {
+  const { TWO_COLUMNS, columnsWatch } = await import("../../custom_components/haghs/panel/frontend/pages/today.js");
+  let drawn = 0;
+  const watch = columnsWatch(() => { drawn += 1; });
+  for (const width of [0, 1100, 900, 0, TWO_COLUMNS]) watch(width);
+  assert.equal(drawn, 0);
+  watch(TWO_COLUMNS - 1);
+  watch(500);
+  assert.equal(drawn, 1);
+  watch(1100);
+  assert.equal(drawn, 2);
+});

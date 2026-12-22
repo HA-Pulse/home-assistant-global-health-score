@@ -15,7 +15,18 @@ import { incompleteText } from "../overview-lists.js";
 import { recentNodes } from "./history.js";
 
 export const available = true;
-const TWO_COLUMNS = 792; // the 760 px of causes-styles.js plus the page's margins
+export const TWO_COLUMNS = 792; // the 760 px of causes-styles.js plus the page's margins
+
+// Calls back when a new width of the panel changes the number of columns. Hidden (no width) says nothing.
+export function columnsWatch(changed) {
+  let two = null;
+  return (width) => {
+    if (!width) return;
+    const now = width >= TWO_COLUMNS;
+    if (two !== null && now !== two) changed();
+    two = now;
+  };
+}
 
 export function render(ctx) {
   const page = el("div", "page");
