@@ -291,10 +291,10 @@ export function tourLabel(items, texts) {
     : format(texts, "panel_today_tour_many", { count: items.length });
 }
 
-// The pauses on Excluded: {kind, target, name}.
+// The pauses on Excluded: {kind, target, name, entityIds}.
 export function pauses(snapshot) {
   return list(snapshot?.exclusions?.items).filter((row) => row.kind === "paused" && row.undo?.kind === "resume")
-    .map((row) => ({ kind: row.undo.pause, target: row.undo.target, name: row.name }));
+    .map((row) => ({ kind: row.undo.pause, target: row.undo.target, name: row.name, entityIds: list(row.entity_ids) }));
 }
 
 // The calendar day of a time in a time zone, as a number of days.

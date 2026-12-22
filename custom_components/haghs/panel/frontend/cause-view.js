@@ -120,7 +120,7 @@ function errorText(ctx, error) {
 function isFrom(cause, item) {
   if (item.kind === "entry") return cause.id === `integration:${item.target}`;
   if (item.kind === "device") return (cause.device_ids ?? []).includes(item.target);
-  return (cause.names ?? []).includes(item.name);
+  return item.entityIds.some((id) => (cause.entity_ids ?? []).includes(id));
 }
 
 function pauseKeys(snapshot) {

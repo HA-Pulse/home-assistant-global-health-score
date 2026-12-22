@@ -24,6 +24,7 @@ from .actions import ActionContext, ActionError, async_run_action, require_compl
 from .api import async_entry_context
 from .cause_facts import current_cause
 from .causes import without
+from .snapshot import EXCLUSION_ITEMS_CAP
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
@@ -182,7 +183,7 @@ async def ws_pause(
         vol.Required("entry_id"): str,
         vol.Required("pauses"): vol.All(
             [{vol.Required("kind"): vol.In(KINDS), vol.Required("target"): str}],
-            vol.Length(min=1, max=500),
+            vol.Length(min=1, max=EXCLUSION_ITEMS_CAP),  # Undo sends every pause it sees at once
         ),
     }
 )

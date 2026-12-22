@@ -154,6 +154,23 @@ test("'It is off on purpose' pauses with one tap, leaves the page and can be und
   });
 });
 
+test("Undo takes back every entity of the cause, also beyond the 50 names a cause carries, and nothing else", async () => {
+  await withDom(async () => {
+    const ctx = ctxOf();
+    const ids = Array.from({ length: 80 }, (_, index) => `sensor.p_${index}`);
+    const row = (id) => ({
+      kind: "paused", entity_ids: [id], name: "Power", undo: { kind: "resume", pause: "entity", target: `r-${id}` },
+    });
+    const cause = { id: "partial:d1", kind: "partial", names: ids.slice(0, 50), entity_ids: ids, device_ids: ["d1"] };
+    session(ctx).flash = { text: "paused", name: "Hub", before: new Set(), cause, at: Date.now() };
+    ctx.snapshot = structuredClone(ctx.snapshot);
+    ctx.snapshot.exclusions.items = [...ids.map(row), row("sensor.of_another_cause")];
+    buttonOf(flashNode(ctx), EN.panel_action_undo).dispatch("click");
+    await settle();
+    assert.deepEqual(ctx.call.mock.calls[0].arguments[1].pauses.map((item) => item.target), ids.map((id) => `r-${id}`));
+  });
+});
+
 test("the note after an answer goes by itself, whatever page is drawn, and nothing keeps it", async (tc) => {
   const clock = stillClock(tc, 1_000_000);
   await withDom(async () => {

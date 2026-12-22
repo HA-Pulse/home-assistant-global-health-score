@@ -23,7 +23,8 @@ Every change per release, newest first. A short summary per release with upgrade
   `.storage/haghs.pauses.<entry id>`.
 - A pause ends only when the paused device answers itself: an update entity, a button, an
   ignored entity or one that another integration attached to the device does not end it.
-  Backup Health reads a paused backup sensor as before, and open repairs keep counting.
+  Backup Health reads a paused backup sensor as before, an outdated Home Assistant Core and
+  open repairs keep counting.
 - The **walk-through** asks one question per cause, one after the other.
 - On a desktop the score, the bill and the chosen cause stand side by side.
 - Three tabs instead of eight: Today, History, All. **All** has every list with its number,

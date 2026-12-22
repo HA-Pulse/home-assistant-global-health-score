@@ -7,7 +7,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -359,19 +359,21 @@ async def test_a_conditional_label_hides_the_device_and_leaves_its_pause(
     assert [pause.name for pause in entry.runtime_data.pauses.all()] == ["Tablet"]
 
 
+@pytest.mark.parametrize("domain", ["button", "event"])
 async def test_a_device_with_only_buttons_is_back_once_they_are_available(
     hass: HomeAssistant,
     client: Any,  # noqa: F811
     freezer: Any,
+    domain: str,
 ) -> None:
     entry = await _setup(hass)
     device = pf._device(hass, "gate")
-    pf.zombie(hass, "button.gate_open", device.id)
+    pf.zombie(hass, f"{domain}.gate_open", device.id)
     await _refresh(entry)
     await _pause(client, entry, f"device:{device.id}")
     await _later(entry, freezer)
     assert [pause.name for pause in entry.runtime_data.pauses.all()] == ["Gate"]
-    hass.states.async_set("button.gate_open", "unknown")
+    hass.states.async_set(f"{domain}.gate_open", "unknown")
     await _later(entry, freezer)
     assert entry.runtime_data.pauses.all() == []
 
@@ -480,8 +482,8 @@ async def test_a_paused_entity_that_is_also_ignored_keeps_its_name_in_the_report
     await entry.runtime_data.pauses.async_add(
         [Pause("entity", entity.id, "Secret garage", dt_util.utcnow())]
     )
+    # Until the next calculation ends it.
     er.async_get(hass).async_update_entity(ZOMBIE, labels={"haghs_ignore"})
-    await _refresh(entry)
     snapshot = build_snapshot(hass, entry, entry.runtime_data)
     (row,) = [row for row in snapshot["exclusions"]["items"] if row["kind"] == "paused"]
     assert row["entity_ids"] == []
@@ -517,3 +519,131 @@ async def test_a_file_that_cannot_be_removed_does_not_stop_the_removal(
         await hass.config_entries.async_remove(entry.entry_id)
     assert "Could not remove" in caplog.text
     assert not hass.config_entries.async_entries("haghs")
+
+
+@pytest.mark.parametrize("change", ["disabled", "ignored", "deleted"])
+async def test_an_entity_that_never_counts_again_has_nothing_to_wait_for(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+    change: str,
+) -> None:
+    entry = await _setup(hass)
+    await _pause(client, entry, f"entity:{ZOMBIE}")
+    ent_reg = er.async_get(hass)
+    if change == "disabled":
+        ent_reg.async_update_entity(ZOMBIE, disabled_by=er.RegistryEntryDisabler.USER)
+    elif change == "ignored":
+        ent_reg.async_update_entity(ZOMBIE, labels={"haghs_ignore"})
+    else:
+        ent_reg.async_remove(ZOMBIE)
+    await _refresh(entry)
+    assert entry.runtime_data.pauses.all() == []
+
+
+@pytest.mark.parametrize("change", ["disabled", "ignored", "deleted"])
+async def test_an_integration_entry_that_never_counts_again_has_nothing_to_wait_for(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+    change: str,
+) -> None:
+    entry = await _setup(hass)
+    broken = MockConfigEntry(domain="fully", entry_id="tab", title="Kitchen tablet")
+    broken.add_to_hass(hass)
+    broken.mock_state(hass, ConfigEntryState.SETUP_RETRY, "timeout")
+    pf.zombie(hass, "sensor.fully_battery", config_entry_id="tab")
+    await _refresh(entry)
+    await _pause(client, entry, _cause(await _snapshot(client, entry), "integration")["id"])
+    if change == "disabled":
+        broken.mock_state(hass, ConfigEntryState.NOT_LOADED)
+        object.__setattr__(broken, "disabled_by", ConfigEntryDisabler.USER)
+    elif change == "ignored":
+        entry.runtime_data._ignored_integration_entries.add("tab")
+        await _refresh(entry)
+        assert len(entry.runtime_data.pauses.all()) == 1, "its entities would count"
+        er.async_get(hass).async_update_entity("sensor.fully_battery", labels={"haghs_ignore"})
+    else:
+        broken.mock_state(hass, ConfigEntryState.NOT_LOADED)
+        await hass.config_entries.async_remove("tab")
+    await _refresh(entry)
+    assert entry.runtime_data.pauses.all() == []
+
+
+async def test_a_device_without_a_state_yet_is_not_back(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+    freezer: Any,
+) -> None:
+    entry, _device_id = await _paused_tablet(hass, client)
+    for entity_id in TABLET:
+        hass.states.async_remove(entity_id)
+    await _later(entry, freezer)
+    assert [pause.name for pause in entry.runtime_data.pauses.all()] == ["Tablet"]
+
+
+async def test_a_pause_never_hides_an_outdated_core(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+) -> None:
+    entry = await _setup(hass)
+    coord = entry.runtime_data
+    device = pf._device(hass, "core")
+    core = "update.home_assistant_core_update"
+    pf.zombie(hass, core, device.id)
+    pf.zombie(hass, "sensor.core_cpu", device.id)
+    versions = {"installed_version": "2026.8.1", "latest_version": "2026.12.3"}
+    hass.states.async_set(core, "on", versions)
+    await _refresh(entry)
+    assert coord.score_inputs.app.core_lag_penalty == 20
+    await coord.pauses.async_add([Pause("device", device.id, "Core", dt_util.utcnow())])
+    await _refresh(entry)
+    assert "sensor.core_cpu" not in coord.cycle_zombies
+    assert coord.score_inputs.app.core_lag_penalty == 20
+    assert coord.data["rec_core_lag_ignored"] is False
+    assert core not in {entity_id for entity_id, counts in coord.cycle_updates.items() if counts}
+    er.async_get(hass).async_update_entity(core, labels={"haghs_ignore"})
+    await _refresh(entry)
+    assert coord.score_inputs.app.core_lag_penalty == 0, "an ignore label still does"
+
+
+async def test_ended_pauses_that_cannot_be_saved_are_logged(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    entry, device_id = await _paused_tablet(hass, client)
+    original = Store.async_save
+
+    async def save(self: Store[Any], data: Any) -> None:
+        if ".pauses." in self.key:
+            raise OSError("disk full")
+        await original(self, data)
+
+    dr.async_get(hass).async_remove_device(device_id)
+    with patch.object(Store, "async_save", save):
+        await _refresh(entry)
+        await hass.async_block_till_done()
+    assert "Could not save the ended pauses" in caplog.text
+    assert entry.runtime_data.pauses.all() == []
+
+
+async def test_an_update_counts_after_the_pause_as_before_it(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+) -> None:
+    """Pausing and Undo do not start its 7 days anew."""
+    entry, device_id = await _tablet(hass)
+    coord = entry.runtime_data
+    firmware = "update.tablet_firmware"
+    pf.zombie(hass, firmware, device_id)
+    hass.states.async_set(firmware, "on", {"installed_version": "1", "latest_version": "2"})
+    await _refresh(entry)
+    coord._update_first_seen[firmware] -= timedelta(days=8)
+    await _refresh(entry)
+    before = _score(entry)
+    assert coord.cycle_updates[firmware] is True
+    await _pause(client, entry, _cause(await _snapshot(client, entry), "device")["id"])
+    assert firmware not in coord.cycle_updates
+    target = {"kind": "device", "target": device_id}
+    assert (await _call(client, "resume", entry, pauses=[target]))["success"] is True
+    assert coord.cycle_updates[firmware] is True
+    assert _score(entry) == before

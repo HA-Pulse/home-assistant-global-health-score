@@ -183,9 +183,9 @@ test("since when: today, yesterday, a weekday, a date; in the home's time zone",
 
 test("the pauses of the snapshot", () => {
   const rows = [
-    { kind: "paused", name: "Tablet", undo: { kind: "resume", pause: "device", target: "d1" } },
+    { kind: "paused", name: "Tablet", entity_ids: ["sensor.a"], undo: { kind: "resume", pause: "device", target: "d1" } },
     { kind: "label", name: "x", undo: { kind: "remove_label" } },
   ];
-  assert.deepEqual(pauses({ exclusions: { items: rows } }), [{ kind: "device", target: "d1", name: "Tablet" }]);
+  assert.deepEqual(pauses({ exclusions: { items: rows } }), [{ kind: "device", target: "d1", name: "Tablet", entityIds: ["sensor.a"] }]);
   assert.deepEqual(pauses(null), []);
 });

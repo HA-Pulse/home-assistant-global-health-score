@@ -1081,7 +1081,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         ``labels`` replaces the active ignore labels (Backup Health #254 checks the
         configured ones without the conditional labels). ``pauses=False`` leaves the pauses out: Backup Health reads
-        a paused backup sensor as before, so a pause never hides that backups are missing.
+        a paused backup sensor as before and the Core lag counts, so a pause never hides that backups are missing or
+        that Home Assistant itself is outdated.
         """
         return self.exclusion_for(entity_id, entity_entry, labels, pauses=pauses) is not None
 
@@ -1201,6 +1202,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 reports_a_reading,
                 self._counts_without_pause,
                 _device_config_entry_ids,
+                self._ignored_integration_entries,
             )
         # Recorder info — read before app pillar so config audit can use it
         self.recorder_info = self._read_recorder_info()
@@ -2984,15 +2986,16 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 continue
             state = self.hass.states.get(stale_id)
             entity_entry = ent_reg.async_get(stale_id)
-            ignored = self._is_ignored(stale_id, entity_entry)  # disabled counts as ignored
+            # Disabled counts as ignored.
+            ignored = self._is_ignored(stale_id, entity_entry, pauses=False)
             if not ignored and state is None and entity_entry is not None:
                 continue  # registered, no state yet: not ready
             if (
                 not ignored
                 and state is not None
-                and state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+                and state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN, STATE_ON)
             ):
-                continue
+                continue  # not ready, or on: paused, so after the pause or its Undo it counts as before
             del self._update_first_seen[stale_id]
             self._update_seen_version.pop(stale_id, None)
             changed = True
@@ -3016,7 +3019,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     if ((lat_parts[0] * 12) + lat_parts[1]) - (
                         (cur_parts[0] * 12) + cur_parts[1]
                     ) >= 3:
-                        if self._is_ignored(core_entity_id, ent_reg.async_get(core_entity_id)):
+                        # A pause waits until something is back; it never hides an outdated Core.
+                        if self._is_ignored(
+                            core_entity_id, ent_reg.async_get(core_entity_id), pauses=False
+                        ):
                             self._core_lag_ignored = True
                         elif _skipped_version(core_state.attributes) == latest:
                             self._core_lag_skipped = latest

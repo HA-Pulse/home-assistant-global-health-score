@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import functools
 import logging
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, get_args
@@ -32,6 +32,8 @@ _LOGGER = logging.getLogger(__name__)
 PauseKind = Literal["entry", "device", "entity"]
 KINDS: tuple[str, ...] = get_args(PauseKind)
 PAUSES_STORE_VERSION = 1
+# Without a value until they are used for the first time, so only being available can say that they are back.
+_USED_ONLY = ("button", "event")
 
 
 def pauses_store_key(entry_id: str) -> str:
@@ -183,18 +185,20 @@ class Pauses:
         reports: Callable[[State], bool],
         counts: Callable[[er.RegistryEntry], bool | None],
         entries_of: Callable[[dr.DeviceEntry], set[str]],
+        ignored_entries: Collection[str] = (),
     ) -> list[Pause]:
         """End every pause whose target answered for ``grace_seconds`` without a break, or that no longer exists.
 
         ``reports``: whether a state is a real reading; ``counts``: whether HAGHS counts the entity apart
         from pauses, None when it never does (its domain, disabled, ignored for good), False while only a conditional
-        label hides it; ``entries_of``: the integration entries of a device. The wait costs nothing (a target that answers does not count
-        anyway) and keeps a tablet that wakes up for a moment at night paused."""
+        label hides it; ``entries_of``: the integration entries of a device; ``ignored_entries``: the integration
+        entries whose failure never counts. The wait costs nothing (a target that answers does not count anyway) and
+        keeps a tablet that wakes up for a moment at night paused."""
         ended = []
         for key, pause in list(self._pauses.items()):
-            back = self._is_back(pause, reports, counts, entries_of)
+            back = self._is_back(pause, reports, counts, entries_of, ignored_entries)
             if back is None:
-                ended.append(pause)  # deleted or disabled meanwhile: nothing is left to wait for
+                ended.append(pause)  # deleted, disabled or ignored: nothing is left to wait for
             elif not back:
                 self._back_since.pop(key, None)
                 continue
@@ -218,7 +222,18 @@ class Pauses:
             if entry is None
             else functools.partial(entry.async_create_task, self._hass)
         )
-        create(self._store.async_save(self._data()), "haghs save pauses")
+        create(self._async_save_ended(), "haghs save pauses")
+
+    async def _async_save_ended(self) -> None:
+        try:
+            await self._store.async_save(self._data())
+        except Exception:  # the next change writes them again
+            _LOGGER.warning(
+                "HAGHS: Could not save the ended pauses at %s; after a restart they are back until their target has"
+                " answered for a while again",
+                self._store.path,
+                exc_info=True,
+            )
 
     def _is_back(
         self,
@@ -226,15 +241,17 @@ class Pauses:
         reports: Callable[[State], bool],
         counts: Callable[[er.RegistryEntry], bool | None],
         entries_of: Callable[[dr.DeviceEntry], set[str]],
+        ignored_entries: Collection[str],
     ) -> bool | None:
-        """Whether the target answers right now; None when nothing is left that could (deleted, or all disabled).
+        """Whether the target answers right now; None when nothing of it could count any more (deleted, disabled or
+        ignored for good).
 
         A device answers through the integration entry it belongs to (#316): what another entry attached to it (for
         example Battery Notes) can have a value while the device is off."""
         ent_reg = er.async_get(self._hass)
         if pause.kind == "entity":
             entity = ent_reg.entities.get_entry(pause.target)
-            if entity is None or entity.disabled_by is not None:
+            if entity is None or counts(entity) is None:
                 return None
             state = self._hass.states.get(entity.entity_id)
             return state is not None and _answers(state)
@@ -254,11 +271,13 @@ class Pauses:
                 answers[item.config_entry_id] |= self._reads(item, reports)
             return bool(answers) and all(answers.values())
         config_entry = self._hass.config_entries.async_get_entry(pause.target)
-        if config_entry is None:
+        if config_entry is None or config_entry.disabled_by is not None:
+            return None
+        entities = er.async_entries_for_config_entry(ent_reg, pause.target)
+        if pause.target in ignored_entries and all(counts(item) is None for item in entities):
             return None
         if config_entry.state is not ConfigEntryState.LOADED:
             return False
-        entities = er.async_entries_for_config_entry(ent_reg, pause.target)
         deciding = _deciding(item for item in entities if counts(item))
         # Without anything to read, a loaded entry is all there is.
         return not deciding or any(self._reads(item, reports) for item in deciding)
@@ -267,17 +286,18 @@ class Pauses:
         state = self._hass.states.get(entity.entity_id)
         if state is None:
             return False
-        return _answers(state) if entity.domain == "button" else reports(state)
+        return _answers(state) if entity.domain in _USED_ONLY else reports(state)
 
 
 def _deciding(entities: Iterable[er.RegistryEntry]) -> list[er.RegistryEntry]:
-    """The entities that say whether their device is back: a button only where there is nothing else (#316)."""
+    """The entities that say whether their device is back: a button (#316) or an event entity only where there is
+    nothing else."""
     found = list(entities)
-    return [item for item in found if item.domain != "button"] or found
+    return [item for item in found if item.domain not in _USED_ONLY] or found
 
 
 def _answers(state: State) -> bool:
     """A paused entity has a value again. A button or an event entity without one has only never been used."""
     if state.state == STATE_UNAVAILABLE:
         return False
-    return state.state != STATE_UNKNOWN or state.domain in ("button", "event")
+    return state.state != STATE_UNKNOWN or state.domain in _USED_ONLY
