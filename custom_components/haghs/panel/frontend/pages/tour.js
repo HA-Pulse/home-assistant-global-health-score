@@ -5,6 +5,7 @@ import { answerNodes, causeEnv, factNodes, sinceText } from "../cause-view.js";
 import { CAUSE_STYLES } from "../causes-styles.js";
 import { causeItems, causeTitle, causeWhy, tourQuestion } from "../causes-model.js";
 import { el, icon } from "../dom.js";
+import { incompleteText } from "../overview-lists.js";
 
 export const available = true;
 const LIMIT = 10; // questions per round: more would be work, not a walk
@@ -30,10 +31,17 @@ export function render(ctx) {
     leave(state);
     state.entryId = ctx.entry?.entry_id;
   }
-  advance(state, items);
-  const env = causeEnv(ctx);
   const score = ctx.snapshot.causes?.score ?? ctx.snapshot.scores?.global ?? 0;
   const page = el("div", "tour");
+  if (ctx.snapshot.causes?.complete !== true) {
+    // Nothing to ask yet is not "all solved": the order waits for the calculation, a running walk stays where it is.
+    const ask = el("div", "ask");
+    ask.append(el("p", "unfinished", incompleteText(ctx.stateObj?.attributes, ctx.texts)));
+    page.append(el("style", null, CAUSE_STYLES), bar(ctx, state, score), ask, finishButton(ctx));
+    return page;
+  }
+  advance(state, items);
+  const env = causeEnv(ctx);
   page.append(el("style", null, CAUSE_STYLES), bar(ctx, state, score));
   const cause = items.find((item) => item.id === state.order[state.index]);
   page.append(...(cause ? question(ctx, cause, env, state) : end(ctx, items, score)));
@@ -49,7 +57,7 @@ function bar(ctx, state, score) {
   close.append(icon("close"));
   close.addEventListener("click", () => ctx.leave());
   const steps = el("div", "steps");
-  const count = state.order.length;
+  const count = state.order?.length ?? 0;
   if (count) {
     steps.setAttribute("role", "img");
     steps.setAttribute("aria-label", ctx.t("panel_tour_step", { step: Math.min(state.index + 1, count), count }));
@@ -94,9 +102,13 @@ function end(ctx, items, score) {
   const box = el("div", "end");
   box.append(el("div", "n", String(score)), el("h1", null, ctx.t(all ? "panel_tour_done_all" : "panel_tour_done_some")),
     el("p", null, ctx.t(all ? "panel_tour_done_all_sub" : "panel_tour_done_some_sub")));
+  return [box, finishButton(ctx)];
+}
+
+function finishButton(ctx) {
   const finish = el("button", "big", ctx.t("panel_tour_finish"));
   finish.type = "button";
   finish.dataset.focusKey = "tour-finish";
   finish.addEventListener("click", () => ctx.leave());
-  return [box, finish];
+  return finish;
 }

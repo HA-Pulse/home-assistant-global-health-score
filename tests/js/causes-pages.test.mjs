@@ -447,3 +447,25 @@ test("what Home Assistant has no entry of is not offered a pause", () => {
   assert.equal(offered("zha"), true);
   assert.equal(offered(null), false);
 });
+
+test("before the first complete calculation neither the walk-through nor a cause says that all is solved", async () => {
+  await withDom(() => {
+    const ctx = ctxOf({ search: `?cause=${encodeURIComponent(PLUG)}` });
+    const full = ctx.snapshot;
+    const waiting = { ...full, complete: false, causes: { ...full.causes, complete: false, score: null, items: [] } };
+    ctx.snapshot = waiting;
+    const early = renderTour(ctx);
+    assert.ok(!early.textContent.includes(EN.panel_tour_done_all));
+    assert.equal(byClass(early, "unfinished").length, 1);
+    assert.equal(byClass(early, "close").length, 1, "it can be left");
+    assert.ok(!renderCause(ctx).textContent.includes(EN.panel_cause_solved));
+    // The calculation is there: the walk starts. Another gap in between does not end it.
+    ctx.snapshot = full;
+    renderTour(ctx);
+    buttonOf(renderTour(ctx), EN.panel_cause_later).dispatch("click");
+    ctx.snapshot = waiting;
+    renderTour(ctx);
+    ctx.snapshot = full;
+    assert.equal(byClass(renderTour(ctx), "steps")[0].getAttribute("aria-label"), t("panel_tour_step", { step: 2, count: 5 }));
+  });
+});

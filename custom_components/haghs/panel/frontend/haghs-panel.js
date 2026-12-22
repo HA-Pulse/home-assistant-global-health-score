@@ -518,7 +518,7 @@ class HaghsPanel extends HTMLElement {
       banners.push(banner);
     }
     // The overview has its own banner from the sensor; the other pages say why gains and groups are missing.
-    if (!["overview", "details"].includes(view.page) && source.snapshot?.complete === false) {
+    if (!["overview", "details", "cause", "why", "tour"].includes(view.page) && source.snapshot?.complete === false) {
       banners.push(el("div", "banner", this._t("panel_snapshot_incomplete")));
     }
     return banners;

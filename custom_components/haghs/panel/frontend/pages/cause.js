@@ -5,6 +5,7 @@ import { CAUSE_STYLES } from "../causes-styles.js";
 import { findCause } from "../causes-model.js";
 import { el } from "../dom.js";
 import { backLink } from "../list-pages.js";
+import { unfinished } from "./today.js";
 
 export const available = true;
 
@@ -15,6 +16,10 @@ export function causeParam(search) {
 export function render(ctx) {
   const page = el("div", "page");
   page.append(el("style", null, CAUSE_STYLES), backLink(ctx));
+  if (ctx.snapshot.causes?.complete !== true) {
+    page.append(unfinished(ctx)); // not calculated yet is not "solved"
+    return page;
+  }
   const cause = findCause(ctx.snapshot, causeParam(ctx.search));
   if (!cause) {
     const box = el("div", "solved");
