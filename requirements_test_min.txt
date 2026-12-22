@@ -2,6 +2,9 @@
 # Python 3.14 (Home Assistant 2026.6 requires >= 3.14.2). Used by the "minimum Home Assistant" CI job.
 homeassistant==2026.6.0
 pytest-homeassistant-custom-component==0.13.336
+# Same version as Home Assistant 2026.6.0's package_constraints.txt; habluetooth 10 drops
+# habluetooth.util.recover_adapter, which the Home Assistant test setup patches.
+habluetooth==6.8.1
 pytest-cov==7.1.0
 freezegun==1.5.5
 jsonschema==4.25.1

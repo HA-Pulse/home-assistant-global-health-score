@@ -5,6 +5,16 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 
+### Tests: Bluetooth helper library pinned for the test runs (stable)
+
+- Since habluetooth 10 (December 2026) the test setup of Home Assistant failed before any
+  HAGHS test ran, because it patches `habluetooth.util.recover_adapter`, which version 10 no
+  longer has. Both test environments now install the version Home Assistant itself pins:
+  `habluetooth==7.1.2` for Home Assistant 2026.11.0 and `habluetooth==6.8.1` for the minimum
+  version 2026.6.0.
+- Test environment only: the integration, its score and its texts do not change.
+- Files changed: `requirements_test.txt`, `requirements_test_min.txt`, `CHANGELOG.md`.
+
 ### Panel: entity IDs no longer break in the middle of a word (stable)
 
 - Long technical IDs broke at any letter, so on a tablet a single letter could end up alone
