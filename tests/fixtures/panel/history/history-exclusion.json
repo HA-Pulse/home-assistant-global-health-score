@@ -33,6 +33,15 @@
       "sensor.smart_plug_voltage"
      ],
      "removed_count": 3,
+     "removed_devices": [
+      {
+       "back": false,
+       "count": 3,
+       "name": "Smart Plug",
+       "whole": false
+      }
+     ],
+     "removed_devices_count": 1,
      "removed_keys": [
       "sensor.smart_plug_energy",
       "sensor.smart_plug_power",

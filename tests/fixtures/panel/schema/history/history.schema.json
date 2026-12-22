@@ -132,6 +132,62 @@
           "worse",
           "better"
          ]
+        },
+        "added_devices": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "count": {
+            "type": "integer"
+           },
+           "whole": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "name",
+           "count",
+           "whole"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "added_devices_count": {
+         "type": "integer"
+        },
+        "removed_devices": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "count": {
+            "type": "integer"
+           },
+           "whole": {
+            "type": "boolean"
+           },
+           "back": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "name",
+           "count",
+           "whole",
+           "back"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "removed_devices_count": {
+         "type": "integer"
         }
        },
        "required": [
@@ -212,6 +268,62 @@
           "worse",
           "better"
          ]
+        },
+        "added_devices": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "count": {
+            "type": "integer"
+           },
+           "whole": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "name",
+           "count",
+           "whole"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "added_devices_count": {
+         "type": "integer"
+        },
+        "removed_devices": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "count": {
+            "type": "integer"
+           },
+           "whole": {
+            "type": "boolean"
+           },
+           "back": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "name",
+           "count",
+           "whole",
+           "back"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "removed_devices_count": {
+         "type": "integer"
         }
        },
        "required": [

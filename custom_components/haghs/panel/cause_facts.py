@@ -49,7 +49,7 @@ def _lost(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[Lost]:
     return result
 
 
-def _counted(coord: HaghsDataUpdateCoordinator, entry: er.RegistryEntry) -> bool:
+def counted_entity(coord: HaghsDataUpdateCoordinator, entry: er.RegistryEntry) -> bool:
     """An entity HAGHS looks at: enabled, in a zombie domain and not excluded."""
     return (
         entry.disabled_by is None
@@ -68,7 +68,7 @@ def _devices(
     for device_id in {item.device_id for item in lost if item.device_id}:
         entries = er.async_entries_for_device(ent_reg, device_id)
         devices[device_id] = DeviceFacts(
-            monitored=sum(1 for entry in entries if _counted(coord, entry)),
+            monitored=sum(1 for entry in entries if counted_entity(coord, entry)),
             removable=device_removable(hass, device_id, zombie_ids),
         )
     entry_devices = {}
@@ -77,7 +77,7 @@ def _devices(
             {
                 entry.device_id
                 for entry in er.async_entries_for_config_entry(ent_reg, entry_id)
-                if entry.device_id and _counted(coord, entry)
+                if entry.device_id and counted_entity(coord, entry)
             }
         )
     return devices, entry_devices
