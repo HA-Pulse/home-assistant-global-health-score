@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -54,7 +55,7 @@ def score_after(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, cause: Cause, pauses: list[Pause]
 ) -> int:
     """The score once the cause is paused. A repair in the cause keeps counting (only Home Assistant can take it back),
-    a pending update of what is paused no longer does."""
+    a pending update or a watched sensor of what is paused no longer does."""
     after = without(coord.score_inputs, [replace(cause, repairs=[])])
     ent_reg = er.async_get(hass)
     keyed = {pause.key: pause for pause in pauses}
@@ -63,13 +64,22 @@ def score_after(
         for entity_id, counts in coord.cycle_updates.items()
         if counts and covering(keyed, ent_reg.async_get(entity_id)) is not None
     )
-    app = replace(after.app, update_count=max(0, after.app.update_count - updates))
+    watched = sum(
+        1
+        for entity_id in (coord.data or {}).get("stale_watch_entities") or []
+        if covering(keyed, ent_reg.async_get(entity_id)) is not None
+    )
+    app = replace(
+        after.app,
+        update_count=max(0, after.app.update_count - updates),
+        stale_watch_count=max(0, after.app.stale_watch_count - watched),
+    )
     return replace(after, app=app).score
 
 
 def _writable(coord: HaghsDataUpdateCoordinator) -> None:
     if coord.pauses.blocked:
-        raise ActionError("ha_refused", str(coord.pauses.path))
+        raise ActionError("ha_refused", Path(coord.pauses.path).name)
 
 
 async def _handle(
@@ -139,9 +149,11 @@ async def ws_pause(
             cause = current_cause(hass, coord, msg["cause"])
             if cause is None:
                 raise ActionError("changed")
-            pauses = pauses_for(hass, cause) if cause.kind in PAUSABLE else []
-            if not pauses:
+            if cause.kind not in PAUSABLE:
                 raise ActionError("ha_refused")
+            pauses = pauses_for(hass, cause)
+            if not pauses:  # deleted since the calculation
+                raise ActionError("changed")
             context.extra.update(cause=cause, pauses=pauses)
 
         def preview(context: ActionContext) -> dict[str, Any]:

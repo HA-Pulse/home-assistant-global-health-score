@@ -158,7 +158,8 @@ export function causeAnswers(cause, snapshot, texts, links) {
   });
   const ids = list(cause.entity_ids);
   const pause = (title, sub) => {
-    if (on(snapshot, "pause")) add("pause", title, sub, { type: "pause" });
+    // An entity Home Assistant has no entry of (no integration then) cannot be paused.
+    if (on(snapshot, "pause") && cause.integration) add("pause", title, sub, { type: "pause" });
   };
   const bulk = (id, action, title, sub) => {
     // One run takes a limited number of entries; what is left comes back as the same, smaller cause.

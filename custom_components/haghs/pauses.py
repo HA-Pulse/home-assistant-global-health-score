@@ -10,6 +10,7 @@ Kept per HAGHS entry in its own store (`haghs.pauses.<entry_id>`), so a pause su
 
 from __future__ import annotations
 
+import functools
 import logging
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -97,6 +98,7 @@ class Pauses:
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
         self._hass = hass
+        self._entry_id = entry_id
         self._store: Store[dict[str, Any]] = Store(
             hass, PAUSES_STORE_VERSION, pauses_store_key(entry_id)
         )
@@ -149,16 +151,23 @@ class Pauses:
         return covering(self._pauses, entry)
 
     async def async_add(self, pauses: Iterable[Pause]) -> None:
-        for pause in pauses:
-            self._pauses[pause.key] = pause
-            self._back_since.pop(pause.key, None)
-        await self._store.async_save(self._data())
+        await self._change({**self._pauses, **{pause.key: pause for pause in pauses}})
 
     async def async_end(self, keys: Iterable[tuple[str, str]]) -> None:
-        for key in keys:
-            self._pauses.pop(key, None)
-            self._back_since.pop(key, None)
-        await self._store.async_save(self._data())
+        gone = set(keys)
+        await self._change({key: pause for key, pause in self._pauses.items() if key not in gone})
+
+    async def _change(self, pauses: dict[tuple[str, str], Pause]) -> None:
+        """What is written counts: a change that cannot be saved does not count either, and the action says so."""
+        before, self._pauses = self._pauses, pauses
+        try:
+            await self._store.async_save(self._data())
+        except BaseException:
+            self._pauses = before
+            raise
+        self._back_since = {
+            k: v for k, v in self._back_since.items() if before.get(k) is pauses.get(k)
+        }
 
     async def async_remove(self) -> None:
         self._pauses.clear()
@@ -172,17 +181,18 @@ class Pauses:
         now: datetime,
         grace_seconds: float,
         reports: Callable[[State], bool],
-        vouches: Callable[[er.RegistryEntry], bool],
+        counts: Callable[[er.RegistryEntry], bool | None],
         entries_of: Callable[[dr.DeviceEntry], set[str]],
     ) -> list[Pause]:
         """End every pause whose target answered for ``grace_seconds`` without a break, or that no longer exists.
 
-        ``reports``: whether a state is a real reading; ``vouches``: whether an entity can say that its device or
-        integration entry is back; ``entries_of``: the integration entries of a device. The wait costs nothing (a target that answers does not count
+        ``reports``: whether a state is a real reading; ``counts``: whether HAGHS counts the entity apart
+        from pauses, None when it never does (its domain, disabled, ignored for good), False while only a conditional
+        label hides it; ``entries_of``: the integration entries of a device. The wait costs nothing (a target that answers does not count
         anyway) and keeps a tablet that wakes up for a moment at night paused."""
         ended = []
         for key, pause in list(self._pauses.items()):
-            back = self._is_back(pause, reports, vouches, entries_of)
+            back = self._is_back(pause, reports, counts, entries_of)
             if back is None:
                 ended.append(pause)  # deleted or disabled meanwhile: nothing is left to wait for
             elif not back:
@@ -197,16 +207,24 @@ class Pauses:
         if ended:
             _LOGGER.info("HAGHS: Counting again: %s", ", ".join(pause.name for pause in ended))
             if not self.blocked:
-                self._hass.async_create_task(
-                    self._store.async_save(self._data()), "haghs save pauses"
-                )
+                self._save_soon()
         return ended
+
+    def _save_soon(self) -> None:
+        """In a task of the config entry: its unload waits for it, so nothing writes the file of a removed entry."""
+        entry = self._hass.config_entries.async_get_entry(self._entry_id)
+        create = (
+            self._hass.async_create_task
+            if entry is None
+            else functools.partial(entry.async_create_task, self._hass)
+        )
+        create(self._store.async_save(self._data()), "haghs save pauses")
 
     def _is_back(
         self,
         pause: Pause,
         reports: Callable[[State], bool],
-        vouches: Callable[[er.RegistryEntry], bool],
+        counts: Callable[[er.RegistryEntry], bool | None],
         entries_of: Callable[[dr.DeviceEntry], set[str]],
     ) -> bool | None:
         """Whether the target answers right now; None when nothing is left that could (deleted, or all disabled).
@@ -224,16 +242,16 @@ class Pauses:
             device = dr.async_get(self._hass).async_get(pause.target)
             if device is None:
                 return None
-            enabled = er.async_entries_for_device(ent_reg, pause.target)
-            if not enabled:
+            entities = er.async_entries_for_device(ent_reg, pause.target)
+            found = [(item, counts(item)) for item in entities]
+            if all(counted is None for _, counted in found):
                 return None
+            deciding = _deciding(item for item, counted in found if counted)
             own = entries_of(device)  # one entry; before Home Assistant 2026.9 every one attached
-            deciding = [item for item in enabled if vouches(item)]
             deciding = [item for item in deciding if item.config_entry_id in own] or deciding
             answers = {item.config_entry_id: False for item in deciding}
             for item in deciding:
-                state = self._hass.states.get(item.entity_id)
-                answers[item.config_entry_id] |= state is not None and reports(state)
+                answers[item.config_entry_id] |= self._reads(item, reports)
             return bool(answers) and all(answers.values())
         config_entry = self._hass.config_entries.async_get_entry(pause.target)
         if config_entry is None:
@@ -241,11 +259,21 @@ class Pauses:
         if config_entry.state is not ConfigEntryState.LOADED:
             return False
         entities = er.async_entries_for_config_entry(ent_reg, pause.target)
-        deciding = [item for item in entities if vouches(item)]
-        if not deciding:
-            return True  # nothing to read: a loaded entry is all there is
-        states = (self._hass.states.get(item.entity_id) for item in deciding)
-        return any(state is not None and reports(state) for state in states)
+        deciding = _deciding(item for item in entities if counts(item))
+        # Without anything to read, a loaded entry is all there is.
+        return not deciding or any(self._reads(item, reports) for item in deciding)
+
+    def _reads(self, entity: er.RegistryEntry, reports: Callable[[State], bool]) -> bool:
+        state = self._hass.states.get(entity.entity_id)
+        if state is None:
+            return False
+        return _answers(state) if entity.domain == "button" else reports(state)
+
+
+def _deciding(entities: Iterable[er.RegistryEntry]) -> list[er.RegistryEntry]:
+    """The entities that say whether their device is back: a button only where there is nothing else (#316)."""
+    found = list(entities)
+    return [item for item in found if item.domain != "button"] or found
 
 
 def _answers(state: State) -> bool:

@@ -5,6 +5,7 @@
 // (ws.js: subscription, a new read after every cycle, reconnect). Pages get one `ctx` object (see `_context`) and
 // return a DOM node from `render(ctx)`; a page whose package is not shipped yet says `available = false` and stays
 // hidden. The shell itself never writes; the pages send their write commands (Settings: haghs/options/set).
+import { FLASH_LONG_MS, flashNode, forgetFailure } from "./cause-view.js";
 import { el, focusCandidates, icon, logo, patchChildren } from "./dom.js";
 import { backLink } from "./list-pages.js";
 import * as all from "./pages/all.js";
@@ -27,6 +28,7 @@ import {
 } from "./router.js";
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
+import { timeLeft } from "./timed.js";
 import { format, isDarkColor, isExternal, loadTexts, selectEntry } from "./view-model.js";
 import { SnapshotSource, settleActions, toError } from "./ws.js";
 
@@ -91,6 +93,8 @@ class HaghsPanel extends HTMLElement {
     this._actionError = null; // {error, rev}: the failed action and the snapshot rev it failed on
     this._queued = false;
     this._resize = null;
+    this._wakeTimer = null; // the next redraw a page asked for (ctx.later)
+    this._wakeAt = 0;
     this._source = new SnapshotSource(() => this._queueUpdate());
     // Development only (the browser harness sets it): also show the pages whose package is not shipped yet.
     this.showAllPages = false;
@@ -138,6 +142,8 @@ class HaghsPanel extends HTMLElement {
     this._vanishedAt = null;
     this._resize?.disconnect();
     this._resize = null;
+    clearTimeout(this._wakeTimer);
+    this._wakeTimer = null;
     this._source.close();
   }
 
@@ -156,6 +162,19 @@ class HaghsPanel extends HTMLElement {
       this._queued = false;
       this._update(true);
     });
+  }
+
+  // One redraw after `ms`, for what goes with the time (a note, "Just checked"). The earliest wish counts: every drawing
+  // says anew what it still waits for.
+  _later(ms) {
+    const at = Date.now() + ms;
+    if (this._wakeTimer !== null && this._wakeAt <= at) return;
+    clearTimeout(this._wakeTimer);
+    this._wakeAt = at;
+    this._wakeTimer = setTimeout(() => {
+      this._wakeTimer = null;
+      this._queueUpdate();
+    }, ms);
   }
 
   async _loadTexts(hass, language) {
@@ -265,6 +284,7 @@ class HaghsPanel extends HTMLElement {
     this.classList.toggle("narrow", Boolean(this._narrow));
     if (this._drawnPage !== null && this._drawnPage !== page) {
       leavePage(MODULES, this._drawnPage, this._pageState(this._drawnPage));
+      forgetFailure(entry?.entry_id);
     }
     this._render({ entries, entry, stateObj, page, available, source, reloading, unlisted, notLoaded });
     // Only another page scrolls up; a redraw of the same page (new results, Show more, a filter) keeps the place.
@@ -388,6 +408,7 @@ class HaghsPanel extends HTMLElement {
       call: (type, params) => this._source.call(type, params),
       refresh: () => this._source.refresh(),
       redraw: () => this._update(true),
+      later: (ms) => this._later(ms),
     };
   }
 
@@ -395,6 +416,8 @@ class HaghsPanel extends HTMLElement {
     // The page is drawn anew on every change: keep the focused control focused (keyboard users). Read before the
     // page draws: a page may move a kept node (the export page's text area) into its new tree, which ends its focus.
     const focusKey = this._root.activeElement?.dataset?.focusKey;
+    clearTimeout(this._wakeTimer);
+    this._wakeTimer = null;
     const ctx = this._context(view);
     // `main` stays, and so does a node a page keeps from one drawing to the next (the export page's text area to copy
     // by hand): patchChildren never takes a kept node out of the document.
@@ -409,6 +432,13 @@ class HaghsPanel extends HTMLElement {
     const nodes = [el("style", null, STYLES), ...(bare ? [] : [this._toolbar(view)]), ...(nav && !bottom ? [nav] : []), main];
     main.className = bare ? "tour-main" : bottom ? "above-bar" : "";
     if (bottom) nodes.push(nav);
+    const flash = bare || !view.entry ? null : flashNode(ctx); // the walk-through says its score at the top itself
+    if (flash) {
+      const box = this.getBoundingClientRect();
+      flash.style.setProperty("--hg-left", `${box.left}px`);
+      flash.style.setProperty("--hg-width", `${box.width}px`);
+      nodes.push(flash);
+    }
     patchChildren(this._root, nodes);
     if (focusKey) {
       for (const node of focusCandidates(this._root.querySelectorAll("[data-focus-key]"), focusKey)) {
@@ -457,7 +487,7 @@ class HaghsPanel extends HTMLElement {
     return card;
   }
 
-  // An action failed: shown until the next result or until dismissed.
+  // An action failed: shown for a while, until the next result or until dismissed.
   _actionErrorBanner(error) {
     const banner = el("div", "banner crit");
     const dismiss = el("button", "btn small", this._t("panel_close"));
@@ -478,6 +508,7 @@ class HaghsPanel extends HTMLElement {
     if (source.offline) banners.push(el("div", "banner", this._t("panel_offline")));
     // An entry that is not loaded answers like one that reloads; Settings says what that means for it.
     else if (view.reloading && !view.unlisted) banners.push(el("div", "banner info", this._t("panel_reloading")));
+    if (this._actionError && !timeLeft({ later: (ms) => this._later(ms) }, this._actionError, FLASH_LONG_MS)) this._actionError = null;
     if (this._actionError) banners.push(this._actionErrorBanner(this._actionError.error));
     // A snapshot page without its snapshot shows the error as its content (_page); elsewhere it is a banner.
     const errorCard = PAGES.find((item) => item.id === view.page)?.snapshot && !source.snapshot;

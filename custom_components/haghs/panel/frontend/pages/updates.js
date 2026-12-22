@@ -32,6 +32,11 @@ export function pageState(ctx) {
   return state;
 }
 
+// Why a dialog did not open is no news on the way back.
+export function leave(state) {
+  if (state) state.failed = null;
+}
+
 // Opens P7's install dialog for one update; the page knows it is open until the dialog closes (the dialog follows
 // the install while it is open; after that Home Assistant's `in_progress` keeps the buttons waiting).
 export function openInstall(ctx, state, irreversible, update) {

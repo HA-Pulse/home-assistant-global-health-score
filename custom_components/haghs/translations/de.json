@@ -311,7 +311,6 @@
     "panel_via_device": "am Gerät",
     "panel_via_parent_device": "am übergeordneten Gerät",
     "panel_via_area": "am Bereich",
-    "panel_origin_label": "Label „{label}“ {via}",
     "panel_origin_conditional_label": "Label „{label}“, solange {helper} an ist",
     "panel_origin_pattern": "Muster {pattern} aus den Einstellungen",
     "panel_origin_disabled_entity": "Einträge, die du deaktiviert hast",
@@ -896,7 +895,6 @@
     "panel_set_ignored_integration_entries_sub": "Fällt eine davon aus, kostet das nichts.",
     "panel_set_show_panel_in_sidebar": "HAGHS in der Seitenleiste zeigen",
     "panel_set_show_panel_in_sidebar_sub": "Ausgeschaltet kommst du über das Zahnrad der Integration hierher.",
-    "panel_origin_label_entity": "Label „{label}“",
     "panel_bulk_score_same": "Dein Score bleibt bei {score}.",
     "panel_unit_h": "Stunden",
     "panel_unit_d": "Tage",
@@ -928,7 +926,12 @@
     "panel_details_sensor": "Der Score als Sensor",
     "panel_details_sensor_sub": "Für deine Dashboards und Automationen",
     "panel_history_calc_sum": "Zusammen",
-    "panel_history_calc_limit": "Grenze des Scores"
+    "panel_history_calc_limit": "Grenze des Scores",
+    "panel_excluded_whole_device_one": "Ganzes Gerät, 1 Eintrag",
+    "panel_excluded_whole_device_other": "Ganzes Gerät, {count} Einträge",
+    "panel_excluded_whole_area_one": "Ganzer Bereich, 1 Eintrag",
+    "panel_excluded_whole_area_other": "Ganzer Bereich, {count} Einträge",
+    "panel_origin_label": "Label „{label}“"
   },
   "config": {
     "step": {

@@ -1,6 +1,8 @@
 // Excluded page (/haghs/excluded): what does not count and why, from the snapshot's `exclusions`: a search, a filter by
-// kind with the counts, and one list per reason under its heading. A row says what it is, its device and, where it
-// would cost points otherwise, that it has no value right now; a tap opens the entry in Home Assistant. On the right
+// kind (ignore labels each by name) with the counts, and one list per reason under its heading. A label on a device or
+// an area is one row for the whole; from four single entries on a device's entries are one row that opens. A row says
+// what it is, its device and, where it would cost points otherwise, that it has no value right now; a tap opens the
+// entry in Home Assistant. On the right
 // it counts again: a button for one entry's own setting (row-actions.js, exclusionActions) or a pause, else the link
 // to the place where it is changed (device, area, integration, the settings). The search covers every row of the
 // snapshot by name, entity ID, device or integration, together with the chosen filter. "Select" picks several for one
@@ -10,7 +12,7 @@ import { resumePauses, session } from "../cause-view.js";
 import { el, entityIdItem, icon } from "../dom.js";
 import { PAGE_SIZE, excludedView, settingsLink, shortDate } from "../displays.js";
 import { PAGE_STYLES } from "../displays-styles.js";
-import { integrationTitles } from "../integration-names.js";
+import { integrationName, integrationTitles } from "../integration-names.js";
 import { integrationNames, rowDomains, searchField } from "../list-filter.js";
 import { listRow, listToolbar, pageHead, searchBox, section } from "../list-pages.js";
 import { entityHref } from "../overview-lists.js";
@@ -43,9 +45,11 @@ export function pageState(ctx) {
     state.filter = "all";
     state.shown = PAGE_SIZE;
     state.query = "";
+    state.open = {}; // the devices whose entries show
     state.filterOpen = false; // another entry's filter list starts closed, like the Zombies page's View menu
   }
   state.query ??= "";
+  state.open ??= {};
   return state;
 }
 
@@ -57,9 +61,10 @@ export function render(ctx) {
   // there) and the frontend's own title; either may be missing, the domain always matches.
   const localized = integrationNames(ctx.hass);
   const items = Array.isArray(ctx.snapshot?.exclusions?.items) ? ctx.snapshot.exclusions.items : [];
-  const titles = integrationTitles(ctx.hass, locale(ctx), items.flatMap(rowDomains), ctx.redraw);
+  const titles = integrationTitles(ctx.hass, locale(ctx), 
+    items.flatMap((row) => [...rowDomains(row), ...(namedLikeDevice(row) ? [domainOf(row)] : [])]), ctx.redraw);
   const names = (domain) => [titles[domain] ?? null, localized(domain)];
-  const view = () => excludedView(ctx.snapshot, ctx.texts, state, settingsHref, names);
+  const view = () => excludedView(ctx.snapshot, ctx.texts, state, settingsHref, names, (row) => targetName(ctx.hass, row));
   const model = view();
   const bulk = bulkPage(ctx, "excluded", state);
   const page = el("div", "page");
@@ -122,11 +127,6 @@ export function render(ctx) {
   // The selection's action bar (b6) follows the lists and stays at the bottom of the view while they scroll.
   if (bar) body.append(bar.dock);
   page.append(body);
-  if (session(ctx).failed?.key === "resume") {
-    const failed = el("div", "banner crit", session(ctx).failed.text);
-    failed.setAttribute("role", "alert");
-    page.append(failed);
-  }
   if (model.truncated) page.append(el("p", "note", model.truncated));
   return page;
 }
@@ -187,6 +187,52 @@ function filterMenu(ctx, model, state, raise = () => {}) {
   return wrap;
 }
 
+// The device or area a label sits on, by the name Home Assistant shows.
+function targetName(hass, row) {
+  if (row.via === "area") return hass?.areas?.[row.target_id]?.name ?? null;
+  const device = hass?.devices?.[row.target_id];
+  return device?.name_by_user || device?.name || null;
+}
+
+const domainOf = (row) => String(row.entity_id ?? "").split(".", 1)[0];
+const namedLikeDevice = (row) => Boolean(row.entity_id && row.device_name) && row.name === row.device_name;
+
+// The entries of one device: its name, how many, and the entries below while it is open.
+function foldNode(ctx, block, state, bulk, draw) {
+  const box = el("div", "group");
+  const toggle = el("button", "ghead");
+  toggle.type = "button";
+  toggle.dataset.focusKey = `fold-${block.id}`;
+  toggle.setAttribute("aria-expanded", String(block.open));
+  const text = el("span", "t");
+  text.append(el("b", null, block.name), el("span", "sub", ctx.t("panel_entities_other", { count: block.rows.length })));
+  const end = el("span", "end");
+  toggle.append(text, end, icon("chevron_down"));
+  toggle.addEventListener("click", () => {
+    state.open[block.id] = !block.open;
+    ctx.redraw();
+  });
+  const keys = bulk ? block.rows.filter((row) => selectable("excluded", row.row)).map((row) => row.row.entity_id) : [];
+  if (bulk) {
+    const [check, ...notes] = keys.length ? bulk.groupCheck(keys, block.name, block.open, `fold-${block.id}`)
+      : [bulk.disabledCheck()];
+    end.prepend(...notes);
+    const line = el("div", "ghead-sel");
+    line.append(check, toggle);
+    box.append(line);
+  } else {
+    box.append(toggle);
+  }
+  if (block.open) {
+    const list = el("ul", "rowlist");
+    for (const row of block.rows) list.append(draw(row));
+    box.append(list);
+  }
+  const item = el("li", "fold");
+  item.append(box);
+  return item;
+}
+
 function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
   if (model.beyond) return [el("p", "empty-list", model.beyond)];
   if (model.noMatch) return [el("p", "empty-list", model.noMatchText)];
@@ -195,7 +241,10 @@ function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
   for (const part of model.sections) {
     for (const group of part.groups) {
       const list = el("ul", "rowlist");
-      for (const row of group.rows) list.append(rowNode(ctx, row, hooks, hookCtx, bulk, keys));
+      for (const block of group.blocks) {
+        const draw = (row) => rowNode(ctx, row, hooks, hookCtx, bulk, keys, block.id === null ? null : block.name);
+        list.append(block.id === null ? draw(block.rows[0]) : foldNode(ctx, block, state, bulk, draw));
+      }
       nodes.push(section(group.origin, null, [list]));
     }
   }
@@ -238,7 +287,8 @@ function pausedSince(ctx, row) {
 // One row: the name, then its device ("No device" without one; only for the kinds in DEVICE_KINDS) or how many entries
 // it covers, and that it has no value right now; on the right how it counts again and, for one entry, the ⋯ menu with
 // "Copy entity ID". The entity ID is also the row's tooltip. Where it was set heads the list (listNodes).
-function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map()) {
+// `within`: the device whose row holds this one; then neither its name nor its detail says the device again.
+function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map(), within = null) {
   const check = bulk && selectable("excluded", row.row);
   const classes = ["xrow"];
   let lead = null;
@@ -252,7 +302,11 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map()) {
   }
   // The device detail only where Python gives the row its entity's device (DEVICE_KINDS); "No device" when that
   // entity has none.
-  const device = row.row.entity_id && DEVICE_KINDS.has(row.row.kind)
+  const type = namedLikeDevice(row.row)
+    ? integrationName(integrationTitles(ctx.hass, locale(ctx), [domainOf(row.row)], ctx.redraw), domainOf(row.row)) : null;
+  const name = within === null ? row.name : type
+    ?? (row.name.startsWith(`${within} `) ? row.name.slice(within.length + 1) : row.name);
+  const device = within === null && row.row.entity_id && DEVICE_KINDS.has(row.row.kind)
     && !(row.row.device_name && row.name.startsWith(row.row.device_name)) // the name says it already
     ? row.row.device_name || ctx.t("panel_group_no_device") : null;
   let actions = [];
@@ -289,9 +343,9 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map()) {
   if (open) open.dataset.focusKey = `entry-${rowKey(row.row, new Map())}`;
   const node = listRow(ctx, {
     className: classes.join(" "),
-    name: row.name,
+    name,
     open,
-    details: [device, row.detail, pausedSince(ctx, row.row), row.row.kind === "paused" ? null : row.wouldCount],
+    details: [device, within === null ? type : null, row.twin ? row.entityId : null, row.detail, pausedSince(ctx, row.row), row.row.kind === "paused" ? null : row.wouldCount],
     lead,
     actions,
   });

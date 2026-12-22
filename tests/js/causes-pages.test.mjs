@@ -2,7 +2,10 @@
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 
-import { flashNode, resetSessions, session } from "../../custom_components/haghs/panel/frontend/cause-view.js";
+import {
+  FLASH_LONG_MS, FLASH_MS, flashNode, forgetFailure, resetSessions, resumePauses, session,
+} from "../../custom_components/haghs/panel/frontend/cause-view.js";
+import { causeAnswers } from "../../custom_components/haghs/panel/frontend/causes-model.js";
 import { trend } from "../../custom_components/haghs/panel/frontend/history-model.js";
 import { render as renderAll } from "../../custom_components/haghs/panel/frontend/pages/all.js";
 import { causeParam, render as renderCause } from "../../custom_components/haghs/panel/frontend/pages/cause.js";
@@ -38,8 +41,8 @@ function paused(snapshot, id) {
   next.exclusions.counts.paused = 1;
   next.exclusions.items.unshift({
     kind: "paused", via: null, entity_id: null, entity_ids: ["sensor.a", "sensor.b"], name: "Smart Plug", label_id: null,
-    label_name: null, pattern: null, helper: null, target_id: "d1", would_count: true, set_by: "haghs",
-    undo: { kind: "resume", pause: "device", target: "d1" }, device_name: null, integration: null, since: "2026-12-22T10:00:00+00:00",
+    label_name: null, pattern: null, helper: null, target_id: "device_smart_plug", would_count: true, set_by: "haghs",
+    undo: { kind: "resume", pause: "device", target: "device_smart_plug" }, device_name: null, integration: null, since: "2026-12-22T10:00:00+00:00",
   });
   return next;
 }
@@ -137,15 +140,81 @@ test("'It is off on purpose' pauses with one tap, leaves the page and can be und
 
     ctx.snapshot = paused(ctx.snapshot, PLUG);
     const page = renderToday(ctx);
-    const flash = byClass(page, "flash")[0];
-    assert.ok(flash.textContent.includes("Smart Plug is paused."));
+    assert.equal(byClass(page, "flash").length, 0, "the shell draws the note, over every page");
     assert.ok(page.textContent.includes("Smart Plug is paused"));
+    // Somebody else pauses something meanwhile: Undo leaves that alone.
+    const theirs = { ...ctx.snapshot.exclusions.items[0], name: "Other", undo: { kind: "resume", pause: "device", target: "d2" } };
+    ctx.snapshot.exclusions.items.push(theirs);
+    const flash = flashNode(ctx);
+    assert.ok(flash.textContent.includes("Smart Plug is paused."));
     buttonOf(flash, EN.panel_action_undo).dispatch("click");
     await settle();
-    assert.deepEqual(ctx.call.mock.calls[1].arguments, ["haghs/action/resume", { pauses: [{ kind: "device", target: "d1" }] }]);
+    assert.deepEqual(ctx.call.mock.calls[1].arguments, ["haghs/action/resume", { pauses: [{ kind: "device", target: "device_smart_plug" }] }]);
     assert.ok(flashNode(ctx).textContent.includes("Smart Plug counts again"));
-    session(ctx).flash.at -= 200_000;
-    assert.equal(flashNode(ctx), null, "the note goes by itself");
+  });
+});
+
+test("the note after an answer goes by itself, whatever page is drawn, and nothing keeps it", async (tc) => {
+  tc.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  await withDom(async () => {
+    const ctx = ctxOf();
+    ctx.later = mock.fn();
+    const note = (more) => {
+      session(ctx).flash = { text: "Whisper counts again", before: null, at: Date.now(), ...more };
+      return flashNode(ctx);
+    };
+    // Its time starts with the first drawing; a redraw keeps the node, so it neither fades in nor is read out again.
+    const first = note();
+    assert.equal(ctx.later.mock.calls.at(-1).arguments[0], FLASH_MS);
+    tc.mock.timers.tick(FLASH_MS - 1);
+    assert.equal(flashNode(ctx), first);
+    assert.equal(ctx.later.mock.calls.at(-1).arguments[0], 1);
+    tc.mock.timers.tick(1);
+    assert.equal(flashNode(ctx), null);
+    assert.equal(session(ctx).flash, null);
+    // With Undo, or with what went wrong, it stays a little longer.
+    for (const more of [{ before: new Set() }, { failed: true }]) {
+      note(more);
+      tc.mock.timers.tick(FLASH_LONG_MS - 1);
+      assert.ok(flashNode(ctx));
+      tc.mock.timers.tick(1);
+      assert.equal(flashNode(ctx), null);
+    }
+    // One nobody was shown in time never comes up later.
+    session(ctx).flash = { text: "old", before: null, at: Date.now() };
+    tc.mock.timers.tick(200_000);
+    assert.equal(flashNode(ctx), null);
+  });
+});
+
+test("an undo that fails says so in the note, and a failed answer is forgotten once another page shows", async () => {
+  await withDom(async () => {
+    const ctx = ctxOf({ search: `?cause=${encodeURIComponent(PLUG)}` });
+    ctx.call = mock.fn(async () => {
+      throw { code: "changed" };
+    });
+    await resumePauses(ctx, [{ kind: "device", target: "d1" }], "Smart Plug");
+    const note = flashNode(ctx);
+    assert.equal(note.getAttribute("role"), "alert");
+    assert.ok(note.textContent.includes(EN.panel_error_changed));
+    buttonOf(renderCause(ctx), EN.panel_answer_pause).dispatch("click");
+    await settle();
+    assert.equal(byClass(renderCause(ctx), "failed").length, 1);
+    forgetFailure(ctx.entry?.entry_id);
+    assert.equal(byClass(renderCause(ctx), "failed").length, 0);
+  });
+});
+
+test("'Just checked' does not stay on the page: Today asks to be drawn again when a minute is over", async (tc) => {
+  tc.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-22T17:44:00Z") });
+  await withDom(async () => {
+    const ctx = ctxOf();
+    ctx.later = mock.fn();
+    ctx.snapshot = { ...ctx.snapshot, computed_at: "2026-12-22T17:43:20Z" };
+    assert.ok(renderToday(ctx).textContent.includes(EN.panel_today_checked_now));
+    assert.equal(ctx.later.mock.calls.at(-1).arguments[0], 20_000);
+    tc.mock.timers.tick(20_000);
+    assert.ok(!renderToday(ctx).textContent.includes(EN.panel_today_checked_now));
   });
 });
 
@@ -351,4 +420,13 @@ test("Today is drawn anew only when a new width changes the number of columns", 
   assert.equal(drawn, 1);
   watch(1100);
   assert.equal(drawn, 2);
+});
+
+test("what Home Assistant has no entry of is not offered a pause", () => {
+  const snapshot = snapshotOf("snapshot-sample");
+  const cause = (integration) => ({ id: "entity:sensor.x", kind: "entity", entity_ids: ["sensor.x"], names: ["X"], device_ids: [], integration });
+  const offered = (integration) => causeAnswers(cause(integration), snapshot, EN, { page: () => "", settings: () => "" })
+    .some((answer) => answer.id === "pause");
+  assert.equal(offered("zha"), true);
+  assert.equal(offered(null), false);
 });

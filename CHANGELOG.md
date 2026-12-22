@@ -53,6 +53,12 @@ Every change per release, newest first. A short summary per release with upgrade
 - The panel's texts are rewritten in plain words, in English and German.
 - The snapshot carries `causes`; the actions `pause` and `resume` join `actions_enabled`, and
   exclusion rows carry `since`. The score, its formula and the sensor attributes are unchanged.
+- Notes go by themselves: "… is paused" and "… counts again" stand at the bottom of every page
+  for 6 seconds (10 with Undo or an error), "Saved" in the settings for 4, "Too soon" for 10,
+  and "Just checked" follows the clock. What went wrong on a page is forgotten when you leave it.
+- **Excluded** has one list per ignore label: a label on a device or an area is one row for the
+  whole instead of one per entry, and four or more single entries of a device are one row that
+  opens. Every ignore label, also one of your own, has its own filter.
 - Today changes between one and two columns at once when a tablet is turned or the window is
   resized.
 - Deleting a HAGHS entry now also deletes its stored update times

@@ -79,11 +79,11 @@ test("Excluded: every row of one entity has ⋯ with Copy entity ID, also a row 
     // Without its Undo the row still has ⋯: on touch the tooltip is out of reach.
     assert.deepEqual(acts(byName.quiet), ["row-menu"]);
     assert.deepEqual(acts(byName.off), ["btn small", "row-menu"]);
-    assert.equal(acts(byName.attic).at(-1), "row-menu");
-    assert.equal(acts(byName.attic).length, 2);
-    // A row of several entities has no single ID to copy: no ⋯.
+    // A row of several entities, or of a whole area, has no single ID to copy: no ⋯.
+    assert.equal(acts(byName.attic).length, 1);
+    assert.equal(byClass(byName.attic, "row-menu").length, 0);
     assert.equal(byClass(byName.Hub, "row-menu").length, 0);
-    assert.equal(byClass(page, "row-menu").length, 3);
+    assert.equal(byClass(page, "row-menu").length, 2);
     // The same entry as on Zombies and Updates, its keys carry the reason (one entity can have several rows).
     const dots = byFocus(page, "more-label-entity-sensor.quiet-ignore");
     assert.ok(dots, "⋯ of sensor.quiet");
@@ -94,7 +94,6 @@ test("Excluded: every row of one entity has ⋯ with Copy entity ID, also a row 
     assert.equal(copy.getAttribute("role"), "menuitem");
     assert.equal(textOf(copy, "eid-label"), EN.panel_action_copy_id);
     assert.equal(textOf(copy, "eid"), "sensor.quiet");
-    assert.ok(byFocus(page, "copy-label-area-sensor.attic-ignore"));
     assert.ok(byFocus(page, "copy-disabled_entity--sensor.off-"));
     // The tooltip stays.
     assert.equal(byName.quiet.title, "sensor.quiet");

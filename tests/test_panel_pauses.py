@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import label_registry as lr
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
@@ -227,6 +228,7 @@ async def test_an_unreadable_store_counts_everything_and_is_never_written_over(
     assert ZOMBIE in entry.runtime_data.cycle_zombies
     refused = await _call(client, "pause", entry, cause=f"entity:{ZOMBIE}", confirm=True)
     assert refused["error"]["code"] == "ha_refused"
+    assert refused["error"]["message"] == pauses_store_key(entry.entry_id), "no path of the server"
 
 
 @pytest.mark.parametrize(
@@ -312,15 +314,100 @@ async def test_only_the_device_itself_ends_its_pause(
     assert entry.runtime_data.pauses.all() == []
 
 
-async def test_a_device_with_nothing_enabled_has_nothing_to_wait_for(
+@pytest.mark.parametrize("change", ["disabled", "ignored"])
+async def test_a_device_with_nothing_left_that_counts_has_nothing_to_wait_for(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+    change: str,
+) -> None:
+    entry, device_id = await _paused_tablet(hass, client)
+    pf.zombie(hass, "update.tablet_firmware", device_id)
+    for entity_id in TABLET:
+        er.async_get(hass).async_update_entity(
+            entity_id,
+            **(
+                {"disabled_by": er.RegistryEntryDisabler.USER}
+                if change == "disabled"
+                else {"labels": {"haghs_ignore"}}
+            ),
+        )
+    await _refresh(entry)
+    assert entry.runtime_data.pauses.all() == []
+
+
+async def test_a_conditional_label_hides_the_device_and_leaves_its_pause(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+    freezer: Any,
+) -> None:
+    """Paused, then holiday mode: when it is over, the tablet that is still off does not count all at once."""
+    entry, _device_id = await _paused_tablet(hass, client)
+    lr.async_get(hass).async_create("holiday")
+    for entity_id in TABLET:
+        er.async_get(hass).async_update_entity(entity_id, labels={"holiday"})
+    with patch.object(entry.runtime_data, "ignore_labels", ["haghs_ignore", "holiday"]):
+        assert entry.runtime_data._counts_without_pause(
+            er.async_get(hass).async_get(TABLET[0])
+        ) is (False)
+        entry.runtime_data.pauses.end_returned(
+            dt_util.utcnow(),
+            0,
+            lambda _state: False,
+            entry.runtime_data._counts_without_pause,
+            lambda _device: set(),
+        )
+    assert [pause.name for pause in entry.runtime_data.pauses.all()] == ["Tablet"]
+
+
+async def test_a_device_with_only_buttons_is_back_once_they_are_available(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+    freezer: Any,
+) -> None:
+    entry = await _setup(hass)
+    device = pf._device(hass, "gate")
+    pf.zombie(hass, "button.gate_open", device.id)
+    await _refresh(entry)
+    await _pause(client, entry, f"device:{device.id}")
+    await _later(entry, freezer)
+    assert [pause.name for pause in entry.runtime_data.pauses.all()] == ["Gate"]
+    hass.states.async_set("button.gate_open", "unknown")
+    await _later(entry, freezer)
+    assert entry.runtime_data.pauses.all() == []
+
+
+async def test_a_pause_that_cannot_be_saved_does_not_count(
     hass: HomeAssistant,
     client: Any,  # noqa: F811
 ) -> None:
-    entry, _device_id = await _paused_tablet(hass, client)
-    for entity_id in TABLET:
-        er.async_get(hass).async_update_entity(entity_id, disabled_by=er.RegistryEntryDisabler.USER)
-    await _refresh(entry)
-    assert entry.runtime_data.pauses.all() == []
+    entry, device_id = await _tablet(hass)
+    pauses = entry.runtime_data.pauses
+    cause = _cause(await _snapshot(client, entry), "device")["id"]
+
+    async def fail(_self: Store[Any], _data: Any) -> None:
+        raise OSError("disk full")
+
+    with patch.object(Store, "async_save", fail):
+        refused = await _call(client, "pause", entry, cause=cause, confirm=True)
+    assert refused["success"] is False
+    assert pauses.all() == []
+    await _pause(client, entry, cause)
+    with patch.object(Store, "async_save", fail):
+        refused = await _call(
+            client, "resume", entry, pauses=[{"kind": "device", "target": device_id}]
+        )
+    assert refused["success"] is False
+    assert [pause.name for pause in pauses.all()] == ["Tablet"], "it stays, as in the file"
+
+
+async def test_an_entity_deleted_since_the_calculation_cannot_be_paused(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+) -> None:
+    entry = await _setup(hass)
+    er.async_get(hass).async_remove(ZOMBIE)
+    refused = await _call(client, "pause", entry, cause=f"entity:{ZOMBIE}", confirm=True)
+    assert refused["error"]["code"] == "changed"
 
 
 async def test_a_paused_button_is_back_before_it_is_pressed(

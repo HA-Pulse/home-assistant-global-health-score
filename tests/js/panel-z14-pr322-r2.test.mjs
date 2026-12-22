@@ -78,7 +78,7 @@ test("leaving Excluded with the filter list open: closed on return, no listener 
   // The shell calls it when another page is drawn and when the panel leaves the document.
   const source = readFileSync(new URL("haghs-panel.js", FRONTEND), "utf8");
   assert.match(source,
-    /if \(this\._drawnPage !== null && this\._drawnPage !== page\) \{\s+leavePage\(MODULES, this\._drawnPage, this\._pageState\(this\._drawnPage\)\);\s+\}\s+this\._render\(/);
+    /if \(this\._drawnPage !== null && this\._drawnPage !== page\) \{\s+leavePage\(MODULES, this\._drawnPage, this\._pageState\(this\._drawnPage\)\);\s+forgetFailure\(entry\?\.entry_id\);\s+\}\s+this\._render\(/);
   assert.match(source, /disconnectedCallback\(\) \{\s+leavePage\(MODULES, this\._drawnPage,/);
 });
 

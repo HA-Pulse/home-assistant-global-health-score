@@ -12,13 +12,18 @@ import { issueTexts } from "./issue-titles.js";
 import { language } from "./list-pages.js";
 import { entityHref } from "./overview-lists.js";
 import { bulkHooks, hookContext, rowHooks } from "./row-hooks.js";
+import { timeLeft } from "./timed.js";
 import { placeOf, usageOf } from "./usage.js";
 import { band, statusWordColor } from "./view-model.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout, toError } from "./ws.js";
 
 export const PAUSE = "haghs/action/pause";
 export const RESUME = "haghs/action/resume";
-const FLASH_MS = 120_000;
+// How long the note after an answer stays: longer where it can be undone or says what went wrong. After that a pause
+// ends under Excluded. A note nobody was shown in time (UNSEEN_MS) is dropped.
+export const FLASH_MS = 6_000;
+export const FLASH_LONG_MS = 10_000;
+const UNSEEN_MS = 120_000;
 export const BAND_COLOR = Object.freeze({
   healthy: "var(--hg-accent)", attention: "var(--hg-warn)", critical: "var(--hg-crit)",
 });
@@ -31,6 +36,12 @@ export function session(ctx) {
   const id = ctx.entry?.entry_id ?? "";
   if (!sessions.has(id)) sessions.set(id, { flash: null, busy: null, failed: null, score: null });
   return sessions.get(id);
+}
+
+// Another page shows: an answer that did not work is no news there, nor on the way back.
+export function forgetFailure(entryId) {
+  const kept = sessions.get(entryId ?? "");
+  if (kept) kept.failed = null;
 }
 
 // Tests only.
@@ -105,6 +116,13 @@ function errorText(ctx, error) {
   return message && message !== code ? `${text} ${ctx.t("panel_error_detail", { message })}` : text;
 }
 
+// Whether a pause came from this cause: Undo leaves alone what somebody else paused meanwhile.
+function isFrom(cause, item) {
+  if (item.kind === "entry") return cause.id === `integration:${item.target}`;
+  if (item.kind === "device") return (cause.device_ids ?? []).includes(item.target);
+  return (cause.names ?? []).includes(item.name);
+}
+
 function pauseKeys(snapshot) {
   return new Set(pauses(snapshot).map((item) => `${item.kind}|${item.target}`));
 }
@@ -139,7 +157,7 @@ export async function pauseCause(ctx, cause, name) {
     const next = ctx.latest?.() ?? ctx.snapshot;
     const rise = findCause(next, cause.id) ? null : riseText(cause, score, next.causes?.score, ctx.texts);
     const text = [ctx.t("panel_flash_paused", { name }), rise].filter(Boolean).join(" ");
-    session(ctx).flash = { text, name, before, at: Date.now() };
+    session(ctx).flash = { text, name, before, cause, at: Date.now() };
   }
   ctx.redraw();
   return done;
@@ -148,7 +166,13 @@ export async function pauseCause(ctx, cause, name) {
 export async function resumePauses(ctx, items, name) {
   const targets = items.map(({ kind, target }) => ({ kind, target }));
   const done = await write(ctx, "resume", () => ctx.call(RESUME, { pauses: targets }));
-  if (done) session(ctx).flash = { text: ctx.t("panel_flash_resumed", { name }), before: null, at: Date.now() };
+  const kept = session(ctx);
+  if (done) kept.flash = { text: ctx.t("panel_flash_resumed", { name }), before: null, at: Date.now() };
+  else if (kept.failed?.key === "resume") {
+    // The button that failed may be gone (Undo): the note says it on every page.
+    kept.flash = { text: kept.failed.text, before: null, failed: true, at: Date.now() };
+    kept.failed = null;
+  }
   ctx.redraw();
   return done;
 }
@@ -326,18 +350,28 @@ function usageNodes(ctx, cause) {
   return [el("p", "used-title", ctx.t("panel_used_title")), list];
 }
 
-// "Kitchen tablet no longer counts · Undo", until the next answer or for two minutes.
+// "Kitchen tablet is paused · Undo", over the page until its time is up or the next answer. The same node stays for
+// the same note, so a redraw neither starts its fading anew nor makes a screen reader say it twice.
 export function flashNode(ctx) {
   const kept = session(ctx);
   const { flash } = kept;
-  if (!flash || Date.now() - flash.at > FLASH_MS) {
+  if (!flash) return null;
+  const added = flash.before ? pauses(ctx.snapshot)
+    .filter((item) => !flash.before.has(`${item.kind}|${item.target}`) && isFrom(flash.cause, item)) : [];
+  const unseen = !flash.node && Date.now() - flash.at > UNSEEN_MS;
+  const left = unseen ? 0 : timeLeft(ctx, flash, flash.before || flash.failed ? FLASH_LONG_MS : FLASH_MS);
+  if (!left) {
     kept.flash = null;
     return null;
   }
+  const drawn = `${added.length}|${kept.busy !== null}`;
+  if (flash.node && flash.drawn === drawn) return flash.node;
   const box = el("div", "flash");
-  box.setAttribute("role", "status");
+  flash.node = box;
+  flash.drawn = drawn;
+  box.style.setProperty("--left", `${left}ms`);
+  box.setAttribute("role", flash.failed ? "alert" : "status");
   box.append(el("span", "t", flash.text));
-  const added = flash.before ? pauses(ctx.snapshot).filter((item) => !flash.before.has(`${item.kind}|${item.target}`)) : [];
   if (added.length) {
     const undo = el("button", null, ctx.t("panel_action_undo"));
     undo.type = "button";

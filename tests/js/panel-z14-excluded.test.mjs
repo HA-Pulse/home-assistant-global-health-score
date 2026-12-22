@@ -17,7 +17,7 @@ import { resetRowHooks, rowHooks } from "../../custom_components/haghs/panel/fro
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { rowMenu } from "../../custom_components/haghs/panel/frontend/view-menu.js";
 import { settle } from "./actions-support.mjs";
-import { byClass, pageCtx, withDom } from "./panel-q8-fixtures.mjs";
+import { byClass, byTag, pageCtx, withDom } from "./panel-q8-fixtures.mjs";
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const LANGUAGES = Object.fromEntries(["en", "de", "ja", "pt-BR"].map((language) => [
@@ -30,6 +30,8 @@ async function loadHooks() {
   rowHooks(null, { reversible: async () => P4, irreversible: async () => P7 });
   await settle();
 }
+
+const textOf = (node, className) => byClass(node, className)[0]?.textContent;
 
 const label = (entityId, fields = {}) => ({
   kind: "label", via: "entity", entity_id: entityId, entity_ids: [entityId], name: entityId.split(".")[1],
@@ -64,7 +66,7 @@ test("excludedView: each section has its reason groups; a row's entity ID for �
   // The selection's display order (Shift+click ranges) is the order under the headings.
   assert.deepEqual(view.matching, rows.map((row) => row.row));
   const labels = view.sections.find((section) => section.id === "label");
-  assert.deepEqual(labels.groups.map((group) => group.rows.length), [1, 2, 1]);
+  assert.deepEqual(labels.groups.map((group) => group.rows.length), [4]);
   assert.notDeepEqual(labels.rows.map((row) => row.row), all.exclusions.items.filter((item) => item.kind === "label"),
     "rows of the same reason move points once this group is solved");
   const byKind = (kind) => rows.find((row) => row.row.kind === kind);
@@ -75,7 +77,7 @@ test("excludedView: each section has its reason groups; a row's entity ID for �
     [null, EN.panel_excluded_integration_entry]);
 });
 
-test("⋯ with Copy entity ID on the Excluded rows, the entity ID also the row's tooltip; link rows too", async () => {
+test("⋯ with Copy entity ID on the Excluded rows, the entity ID also the row's tooltip; none on a whole area", async () => {
   await loadHooks();
   const items = [
     label("sensor.freezer", { name: "Freezer" }),
@@ -85,12 +87,12 @@ test("⋯ with Copy entity ID on the Excluded rows, the entity ID also the row's
     const page = renderExcluded(pageCtx(snapshot(items), {}));
     // Code review of 9c779a3: every row of one entity has ⋯ with "Copy entity ID" (a tooltip alone is out of reach on
     // touch), after its Undo or link.
-    assert.equal(byClass(page, "row-menu").length, 2);
-    assert.equal(byClass(page, "dots").length, 2);
-    assert.equal(byClass(page, "eid-item").length, 2);
+    assert.equal(byClass(page, "row-menu").length, 1);
+    assert.equal(byClass(page, "dots").length, 1);
+    assert.equal(byClass(page, "eid-item").length, 1);
     const rows = byClass(page, "xrow");
-    assert.deepEqual(rows.map((row) => row.title), ["sensor.freezer", "sensor.attic"]);
-    assert.deepEqual(rows.map((row) => byClass(row, "acts")[0].children.length), [2, 2]);
+    assert.deepEqual(rows.map((row) => row.title ?? ""), ["", "sensor.freezer"]);
+    assert.deepEqual(rows.map((row) => byClass(row, "acts")[0].children.length), [1, 2]);
   });
   resetRowHooks();
 });
@@ -171,15 +173,71 @@ test("Copy entity ID: the export page's copy; copied, the menu closes with the f
   assert.equal(STRINGS.panel_copy_failed, EN.panel_copy_failed);
 });
 
-test("one entity with the same label on itself and on its device: two rows, two undo focus keys, both with its ID", async () => {
+test("one entity with the same label on itself and on its device: two rows, two undo focus keys", async () => {
   await loadHooks();
   const items = [label("sensor.x"), label("sensor.x", { via: "device", undo: { kind: "link", path: "/config/devices/device/d1" } })];
   await withDom(async () => {
     const page = renderExcluded(pageCtx(snapshot(items), {}));
     const rows = byClass(page, "xrow");
     const keys = rows.map((row) => byClass(row, "acts")[0].children[0].dataset.focusKey);
-    assert.deepEqual(keys, ["unignore-sensor.x", "undo-label-sensor.x"]);
-    assert.deepEqual(rows.map((row) => row.title), ["sensor.x", "sensor.x"]);
+    assert.deepEqual(keys, ["undo-label-Plug", "unignore-sensor.x"]);
+    assert.deepEqual(rows.map((row) => row.title ?? ""), ["", "sensor.x"]);
   });
   resetRowHooks();
+});
+
+test("one list per label: whole devices and areas as one row each, four or more entries of a device under one that opens", async () => {
+  await loadHooks();
+  const link = (path) => ({ kind: "link", path });
+  const items = [
+    ...["CPU", "Swap", "Fan"].map((name) => label(`sensor.monitor_${name.toLowerCase()}`, {
+      name: `System Monitor ${name}`, device_name: "System Monitor", via: "device", target_id: "d1",
+      would_count: name === "Fan", undo: link("/config/devices/device/d1"),
+    })),
+    label("light.attic", { name: "Attic lamp", via: "area", target_id: "attic", would_count: false, undo: link("/config/areas/area/attic") }),
+    ...["media_player.tab", "notify.tab"].map((id) => label(id, { name: "Galaxy Tab", device_name: "Galaxy Tab" })),
+    ...["Battery", "Brightness"].map((name) => label(`sensor.tab_${name}`, { name: `Galaxy Tab ${name}`, device_name: "Galaxy Tab" })),
+    label("sensor.door", { name: "Door", device_name: "Door" }),
+  ];
+  await withDom(async () => {
+    const ctx = pageCtx(snapshot(items), {});
+    ctx.hass = { ...ctx.hass, areas: { attic: { name: "Attic" } }, devices: { d1: { name: "Monitor", name_by_user: "My Pi" } } };
+    let page = renderExcluded(ctx);
+    assert.deepEqual(byTag(page, "h2").map((node) => node.textContent), ["Label “Ignore”"]);
+    const said = () => byClass(page, "xrow").map((row) => [textOf(row, "nm"), byClass(row, "meta")[0]?.textContent ?? ""]);
+    const wholes = [["Attic", "Whole area, 1 entry"], ["My Pi", "Whole device, 3 entries"]];
+    assert.deepEqual(said().slice(0, 2), wholes);
+    // Closed, the entries of the tablet are one row; a tap opens them, without the device's name on every one.
+    const fold = byClass(page, "ghead");
+    assert.deepEqual(fold.map((node) => [byTag(node, "b")[0].textContent, byClass(node, "sub")[0].textContent]), [["Galaxy Tab", "4 entries"]]);
+    assert.equal(fold[0].getAttribute("aria-expanded"), "false");
+    assert.equal(said().length, 3);
+    fold[0].dispatch("click");
+    page = renderExcluded(ctx);
+    assert.equal(byClass(page, "ghead")[0].getAttribute("aria-expanded"), "true");
+    const names = said().map(([name]) => name);
+    assert.ok(names.includes("Battery") && names.includes("Brightness"), names.join());
+    assert.ok(!names.includes("Galaxy Tab"), "two entries named like their device say what they are instead");
+    // A search shows what it found, also inside a closed device or a whole one.
+    ctx.state.open = {};
+    ctx.state.query = "swap";
+    page = renderExcluded(ctx);
+    assert.deepEqual(said(), [["My Pi", "Whole device, 3 entries"]]);
+    ctx.state.query = "bright";
+    page = renderExcluded(ctx);
+    assert.deepEqual(said().map(([name]) => name), ["Galaxy Tab Brightness"]);
+  });
+  resetRowHooks();
+});
+
+test("every ignore label has its own filter by name, also one of your own; a single one is named as well", () => {
+  const own = [label("sensor.a"), label("sensor.b"), label("sensor.c", { label_id: "holiday", label_name: "Holiday" })];
+  const view = (items, filter) => excludedView(snapshot(items), EN, { filter }, () => null);
+  assert.deepEqual(view(own).filters.map((item) => [item.id, item.label, item.count]),
+    [["all", "All", 3], ["label:ignore", "Label “Ignore”", 2], ["label:holiday", "Label “Holiday”", 1]]);
+  const holiday = view(own, "label:holiday");
+  assert.deepEqual(holiday.matching.map((row) => row.entity_id), ["sensor.c"]);
+  assert.equal(holiday.filter, "label:holiday");
+  assert.deepEqual(view(own.slice(0, 2)).filters.at(-1), { id: "label", label: "Label “Ignore”", count: 2, on: false });
+  assert.equal(view(own.slice(0, 2), "label:holiday").filter, "all", "gone with its last entry");
 });

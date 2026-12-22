@@ -2,7 +2,7 @@
 // desktop the bill, the causes and the chosen cause stand side by side. Without a complete calculation it shows the
 // score alone and says why nothing more is known yet.
 import {
-  causeEnv, causeHref, causeNodes, chevron, effectText, flashNode, minusNode,
+  causeEnv, causeHref, causeNodes, chevron, effectText, minusNode,
   scoreArc, session, sinceText, stateWord,
 } from "../cause-view.js";
 import { CAUSE_STYLES } from "../causes-styles.js";
@@ -40,8 +40,6 @@ export function render(ctx) {
     page.append(unfinished(ctx));
     return page;
   }
-  const flash = flashNode(ctx);
-  if (flash) page.append(flash);
   const items = causeItems(ctx.snapshot);
   const env = causeEnv(ctx);
   // Between a phone and a desktop (a small window beside the sidebar) there is no room for two columns.
@@ -214,7 +212,8 @@ function otherLines(ctx) {
 }
 
 function checkedNode(ctx) {
-  const at = Date.parse(ctx.snapshot.computed_at);
-  const when = Date.now() - at < 60_000 ? null : relativeTime(ctx.snapshot.computed_at, language(ctx));
+  const age = Date.now() - Date.parse(ctx.snapshot.computed_at);
+  ctx.later?.(age >= 0 && age < 60_000 ? 60_000 - age : 60_000); // the text goes with the time, also between two results
+  const when = age < 60_000 ? null : relativeTime(ctx.snapshot.computed_at, language(ctx));
   return el("p", "checked", when ? ctx.t("panel_today_checked", { when }) : ctx.t("panel_today_checked_now"));
 }

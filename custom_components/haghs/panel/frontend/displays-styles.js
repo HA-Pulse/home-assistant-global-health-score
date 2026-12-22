@@ -80,7 +80,10 @@ a.txt.item:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 
 .ghead .end { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
 .ghead svg { width: 20px; height: 20px; flex: none; color: var(--hg-fg-2); }
 .ghead[aria-expanded="true"] svg { transform: rotate(180deg); }
-.group > .zrow { padding-left: 14px; }
+.group > .zrow, .fold .rowlist { padding-left: 14px; }
+.fold .ghead { min-height: 64px; }
+.fold .ghead b { font-size: 16px; font-weight: 400; line-height: 1.35; }
+.rowlist > .fold:not(:first-child) > .group { border-top: 1px solid var(--hg-line); }
 /* The menu of a row. */
 .row-menu { position: relative; display: inline-block; }
 .dots { width: 44px; height: 44px; margin-right: -10px; padding: 12px; border: 0; border-radius: 50%; background: none;

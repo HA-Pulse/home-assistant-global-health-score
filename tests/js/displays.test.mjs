@@ -206,10 +206,14 @@ test("excluded: filters with the full counts, the sections in their order, every
   assert.equal(byEntity.id, "sensor.labelled_entity");
   assert.equal(byEntity.wouldCount, "has no value right now"); // b5 (Z-20261214-14): the shortened note
   assert.deepEqual(byEntity.undo, { kind: "button" });
-  const byArea = rows["label:area:sensor.in_garage"];
-  assert.equal(byArea.origin, "Label “Ignore” on the area");
+  // One list per label, wherever it sits; what is excluded as a whole is one row and says so.
+  const whole = (via) => view.sections[0].rows.find((row) => row.row.via === via);
+  const byArea = whole("area");
+  assert.equal(byArea.origin, "Label “Ignore”");
+  assert.equal(byArea.id, "Whole area, 1 entry");
   assert.deepEqual(byArea.undo, { kind: "link", href: "/config/areas/area/garage", label: "Open area" });
-  assert.deepEqual(rows["label:device:sensor.on_labelled_device"].undo,
+  assert.deepEqual([whole("device").name, whole("device").id], ["Labelled Device", "Whole device, 1 entry"]);
+  assert.deepEqual(whole("device").undo,
     { kind: "link", href: "/config/devices/device/device_labelled_device", label: "Open device" });
   const pattern = rows["pattern::sensor.temp_kitchen"];
   assert.equal(pattern.origin, "Pattern sensor.temp_* from the settings");

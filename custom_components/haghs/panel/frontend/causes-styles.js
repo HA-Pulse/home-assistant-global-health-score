@@ -65,13 +65,6 @@ export const CAUSE_STYLES = `
 .since-none { margin: 20px 0 0; color: var(--hg-fg-2); font-size: 16px; line-height: 1.45; }
 .unfinished { margin: 12px 0 0; line-height: 1.5; }
 .checked { margin: 10px 0 0; color: var(--hg-fg-2); font-size: 14px; }
-.flash {
-  display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 6px 6px 16px; margin-bottom: 8px;
-  border-radius: 14px; background: var(--primary-text-color); color: var(--primary-background-color, #fff); font-size: 15px;
-}
-.flash .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.flash button { min-height: 44px; padding: 0 14px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700;
-                cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .cause { display: grid; gap: 0; min-width: 0; }
 .cause .meta { margin: 6px 0 0; color: var(--hg-fg-2); font-size: 15px; }
 .cause .body { margin: 16px 0 0; line-height: 1.5; }

@@ -1085,14 +1085,17 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         return self.exclusion_for(entity_id, entity_entry, labels, pauses=pauses) is not None
 
-    def _vouches_for_a_pause(self, entity_entry: er.RegistryEntry) -> bool:
-        """Whether a reading of the entity says that its paused device or integration entry is back: the rule of
-        `devices_with_available_entity` (no update entity, no button), and only what HAGHS would count. An entity the
-        user ignores can have a value while the device is off, for example the time it was last seen."""
+    def _counts_without_pause(self, entity_entry: er.RegistryEntry) -> bool | None:
+        """Whether the entity would count without the pauses, so its reading can end one. An update entity says nothing
+        about its device, and one the user ignores can have a value while the device is off, for example the time it was
+        last seen. None: never; False: only a conditional label hides it now."""
+        if not zombie_domain(entity_entry.domain):
+            return None
+        entity_id = entity_entry.entity_id
+        if not self._is_ignored(entity_id, entity_entry, pauses=False):
+            return True
         return (
-            zombie_domain(entity_entry.domain)
-            and entity_entry.domain != "button"
-            and not self._is_ignored(entity_entry.entity_id, entity_entry, pauses=False)
+            None if self._is_ignored(entity_id, entity_entry, self._base_ignore_labels) else False
         )
 
     def exclusion_for(
@@ -1196,7 +1199,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 dt_util.utcnow(),
                 self._zombie_grace_seconds,
                 reports_a_reading,
-                self._vouches_for_a_pause,
+                self._counts_without_pause,
                 _device_config_entry_ids,
             )
         # Recorder info — read before app pillar so config audit can use it

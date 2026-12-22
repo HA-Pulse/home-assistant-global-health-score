@@ -331,9 +331,8 @@ export const BUTTON_UNDO = new Set(["remove_label", "enable_entity"]);
 function originText(row, texts) {
   const label = row.label_name ?? row.label_id ?? "";
   switch (row.kind) {
-    case "label":
-      if (!row.via || row.via === "entity") return format(texts, "panel_origin_label_entity", { label });
-      return format(texts, "panel_origin_label", { label, via: format(texts, `panel_via_${row.via ?? "entity"}`) });
+    case "label": // one list per label, wherever it sits: a row says itself when it is a whole device or area
+      return format(texts, "panel_origin_label", { label });
     case "conditional_label":
       return format(texts, "panel_origin_conditional_label", { label, helper: row.helper ?? "" });
     case "pattern":
@@ -389,6 +388,7 @@ export function undoOf(row, texts, settingsHref) {
 // "0 entities").
 function rowId(row, texts) {
   const ids = Array.isArray(row.entity_ids) ? row.entity_ids : [];
+  if (row.whole) return plural(texts, `panel_excluded_whole_${row.whole}`, ids.length);
   if (row.kind === "paused" && ids.length !== 1) return ids.length ? plural(texts, "panel_entities", ids.length) : null;
   if (row.kind === "ignored_integration_entry") return format(texts, "panel_excluded_integration_entry");
   if ((row.kind === "disabled_device" || row.kind === "disabled_config_entry") && ids.length === 0) {
@@ -411,13 +411,91 @@ export function originGroups(rows) {
   return [...groups.values()];
 }
 
+const isWhole = (row) => ["label", "conditional_label"].includes(row.kind) && Boolean(row.via) && row.via !== "entity";
+
+// A label on a device or an area excludes everything in it: one row for the whole, not one per entry. The snapshot
+// lists the entries; `names` keeps theirs for the search. `targetName(row)`: the device's or area's name.
+export function wholeRows(items, targetName = () => null) {
+  const wholes = new Map();
+  const rows = [];
+  for (const row of items) {
+    if (!isWhole(row)) {
+      rows.push(row);
+      continue;
+    }
+    const area = row.via === "area";
+    const key = [row.kind, row.label_id, row.helper, area ? "area" : "device", row.target_id ?? row.device_name].join("|");
+    let whole = wholes.get(key);
+    if (!whole) {
+      whole = {
+        ...row, whole: area ? "area" : "device", name: targetName(row) ?? (area ? row.name : row.device_name ?? row.name),
+        entity_id: null, entity_ids: [], names: [], domains: new Set(), would_count: true,
+      };
+      wholes.set(key, whole);
+      rows.push(whole);
+    }
+    whole.entity_ids.push(...(row.entity_ids ?? [row.entity_id]));
+    whole.names.push(row.name, row.device_name);
+    if (row.integration) whole.domains.add(row.integration);
+    whole.would_count = whole.would_count && row.would_count === true;
+  }
+  for (const whole of wholes.values()) {
+    whole.integration = [...whole.domains].join(" ") || null;
+    delete whole.domains;
+  }
+  return rows;
+}
+
+// From this many single entries of one device on they are one row that opens.
+export const FOLD_AT = 4;
+// The kinds that list single entries of devices.
+const ENTRY_KINDS = new Set(["label", "conditional_label", "pattern", "disabled_entity"]);
+
+// What one list shows, in order: first whole devices and areas, then the entries by device, both A to Z.
+// {id: null, rows: [row]} is a row, {id, name, rows} the entries of one device under one row that opens.
+export function listBlocks(rows, origin) {
+  if (!rows.every((row) => ENTRY_KINDS.has(row.kind))) return rows.map((row) => ({ id: null, rows: [row] }));
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  const byName = (a, b) => collator.compare(a.name ?? "", b.name ?? "");
+  const wholes = rows.filter((row) => row.whole).sort(byName);
+  const devices = new Map();
+  for (const row of rows) {
+    if (row.whole) continue;
+    const key = row.device_name ? `d|${row.device_name}` : `e|${row.entity_id ?? devices.size}`;
+    if (!devices.has(key)) devices.set(key, { name: row.device_name ?? row.name ?? row.entity_id, rows: [] });
+    devices.get(key).rows.push(row);
+  }
+  const singles = [...devices.values()].sort(byName).flatMap((device) => {
+    device.rows.sort(byName);
+    return device.rows.length >= FOLD_AT ? [{ id: `${origin}|${device.name}`, ...device }]
+      : device.rows.map((row) => ({ id: null, rows: [row] }));
+  });
+  return [...wholes.map((row) => ({ id: null, rows: [row] })), ...singles];
+}
+
+// One filter per ignore label when there are several; else one with the label's name. With a capped list the counts
+// per label are not known: then one for all of them.
+function labelFilters(items, count, texts, truncated) {
+  const labels = new Map();
+  for (const row of items) {
+    if (row.kind !== "label") continue;
+    const known = labels.get(row.label_id) ?? { label: originText(row, texts), count: 0 };
+    known.count += 1;
+    labels.set(row.label_id, known);
+  }
+  if (truncated || labels.size === 0) return [{ id: "label", label: format(texts, "panel_kind_label"), count }];
+  if (labels.size === 1) return [{ id: "label", ...[...labels.values()][0] }];
+  return [...labels].map(([id, item]) => ({ id: `label:${id}`, ...item }));
+}
+
 // The Excluded page: filter chips with the complete counts, the rows of the chosen filter by section, paged by 100.
-// view: {filter: "all" | section id, shown: n, query: text}. `settingsHref(key)`: where an option is changed. The
+// view: {filter: "all" | section id | "label:<id>", shown: n, query: text, open: {fold id: true}}. `settingsHref(key)`: where an option is changed. The
 // search (#290, list-filter.js) runs over every row of the snapshot, not only the page shown; the chips keep their
 // counts, the paging counts the hits. `integrationName(domain)`: HA's name of an integration, a list of its names, or
 // null (list-filter.js searchTexts). `matching` (Q8): every row of the chosen filter the search matches, in display
 // order (section by section), before paging.
-export function excludedView(snapshot, texts, view = {}, settingsHref = () => null, integrationName = () => null) {
+export function excludedView(snapshot, texts, view = {}, settingsHref = () => null, integrationName = () => null,
+  targetName = () => null) {
   const exclusions = snapshot?.exclusions ?? {};
   const counts = exclusions.counts && typeof exclusions.counts === "object" ? exclusions.counts : {};
   const items = Array.isArray(exclusions.items) ? exclusions.items : [];
@@ -425,12 +503,14 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
   const filters = [{ id: "all", label: format(texts, "panel_filter_all"), count: total }];
   for (const section of SECTIONS) {
     const count = section.kinds.reduce((sum, kind) => sum + (counts[kind] ?? 0), 0);
-    if (count > 0) filters.push({ id: section.id, label: format(texts, section.label), count });
+    if (count <= 0) continue;
+    if (section.id === "label") filters.push(...labelFilters(items, count, texts, exclusions.truncated === true));
+    else filters.push({ id: section.id, label: format(texts, section.label), count });
   }
   const filter = filters.some((item) => item.id === view.filter) ? view.filter : "all";
   for (const item of filters) item.on = item.id === filter;
   const searching = normalizeQuery(view.query) !== "";
-  const hits = filterRows(items, view.query, integrationName);
+  const hits = filterRows(wholeRows(items, targetName), view.query, integrationName);
   const limit = view.shown ?? PAGE_SIZE;
   let left = limit;
   let rest = 0;
@@ -439,20 +519,23 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
   const matching = [];
   const sections = [];
   for (const section of SECTIONS) {
-    if (filter !== "all" && filter !== section.id) continue;
-    listed += items.filter((row) => section.kinds.includes(row.kind)).length;
+    const label = section.id === "label" && filter.startsWith("label:") ? filter.slice("label:".length) : null;
+    if (filter !== "all" && filter !== section.id && label === null) continue;
+    const wanted = (row) => section.kinds.includes(row.kind) && (label === null || row.label_id === label);
+    listed += items.filter(wanted).length;
     // b5: the rows of one reason together (in the order the first of each comes), so the page, the paging and the
     // selection's display order (Shift+click ranges) all follow the reason headings.
-    const rows = originGroups(hits.filter((row) => section.kinds.includes(row.kind))
-      .map((row) => ({ origin: originText(row, texts), row }))).flatMap((group) => group.rows.map((item) => item.row));
-    found += rows.length;
-    matching.push(...rows);
-    if (rows.length === 0) continue;
-    const visible = rows.slice(0, Math.max(0, left));
-    left -= visible.length;
-    rest += rows.length - visible.length;
-    if (visible.length === 0) continue;
-    const shownRows = visible.map((row) => {
+    const lists = originGroups(hits.filter(wanted).map((row) => ({ origin: originText(row, texts), row })))
+      .map(({ origin, rows }) => ({ origin, blocks: listBlocks(rows.map((item) => item.row), origin) }));
+    const all = lists.flatMap((list) => list.blocks.flatMap((block) => block.rows));
+    found += all.length;
+    matching.push(...all);
+    if (all.length === 0) continue;
+    // Two entries of one name and type are told apart by their entity ID.
+    const twin = (row) => [row.name, String(row.entity_id).split(".", 1)[0]].join("|");
+    const twins = new Map();
+    for (const row of all) if (row.entity_id) twins.set(twin(row), (twins.get(twin(row)) ?? new Set()).add(row.entity_id));
+    const shown = (row) => {
       const id = rowId(row, texts);
       const entityId = typeof id === "string" && id !== "" && id === (row.entity_id ?? row.entity_ids?.[0]) ? id : null;
       return {
@@ -461,6 +544,7 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
         // b5 (Z-20261214-14): the entity ID leaves the row for its ⋯ menu; a count ("2 entities") or the kind of
         // row ("integration entry") stays in the row's detail line.
         entityId,
+        twin: entityId !== null && twins.get(twin(row))?.size > 1,
         detail: entityId ? null : id,
         origin: originText(row, texts),
         // Python's `would_count`: an update entity would count as a pending update, any other as a zombie.
@@ -470,12 +554,28 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
         undo: undoOf(row, texts, settingsHref),
         row,
       };
-    });
+    };
+    // Paged by what the list shows: closed, the entries of one device are one row.
+    const groups = [];
+    for (const list of lists) {
+      const blocks = [];
+      for (const block of list.blocks) {
+        const open = block.id === null || searching || view.open?.[block.id] === true;
+        if (left <= 0) {
+          rest += block.rows.length;
+          continue;
+        }
+        left -= open ? block.rows.length : 1;
+        blocks.push({ ...block, open, rows: block.rows.map(shown) });
+      }
+      if (blocks.length) groups.push({ origin: list.origin, blocks, rows: blocks.flatMap((block) => block.rows) });
+    }
+    if (groups.length === 0) continue;
     sections.push({
       id: section.id,
       tag: `// ${format(texts, section.label).toLowerCase()}`,
-      rows: shownRows,
-      groups: originGroups(shownRows),
+      rows: groups.flatMap((group) => group.rows),
+      groups,
     });
   }
   // A filter (or "All") with a count whose rows all lie beyond the snapshot's limit: say so instead of an empty card.

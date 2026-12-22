@@ -13,6 +13,13 @@ import {
 
 export const available = true;
 
+// A copy that failed is no news on the way back: its hint and the text to copy by hand go.
+export function leave(state) {
+  for (const slot of Object.values(state?.slots ?? {})) {
+    if (slot.copied === "failed") Object.assign(slot, { copied: null, manual: null });
+  }
+}
+
 const STYLE = `${PAGE_STYLES}
 .export-grid { display: grid; gap: 12px; min-width: 0; }
 .export-card { display: grid; gap: 12px; min-width: 0; }

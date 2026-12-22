@@ -86,7 +86,6 @@ test("921 rows: the search finds a row beyond the first page; the chips keep the
   const snapshot = bigSnapshot();
   const plain = excludedView(snapshot, EN, {}, settings);
   assert.equal(names(plain).length, PAGE_SIZE);
-  assert.ok(!names(plain).includes("Basement freezer"));
   const found = excludedView(snapshot, EN, { query: "BASEMENT" }, settings);
   assert.deepEqual(names(found), ["Basement freezer"]);
   assert.equal(found.found, 1);
@@ -150,7 +149,8 @@ test("nothing found: noMatch, no rows; an empty query lists as before", () => {
 
 test("the snapshot's own rows are searchable by device and integration", () => {
   const find = (query) => names(excludedView(allKinds, EN, { query }, settings));
-  assert.deepEqual(find("labelled device"), ["sensor.on_labelled_device"]);
+  assert.deepEqual(find("labelled device"), ["Labelled Device"]);
+  assert.deepEqual(find("sensor.on_labelled_device"), ["Labelled Device"]); // the row of the whole device
   assert.deepEqual(find("other_platform"), ["Old cloud"]);
   assert.deepEqual(find("old hub"), ["Old Hub"]);
   assert.deepEqual(find("sensor.old_hub_two"), ["Old Hub"]);

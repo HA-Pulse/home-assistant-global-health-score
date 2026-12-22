@@ -89,6 +89,19 @@ export const STYLES = `
 .bottom .bottom-tab:focus-visible { outline: 2px solid var(--hg-accent-line); outline-offset: -2px; }
 :host(.narrow) .toolbar .entry { display: none; }
 :host(.narrow) .toolbar .title { font-size: 18px; }
+/* The note after an answer (cause-view.js, flashNode): over the page, so nothing moves when it comes and goes. */
+.flash {
+  position: fixed; z-index: 3; bottom: 24px; left: calc(var(--hg-left, 0px) + var(--hg-width, 100vw) / 2);
+  transform: translateX(-50%); width: max-content; max-width: min(560px, calc(var(--hg-width, 100vw) - 32px));
+  display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 16px; box-sizing: border-box;
+  border-radius: 14px; background: var(--primary-text-color); color: var(--primary-background-color, #fff); font-size: 15px;
+  line-height: 1.4; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); animation: hg-flash var(--left, 6000ms) linear both;
+}
+.above-bar ~ .flash { bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 12px); }
+.flash .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.flash button { flex: none; min-height: 44px; margin-right: -8px; padding: 0 8px; border: 0; background: none; color: inherit;
+                font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+@keyframes hg-flash { 0% { opacity: 0; } 3%, 96% { opacity: 1; } 100% { opacity: 0; } }
 main { max-width: 720px; margin: 20px auto; padding: 0 20px 28px; display: grid; gap: 16px; }
 main.above-bar { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 16px); }
 .page { display: grid; gap: 16px; min-width: 0; }

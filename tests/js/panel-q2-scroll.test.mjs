@@ -8,6 +8,11 @@ import { test } from "node:test";
 import { all, settle } from "./actions-support.mjs";
 import { withDocument } from "./panel-q2-fixtures.mjs";
 import { loadPanel } from "./panel-shell-fixtures.mjs";
+// The modules the page loads on demand: read here, so on a busy machine they are not still on their way (and redraw the
+// page) in the middle of a test.
+import "../../custom_components/haghs/panel/frontend/row-actions.js";
+import "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
+import "../../custom_components/haghs/panel/frontend/row-actions-bulk.js";
 
 const MANY = JSON.parse(readFileSync(new URL("../fixtures/panel/snapshot-many-zombies.json", import.meta.url)));
 const ENTRY = Object.freeze({ entry_id: "e1", title: "Home", entity_id: "sensor.home" });

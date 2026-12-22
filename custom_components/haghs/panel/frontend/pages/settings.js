@@ -17,6 +17,7 @@
 // entry's one queue.
 import { el } from "../dom.js";
 import { pageHead } from "../list-pages.js";
+import { timeLeft } from "../timed.js";
 import { toError } from "../ws.js";
 
 export const available = true;
@@ -26,6 +27,8 @@ export const SET = "haghs/options/set";
 export const PAIR = Object.freeze(["conditional_ignore_labels", "conditional_ignore_entity"]);
 // Descriptions longer than this start folded to two lines ("More").
 export const FOLD_AT = 140;
+// How long "Saved" stays next to a field.
+export const SAVED_MS = 4_000;
 const PREFIX = "component.haghs.options.";
 
 // --- Pure helpers (node --test covers them) ----------------------------------------------------------------------
@@ -877,7 +880,9 @@ function statusLine(ctx, state, field, pairError) {
   line.id = `hg-${key}-status`;
   line.setAttribute("role", "status");
   if (status?.kind === "saving") line.append(el("span", "saving", ctx.t("panel_settings_saving")));
-  else if (status?.kind === "saved") line.append(el("span", "saved", ctx.t("panel_settings_saved")));
+  else if (status?.kind === "saved") {
+    if (timeLeft(ctx, status, SAVED_MS)) line.append(el("span", "saved", ctx.t("panel_settings_saved")));
+  }
   else if (status?.kind === "error") {
     const text = status.code === "blocked"
       ? ctx.t("panel_settings_blocked", {
