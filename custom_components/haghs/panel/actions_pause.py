@@ -1,0 +1,185 @@
+"""Pause and resume (v2.6): "it is off on purpose, count it again when it is back" for one cause of the panel.
+
+`haghs/action/pause` takes the ID of a cause (`causes.py`), looks it up in the cycle the panel shows and pauses what
+stands behind it: the failed integration entry, the devices that are gone, or the single entities. Without
+``confirm: true`` it answers with the preview (what would be paused and the gain). `haghs/action/resume` ends pauses.
+Nothing in Home Assistant changes: a pause is HAGHS's own note (`pauses.py`), so both can be taken back at any time.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+
+from ..pauses import KINDS, Pause
+from .actions import ActionContext, ActionError, async_run_action, require_complete_cycle
+from .api import async_entry_context
+from .cause_facts import current_cause
+
+if TYPE_CHECKING:
+    from ..coordinator import HaghsDataUpdateCoordinator
+    from .causes import Cause
+
+ACTIONS: tuple[str, ...] = ("pause", "resume")
+PAUSE_FORMAT = "haghs-pause-preview/1"
+# The causes that can come back by themselves. Leftovers cannot: they are deleted or ignored.
+PAUSABLE = frozenset({"integration", "network", "device", "partial", "entity"})
+
+
+def pauses_for(hass: HomeAssistant, cause: Cause) -> list[Pause]:
+    """What to pause for a cause: the entry that failed, else whole devices, else the single entities."""
+    now = dt_util.utcnow()
+    if cause.kind == "integration" and cause.entry is not None:
+        return [Pause("entry", cause.entry.entry_id, cause.entry.title, now)]
+    if cause.kind in ("network", "device"):
+        names = {item.device_id: item.device_name for item in cause.lost}
+        return [
+            Pause("device", device_id, names.get(device_id) or device_id, now)
+            for device_id in cause.device_ids
+        ]
+    ent_reg = er.async_get(hass)
+    entries = [(ent_reg.async_get(item.entity_id), item) for item in cause.lost]
+    return [Pause("entity", entry.id, item.name, now) for entry, item in entries if entry]
+
+
+def _writable(coord: HaghsDataUpdateCoordinator) -> None:
+    if coord.pauses.blocked:
+        raise ActionError("ha_refused", str(coord.pauses.path))
+
+
+async def _handle(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    action: str,
+    target: str,
+    build: Callable[[HaghsDataUpdateCoordinator], Any],
+) -> None:
+    found = await async_entry_context(hass, connection, msg)
+    if found is None or (coord := found.coordinator) is None:
+        return
+    check, preview, execute = build(coord)
+
+    async def refresh() -> int:
+        await coord.async_refresh()
+        return coord.result_rev
+
+    try:
+        result = await async_run_action(
+            hass,
+            entry_id=found.entry.entry_id,
+            log=found.log,
+            context=ActionContext(
+                action=action,
+                target=target,
+                user_id=connection.user.id if connection.user is not None else None,
+                params={"confirm": msg.get("confirm", True)},
+            ),
+            check=check,
+            confirmed=lambda context: context.params["confirm"] is True,
+            preview=preview,
+            execute=execute,
+            refresh=refresh,
+        )
+    except ActionError as err:
+        if err.code == "confirm_required":
+            connection.send_result(
+                msg["id"], {"ok": False, "code": "confirm_required", "preview": err.preview}
+            )
+            return
+        connection.send_error(msg["id"], err.code, err.message or err.code)
+        return
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "haghs/action/pause",
+        vol.Required("entry_id"): str,
+        vol.Required("cause"): str,
+        vol.Optional("confirm", default=False): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_pause(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Pause what stands behind one cause until it is back."""
+
+    def build(coord: HaghsDataUpdateCoordinator) -> Any:
+        async def check(context: ActionContext) -> None:
+            require_complete_cycle(coord)
+            _writable(coord)
+            cause = current_cause(hass, coord, msg["cause"])
+            if cause is None:
+                raise ActionError("changed")
+            pauses = pauses_for(hass, cause) if cause.kind in PAUSABLE else []
+            if not pauses:
+                raise ActionError("ha_refused")
+            context.extra.update(cause=cause, pauses=pauses)
+
+        def preview(context: ActionContext) -> dict[str, Any]:
+            cause = context.extra["cause"]
+            inputs = coord.score_inputs
+            return {
+                "format": PAUSE_FORMAT,
+                "cause": cause.as_dict(),
+                "names": [pause.name for pause in context.extra["pauses"]],
+                "score_before": inputs.score,
+                "score_after": inputs.score + cause.gain,
+            }
+
+        async def execute(context: ActionContext) -> None:
+            pauses = context.extra["pauses"]
+            await coord.pauses.async_add(pauses)
+            context.after = {"pauses": [pause.as_dict() for pause in pauses]}
+
+        return check, preview, execute
+
+    await _handle(hass, connection, msg, "pause", msg["cause"], build)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "haghs/action/resume",
+        vol.Required("entry_id"): str,
+        vol.Required("pauses"): vol.All(
+            [{vol.Required("kind"): vol.In(KINDS), vol.Required("target"): str}],
+            vol.Length(min=1, max=500),
+        ),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_resume(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """End pauses: their targets count again from now on. It changes nothing in Home Assistant and can be repeated,
+    so it needs no confirmation."""
+    keys = [(item["kind"], item["target"]) for item in msg["pauses"]]
+
+    def build(coord: HaghsDataUpdateCoordinator) -> Any:
+        async def check(context: ActionContext) -> None:
+            _writable(coord)
+            known = [pause for key in keys if (pause := coord.pauses.get(*key)) is not None]
+            if not known:
+                raise ActionError("not_excluded")
+            context.before = {"pauses": [pause.as_dict() for pause in known]}
+
+        async def execute(context: ActionContext) -> None:
+            await coord.pauses.async_end(keys)
+            context.after = {"pauses": []}
+
+        return check, lambda _context: {}, execute
+
+    await _handle(hass, connection, msg, "resume", keys[0][1], build)
+
+
+COMMANDS: tuple[Callable[..., Any], ...] = (ws_pause, ws_resume)

@@ -120,7 +120,7 @@ NAMES_CAP = 3
 # A source with more items than this at the last point is not kept with the baseline (its next reason has no names).
 BASELINE_ITEMS_CAP = 100
 # Panel actions that exclude something (P4) and the panel's options change (P5), as the action log names them.
-_EXCLUDING_ACTIONS = frozenset({"ignore", "disable"})
+_EXCLUDING_ACTIONS = frozenset({"ignore", "disable", "pause"})
 _SETTING_ACTIONS = frozenset({"options"})
 # What the history list passes on of an action log entry (no user, no before/after lists).
 _ACTION_FIELDS = ("id", "ts", "action", "target", "result")

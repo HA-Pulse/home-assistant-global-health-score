@@ -7,7 +7,9 @@
   "enable": false,
   "ignore": false,
   "install_update": false,
+  "pause": false,
   "recalculate": false,
+  "resume": false,
   "start_backup": false,
   "unignore": false
  },
@@ -15,6 +17,37 @@
   "can_start": false,
   "reason": "no_backup_service",
   "status": "user_confirmed"
+ },
+ "causes": {
+  "complete": true,
+  "format": "haghs-causes/1",
+  "items": [
+   {
+    "cost": 1,
+    "count": 1,
+    "device_ids": [],
+    "device_removable": false,
+    "entity_ids": [
+     "sensor.lonely_sensor"
+    ],
+    "entry_id": "source_entry",
+    "entry_reason": null,
+    "entry_state": null,
+    "gain": 1,
+    "id": "entity:sensor.lonely_sensor",
+    "integration": "test_platform",
+    "kind": "entity",
+    "name": "sensor.lonely_sensor",
+    "names": [
+     "sensor.lonely_sensor"
+    ],
+    "removable": false,
+    "repairs": [],
+    "since": "2026-12-09T10:00:00+00:00"
+   }
+  ],
+  "reachable": 100,
+  "score": 99
  },
  "complete": true,
  "computed_at": "2026-12-09T12:00:00+00:00",

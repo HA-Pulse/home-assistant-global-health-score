@@ -533,6 +533,9 @@
       },
       "core_lag_skipped": {
        "type": "integer"
+      },
+      "paused": {
+       "type": "integer"
       }
      },
      "required": [],
@@ -553,7 +556,8 @@
          "disabled_config_entry",
          "ignored_integration_entry",
          "core_lag_ignored",
-         "core_lag_skipped"
+         "core_lag_skipped",
+         "paused"
         ]
        },
        "via": {
@@ -629,7 +633,8 @@
            "options",
            "enable_entity",
            "none",
-           "more_info"
+           "more_info",
+           "resume"
           ]
          },
          "label_id": {
@@ -645,6 +650,16 @@
           "type": "string"
          },
          "entity_id": {
+          "type": "string"
+         },
+         "pause": {
+          "enum": [
+           "entry",
+           "device",
+           "entity"
+          ]
+         },
+         "target": {
           "type": "string"
          }
         },
@@ -664,6 +679,12 @@
          "string",
          "null"
         ]
+       },
+       "since": {
+        "type": [
+         "string",
+         "null"
+        ]
        }
       },
       "required": [
@@ -678,6 +699,7 @@
        "name",
        "pattern",
        "set_by",
+       "since",
        "target_id",
        "undo",
        "via",
@@ -1054,6 +1076,12 @@
     },
     "bulk": {
      "type": "boolean"
+    },
+    "pause": {
+     "type": "boolean"
+    },
+    "resume": {
+     "type": "boolean"
     }
    },
    "required": [
@@ -1064,9 +1092,186 @@
     "enable",
     "ignore",
     "install_update",
+    "pause",
     "recalculate",
+    "resume",
     "start_backup",
     "unignore"
+   ],
+   "additionalProperties": false
+  },
+  "causes": {
+   "type": "object",
+   "properties": {
+    "format": {
+     "enum": [
+      "haghs-causes/1"
+     ]
+    },
+    "complete": {
+     "type": "boolean"
+    },
+    "score": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "reachable": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "items": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "kind": {
+        "enum": [
+         "integration",
+         "network",
+         "device",
+         "partial",
+         "leftover",
+         "entity",
+         "repair",
+         "repairs_more",
+         "backup",
+         "backup_missing",
+         "updates",
+         "core_lag",
+         "database",
+         "stale",
+         "cpu",
+         "ram",
+         "io",
+         "disk",
+         "power"
+        ]
+       },
+       "name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "integration": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "since": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "count": {
+        "type": "integer"
+       },
+       "entity_ids": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "names": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "device_ids": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "entry_id": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "entry_state": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "entry_reason": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "repairs": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "domain": {
+           "type": "string"
+          },
+          "issue_id": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "domain",
+          "issue_id"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "removable": {
+        "type": "boolean"
+       },
+       "cost": {
+        "type": "integer"
+       },
+       "gain": {
+        "type": "integer"
+       },
+       "device_removable": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "cost",
+       "count",
+       "device_ids",
+       "device_removable",
+       "entity_ids",
+       "entry_id",
+       "entry_reason",
+       "entry_state",
+       "gain",
+       "id",
+       "integration",
+       "kind",
+       "name",
+       "names",
+       "removable",
+       "repairs",
+       "since"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "complete",
+    "format",
+    "items",
+    "reachable",
+    "score"
    ],
    "additionalProperties": false
   }
@@ -1074,6 +1279,7 @@
  "required": [
   "actions_enabled",
   "backup",
+  "causes",
   "complete",
   "computed_at",
   "coverage",

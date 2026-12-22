@@ -112,6 +112,7 @@ from .const import (
 )
 from .exclusions import Exclusion, ExclusionContext, IgnorePattern, exclusion_for
 from .exclusions import parent_of as _parent_of
+from .pauses import Pauses
 from .scoring import (
     AppTerms,
     Component,
@@ -872,6 +873,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # counting while Home Assistant retries it (SETUP_IN_PROGRESS), so a cycle during a retry attempt does not
         # drop it.
         self._counted_integration_entries: set[str] = set()
+        # "Off on purpose, until it is back" (v2.6): set in the panel, read before the first calculation.
+        self.pauses = Pauses(hass, entry.entry_id)
         self._ignore_pattern_list: list[IgnorePattern] = _compile_pattern_list(
             opts.get(CONF_IGNORE_PATTERNS)
         )
@@ -1085,8 +1088,16 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         entity_entry: er.RegistryEntry | None,
         labels: list[str] | None = None,
     ) -> Exclusion | None:
-        """Why the entity is not counted (`exclusions.exclusion_for`), or None when it is."""
-        return exclusion_for(self.hass, entity_id, entity_entry, self._exclusion_context(labels))
+        """Why the entity is not counted (`exclusions.exclusion_for`), or None when it is.
+
+        A pause (v2.6) comes last, and only for the active rules: a check with explicit ``labels`` asks what the user
+        configured for good."""
+        found = exclusion_for(self.hass, entity_id, entity_entry, self._exclusion_context(labels))
+        if found is None and labels is None:
+            pause = self.pauses.covering(entity_entry)
+            if pause is not None:
+                return Exclusion("paused", target_id=pause.target, extra={"pause": pause.kind})
+        return found
 
     def _exclusion_context(self, labels: list[str] | None = None) -> ExclusionContext:
         """The labels and patterns of this cycle; explicit ``labels`` replace the active ignore labels."""
@@ -1164,6 +1175,11 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         await self._async_load_update_first_seen()
         await self._async_load_backup_missing()
+        await self.pauses.async_load()
+        if self._registries_ready:  # before that, nothing has a state yet that could say "back"
+            self.pauses.end_returned(
+                dt_util.utcnow(), self._zombie_grace_seconds, reports_a_reading
+            )
         # Recorder info — read before app pillar so config audit can use it
         self.recorder_info = self._read_recorder_info()
 
@@ -2330,7 +2346,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return True
 
     def _unhealthy_entries(self) -> Iterator[ConfigEntry]:
-        """Yield the config entries in an unhealthy state that are not ignored.
+        """Yield the config entries in an unhealthy state that are not ignored or paused.
 
         Home Assistant sets an entry to SETUP_IN_PROGRESS for every retry attempt and back to
         SETUP_RETRY (or SETUP_ERROR) when it fails again. An entry counted in the last published result that
@@ -2354,6 +2370,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
             )
             and entry.entry_id not in self._ignored_integration_entries
+            and self.pauses.get("entry", entry.entry_id) is None
         )
 
     def _count_unhealthy_integrations(self) -> int:

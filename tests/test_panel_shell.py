@@ -24,6 +24,7 @@ from custom_components.haghs.panel import (
     actions_api,
     actions_bulk,
     actions_irreversible,
+    actions_pause,
     api,
     export,
     history,
@@ -261,6 +262,7 @@ def test_the_package_list_is_the_one_of_the_conventions() -> None:
         "export",
         "actions_irreversible",
         "actions_bulk",
+        "actions_pause",
     )
 
 
@@ -393,6 +395,8 @@ async def test_register_runs_the_real_imports_in_the_executor(hass: HomeAssistan
         (hass, actions_irreversible.ws_start_backup),
         (hass, actions_bulk.ws_bulk_preview),
         (hass, actions_bulk.ws_bulk),
+        (hass, actions_pause.ws_pause),
+        (hass, actions_pause.ws_resume),
     ]
 
 
@@ -542,6 +546,8 @@ def test_no_package_module_ships_yet() -> None:
         actions_irreversible.ws_start_backup,
         actions_bulk.ws_bulk_preview,
         actions_bulk.ws_bulk,
+        actions_pause.ws_pause,
+        actions_pause.ws_resume,
     ]
 
 

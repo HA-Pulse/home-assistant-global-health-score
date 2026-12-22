@@ -40,6 +40,8 @@ SKIPPED_ROW = {
     # The two search fields every exclusion row carries since #290 (none set for this row).
     "device_name": None,
     "integration": None,
+    # Only a pause (v2.6) has a date.
+    "since": None,
 }
 
 

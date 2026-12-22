@@ -7,7 +7,9 @@
   "enable": false,
   "ignore": false,
   "install_update": false,
+  "pause": false,
   "recalculate": false,
+  "resume": false,
   "start_backup": false,
   "unignore": false
  },
@@ -15,6 +17,130 @@
   "can_start": false,
   "reason": "no_backup_service",
   "status": "user_confirmed"
+ },
+ "causes": {
+  "complete": true,
+  "format": "haghs-causes/1",
+  "items": [
+   {
+    "cost": 9,
+    "count": 3,
+    "device_ids": [
+     "device_smart_plug"
+    ],
+    "device_removable": false,
+    "entity_ids": [
+     "sensor.smart_plug_power",
+     "sensor.smart_plug_energy",
+     "sensor.smart_plug_voltage"
+    ],
+    "entry_id": "source_entry",
+    "entry_reason": null,
+    "entry_state": null,
+    "gain": 5,
+    "id": "device:device_smart_plug",
+    "integration": "test_platform",
+    "kind": "device",
+    "name": "Smart Plug",
+    "names": [
+     "sensor.smart_plug_power",
+     "sensor.smart_plug_energy",
+     "sensor.smart_plug_voltage"
+    ],
+    "removable": false,
+    "repairs": [],
+    "since": "2026-12-09T10:00:00+00:00"
+   },
+   {
+    "cost": 3,
+    "count": 1,
+    "device_ids": [],
+    "device_removable": false,
+    "entity_ids": [],
+    "entry_id": null,
+    "entry_reason": null,
+    "entry_state": null,
+    "gain": 3,
+    "id": "repair:test_platform/broken",
+    "integration": "test_platform",
+    "kind": "repair",
+    "name": null,
+    "names": [],
+    "removable": false,
+    "repairs": [
+     {
+      "domain": "test_platform",
+      "issue_id": "broken"
+     }
+    ],
+    "since": null
+   },
+   {
+    "cost": 3,
+    "count": 1,
+    "device_ids": [],
+    "device_removable": false,
+    "entity_ids": [],
+    "entry_id": null,
+    "entry_reason": null,
+    "entry_state": null,
+    "gain": 3,
+    "id": "updates",
+    "integration": null,
+    "kind": "updates",
+    "name": null,
+    "names": [],
+    "removable": false,
+    "repairs": [],
+    "since": null
+   },
+   {
+    "cost": 3,
+    "count": 1,
+    "device_ids": [
+     "device_desk_lamp"
+    ],
+    "device_removable": false,
+    "entity_ids": [
+     "light.desk_lamp"
+    ],
+    "entry_id": "source_entry",
+    "entry_reason": null,
+    "entry_state": null,
+    "gain": 0,
+    "id": "device:device_desk_lamp",
+    "integration": "test_platform",
+    "kind": "device",
+    "name": "Desk Lamp",
+    "names": [
+     "light.desk_lamp"
+    ],
+    "removable": false,
+    "repairs": [],
+    "since": "2026-12-09T10:00:00+00:00"
+   },
+   {
+    "cost": 1,
+    "count": 0,
+    "device_ids": [],
+    "device_removable": false,
+    "entity_ids": [],
+    "entry_id": null,
+    "entry_reason": null,
+    "entry_state": null,
+    "gain": 1,
+    "id": "cpu",
+    "integration": null,
+    "kind": "cpu",
+    "name": null,
+    "names": [],
+    "removable": false,
+    "repairs": [],
+    "since": null
+   }
+  ],
+  "reachable": 100,
+  "score": 81
  },
  "complete": true,
  "computed_at": "2026-12-09T12:00:00+00:00",

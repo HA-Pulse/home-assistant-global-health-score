@@ -36,6 +36,7 @@ from custom_components.haghs.panel import (
     actions_api,
     actions_bulk,
     actions_irreversible,
+    actions_pause,
     api,
     snapshot,
 )
@@ -626,11 +627,16 @@ async def test_snapshot_turns_on_the_actions_of_this_package(
         "install_update": False,
         "start_backup": False,
         "bulk": True,
+        "pause": True,
+        "resume": True,
     }
     assert actions_api.ACTIONS == ("recalculate", "ignore", "unignore", "disable", "enable")
     # Registered: this package's actions and those of P7 (they stay off above: no target in this cycle).
     assert api.enabled_actions(hass) == frozenset(
-        actions_api.ACTIONS + actions_irreversible.ACTIONS + actions_bulk.ACTIONS
+        actions_api.ACTIONS
+        + actions_irreversible.ACTIONS
+        + actions_bulk.ACTIONS
+        + actions_pause.ACTIONS
     )
 
 
@@ -680,7 +686,7 @@ async def test_a_package_whose_commands_fail_to_register_enables_nothing(
     with patch.object(websocket_api, "async_register_command", side_effect=register):
         await api.async_register_commands(hass)
     assert api.enabled_actions(hass) == frozenset(
-        actions_irreversible.ACTIONS + actions_bulk.ACTIONS
+        actions_irreversible.ACTIONS + actions_bulk.ACTIONS + actions_pause.ACTIONS
     )  # none of this package's
 
 
@@ -702,6 +708,7 @@ async def test_an_action_whose_own_command_fails_to_register_stays_off(hass: Hom
             "disable",
             *actions_irreversible.ACTIONS,
             *actions_bulk.ACTIONS,
+            *actions_pause.ACTIONS,
         }
     )
 

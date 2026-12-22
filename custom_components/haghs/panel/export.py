@@ -301,13 +301,16 @@ def _target(hass: HomeAssistant, row: dict[str, Any], names: Names) -> str | Non
 
 def _exclusion(hass: HomeAssistant, row: dict[str, Any], names: Names) -> dict[str, Any]:
     kind = row["kind"]
-    if kind in _DEVICE_ROWS:
+    pause = row["undo"].get(
+        "pause"
+    )  # a paused device or integration entry is named like any other one
+    if kind in _DEVICE_ROWS or pause == "device":
         name = names.device(row["target_id"], row["name"])
-    elif kind in _INTEGRATION_ROWS:
+    elif kind in _INTEGRATION_ROWS or pause == "entry":
         name = names.integration(row["target_id"], row["name"])
     elif row["entity_ids"]:
         name = names.entity_name(row["entity_ids"][0], row["name"])
-    else:  # pragma: no cover - every other kind names exactly one entity
+    else:  # a paused entity that something else excludes too: that row names it
         name = None
     return {
         "kind": kind,
@@ -348,6 +351,7 @@ _SPECIAL_EXCLUSION_KINDS = frozenset(
         "ignored_integration_entry",
         "core_lag_ignored",
         "core_lag_skipped",
+        "paused",
     }
 )
 
