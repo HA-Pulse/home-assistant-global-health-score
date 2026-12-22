@@ -1,0 +1,102 @@
+// The walk-through (/haghs/tour, v2.6): every cause as one question, one after the other, with the score rising above
+// it. The order is fixed when it opens; a cause that is gone by its turn is skipped, and one that goes while it shows
+// (answered, or solved by itself) moves on to the next. "Decide later" leaves a cause as it is.
+import { answerNodes, causeEnv, factNodes, sinceText } from "../cause-view.js";
+import { CAUSE_STYLES } from "../causes-styles.js";
+import { causeItems, causeTitle, causeWhy, tourQuestion } from "../causes-model.js";
+import { el, icon } from "../dom.js";
+
+export const available = true;
+const LIMIT = 10; // questions per round: more would be work, not a walk
+
+// Which question shows: {order, index}. `index` equals the length at the end.
+export function advance(state, items) {
+  state.order ??= items.slice(0, LIMIT).map((cause) => cause.id);
+  state.index ??= 0;
+  const open = new Set(items.map((cause) => cause.id));
+  while (state.index < state.order.length && !open.has(state.order[state.index])) state.index += 1;
+  return state;
+}
+
+export function leave(state) {
+  delete state.order;
+  delete state.index;
+}
+
+export function render(ctx) {
+  const { state } = ctx;
+  const items = causeItems(ctx.snapshot);
+  if (state.entryId !== ctx.entry?.entry_id) {
+    leave(state);
+    state.entryId = ctx.entry?.entry_id;
+  }
+  advance(state, items);
+  const env = causeEnv(ctx);
+  const score = ctx.snapshot.causes?.score ?? ctx.snapshot.scores?.global ?? 0;
+  const page = el("div", "tour");
+  page.append(el("style", null, CAUSE_STYLES), bar(ctx, state, score));
+  const cause = items.find((item) => item.id === state.order[state.index]);
+  page.append(...(cause ? question(ctx, cause, env, state) : end(ctx, items, score)));
+  return page;
+}
+
+function bar(ctx, state, score) {
+  const box = el("div", "tour-bar");
+  const close = el("button", "close");
+  close.type = "button";
+  close.dataset.focusKey = "tour-close";
+  close.setAttribute("aria-label", ctx.t("panel_tour_close"));
+  close.append(icon("close"));
+  close.addEventListener("click", () => ctx.leave());
+  const steps = el("div", "steps");
+  const count = state.order.length;
+  if (count) {
+    steps.setAttribute("role", "img");
+    steps.setAttribute("aria-label", ctx.t("panel_tour_step", { step: Math.min(state.index + 1, count), count }));
+    state.order.forEach((_, index) => steps.append(
+      el("span", index < state.index ? "past" : index === state.index ? "now" : null)));
+  }
+  box.append(close, steps, el("span", "score", String(score)));
+  return box;
+}
+
+function question(ctx, cause, env, state) {
+  const next = () => {
+    state.index += 1;
+    ctx.redraw();
+  };
+  const ask = el("div", "ask");
+  const asked = tourQuestion(cause, ctx.texts, env);
+  const title = causeTitle(cause, ctx.texts, env);
+  const meta = [sinceText(ctx, cause), asked ? title : null].filter(Boolean).join(" · ");
+  if (meta) ask.append(el("p", "meta", meta));
+  ask.append(el("h1", null, asked ?? title), el("p", null, causeWhy(cause, ctx.texts).join(" ")));
+  ask.append(...factNodes(ctx, cause, env, state));
+  const later = el("button", "quiet", ctx.t("panel_cause_later"));
+  later.type = "button";
+  later.dataset.focusKey = "tour-later";
+  later.addEventListener("click", next);
+  // An answer that writes ends with a new snapshot, and the cause is gone from it: `advance` moves on by itself.
+  // Leaving it to HAGHS ("I will switch it on again") writes nothing, so it moves on here.
+  const at = state.index;
+  const after = () => {
+    if (state.index === at && causeStill(ctx, cause)) next();
+  };
+  return [ask, ...answerNodes(ctx, cause, env, after), later];
+}
+
+function causeStill(ctx, cause) {
+  return causeItems(ctx.latest?.() ?? ctx.snapshot).some((item) => item.id === cause.id);
+}
+
+function end(ctx, items, score) {
+  const all = items.length === 0;
+  const box = el("div", "end");
+  box.append(el("div", "n", String(score)), el("h1", null, ctx.t(all ? "panel_tour_done_all" : "panel_tour_done_some")),
+    el("p", null, ctx.t(all ? "panel_tour_done_all_sub" : "panel_tour_done_some_sub")));
+  const finish = el("button", "big", ctx.t("panel_tour_finish"));
+  finish.type = "button";
+  finish.dataset.focusKey = "tour-finish";
+  finish.addEventListener("click", () => ctx.leave());
+  return [box, finish];
+}

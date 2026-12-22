@@ -1,5 +1,5 @@
 // node --test: b6 selection mode (one look on Zombies and Excluded). The checkbox stands on the left of every row and
-// the row keeps its own buttons; a selected row is tinted; "Select all N matching" with its visible text above the
+// the row keeps its own buttons; a selected row is tinted; "Select all N" with its visible text above the
 // rows; at the bottom the dock with "N selected", the actions and Cancel; rows that cannot be selected show a disabled
 // checkbox; 44 px hit areas.
 import assert from "node:assert/strict";
@@ -8,19 +8,12 @@ import { mock, test } from "node:test";
 import { render as renderExcluded } from "../../custom_components/haghs/panel/frontend/pages/excluded.js";
 import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
 import * as Bulk from "../../custom_components/haghs/panel/frontend/row-actions-bulk.js";
-const { BULK_PAGE_STYLES } = Bulk;
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { settle } from "./actions-support.mjs";
 import {
   bulkPreview, buttonOf, byClass, byFocus, byTag, eligible, fakeSubscription, find, loadBulk, openDialogRoot, pageCtx,
   snapshotOf, t, withDom,
 } from "./panel-q8-fixtures.mjs";
-
-function rule(css, selector) {
-  const start = css.indexOf(`\n${selector} {`);
-  assert.notEqual(start, -1, `rule ${selector}`);
-  return css.slice(start, css.indexOf("}", start) + 1);
-}
 
 async function selectingZombies(ids = []) {
   await loadBulk();
@@ -35,9 +28,9 @@ async function selectingZombies(ids = []) {
 
 test("Zombies: the dock follows the rows inside the card, with the count, the scope, the actions and Cancel", async () => {
   const { page } = await selectingZombies();
-  const [card] = byClass(page, "card").filter((node) => node.classList.contains("selecting"));
+  const [card] = byClass(page, "section").filter((node) => node.classList.contains("selecting"));
   const kids = card.children.map((node) => node.className);
-  const list = kids.indexOf("zlist");
+  const list = kids.indexOf("rowlist");
   assert.equal(kids[list + 1], "bulk-dock", "the dock right after the rows");
   assert.equal(kids.indexOf("bulk-bar"), list - 1, "the bar with Select all right above the rows");
   const [dock] = byClass(page, "bulk-dock");
@@ -68,7 +61,7 @@ test("Zombies: some and all selected tint their rows; Cancel ends the selection 
   assert.equal(state.selection.ids.size, 0);
 });
 
-test("Zombies: typing in the search swaps the bar and the dock together", async () => {
+test("Zombies: typing in the search swaps the bar and the dock points once this group is solved", async () => {
   const { page, state, snapshot } = await selectingZombies();
   state.selection.ids = new Set(snapshot.zombies.items.map((item) => item.entity_id));
   const search = byFocus(page, "zombie-search");
@@ -114,44 +107,18 @@ test("a selected row that leaves with an update (its own button) is unselected w
   assert.equal(byClass(page, "bulk-note")[0].textContent, EN.panel_bulk_left_one);
 });
 
-test("styles: 44 px checkbox and button hit areas, a tinted row with a green edge, the dock sticky at the bottom", () => {
-  assert.match(rule(BULK_PAGE_STYLES, ".bulk-check"), /width: 44px; height: 44px;/);
-  assert.match(rule(BULK_PAGE_STYLES, ".bulk-acts .btn"), /min-height: 44px;/);
-  assert.match(rule(BULK_PAGE_STYLES, ".bulk-acts .leave"), /min-height: 44px;/);
-  assert.match(rule(BULK_PAGE_STYLES, ".zrow.sel.on, .xrow.sel.on"),
-    /background: var\(--hg-accent-soft\); box-shadow: inset 4px 0 0 var\(--hg-accent\);/);
-  assert.match(rule(BULK_PAGE_STYLES, ".bulk-dock"), /position: sticky; bottom: 0;/);
-  // The sticky bar above the rows is opaque: the tint over the card colour.
-  assert.match(rule(BULK_PAGE_STYLES, ".bulk-bar"),
-    /background: linear-gradient\(var\(--hg-accent-soft\), var\(--hg-accent-soft\)\), var\(--hg-card\);/);
-  // White on emerald 700: 5.5:1 (WCAG AA), as the dialogs' primary button.
-  assert.match(rule(BULK_PAGE_STYLES, ".bulk-acts .btn.act"), /background: #047857; color: #fff;/);
-});
-
-test("styles: a focused row control scrolls clear of the sticky bar and dock; a disabled action does not darken", () => {
-  assert.match(rule(BULK_PAGE_STYLES, ".sel :is(a, button, input, select)"),
-    /scroll-margin-top: 96px; scroll-margin-bottom: 128px;/);
-  // Phones: the dock stands above the 64 px tab bar and may wrap to two lines.
-  assert.match(rule(BULK_PAGE_STYLES, ":host(.narrow) .sel :is(a, button, input, select)"),
-    /scroll-margin-bottom: calc\(192px \+ env\(safe-area-inset-bottom, 0px\)\);/);
-  assert.match(rule(BULK_PAGE_STYLES,
-    ".bulk-acts .btn.act:not(:disabled):hover, .bulk-acts .btn.act:not(:disabled):focus-visible"),
-  /background: #065f46;/);
-  assert.equal(BULK_PAGE_STYLES.includes(".bulk-acts .btn.act:hover"), false, "no hover rule that a disabled button matches");
-});
-
 test("Count again on Excluded: the dialog uses the button's words; Undo these after a run keeps Undo", async () => {
   await loadBulk();
   const preview = bulkPreview("undo", { eligible: [eligible("sensor.one", { action: "unignore" }),
     eligible("sensor.two", { action: "unignore" })] });
   const again = Bulk.previewContent(preview, t, { again: true });
-  assert.equal(again.title, "Count 2 entities again?");
+  assert.equal(again.title, "Count 2 entries again?");
   assert.equal(again.confirm, "Count 2 again");
   const one = Bulk.previewContent({ ...preview, eligible: preview.eligible.slice(0, 1) }, t, { again: true });
-  assert.equal(one.title, "Count 1 entity again?");
+  assert.equal(one.title, "Count 1 entry again?");
   assert.equal(one.confirm, "Count 1 again");
   const undo = Bulk.previewContent(preview, t);
-  assert.equal(undo.title, "Undo 2 exclusions?");
+  assert.equal(undo.title, "Undo for 2 entries?");
   assert.equal(undo.confirm, "Undo 2");
   // Through the dialog: started from the selection (targets, no run to undo).
   await withDom(async (doc) => {
@@ -160,7 +127,7 @@ test("Count again on Excluded: the dialog uses the button's words; Undo these af
       { action: "undo", targets: ["sensor.one", "sensor.two"] });
     await settle();
     const root = openDialogRoot(doc);
-    assert.equal(byTag(root, "h2")[0].textContent, "Count 2 entities again?");
+    assert.equal(byTag(root, "h2")[0].textContent, "Count 2 entries again?");
     assert.ok(buttonOf(root, "Count 2 again"));
     await buttonOf(root, EN.panel_cancel).click();
     await running;
@@ -212,7 +179,7 @@ test("a list emptied while selecting (its last row went through its own button) 
   none.zombies.total = 0;
   ctx.snapshot = none;
   const page = await withDom(() => renderZombies(ctx));
-  assert.equal(byClass(page, "clear")[0].textContent, EN.panel_zombies_empty);
+  assert.equal(byClass(page, "empty-list")[0].textContent, EN.panel_zombies_empty);
   assert.equal(state.selection.on, false);
   assert.equal(state.selection.ids.size, 0);
   // Excluded: the same after the last exclusion was counted again with its own button.
@@ -227,20 +194,20 @@ test("a list emptied while selecting (its last row went through its own button) 
   empty.exclusions = { counts: {}, items: [], truncated: false };
   xctx.snapshot = empty;
   const xpage = await withDom(() => renderExcluded(xctx));
-  assert.equal(byClass(xpage, "clear")[0].textContent, EN.panel_excluded_empty);
+  assert.equal(byClass(xpage, "empty-list")[0].textContent, EN.panel_excluded_empty);
   assert.equal(xstate.selection.on, false);
   assert.equal(xstate.selection.ids.size, 0);
 });
 
 test("Count again keeps its words through the progress and the result; Undo these keeps Undo there too", async () => {
   const state = { ok: 2, total: 2, rows: [], stopped: null, bulkId: "b".repeat(32) };
-  assert.equal(Bulk.resultContent("undo", state, t, null, null, { again: true }).title, "2 of 2 counted again");
+  assert.equal(Bulk.resultContent("undo", state, t, null, null, { again: true }).title, "2 of 2 count again");
   assert.equal(Bulk.resultContent("undo", state, t).title, EN.panel_bulk_result_undo.replace("{ok}", "2").replace("{total}", "2"));
   assert.equal(Bulk.resultContent("ignore", state, t, null, null, { again: true }).title,
     EN.panel_bulk_result_ignore.replace("{ok}", "2").replace("{total}", "2"), "only an undo run is renamed");
   const RUN = "a".repeat(32);
   for (const [start, running] of [
-    [{ targets: ["sensor.one", "sensor.two"] }, "Counting 2 entities again"],
+    [{ targets: ["sensor.one", "sensor.two"] }, "Counting 2 entries again"],
     [{ undoOfBulk: RUN }, EN.panel_bulk_running_undo_other.replace("{count}", "2")],
   ]) {
     await withDom(async (doc) => {
@@ -263,7 +230,7 @@ test("Count again keeps its words through the progress and the result; Undo thes
       feed.emit({ type: "done", bulk_id: RUN, ok: 2, skipped: 0, not_run: 0, stopped: null, rev: 6 });
       await settle();
       const result = start.undoOfBulk ? EN.panel_bulk_result_undo.replace("{ok}", "2").replace("{total}", "2")
-        : "2 of 2 counted again";
+        : "2 of 2 count again";
       assert.equal(byTag(root, "h2")[0].textContent, result);
       await buttonOf(root, EN.panel_close).click();
       await runningBulk;
@@ -296,7 +263,7 @@ test("Excluded: rows hidden when the view returns to the chosen filter get the f
 test("the dock keeps the separator between the count and the scope", async () => {
   const { page } = await selectingZombies();
   const [dock] = byClass(page, "bulk-dock");
-  assert.match(byClass(dock, "bulk-scope")[0].textContent, /^· (all|of) \d+ matching/);
+  assert.match(byClass(dock, "bulk-scope")[0].textContent, /^· (all|of) \d+$/);
 });
 
 test("Excluded: a selected row that leaves with the update gets the update note, also when the view falls back to all", async () => {

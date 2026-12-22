@@ -1,7 +1,7 @@
 // node --test: v2.6.1 list, the action dialogs (plan HAGHS-20261214-004). 4-7: a row button drawn anew while its
 // action runs stays disabled (no second run), and the end of the action enables it. 4-8: with more than one ignore
 // label the Ignore dialog says "the chosen label" instead of naming the first. 4-11: when the browser closes the
-// dialog during "Working…" (a second Escape without a click comes without a cancelable `cancel`), it opens again and
+// dialog during "One moment …" (a second Escape without a click comes without a cancelable `cancel`), it opens again and
 // `done` stays open; the same for the bulk dialog. Review of #314, F3: a run for one HAGHS entry leaves the same
 // action's button for the same entity in another entry's view enabled. Round 2, R3: every button drawn for a running
 // action is enabled at its end, also when one drawing shows the same button twice. Round 3: an Undo of one label
@@ -66,24 +66,24 @@ test("4-7: a row button drawn anew while its action runs stays disabled; the end
 
 test("4-8: with more than one ignore label the Ignore dialog says 'the chosen label' and names none", () => {
   const content = dialogContent("ignore", preview("ignore", { label: HAGHS_IGNORE, labels: [HAGHS_IGNORE, AWAY] }), t);
-  assert.deepEqual(content.lines, ["HAGHS adds the chosen ignore label to this entity and stops counting it."]);
+  assert.deepEqual(content.lines, ["This entry no longer counts. It gets the chosen label for that."]);
   assert.equal(content.choice.value, "haghs_ignore");
   // One ignore label: the dialog names it as before.
   const single = dialogContent("ignore", preview("ignore", { label: AWAY, labels: [AWAY] }), t);
-  assert.deepEqual(single.lines, ["HAGHS adds the label Away to this entity and stops counting it."]);
+  assert.deepEqual(single.lines, ["This entry no longer counts. It gets the label Away for that."]);
 });
 
 test("4-11: closed by the browser during 'Working…', the dialog opens again and done stays open", async () => {
   const doc = fakeDocument();
   let answer;
   const opened = openDialog({
-    title: "Enable", lines: ["x"], confirm: "Enable", cancel: "Cancel", close: "Close", working: "Working…",
+    title: "Enable", lines: ["x"], confirm: "Enable", cancel: "Cancel", close: "Close", working: "One moment …",
   }, () => new Promise((resolve) => {
     answer = resolve;
   }), { doc, dark: false });
   void button(doc.body, "Enable").click();
   await settle();
-  assert.equal(button(doc.body, "Working…").disabled, true);
+  assert.equal(button(doc.body, "One moment …").disabled, true);
   opened.dialog.close(); // a second Escape: the browser closes the dialog itself
   await opened.dialog.dispatch("close");
   assert.equal(opened.dialog.open, true, "the dialog opens again while the action runs");
@@ -98,7 +98,7 @@ test("4-11: closed by the browser during 'Working…', the dialog opens again an
 
 test("4-11: closed by the browser while the bulk run works, the bulk dialog opens again and done stays open", async () => {
   const doc = fakeDocument();
-  const handle = openBulkDialog("Ignore 3 entities", { doc });
+  const handle = openBulkDialog("Ignore 3 entries", { doc });
   handle.busy = true;
   handle.dialog.close();
   await handle.dialog.dispatch("close");

@@ -1,14 +1,11 @@
-// Repairs page (/haghs/repairs, Q4c; reached from the overview's repairs row and, b6, its tab): the open repairs the
-// last calculation counted, each with its title and integration as Home Assistant's repairs page shows them and its
-// severity. Home Assistant has no address for a single repair, so every row's one action, "Open in Home Assistant"
-// (b4), opens its repairs page. Read-only.
+// Repairs page (/haghs/repairs): the open repairs the last calculation counted, each with its title and integration as
+// Home Assistant's repairs page shows them and its severity. Home Assistant has no address for a single repair, so
+// every row opens its repairs page. Read-only.
 import { el } from "../dom.js";
-import { DISPLAY_STYLES } from "../displays-styles.js";
+import { PAGE_STYLES } from "../displays-styles.js";
 import { integrationTitles } from "../integration-names.js";
 import { issueTexts } from "../issue-titles.js";
-import {
-  LIST_STYLES, listHead, language, listBody, listRow, openLink, repairDomains, repairsModel,
-} from "../list-pages.js";
+import { language, linkRow, listBody, pageHead, repairDomains, repairsModel } from "../list-pages.js";
 
 export const available = true;
 
@@ -18,14 +15,11 @@ export function render(ctx) {
   const texts = issueTexts(ctx.hass, language(ctx), domains, ctx.redraw);
   const model = repairsModel(ctx.snapshot, ctx.texts, titles, texts);
   const page = el("div", "page");
-  page.append(el("style", null, DISPLAY_STYLES + LIST_STYLES));
-  page.append(listHead(ctx, "panel_repairs_title", model.total, "panel_cap_repairs"));
-  const card = el("section", "card");
-  card.dataset.list = "repairs";
-  card.append(...listBody(ctx, model, "panel_repairs_empty", (row) => listRow(ctx, {
-    key: row.key, name: row.title, details: [row.integration, row.severity], actions: [openLink(ctx, row.href, row.key)],
-  })));
-  if (!model.empty) card.append(el("div", "note", ctx.t("panel_repairs_note")));
-  page.append(card);
+  const sub = model.empty ? null : ctx.t(model.total === 1 ? "panel_cap_repairs_one" : "panel_cap_repairs");
+  const box = el("section", "section");
+  box.dataset.list = "repairs";
+  box.append(...listBody(ctx, model, "panel_repairs_empty",
+    (row) => linkRow(ctx, { key: row.key, name: row.title, details: [row.integration, row.severity], href: row.href })));
+  page.append(el("style", null, PAGE_STYLES), pageHead(ctx.t("panel_repairs_title"), sub), box);
   return page;
 }

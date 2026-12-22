@@ -8,19 +8,15 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import * as excludedPage from "../../custom_components/haghs/panel/frontend/pages/excluded.js";
-import { render as renderOverview } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
 import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import * as lists from "../../custom_components/haghs/panel/frontend/overview-lists.js";
-import { byClass, byFocus, byTag, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
-import { overviewContext, withDocument } from "./panel-q9-fixtures.mjs";
+import { byClass, byFocus, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const LANGUAGES = Object.fromEntries(["en", "de", "ja", "pt-BR"].map((language) => [
   language, read(`../../custom_components/haghs/translations/${language}.json`).common,
 ]));
 const STRINGS = read("../../custom_components/haghs/strings.json").common;
-const sample = read("../fixtures/panel/snapshot-sample.json");
 
 function expectKeys(keys) {
   for (const [key, [english, german]] of Object.entries(keys)) {
@@ -56,26 +52,6 @@ const excluded = (items) => {
   return { actions_enabled: { unignore: true }, exclusions: { counts, items, truncated: false } };
 };
 
-// --- 1: the database tile's tooltip keeps the size's source -------------------------------------------------------
-
-test("the database tile's tooltip: where the size comes from, then the whole sentence ('size sensor' and 'auto')", () => {
-  const attributes = {
-    hardware_score: 97, application_score: 70, score_deductions: [], pillar_fallback_count: 0, pillar_fallbacks: [],
-    db_size_mb: 412.34, recorder_keep_days: 10, recorder_filter_active: true, config_audit_bonus: 5,
-  };
-  for (const [detail, key] of [["sensor", "panel_coverage_detail_db_sensor"], ["auto", "panel_coverage_detail_db_auto"]]) {
-    const snapshot = structuredClone(sample);
-    snapshot.coverage = snapshot.coverage.map((tile) => (tile.check === "database" ? { ...tile, detail } : tile));
-    const page = withDocument(() => renderOverview(overviewContext({ state: "81", attributes, snapshot })));
-    const [database] = page.find((node) => node.dataset?.check === "database");
-    const name = database.find((node) => node.className === "lb")[0].textContent;
-    assert.equal(database.title, `${name}: ${EN[key]} · ${lists.recorderLine(attributes, EN)}`, detail);
-    // The tile's own line stays the short facts.
-    assert.equal(database.find((node) => node.className === "db-facts")[0].textContent,
-      "412.3 MB · 10 days · filter on · audit 5/10");
-  }
-});
-
 // --- 2: an empty Excluded page releases the filter list -----------------------------------------------------------
 
 test("Excluded: the last exclusion undone while the filter list is open closes it and drops its document listener", async () => {
@@ -109,21 +85,4 @@ test("Zombies search: screen readers hear 'Search name, device, entity ID or int
   const page = await withDom(() => renderZombies(pageCtx(snapshotOf("snapshot-sample"), {})));
   const field = byClass(page, "search")[0];
   assert.deepEqual([field.placeholder, field.getAttribute("aria-label")], [EN.panel_search, EN.panel_search_label]);
-});
-
-// --- 4 and 5: Excluded's heading level and the filter group's name ------------------------------------------------
-
-test("Excluded: reason headings are h2 under the page's h1; the filter group is named 'Filter by reason'", async () => {
-  expectKeys({ panel_filter_by_reason: ["Filter by reason", "Nach Grund filtern"] });
-  const items = [label("sensor.a"), label("sensor.b", { via: "area", undo: { kind: "link", path: "/config/areas/area/b" } })];
-  const page = await withDom(() => excludedPage.render(pageCtx(excluded(items), {})));
-  assert.deepEqual(byTag(page, "h1").map((node) => node.className), ["page-title"]);
-  assert.deepEqual(byClass(page, "xgroup").map((node) => node.tagName), ["H2", "H2"]);
-  assert.equal(byTag(page, "h3").length, 0, "no level skipped");
-  const list = byClass(page, "filter-list")[0];
-  assert.equal(list.getAttribute("role"), "group");
-  assert.equal(list.getAttribute("aria-label"), EN.panel_filter_by_reason);
-  assert.notEqual(list.getAttribute("aria-label"), EN.panel_filter_all_reasons);
-  // The closed pill still reads "All reasons".
-  assert.equal(byFocus(page, "filter-toggle").textContent, EN.panel_filter_all_reasons);
 });

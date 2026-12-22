@@ -18,8 +18,6 @@ const ON = { delete_entity: true, delete_device: true, install_update: true, sta
 // A hook ctx with every action on (the table of panel-q2-fixtures.mjs).
 const context = (answers, extra = {}) => answerContext(answers, ON, extra);
 
-const menuTexts = (doc) => byTag(doc.body, "BUTTON").map((node) => node.textContent);
-
 // --- S4 -----------------------------------------------------------------------------------------------------------
 
 test("S4 (b4): the ⋯ menu lists Disable first, then the deletes, then Open in Home Assistant", async () => {
@@ -192,6 +190,26 @@ test("7-7: after 'done' the dialog refreshes once and stops watching; an ended i
     assert.equal(run.ctx.refreshed, 1);
     assert.equal(run.unsubscribed, 1);
     run.handle.close();
+  });
+});
+
+test("the install says that it runs from the tap on, not only once Home Assistant confirmed the start", async () => {
+  await withDocument(async (doc) => {
+    const run = await installing(doc);
+    run.handle.close();
+    let answer;
+    const ctx = { ...run.ctx, call: (type, params) => (params.confirm
+      ? new Promise((resolve, reject) => { answer = reject; }) : run.ctx.call(type, params)) };
+    const handle = await P7.openUpdateDialog({ entity_id: run.target, title: "Zigbee", latest: "1.3.0" }, ctx);
+    void button(handle.host, EN.panel_dialog_update_button).click();
+    await settle();
+    const text = () => all(handle.host, (node) => node.tagName === "P").map((node) => node.textContent).join("|");
+    assert.ok(text().includes(EN.panel_dialog_update_started), text());
+    answer({ code: "error" });
+    await settle();
+    assert.ok(!text().includes(EN.panel_dialog_update_started), text());
+    assert.ok(text().includes(EN.panel_error_error), text());
+    handle.close();
   });
 });
 

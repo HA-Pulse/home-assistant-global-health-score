@@ -47,3 +47,18 @@ export function repairTitle(texts, item) {
     ? item.translation_placeholders : {};
   return text.replace(/\{(\w+)\}/g, (match, name) => (Object.hasOwn(values, name) ? String(values[name]) : match));
 }
+
+// The title of a repair that is gone: only its ID is known, not its translation key. Integrations often build the ID from
+// the key and what it is about ("restart_required_1234"), so the longest key the ID starts with counts. Null without
+// one, or when the title has a gap whose value went with the repair.
+export function pastRepairTitle(texts, domain, issueId) {
+  const start = `component.${domain}.issues.`;
+  const keys = Object.keys(texts ?? {})
+    .filter((name) => name.startsWith(start) && name.endsWith(".title"))
+    .map((name) => name.slice(start.length, -".title".length))
+    .filter((key) => issueId === key || issueId.startsWith(`${key}_`))
+    .sort((a, b) => b.length - a.length);
+  if (keys.length === 0) return null;
+  const title = repairTitle(texts, { domain, issue_id: keys[0] });
+  return title === `${domain}: ${keys[0]}` || /\{\w+\}/.test(title) ? null : title;
+}

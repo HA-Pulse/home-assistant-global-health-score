@@ -7,7 +7,6 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import * as dom from "../../custom_components/haghs/panel/frontend/dom.js";
-import { PAGES } from "../../custom_components/haghs/panel/frontend/router.js";
 import { FakeNode } from "./settings-support.mjs";
 
 const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
@@ -58,11 +57,8 @@ const area = (points) =>
     return sum + x * ny - nx * y;
   }, 0) / 2;
 
-test("the zombie icon replaces the ghost: the zombies tab and its help row use it", () => {
+test("the zombie icon replaces the ghost", () => {
   assert.equal("ghost" in ICONS, false);
-  assert.equal(PAGES.find((page) => page.id === "zombies").icon, "zombie");
-  const overview = readFileSync(new URL("pages/overview.js", FRONTEND), "utf8");
-  assert.match(overview, /zombies: "zombie"/);
   for (const name of Object.keys(ICONS)) assert.doesNotMatch(name, /ghost/);
 });
 

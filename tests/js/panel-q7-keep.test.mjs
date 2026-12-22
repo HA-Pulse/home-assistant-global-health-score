@@ -188,7 +188,7 @@ test("the shell keeps `main` and patches the root instead of replacing every nod
   const method = shell.match(/\n {2}_render\(view\) \{\n([\s\S]*?)\n {2}\}\n/);
   assert.ok(method, "_render is there");
   assert.match(method[1], /const main = \(this\._main \?\?= el\("main"\)\);/);
-  assert.match(method[1], /patchChildren\(main, \[\.\.\.this\._banners\(view\), this\._page\(view, ctx\)\]\);/);
+  assert.match(method[1], /patchChildren\(main, \[\.\.\.this\._banners\(view\), \.\.\.back, this\._page\(view, ctx\)\]\);/);
   assert.match(method[1], /patchChildren\(this\._root, nodes\);/);
   assert.doesNotMatch(method[1], /replaceChildren/);
 });

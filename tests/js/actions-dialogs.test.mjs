@@ -26,9 +26,9 @@ const HAGHS_IGNORE = { label_id: "haghs_ignore", name: "haghs_ignore" };
 test("disable: the sketch's dialog (gain, target, undo, 'hides the problem'), not destructive", () => {
   const content = dialogContent("disable", preview("disable", { gain: GAIN }), t);
   assert.equal(content.title, "Disable \"Garage door battery\"?");
-  assert.deepEqual(content.lines, ["Home Assistant stops this entity. HAGHS no longer counts it as a zombie."]);
+  assert.deepEqual(content.lines, ["Home Assistant switches this entry off. It no longer counts."]);
   assert.deepEqual(content.box, {
-    main: "Gain: application 84 → 86, global 89 → 90 (+1)",
+    main: "Your score rises from 89 to 90.",
     mono: "sensor.garage_door_battery · zha · Garage",
   });
   assert.deepEqual(content.notes, [EN.panel_dialog_disable_undo, EN.panel_dialog_disable_hides]);
@@ -38,12 +38,12 @@ test("disable: the sketch's dialog (gain, target, undo, 'hides the problem'), no
 
 test("ignore: one label is named; several are a choice; none means the label is created", () => {
   const one = dialogContent("ignore", preview("ignore", { gain: GAIN, label: HAGHS_IGNORE, labels: [HAGHS_IGNORE] }), t);
-  assert.deepEqual(one.lines, ["HAGHS adds the label haghs_ignore to this entity and stops counting it."]);
+  assert.deepEqual(one.lines, ["This entry no longer counts. It gets the label haghs_ignore for that."]);
   assert.equal(one.choice, null);
   const second = { label_id: "away", name: "Away" };
   const several = dialogContent("ignore", preview("ignore", { label: HAGHS_IGNORE, labels: [HAGHS_IGNORE, second] }), t);
   assert.deepEqual(several.choice, {
-    label: "Ignore label",
+    label: "Label",
     options: [{ value: "haghs_ignore", label: "haghs_ignore" }, { value: "away", label: "Away" }],
     value: "haghs_ignore",
   });
@@ -54,21 +54,21 @@ test("ignore: one label is named; several are a choice; none means the label is 
 
 test("unignore says when the entity counts again; enable names the reload or the restart", () => {
   const unignore = dialogContent("unignore", preview("unignore", { label: HAGHS_IGNORE, would_count: true }), t);
-  assert.equal(unignore.title, "Stop ignoring \"Garage door battery\"?");
+  assert.equal(unignore.title, "Count “Garage door battery” again?");
   assert.deepEqual(unignore.notes, [EN.panel_dialog_would_count]);
-  assert.equal(unignore.confirm, "Undo");
+  assert.equal(unignore.confirm, "Count again");
   assert.deepEqual(dialogContent("unignore", preview("unignore", { label: HAGHS_IGNORE, would_count: false }), t).notes,
     []);
   const reload = dialogContent("enable", preview("enable", { reload_after_s: 30 }), t);
-  assert.deepEqual(reload.notes, ["After enabling, Home Assistant reloads the integration (about 30 s)."]);
+  assert.deepEqual(reload.notes, ["Home Assistant reloads the integration for that, which takes about 30 seconds."]);
   assert.equal(reload.confirm, "Enable");
   assert.deepEqual(dialogContent("enable", preview("enable"), t).notes, [EN.panel_dialog_enable_restart]);
   assert.throws(() => dialogContent("delete_entity", preview("enable"), t), /unknown action/);
 });
 
-test("a gain of 0 names why (the gain engine's reason)", () => {
+test("a gain of 0 says that the score stays, not that it rises", () => {
   const blocked = { ...GAIN, points: 0, score_after: 89, application_after: 85, blocked_by: "rounding" };
-  assert.equal(gainLine(blocked, t), `Gain: application 84 → 85, global 89 → 89 (0) · ${EN.panel_blocked_rounding}`);
+  assert.equal(gainLine(blocked, t), "Your score stays at 89 for now. Other causes hold it there.");
 });
 
 test("errors: the panel's text, Home Assistant's message only where it has one", () => {
@@ -80,7 +80,7 @@ test("errors: the panel's text, Home Assistant's message only where it has one",
 
 test("after enabling the dialog says when Home Assistant reloads; the other actions just close", () => {
   assert.equal(doneNote("enable", { ok: true, reload_after_s: 30 }, t),
-    "Enabled. Home Assistant reloads the integration in about 30 s; the entity is back after that.");
+    "Enabled. The entry is back in about 30 seconds.");
   assert.equal(doneNote("enable", { ok: true, reload_after_s: null }, t), EN.panel_enable_done_restart);
   assert.equal(doneNote("disable", { ok: true }, t), null);
 });
@@ -116,7 +116,7 @@ test("a refusal stays in the dialog for another try; a done note replaces the co
   const doc = fakeDocument();
   let attempts = 0;
   const opened = openDialog({ title: "Enable?", lines: ["Body"], confirm: "Enable", cancel: "Cancel", close: "Close",
-    working: "Working…" }, async () => {
+    working: "One moment …" }, async () => {
     attempts += 1;
     if (attempts === 1) throw new DialogError("The device is disabled.");
     return "Enabled. Reload in 30 s.";
@@ -137,10 +137,10 @@ test("a refusal stays in the dialog for another try; a done note replaces the co
 
 test("the error dialog has one Close button", async () => {
   const doc = fakeDocument();
-  const opened = openErrorDialog("Ignore", "This entity is no longer a zombie.", "Close", { doc, dark: false });
+  const opened = openErrorDialog("Ignore", "This entry has a value again.", "Close", { doc, dark: false });
   assert.deepEqual(byTag(doc.body, "button").map((item) => item.textContent), ["Close"]);
   const texts = byTag(doc.body, "p").filter((item) => item.className !== "error").map((item) => item.textContent);
-  assert.deepEqual(texts, ["This entity is no longer a zombie."]);
+  assert.deepEqual(texts, ["This entry has a value again."]);
   await button(doc.body, "Close").click();
   await opened.done;
   assert.equal(doc.body.children.length, 0);
@@ -172,7 +172,7 @@ test("unignore names what still excludes the entity once its label is gone (revi
     still_excluded: { kind: "label", via: "device", label: away },
   }), t);
   assert.deepEqual(stays.lines, [
-    "HAGHS removes the label haghs_ignore from this entity. It stays excluded: Ignore label \"Away\" on the device.",
+    "The label haghs_ignore is removed. The entry still does not count: Ignore label \"Away\" on the device.",
   ]);
   assert.deepEqual(stays.notes, []);
   const area = dialogContent("unignore", preview("unignore", {
@@ -180,7 +180,7 @@ test("unignore names what still excludes the entity once its label is gone (revi
     still_excluded: { kind: "conditional_label", via: "area", label: away },
   }), t);
   assert.deepEqual(area.lines, [
-    "HAGHS removes the label haghs_ignore from this entity. It stays excluded: Conditional label \"Away\" on the area.",
+    "The label haghs_ignore is removed. The entry still does not count: Conditional label \"Away\" on the area.",
   ]);
   // Nothing else excludes it: the text stays as it was.
   assert.deepEqual(dialogContent("unignore", preview("unignore", { label: HAGHS_IGNORE }), t).lines,
@@ -204,7 +204,7 @@ test("the reload note follows the server's reloading flag, not a missing rev (ro
 test("ignore without an ignore label reuses an existing haghs_ignore and says so (round 2, 4c)", () => {
   const reuse = dialogContent("ignore", preview("ignore", { label: HAGHS_IGNORE, adds_ignore_label: true }), t);
   assert.deepEqual(reuse.lines, [
-    "No ignore label is set up. HAGHS adds the existing label haghs_ignore to this entity and to the ignore labels.",
+    "This entry no longer counts. It gets the label haghs_ignore for that.",
   ]);
 });
 

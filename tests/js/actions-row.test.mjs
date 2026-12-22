@@ -60,7 +60,7 @@ test("an Excluded row gets its undo only for exactly one entity", () => {
   const doc = fakeDocument();
   const row = (undo, more = {}) => ({ entity_id: ITEM.entity_id, entity_ids: [ITEM.entity_id], undo, ...more });
   const labels = exclusionActions(row({ kind: "remove_label", label_id: "haghs_ignore" }), context(), { doc });
-  assert.deepEqual(labels.map((item) => item.textContent), ["Undo"]);
+  assert.deepEqual(labels.map((item) => item.textContent), ["Count again"]);
   const disabled = exclusionActions(row({ kind: "enable_entity" }), context(), { doc });
   assert.deepEqual(disabled.map((item) => item.textContent), ["Enable"]);
   for (const undo of [
@@ -133,7 +133,7 @@ test("enable ends with the reload hint (30 s) and a Close button", async () => {
   await button(doc.body, "Enable").click();
   await settle();
   const texts = byTag(doc.body, "p").filter((item) => item.className !== "error").map((item) => item.textContent);
-  assert.deepEqual(texts, ["Enabled. Home Assistant reloads the integration in about 30 s; the entity is back after that."]);
+  assert.deepEqual(texts, ["Enabled. The entry is back in about 30 seconds."]);
   await button(doc.body, "Close").click();
   assert.equal((await running).reload_after_s, 30);
   assert.equal(doc.body.children.length, 0);
@@ -187,7 +187,7 @@ test("a row button runs its action (Undo removes exactly the row's label)", asyn
   await undo.click();
   await settle();
   assert.deepEqual(ctx.calls[0].params, { entity_id: ITEM.entity_id, label_id: "haghs_ignore", confirm: false });
-  await button(doc.body, "Undo").click();
+  await button(doc.body, "Count again").click();
   await settle();
   assert.deepEqual(ctx.calls[1].params, { entity_id: ITEM.entity_id, label_id: "haghs_ignore", confirm: true });
   assert.equal(ctx.refreshed, 1);

@@ -15,7 +15,8 @@
 // page reads the saved values again first, so a change made elsewhere is never undone. Requests name their entry
 // themselves: a change still waiting when the user picks another entry is saved for the entry it was made for, by that
 // entry's one queue.
-import { el, icon } from "../dom.js";
+import { el } from "../dom.js";
+import { pageHead } from "../list-pages.js";
 import { toError } from "../ws.js";
 
 export const available = true;
@@ -44,7 +45,18 @@ export function sectionHref(settingsHref, id) {
 }
 
 // The fields of one section, in the section's order.
+// The order the settings read best in: what decides first, what refines it after. Options not named here follow as sent.
+const ORDER = Object.freeze([
+  "zombie_grace_minutes", "battery_grace_minutes", "stale_watch_labels", "stale_threshold_hours",
+  "update_interval", "storage_type", "db_sensor", "cpu_sensor", "ram_sensor",
+]);
+
 export function sectionFields(payload, id) {
+  const place = (field) => (ORDER.includes(field.name) ? ORDER.indexOf(field.name) : ORDER.length);
+  return fieldsOf(payload, id).sort((a, b) => place(a) - place(b));
+}
+
+function fieldsOf(payload, id) {
   const section = (payload?.sections ?? []).find((item) => item.id === id);
   const byName = new Map((payload?.schema ?? []).map((field) => [field.name, field]));
   return (section?.keys ?? []).map((key) => byName.get(key)).filter(Boolean);
@@ -721,14 +733,11 @@ export function render(ctx) {
   });
   const page = el("div", "page settings-page");
   state.node = page; // the shell shows this node until it draws the page again or another page (shown)
-  const banner = el("div", "banner info settings-banner");
   // The gear of the integration opens this page only for a loaded entry; for one that is not loaded Home Assistant
   // keeps the options dialog behind it. Saving recalculates only a loaded entry; the others use the change at their
   // next setup.
-  const intro = ctx.listed
-    ? `${ctx.t("panel_settings_banner")} ${ctx.t("panel_settings_gear")}` : ctx.t("panel_settings_banner_not_loaded");
-  banner.append(icon("cog"), el("span", null, intro));
-  page.append(banner);
+  page.append(pageHead(ctx.t("panel_tab_settings"),
+    ctx.t(ctx.listed ? "panel_settings_banner" : "panel_settings_banner_not_loaded")));
   if (!ctx.listed) {
     const title = state.others.find((item) => item.entry_id === state.entryId)?.title;
     page.append(el("div", "banner", ctx.t("panel_settings_not_loaded", { title: title || state.entryId })));
@@ -749,7 +758,7 @@ export function render(ctx) {
     page.append(readBanner);
   }
   if (state.loadError) {
-    const card = el("div", "card empty");
+    const card = el("div", "empty");
     const retry = el("button", "btn", ctx.t("panel_retry"));
     retry.type = "button";
     retry.dataset.focusKey = "settings-retry";
@@ -762,7 +771,7 @@ export function render(ctx) {
     return page;
   }
   if (!state.payload) {
-    page.append(el("div", "card empty", ctx.t("panel_loading")));
+    page.append(el("p", "empty", ctx.t("panel_loading")));
     return page;
   }
   const id = currentSection(state.payload, ctx.section);
@@ -771,24 +780,13 @@ export function render(ctx) {
   const layout = el("div", ctx.narrow ? "settings narrow" : "settings");
   layout.append(sectionNav(ctx, state, id), sectionCard(ctx, state, id));
   page.append(layout);
-  const sensor = sensorLine(ctx);
-  if (sensor) page.append(sensor);
   return page;
 }
 
-// b5 (Z-20261214-14): the entry's score sensor, which the overview's advisor card named in its foot before.
-export function sensorLine(ctx) {
-  const entityId = ctx.stateObj?.entity_id ?? ctx.entry?.entity_id;
-  if (typeof entityId !== "string" || !entityId) return null;
-  const line = el("div", "settings-sensor");
-  const id = el("span", "eid");
-  id.append(el("span", "dot"), el("span", null, entityId));
-  line.append(el("span", null, ctx.t("panel_settings_sensor")), id);
-  return line;
-}
-
-function fieldLabel(state, key) {
-  return state.texts?.labels?.[key] ?? key;
+// A setting's name in the panel: the panel's own short one, else the label of the options dialog.
+function fieldLabel(ctx, state, key) {
+  const own = `panel_set_${key}`;
+  return Object.hasOwn(ctx.texts ?? {}, own) ? ctx.t(own) : state.texts?.labels?.[key] ?? key;
 }
 
 function sectionLabel(ctx, id) {
@@ -806,7 +804,7 @@ function elsewhereBanner(ctx, state, away) {
     const section = sectionLabel(ctx, item.section);
     const line = el("div", "line");
     line.append(el("span", null, ctx.t("panel_settings_elsewhere", {
-      field: fieldLabel(state, item.key), section, error: errorText(ctx.t, state.texts, field, item.code),
+      field: fieldLabel(ctx, state, item.key), section, error: errorText(ctx.t, state.texts, field, item.code),
     })));
     if (item.section) {
       const link = ctx.link("sec-link", sectionHref(base, item.section), ctx.t("panel_settings_open_section", { section }));
@@ -852,15 +850,19 @@ function sectionNav(ctx, state, current) {
     afterNavigate(link, ctx);
     nav.append(link);
   }
+  // On a phone the pills scroll: the chosen one comes into view, also when its address was opened directly.
+  if (ctx.narrow) {
+    queueMicrotask(() => {
+      const on = nav.querySelector?.(".on");
+      if (on && nav.clientWidth) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
+    });
+  }
   return nav;
 }
 
 function sectionCard(ctx, state, id) {
-  const card = el("section", "card settings-card");
-  const head = el("div", "card-head");
-  // b6 finding 4 (Deniz A1): no literal path in the caption; the section keeps its own address in the URL.
-  head.append(el("span", "t", ctx.t(`panel_settings_section_${id}`)));
-  card.append(head);
+  const card = el("section", "settings-card");
+  card.setAttribute("aria-label", ctx.t(`panel_settings_section_${id}`));
   if (state.baseError) card.append(el("div", "field-err base", errorText(ctx.t, state.texts, null, state.baseError)));
   const values = shownValues(state);
   const missing = pairMissing(values[PAIR[0]], values[PAIR[1]]);
@@ -879,7 +881,7 @@ function statusLine(ctx, state, field, pairError) {
   else if (status?.kind === "error") {
     const text = status.code === "blocked"
       ? ctx.t("panel_settings_blocked", {
-        field: fieldLabel(state, status.field), section: sectionLabel(ctx, sectionOf(state.payload, status.field)),
+        field: fieldLabel(ctx, state, status.field), section: sectionLabel(ctx, sectionOf(state.payload, status.field)),
       })
       : errorText(ctx.t, state.texts, field, status.code);
     line.append(el("span", "field-err",
@@ -890,29 +892,33 @@ function statusLine(ctx, state, field, pairError) {
 
 function fieldRow(ctx, state, field, missing) {
   const key = field.name;
-  const row = el("div", "field");
+  const row = el("div", fieldKind(field) === "switch" ? "field inline" : "field");
   row.dataset.key = key;
   const info = el("div", "fi");
-  const label = el("label", "fl", state.texts?.labels?.[key] ?? key);
+  const label = el("label", "fl", fieldLabel(ctx, state, key));
   label.htmlFor = `hg-${key}`;
   info.append(label);
+  // One short sentence; the long text of the options dialog opens below it. Without a sentence of its own the long
+  // text stands there, folded.
   const description = state.texts?.descriptions?.[key];
-  if (description) {
-    const open = state.open.has(key);
-    const long = description.length > FOLD_AT;
-    info.append(el("p", long && !open ? "fd folded" : "fd", description));
-    if (long) {
-      const more = el("button", "more", ctx.t(open ? "panel_settings_less" : "panel_settings_more"));
-      more.type = "button";
-      more.dataset.focusKey = `more-${key}`;
-      more.setAttribute("aria-expanded", String(open));
-      more.addEventListener("click", () => {
-        if (open) state.open.delete(key);
-        else state.open.add(key);
-        ctx.redraw();
-      });
-      info.append(more);
-    }
+  const own = `panel_set_${key}_sub`;
+  const short = Object.hasOwn(ctx.texts ?? {}, own) ? ctx.t(own) : null;
+  const open = state.open.has(key);
+  if (short) info.append(el("p", "fd", short));
+  if (description && (open || !short)) {
+    info.append(el("p", !open && description.length > FOLD_AT ? "fd folded" : short ? "fd long" : "fd", description));
+  }
+  if (description && (short || description.length > FOLD_AT)) {
+    const more = el("button", "more", ctx.t(open ? "panel_settings_less" : "panel_settings_more"));
+    more.type = "button";
+    more.dataset.focusKey = `more-${key}`;
+    more.setAttribute("aria-expanded", String(open));
+    more.addEventListener("click", () => {
+      if (open) state.open.delete(key);
+      else state.open.add(key);
+      ctx.redraw();
+    });
+    info.append(more);
   }
   const pairError = missing === key && state.status[key]?.kind !== "error";
   const bad = state.status[key]?.kind === "error" || pairError;
@@ -926,7 +932,7 @@ function fieldRow(ctx, state, field, missing) {
 function fieldControl(ctx, state, field, bad) {
   switch (fieldKind(field)) {
     case "switch": return switchControl(state, field);
-    case "number": return numberControl(state, field, bad);
+    case "number": return numberControl(ctx, state, field, bad);
     case "select": return selectControl(ctx, state, field, bad);
     case "entity": return entityControl(ctx, state, field, bad);
     case "labels": return chipsControl(ctx, state, field, bad, labelChoices(state));
@@ -979,7 +985,8 @@ function selectControl(ctx, state, field, bad) {
     select.append(option);
   }
   for (const choice of choices) {
-    const option = el("option", null, choice.label);
+    const words = `panel_choice_${choice.value.replaceAll("-", "_")}`;
+    const option = el("option", null, Object.hasOwn(ctx.texts ?? {}, words) ? ctx.t(words) : choice.label);
     option.value = choice.value;
     option.selected = choice.value === current;
     select.append(option);
@@ -1047,7 +1054,7 @@ function typed(state, key, input, parse, kind = "set") {
   input.addEventListener("blur", commit);
 }
 
-function numberControl(state, field, bad) {
+function numberControl(ctx, state, field, bad) {
   const key = field.name;
   const { min, max, step, unit_of_measurement: unit } = field.selector.number;
   const wrap = el("span", "num-wrap");
@@ -1060,7 +1067,8 @@ function numberControl(state, field, bad) {
   input.value = Object.hasOwn(state.drafts, key) ? state.drafts[key] : String(shownValue(state, key) ?? "");
   typed(state, key, input, parseNumber);
   wrap.append(input);
-  if (unit) wrap.append(el("span", "unit", unit));
+  const words = `panel_unit_${unit}`;
+  if (unit) wrap.append(el("span", "unit", Object.hasOwn(ctx.texts ?? {}, words) ? ctx.t(words) : unit));
   return wrap;
 }
 

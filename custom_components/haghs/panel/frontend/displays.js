@@ -4,7 +4,7 @@
 // module only picks words, orders as sent and pages long lists.
 import { integrationName } from "./integration-names.js";
 import { filterRows, normalizeQuery } from "./list-filter.js";
-import { advisorRows, format, pointsLabel } from "./view-model.js";
+import { format } from "./view-model.js";
 import {
   GROUP_ORDERS, SORT_ORDERS, groupOrderLabelKey, orderGroups, sortLabelKey, sortZombies, validGroupOrder, validSort,
 } from "./zombie-sort.js";
@@ -12,42 +12,6 @@ import {
 export const PAGE_SIZE = 100;
 const HARDWARE_CHECKS = ["cpu", "ram", "io", "disk"];
 
-// The label of a link to a place in Home Assistant (the snapshot's `fix` paths, spec 12-09 §5.4).
-const FIX_LABELS = {
-  "/config/updates": "panel_sub_updates",
-  "/config/repairs": "panel_sub_repairs",
-  "/config/integrations/dashboard": "panel_sub_integrations",
-  "/config/backup": "panel_sub_backup",
-  "/config/entities": "panel_sub_stale",
-  "/config/hardware": "panel_fix_hardware",
-  "/config/storage": "panel_fix_storage",
-  "/config/system_health": "panel_fix_system_health",
-};
-
-export function fixLabel(texts, href) {
-  return format(texts, FIX_LABELS[href] ?? "panel_fix_open");
-}
-
-// "+5"; a gain of 0 is "+0" and carries its reason.
-export function gainText(gain) {
-  return `+${gain}`;
-}
-
-// Why a row or group gains nothing (`blocked_by`, SPEC A.2), in words; null when it gains something.
-export function blockedText(texts, item) {
-  if (!item || item.gain !== 0 || !item.blocked_by) return null;
-  const text = format(texts, `panel_blocked_${item.blocked_by}`);
-  const blockers = Array.isArray(item.blockers) ? item.blockers : [];
-  if (item.blocked_by !== "cap_99" || blockers.length === 0) return text;
-  const sources = blockers.map((source) => format(texts, `panel_source_${source}`)).join(", ");
-  return `${text} · ${format(texts, "panel_blocked_by", { sources })}`;
-}
-
-function sourceTag(source) {
-  return `// ${source.replaceAll("_", " ")}`;
-}
-
-// The biggest integration group of the zombies (the first in the order the Zombies page shows).
 // The integration groups in the order the page shows them: Python's count (largest first), then the name shown
 // (HA's title, else the domain; Python sorts ties by domain, which no longer matches the headings), the group
 // without an integration last among its equals. Only the order of equal counts can change.
@@ -67,58 +31,6 @@ export function integrationGroupOrder(groups, titles = {}, locale = undefined) {
       return byName || a.index - b.index;
     })
     .map((item) => item.group);
-}
-
-// `titles`: integration names by domain (integration-names.js); a domain without one shows as it is.
-// `locale`: the panel's language, so ties sort as on the Zombies page.
-function biggestGroup(snapshot, texts, titles = {}, locale = undefined) {
-  const group = integrationGroupOrder(snapshot?.zombies?.groups?.integration, titles, locale)[0];
-  if (!group || typeof group.count !== "number" || group.count < 2) return null;
-  const name = group.key ? integrationName(titles, group.key) : group.name ?? format(texts, "panel_group_no_integration");
-  // No gain in the text: the row's chip already shows it (Z-20261214-10, "doppelte Zahlen verwirren"). `gain` stays
-  // empty for a text that still has the placeholder (an older cached translation), so it never shows "{gain}".
-  return format(texts, "panel_help_biggest_group", { name, count: group.count, gain: "" }).trim();
-}
-
-// "What helps most" (SPEC item 1), titled "Best next step" since b4: the rows as Python sorted them (gain, then
-// points), each with its text, its points on its pillar, the way to fix, the gain chip or why it gains nothing. The
-// first row is the best next step, the others fold away (overview.js). `values`: placeholders per source (the dates
-// of "backup_missing"); `titles`: the integration names for the biggest zombie group; `locale`: the panel's
-// language, for ties as on the Zombies page.
-export function helpModel(snapshot, texts, values = {}, titles = {}, locale = undefined) {
-  if (!snapshot || typeof snapshot !== "object") return { state: "none" };
-  if (snapshot.complete !== true) return { state: "incomplete" };
-  const gains = snapshot.gains ?? {};
-  const rows = Array.isArray(gains.rows) ? gains.rows : [];
-  if (rows.length === 0) return { state: "empty" };
-  const result = rows.map((row) => {
-    const zero = row.gain === 0;
-    return {
-      source: row.source,
-      pillar: row.pillar,
-      tag: sourceTag(row.source),
-      text: advisorRows([row], texts, values)[0].text, // the advisor's wording; the order stays Python's
-      points: format(texts, `panel_help_points_${row.pillar}`, { points: pointsLabel(row.points) }),
-      volatile: row.volatile === true,
-      fix: row.source === "zombies"
-        ? { page: "zombies", label: format(texts, "panel_help_open_zombies") }
-        : row.fix ? { href: row.fix, label: fixLabel(texts, row.fix) } : null,
-      group: row.source === "zombies" ? biggestGroup(snapshot, texts, titles, locale) : null,
-      gain: row.gain,
-      chip: gainText(row.gain),
-      zero,
-      blocked: blockedText(texts, row),
-    };
-  });
-  return { state: "rows", rows: result };
-}
-
-// The score reachable when every deduction is fixed (b4 U1): Python's `gains.together.score_after` of a complete
-// snapshot, only when it is above the score shown; else null (at 100, without a deduction, or nothing to gain).
-export function reachableScore(snapshot, score) {
-  if (!snapshot || typeof snapshot !== "object" || snapshot.complete !== true) return null;
-  const after = snapshot.gains?.together?.score_after;
-  return typeof after === "number" && typeof score === "number" && after > score ? after : null;
 }
 
 // --- Coverage (SPEC item 7) --------------------------------------------------------------------------------------
@@ -288,7 +200,6 @@ export function zombieRow(item, texts, locale, timeZone) {
     name: item.name ?? item.entity_id,
     why,
     since: since ? format(texts, "panel_zombie_since", { date: since }) : null,
-    removable: item.removable === true ? format(texts, "panel_chip_removable") : null,
     item,
   };
 }
@@ -304,23 +215,26 @@ function groupName(group, mode, texts, titles) {
   return title ?? group.name ?? format(texts, `panel_group_no_${mode}`);
 }
 
-// The group chip: "+5 together", "+1" for a group of one; null without a complete calculation. b5 (Z-20261214-14):
-// only from one point on; a group that gains nothing (+0, whatever holds it) shows no chip and no reason.
-export function groupChip(texts, group) {
-  if (typeof group.gain !== "number" || group.gain < 1) return null;
-  return group.count === 1 ? gainText(group.gain) : format(texts, "panel_group_together", { gain: gainText(group.gain) });
+// The causes of entries without a value (panel/causes.py); none without a complete calculation.
+function lostCauses(snapshot) {
+  const causes = snapshot?.causes;
+  if (causes?.complete !== true || !(causes.score < 100) || !Array.isArray(causes.items)) return [];
+  return causes.items.filter((cause) => Array.isArray(cause.entity_ids) && cause.entity_ids.length > 0);
 }
 
-// The Zombies page's cost line (zombieView's head.cost): the gain from one point on, else the zombies row's points
-// when it takes any, else nothing.
-function zombieCost(texts, deduction) {
-  if (typeof deduction?.gain === "number" && deduction.gain >= 1) {
-    return format(texts, deduction.gain === 1 ? "panel_zombies_cost_one" : "panel_zombies_cost", { points: deduction.gain });
-  }
-  if (typeof deduction?.points === "number" && deduction.points !== 0) {
-    return format(texts, "panel_help_points_application", { points: pointsLabel(deduction.points) });
-  }
-  return null;
+// What a group costs, the same number as on the start page: the causes whose entries are all in it. Null where the
+// group is only a part of a cause (one device of a failed stick), so no number is made up.
+export function groupCost(causes, items) {
+  const inside = new Set(items.map((item) => item.entity_id));
+  const own = causes.filter((cause) => cause.entity_ids.every((id) => inside.has(id)));
+  const covered = own.reduce((sum, cause) => sum + cause.entity_ids.length, 0);
+  return own.length > 0 && covered === inside.size ? own.reduce((sum, cause) => sum + cause.cost, 0) : null;
+}
+
+// The page's cost line (zombieView's head.cost): what its causes cost together; null below one point.
+function zombieCost(texts, causes) {
+  const cost = causes.reduce((sum, cause) => sum + cause.cost, 0);
+  return cost >= 1 ? format(texts, cost === 1 ? "panel_zombies_cost_one" : "panel_zombies_cost", { points: cost }) : null;
 }
 
 // The Zombies page: header, the groups of the chosen mode (Python's keys, names and gains; open/closed and paging
@@ -329,24 +243,21 @@ function zombieCost(texts, deduction) {
 // integration mode a group is headed by the integration's name (`titles` by domain), else its domain. `view.sort`
 // (#290, zombie-sort.js): the order of the zombies inside each group and in the flat list; `view.groupOrder`: the
 // groups by size (as sent) or by the name shown. `matching` follows both. A group of one entry (`single`) starts open;
-// b6 (Z-20261216-03) the page heads it like every other group (its name, count and gain chip), so its zombie never
+// b6 (Z-20261216-03) the page heads it like every other group (its name, count and what it costs), so its zombie never
 // reads as a row of the group above it.
 export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone = undefined) {
   const zombies = snapshot?.zombies ?? {};
   const items = Array.isArray(zombies.items) ? zombies.items : [];
-  const mode = GROUP_MODES.includes(view.mode) ? view.mode : "integration";
+  const mode = GROUP_MODES.includes(view.mode) ? view.mode : "device";
   const query = String(view.query ?? "").trim();
   const open = view.open ?? {};
   const shown = view.shown ?? {};
-  const deduction = (snapshot?.gains?.rows ?? []).find((row) => row.source === "zombies");
+  const causes = lostCauses(snapshot);
   const head = {
     total: typeof zombies.total === "number" ? zombies.total : items.length,
     chip: format(texts, "panel_zombies_of", { count: zombies.total ?? items.length, total: zombies.denominator ?? "–" }),
-    // b5: what the zombies cost the global score (Python's gain of the zombies row: what fixing all of them brings),
-    // in the page's subtitle ("4 of 64 entities · cost 12 points"); from one point on. Below one point (the score's
-    // cap or another pillar holds it) the row's own points, as before b5 ("−20 application points"), so what the
-    // zombies cost never disappears; no "+0".
-    cost: zombieCost(texts, deduction),
+    // What they cost, the sum of their causes on the start page ("4 of 64 entries · that costs 12 points").
+    cost: zombieCost(texts, causes),
   };
   const sort = validSort(view.sort);
   const groupOrder = validGroupOrder(view.groupOrder);
@@ -390,10 +301,7 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
       sub: parts.join(" · "),
       count: group.count,
       single,
-      chip: groupChip(texts, group),
-      zero: group.gain === 0,
-      // b5: no "+0: …" reason on the Zombies page any more (the overview's best next step keeps its own).
-      blocked: null,
+      cost: groupCost(causes, all),
       open: isOpen,
       matching: members,
       ...(isOpen ? page(id, members) : { rows: [], more: 0 }),
@@ -406,6 +314,7 @@ export function zombieView(snapshot, texts, view = {}, locale = "en", timeZone =
 
 // Sections in this order; each kind in exactly one.
 export const SECTIONS = Object.freeze([
+  { id: "paused", kinds: ["paused"], label: "panel_kind_paused" }, // v2.6: ends by itself, so it comes first
   { id: "label", kinds: ["label"], label: "panel_kind_label" },
   { id: "pattern", kinds: ["pattern"], label: "panel_kind_pattern" },
   { id: "conditional_label", kinds: ["conditional_label"], label: "panel_kind_conditional_label" },
@@ -416,8 +325,6 @@ export const SECTIONS = Object.freeze([
     label: "panel_section_integrations",
   },
 ]);
-// Rows whose origin is one entity's own setting: they say where it was set (HAGHS's action log or HA).
-const SET_BY_KINDS = new Set(["disabled_entity"]);
 // Undo kinds the panel offers as a button through P4's optional hook (one entity each, SPEC §14 decision 3).
 export const BUTTON_UNDO = new Set(["remove_label", "enable_entity"]);
 
@@ -425,6 +332,7 @@ function originText(row, texts) {
   const label = row.label_name ?? row.label_id ?? "";
   switch (row.kind) {
     case "label":
+      if (!row.via || row.via === "entity") return format(texts, "panel_origin_label_entity", { label });
       return format(texts, "panel_origin_label", { label, via: format(texts, `panel_via_${row.via ?? "entity"}`) });
     case "conditional_label":
       return format(texts, "panel_origin_conditional_label", { label, helper: row.helper ?? "" });
@@ -456,6 +364,9 @@ export function settingsLink(settingsPageHref, key, settingsAvailable) {
 export function undoOf(row, texts, settingsHref) {
   const undo = row.undo ?? {};
   if (BUTTON_UNDO.has(undo.kind)) return { kind: "button" };
+  if (undo.kind === "resume") {
+    return { kind: "resume", label: format(texts, "panel_action_resume"), pause: { kind: undo.pause, target: undo.target } };
+  }
   if (undo.kind === "link" && typeof undo.path === "string") {
     const label = undo.path.startsWith("/config/devices/") ? "panel_undo_open_device"
       : undo.path.startsWith("/config/areas/") ? "panel_undo_open_area" : "panel_undo_open_integration";
@@ -478,6 +389,7 @@ export function undoOf(row, texts, settingsHref) {
 // "0 entities").
 function rowId(row, texts) {
   const ids = Array.isArray(row.entity_ids) ? row.entity_ids : [];
+  if (row.kind === "paused" && ids.length !== 1) return ids.length ? plural(texts, "panel_entities", ids.length) : null;
   if (row.kind === "ignored_integration_entry") return format(texts, "panel_excluded_integration_entry");
   if ((row.kind === "disabled_device" || row.kind === "disabled_config_entry") && ids.length === 0) {
     return row.entity_id ?? null;
@@ -486,15 +398,6 @@ function rowId(row, texts) {
     return plural(texts, "panel_entities", ids.length);
   }
   return row.entity_id ?? ids[0] ?? null;
-}
-
-// Where a row was set, with who set it where that is one entity's own setting ("label Ignore on the entity · in Home
-// Assistant"): the reason the Excluded page heads its rows with (b5).
-function rowOrigin(row, texts) {
-  const setBy = SET_BY_KINDS.has(row.kind) || (row.via === "entity" && row.kind.endsWith("label"))
-    ? format(texts, `panel_set_by_${row.set_by === "haghs" ? "haghs" : "home_assistant"}`)
-    : null;
-  return setBy ? `${originText(row, texts)} · ${setBy}` : originText(row, texts);
 }
 
 // b5 (Z-20261214-14): the rows of one section under one heading per reason ("label Ignore on the entity · in Home
@@ -541,7 +444,7 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
     // b5: the rows of one reason together (in the order the first of each comes), so the page, the paging and the
     // selection's display order (Shift+click ranges) all follow the reason headings.
     const rows = originGroups(hits.filter((row) => section.kinds.includes(row.kind))
-      .map((row) => ({ origin: rowOrigin(row, texts), row }))).flatMap((group) => group.rows.map((item) => item.row));
+      .map((row) => ({ origin: originText(row, texts), row }))).flatMap((group) => group.rows.map((item) => item.row));
     found += rows.length;
     matching.push(...rows);
     if (rows.length === 0) continue;
@@ -559,7 +462,7 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
         // row ("integration entry") stays in the row's detail line.
         entityId,
         detail: entityId ? null : id,
-        origin: rowOrigin(row, texts),
+        origin: originText(row, texts),
         // Python's `would_count`: an update entity would count as a pending update, any other as a zombie.
         wouldCount: row.would_count !== true ? null
           : format(texts, String(row.entity_id ?? "").startsWith("update.")

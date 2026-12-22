@@ -4,6 +4,8 @@
 // the card is off. Back (top left) leads to the page the export page was opened from. The logic lives in
 // export-model.js; this module only draws.
 import { el, icon, patchChildren } from "../dom.js";
+import { PAGE_STYLES } from "../displays-styles.js";
+import { pageHead } from "../list-pages.js";
 import {
   KINDS, copyText, csvEmpty, cycleOf, downloadFile, errorText, exportState, isLoading, load, manualText, markCopied,
   needsLoad, preview, ready, retry, selectAll, waitForSnapshot,
@@ -11,45 +13,29 @@ import {
 
 export const available = true;
 
-const STYLE = `
-.export-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
-:host(.narrow) .export-grid { grid-template-columns: 1fr; }
-@media (max-width: 640px) { .export-grid { grid-template-columns: 1fr; } }
-.export-card { display: grid; min-width: 0; }
-.export-card .switch-row { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--hg-line);
-                           font-size: 13.5px; cursor: pointer; }
-.export-card .switch-row input { appearance: none; -webkit-appearance: none; flex: none; width: 36px; height: 20px; margin: 0;
-  border-radius: 999px; background: var(--hg-track); position: relative; cursor: pointer; transition: background .15s; }
-.export-card .switch-row input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
-  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform .15s; }
-.export-card .switch-row input:checked { background: var(--hg-accent); }
-.export-card .switch-row input:checked::after { transform: translateX(16px); }
-.export-card .switch-row input:focus-visible { outline: 2px solid var(--hg-accent-line); outline-offset: 2px; }
-.export-card pre { margin: 0; padding: 14px 20px; max-height: 360px; overflow: auto; background: var(--hg-bg-2);
+const STYLE = `${PAGE_STYLES}
+.export-grid { display: grid; gap: 12px; min-width: 0; }
+.export-card { display: grid; gap: 12px; min-width: 0; }
+.export-card .part { margin-top: 12px; }
+.export-card .part-sub { margin: -10px 0 0; }
+.export-card .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px;
+                           font-size: 16px; line-height: 1.35; cursor: pointer; }
+.export-card pre { margin: 0; padding: 14px 16px; max-height: 240px; overflow: auto; border-radius: 14px; background: var(--hg-card);
   font-family: var(--hg-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
-  color: var(--primary-text-color); }
-.export-card pre:focus-visible { outline: 2px solid var(--hg-accent-line); outline-offset: -2px; }
-.export-card .state { padding: 20px; font-size: 13px; color: var(--hg-fg-2); background: var(--hg-bg-2); }
+  color: var(--hg-fg-2); }
+.export-card pre:focus-visible, .export-card textarea.manual:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 2px; }
+.export-card .state { padding: 10px 0; color: var(--hg-fg-2); }
 .export-card .state .btn { margin-left: 8px; }
-.export-card .cut { padding: 6px 20px 10px; font-size: 11.5px; color: var(--hg-fg-3); background: var(--hg-bg-2); }
-.export-card .actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 14px 20px;
-                        border-top: 1px solid var(--hg-line); flex-wrap: wrap; }
-.export-card .actions .hint { margin-right: auto; font-size: 12px; color: var(--primary-text-color); }
-.export-card .btn.primary { background: #047857; border-color: #047857; color: #fff; }
-.export-card .btn.primary:hover:not(:disabled), .export-card .btn.primary:focus-visible { background: #065f46; }
-.export-card .btn:disabled { opacity: .45; cursor: default; }
-.export-back { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px;
-               text-decoration: none; }
-.export-back svg { width: 18px; height: 18px; }
-.export-card textarea.manual { display: block; box-sizing: border-box; width: 100%; height: 240px; margin: 0; padding: 14px 20px;
-  border: 0; resize: vertical; background: var(--hg-bg-2); color: var(--primary-text-color); font-family: var(--hg-mono);
-  font-size: 12px; line-height: 1.5; white-space: pre; overflow: auto; }
-.export-card textarea.manual:focus-visible { outline: 2px solid var(--hg-accent-line); outline-offset: -2px; }
+.export-card .cut { margin-top: 6px; font-size: 14px; color: var(--hg-fg-2); }
+.export-card .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.export-card .actions .btn { flex: 1 1 140px; min-height: 48px; font-size: 16px; }
+.export-card .actions .hint { flex: 1 1 100%; font-size: 14px; }
+.export-card textarea.manual { display: block; box-sizing: border-box; width: 100%; height: 240px; margin: 0; padding: 14px 16px;
+  border: 1px solid var(--hg-line); border-radius: 14px; resize: vertical; background: var(--hg-card);
+  color: var(--primary-text-color); font-family: var(--hg-mono); font-size: 12px; line-height: 1.5; white-space: pre; overflow: auto; }
 @media (pointer: coarse) { .export-card textarea.manual { font-size: 16px; } }
-.export-card .manual-row { display: flex; align-items: center; gap: 10px; padding: 6px 20px 10px; font-size: 12px;
-  color: var(--primary-text-color); background: var(--hg-bg-2); }
+.export-card .manual-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 14px; }
 .export-card .manual-row .btn { margin-left: auto; flex: none; }
-.export-note { padding: 14px 20px; font-size: 12.5px; line-height: 1.5; color: var(--hg-fg-2); border-top: 1px solid var(--hg-line); }
 `;
 
 export function render(ctx) {
@@ -63,21 +49,21 @@ export function render(ctx) {
       });
     }
   }
-  const top = [el("style", null, STYLE), ...(ctx.back ? [backLink(ctx)] : [])];
+  const top = [el("style", null, STYLE), ...(ctx.back ? [backLink(ctx)] : []), pageHead(ctx.t("panel_all_report"))];
   const cards = [card(ctx, "report", state.slots.report), card(ctx, "csv", state.slots.csv)];
   if (!Object.values(state.slots).some(showsArea)) {
     state.kept = null;
     const page = el("div", "page");
     const grid = el("div", "export-grid");
     grid.append(...cards);
-    page.append(...top, grid);
+    page.append(...top, grid, el("p", "note", ctx.t("panel_export_note")));
     return page;
   }
   // A text area to copy by hand is open: the page, the grid and that card stay the same nodes and only their other
   // children change, so the area is never moved (its scroll position, selection and a touch in progress stay).
   state.kept ??= { page: el("div", "page"), grid: el("div", "export-grid") };
   patchChildren(state.kept.grid, cards);
-  patchChildren(state.kept.page, [...top, state.kept.grid]);
+  patchChildren(state.kept.page, [...top, state.kept.grid, el("p", "note", ctx.t("panel_export_note"))]);
   return state.kept.page;
 }
 
@@ -88,7 +74,7 @@ function showsArea(slot) {
 
 // Back to the page the export page was opened from (the shell decides how: router.js, backTarget).
 function backLink(ctx) {
-  const link = el("a", "btn export-back");
+  const link = el("a", "back export-back");
   link.href = ctx.back.href;
   link.dataset.focusKey = "export-back";
   link.append(icon("back"), el("span", null, ctx.t("panel_back")));
@@ -98,23 +84,23 @@ function backLink(ctx) {
 
 function card(ctx, kind, slot) {
   const spec = KINDS[kind];
-  const head = el("div", "card-head");
-  head.append(el("span", "t", ctx.t(spec.title)), el("span", "cap", ctx.t(spec.cap)));
-  const parts = [head, switchRow(ctx, kind, slot), body(ctx, kind, slot), actions(ctx, kind, slot)];
-  if (kind === "csv") parts.push(el("div", "export-note", ctx.t("panel_export_note")));
+  const head = el("div", "part");
+  head.append(el("h2", null, ctx.t(spec.title)));
+  const parts = [head, el("p", "part-sub", ctx.t(spec.cap)), switchRow(ctx, kind, slot), actions(ctx, kind, slot),
+    body(ctx, kind, slot)];
   if (showsArea(slot)) {
-    const kept = (slot.manual.box ??= el("section", "card export-card"));
+    const kept = (slot.manual.box ??= el("section", "export-card"));
     patchChildren(kept, parts);
     return kept;
   }
-  const box = el("section", "card export-card");
+  const box = el("section", "export-card");
   box.append(...parts);
   return box;
 }
 
 function switchRow(ctx, kind, slot) {
   const label = el("label", "switch-row");
-  const input = el("input");
+  const input = el("input", "switch");
   input.type = "checkbox";
   input.setAttribute("role", "switch");
   input.checked = slot.anonymize;
@@ -123,7 +109,7 @@ function switchRow(ctx, kind, slot) {
     slot.anonymize = input.checked;
     ctx.redraw(); // the card reads the other variant
   });
-  label.append(input, el("span", null, ctx.t(KINDS[kind].anonymize)));
+  label.append(el("span", null, ctx.t(KINDS[kind].anonymize)), input);
   return label;
 }
 
@@ -184,7 +170,7 @@ function actions(ctx, kind, slot) {
   const row = el("div", "actions");
   const usable = ready(slot);
   if (slot.copied === "failed") row.append(el("span", "hint", ctx.t("panel_export_copy_failed")));
-  const copy = el("button", "btn", ctx.t(slot.copied === "ok" ? "panel_export_copied" : "panel_export_copy"));
+  const copy = el("button", "btn go", ctx.t(slot.copied === "ok" ? "panel_export_copied" : "panel_export_copy"));
   copy.type = "button";
   copy.disabled = !usable;
   copy.dataset.focusKey = `copy-${kind}`;
@@ -195,7 +181,7 @@ function actions(ctx, kind, slot) {
     markCopied(slot, copied, ctx.redraw);
     ctx.redraw();
   });
-  const download = el("button", "btn primary", ctx.t(KINDS[kind].download));
+  const download = el("button", "btn", ctx.t(KINDS[kind].download));
   download.type = "button";
   download.disabled = !usable;
   download.dataset.focusKey = `download-${kind}`;

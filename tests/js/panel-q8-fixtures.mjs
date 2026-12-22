@@ -127,8 +127,8 @@ export function pageCtx(snapshot, state = {}) {
     snapshot, state, texts: EN, t, redraw: mock.fn(), entry: { entry_id: "e1" },
     hass: { localize: mock.fn(() => ""), locale: { language: "en" }, config: { time_zone: "UTC" } },
     href: (page) => `/haghs/${page}`,
-    link: (_icon, href, label) => Object.assign(document.createElement("a"), { href, _text: label }),
-    moreInfo: (_icon, entityId, label) => Object.assign(document.createElement("a"), { href: entityId, _text: label }),
+    link: (_icon, href, label) => Object.assign(document.createElement("a"), { href, _text: label ?? "" }),
+    moreInfo: (_icon, entityId, label) => Object.assign(document.createElement("a"), { href: entityId, _text: label ?? "" }),
     call: mock.fn(), refresh: mock.fn(),
   };
 }

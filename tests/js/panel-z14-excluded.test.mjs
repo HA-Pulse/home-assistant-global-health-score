@@ -9,8 +9,7 @@ import { mock, test } from "node:test";
 
 import { originGroups, excludedView } from "../../custom_components/haghs/panel/frontend/displays.js";
 import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
-import { ICONS, el, entityIdItem } from "../../custom_components/haghs/panel/frontend/dom.js";
-import { listRow } from "../../custom_components/haghs/panel/frontend/list-pages.js";
+import { entityIdItem } from "../../custom_components/haghs/panel/frontend/dom.js";
 import { render as renderExcluded } from "../../custom_components/haghs/panel/frontend/pages/excluded.js";
 import * as P4 from "../../custom_components/haghs/panel/frontend/row-actions.js";
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
@@ -18,7 +17,7 @@ import { resetRowHooks, rowHooks } from "../../custom_components/haghs/panel/fro
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { rowMenu } from "../../custom_components/haghs/panel/frontend/view-menu.js";
 import { settle } from "./actions-support.mjs";
-import { byClass, byTag, pageCtx, withDom } from "./panel-q8-fixtures.mjs";
+import { byClass, pageCtx, withDom } from "./panel-q8-fixtures.mjs";
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const LANGUAGES = Object.fromEntries(["en", "de", "ja", "pt-BR"].map((language) => [
@@ -45,8 +44,6 @@ function snapshot(items) {
   return { actions_enabled: { unignore: true, enable: true }, exclusions: { counts, items, truncated: false } };
 }
 
-const textOf = (node, name) => byClass(node, name)[0]?.textContent ?? null;
-
 test("originGroups: one group per reason, in the order its first row comes, rows in their order", () => {
   const rows = [{ origin: "a", n: 1 }, { origin: "b", n: 2 }, { origin: "a", n: 3 }];
   assert.deepEqual(originGroups(rows), [
@@ -69,82 +66,13 @@ test("excludedView: each section has its reason groups; a row's entity ID for �
   const labels = view.sections.find((section) => section.id === "label");
   assert.deepEqual(labels.groups.map((group) => group.rows.length), [1, 2, 1]);
   assert.notDeepEqual(labels.rows.map((row) => row.row), all.exclusions.items.filter((item) => item.kind === "label"),
-    "rows of the same reason move together");
+    "rows of the same reason move points once this group is solved");
   const byKind = (kind) => rows.find((row) => row.row.kind === kind);
   assert.deepEqual([byKind("disabled_entity").entityId, byKind("disabled_entity").detail],
     [byKind("disabled_entity").row.entity_id, null]);
-  assert.deepEqual([byKind("disabled_device").entityId, byKind("disabled_device").detail], [null, "2 entities"]);
+  assert.deepEqual([byKind("disabled_device").entityId, byKind("disabled_device").detail], [null, "2 entries"]);
   assert.deepEqual([byKind("ignored_integration_entry").entityId, byKind("ignored_integration_entry").detail],
     [null, EN.panel_excluded_integration_entry]);
-});
-
-test("rows of one reason under one heading outside their card; each row name and device in two lines", async () => {
-  await loadHooks();
-  const items = [
-    label("sensor.freezer", { name: "Freezer", device_name: "Freezer plug" }),
-    label("sensor.lost", { name: "Lost", device_name: null, would_count: false }),
-    label("sensor.attic", { name: "Attic", via: "area", undo: { kind: "link", path: "/config/areas/area/attic" } }),
-    label("sensor.cellar", { name: "Cellar", device_name: "Cellar hub" }),
-  ];
-  await withDom(async () => {
-    const page = renderExcluded(pageCtx(snapshot(items), {}));
-    const headings = byClass(page, "xgroup");
-    // The heading names where it was set, without a count (owner design), and is no part of a card.
-    assert.deepEqual(headings.map((node) => [node.tagName, node.textContent]), [
-      // Review of #322 (round 3): h2 under the page's h1, like the other lists' headings.
-      ["H2", "label Ignore on the entity · in Home Assistant"],
-      ["H2", "label Ignore on the area"],
-    ]);
-    const list = byClass(page, "xlist")[0];
-    assert.deepEqual(list.children.map((node) => node.className), ["xgroup", "card xcard", "xgroup", "card xcard"]);
-    const cards = byClass(page, "xcard");
-    assert.deepEqual(cards.map((card) => byClass(card, "xrow").map((row) => textOf(row, "name"))),
-      [["Freezer", "Lost", "Cellar"], ["Attic"]]);
-    assert.equal(byClass(page, "xcount").length, 0);
-    const rows = byClass(page, "xrow");
-    for (const row of rows) {
-      const text = byClass(row, "txt")[0];
-      // The name line and the detail line, the chip line only where the row would count; no entity ID, no reason.
-      const wouldCount = textOf(row, "name") !== "Lost";
-      assert.deepEqual(text.children.map((node) => node.className.split(" ")[0]),
-        wouldCount ? ["nm", "meta", "badges"] : ["nm", "meta"]);
-      assert.ok(!text.textContent.includes("label Ignore"));
-      assert.ok(!text.textContent.includes("sensor."));
-    }
-    assert.equal(textOf(rows[0], "meta"), "Freezer plug");
-    assert.equal(textOf(rows[1], "meta"), EN.panel_group_no_device);
-  });
-  resetRowHooks();
-});
-
-test("Undo and Enable are icon buttons, named with the entity ID, the label as tooltip; 44 px round hit area", async () => {
-  await loadHooks();
-  const items = [
-    label("sensor.freezer"),
-    { ...label("sensor.off"), kind: "disabled_entity", via: null, label_id: null, undo: { kind: "enable_entity" } },
-  ];
-  await withDom(async () => {
-    const page = renderExcluded(pageCtx(snapshot(items), {}));
-    const buttons = byClass(page, "icon-act");
-    assert.equal(buttons.length, 2);
-    for (const [button, text, entityId] of [[buttons[0], EN.panel_action_undo, "sensor.freezer"],
-      [buttons[1], EN.panel_action_enable, "sensor.off"]]) {
-      assert.equal(button.tagName, "BUTTON");
-      assert.equal(button.type, "button");
-      assert.equal(button.getAttribute("aria-label"), `${text}: ${entityId}`);
-      assert.equal(button.title, text);
-      assert.equal(textOf(button, "sr-only"), text, "the text stays for screen readers, hidden");
-      const [svg] = byTag(button, "svg");
-      assert.equal(svg.getAttribute("aria-hidden"), "true");
-      // Code review of 9c779a3: Undo keeps the arrow back, Enable draws its own icon (an eye).
-      assert.equal(byTag(svg, "path")[0].getAttribute("d"), entityId === "sensor.off" ? ICONS.eye : ICONS.undo);
-    }
-  });
-  const rule = /\n\.icon-act \{([^}]*)\}/.exec(DISPLAY_STYLES)[1].replace(/\s+/g, " ");
-  assert.match(rule, /width: 44px; height: 44px;/);
-  assert.match(rule, /border-radius: 50%;/);
-  assert.match(DISPLAY_STYLES, /\.icon-act:hover:not\(:disabled\), \.icon-act:focus-visible \{/);
-  resetRowHooks();
 });
 
 test("⋯ with Copy entity ID on the Excluded rows, the entity ID also the row's tooltip; link rows too", async () => {
@@ -241,73 +169,6 @@ test("Copy entity ID: the export page's copy; copied, the menu closes with the f
   assert.equal(LANGUAGES.de.panel_copy_failed, "Kopieren hat hier nicht geklappt");
   for (const language of ["en", "ja", "pt-BR"]) assert.equal(LANGUAGES[language].panel_copy_failed, EN.panel_copy_failed);
   assert.equal(STRINGS.panel_copy_failed, EN.panel_copy_failed);
-});
-
-
-test("the note reads 'counts as a zombie otherwise' (pending update for an update entity) in every language", () => {
-  assert.equal(EN.panel_chip_would_count, "counts as a zombie otherwise");
-  assert.equal(EN.panel_chip_would_count_update, "counts as a pending update otherwise");
-  assert.equal(STRINGS.panel_chip_would_count, EN.panel_chip_would_count);
-  assert.equal(LANGUAGES.de.panel_chip_would_count, "zählt sonst als Zombie");
-  assert.equal(LANGUAGES.de.panel_chip_would_count_update, "zählt sonst als ausstehendes Update");
-  assert.equal(LANGUAGES.de.panel_action_copy_id, "Entitäts-ID kopieren");
-  for (const language of ["en", "ja", "pt-BR"]) {
-    assert.equal(LANGUAGES[language].panel_chip_would_count, EN.panel_chip_would_count, language);
-    assert.equal(LANGUAGES[language].panel_action_copy_id, "Copy entity ID", language);
-  }
-  // Shorter than before in both maintained languages.
-  assert.ok(LANGUAGES.de.panel_chip_would_count.length < "würde als Zombie zählen".length);
-});
-
-test("'counts as a zombie otherwise' is an amber outlined chip on its own line, only on rows that would count", async () => {
-  await loadHooks();
-  const items = [
-    label("sensor.a", { device_name: "Plug" }),
-    label("sensor.b", { device_name: null }),
-    label("sensor.c", { device_name: "Lamp", would_count: false }),
-  ];
-  await withDom(async () => {
-    const page = renderExcluded(pageCtx(snapshot(items), {}));
-    const rows = byClass(page, "xrow");
-    assert.deepEqual(rows.map((row) => textOf(row, "meta")), ["Plug", EN.panel_group_no_device, "Lamp"]);
-    for (const row of rows.slice(0, 2)) {
-      assert.equal(byClass(byClass(row, "meta")[0], "chip").length, 0, "not inline in the details");
-      const [badges] = byClass(row, "badges");
-      assert.deepEqual(badges.children.map((node) => [node.className, node.textContent]),
-        [["chip warn", EN.panel_chip_would_count]]);
-    }
-    assert.equal(byClass(rows[2], "badges").length, 0);
-    assert.equal(byClass(rows[2], "chip").length, 0);
-  });
-  resetRowHooks();
-  // The warning text colour on the card colour, outlined in it; in the sans font of the row.
-  assert.match(DISPLAY_STYLES,
-    /\n\.chip\.warn \{ color: var\(--hg-warn-fg\); background: var\(--hg-card\); border-color: var\(--hg-warn-fg\); \}/);
-  assert.match(DISPLAY_STYLES, /\n\.badges \.chip\.warn \{ font-family: inherit; font-size: 12\.5px; padding: 2px 10px; \}/);
-  assert.match(DISPLAY_STYLES, /\n\.txt\.item \.badges \{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; \}/);
-  // b6 (Z-20261216-03; b5: one line, cut with an ellipsis): on a phone the details line wraps, so its end stays in sight.
-  assert.match(DISPLAY_STYLES, new RegExp(":host\\(\\.narrow\\) \\.zrow \\.txt\\.item \\.meta, :host\\(\\.narrow\\) "
-    + "\\.xrow \\.txt\\.item \\.meta \\{ white-space: normal; \\}"));
-  assert.doesNotMatch(DISPLAY_STYLES, /\.chip\.inline/);
-  assert.doesNotMatch(DISPLAY_STYLES, /\.hint\.warn/);
-});
-
-test("a label after the details: details, separator, label; on a phone the line wraps (b6), no half-line cut", async () => {
-  await withDom(async () => {
-    const ctx = { t: (key) => EN[key] ?? key };
-    // The Zombies row's "can be deleted" is such a label (listRow's tags).
-    const row = listRow(ctx, { name: "A", details: ["Living room ceiling light controller"],
-      tags: [el("span", "hint", EN.panel_chip_removable)] });
-    const meta = byClass(row, "meta")[0];
-    assert.equal(meta.className, "meta tagged");
-    assert.deepEqual(meta.children.map((node) => [node.className, node.textContent]), [
-      ["det", "Living room ceiling light controller"], ["msep", " · "], ["hint", EN.panel_chip_removable],
-    ]);
-  });
-  // b6 (Z-20261216-03): the b5 phone rules that cut the details at half the line and the label with an ellipsis
-  // (`.meta.tagged` flex, `> .det` max-width 50 %, `> .msep`, `> .hint` ellipsis) are gone; the label stays whole.
-  assert.doesNotMatch(DISPLAY_STYLES, /\.meta\.tagged/);
-  assert.match(DISPLAY_STYLES, /\n\.txt\.item \.meta \.hint \{ white-space: nowrap; \}/);
 });
 
 test("one entity with the same label on itself and on its device: two rows, two undo focus keys, both with its ID", async () => {

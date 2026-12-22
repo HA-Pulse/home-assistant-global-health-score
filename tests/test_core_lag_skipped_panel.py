@@ -163,12 +163,12 @@ def test_the_row_texts_are_translated() -> None:
     )
     assert [common["en"][key] for key in keys] == [
         "Core lag skipped",
-        "Skipped in Home Assistant (no points)",
+        "Update of Home Assistant that you skipped",
         "Open update",
     ]
     assert [common["de"][key] for key in keys] == [
         "Core-R\N{LATIN SMALL LETTER U WITH DIAERESIS}ckstand \N{LATIN SMALL LETTER U WITH DIAERESIS}bersprungen",
-        "In Home Assistant \N{LATIN SMALL LETTER U WITH DIAERESIS}bersprungen (keine Punkte)",
+        "Update von Home Assistant, das du \N{LATIN SMALL LETTER U WITH DIAERESIS}bersprungen hast",
         "Update \N{LATIN SMALL LETTER O WITH DIAERESIS}ffnen",
     ]
     for language in ("ja", "pt-BR"):

@@ -1,10 +1,10 @@
 // node --test: Q4 changes in the existing display models: the first zombie group shown is open (3-7), a disabled
-// device row never says "0 entities" (3-13), integration groups and the overview's biggest group carry the
+// device row never says "0 entries" (3-13), integration groups and the overview's biggest group carry the
 // integration's name instead of its domain.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { excludedView, helpModel, zombieView } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { excludedView, zombieView } from "../../custom_components/haghs/panel/frontend/displays.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 
 function zombie(entityId, integration) {
@@ -64,21 +64,6 @@ test("integration groups show the integration's name, the domain while HA has gi
   assert.equal(device.groups[0].name, EN.panel_group_no_device);
 });
 
-test("the overview's zombie row names the biggest group by the integration's name", () => {
-  const snapshot = cappedSnapshot();
-  snapshot.zombies.groups.integration[0] = { key: "mobile_app", name: "mobile_app", count: 3, gain: 2, blocked_by: null, blockers: [] };
-  snapshot.scores = { global: 80 };
-  snapshot.gains = {
-    rows: [{ source: "zombies", pillar: "application", points: -6, count: 5, gain: 4, fix: "/config/entities", blocked_by: null, blockers: [] }],
-    together: null,
-    held: [],
-  };
-  const named = helpModel(snapshot, EN, {}, { mobile_app: "Mobile App" });
-  assert.equal(named.rows[0].group, "biggest group: Mobile App (3)");
-  const bare = helpModel(snapshot, EN, {}, {});
-  assert.equal(bare.rows[0].group, "biggest group: mobile_app (3)");
-});
-
 function exclusions(row) {
   return { exclusions: { counts: { [row.kind]: 1 }, items: [row], truncated: false } };
 }
@@ -98,7 +83,7 @@ test("3-13: a disabled device or entry row without listed entities never says 0 
     assert.equal(row.id, null, kind);
   }
   const one = excludedView(exclusions(disabledDevice(["sensor.a"])), EN).sections[0].rows[0];
-  assert.equal(one.id, "1 entity");
+  assert.equal(one.id, "1 entry");
   const two = excludedView(exclusions(disabledDevice(["sensor.a", "sensor.b"])), EN).sections[0].rows[0];
-  assert.equal(two.id, "2 entities");
+  assert.equal(two.id, "2 entries");
 });

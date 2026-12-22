@@ -9,13 +9,10 @@ import {
   integrationName, integrationTitles, resetIntegrationTitles,
 } from "../../custom_components/haghs/panel/frontend/integration-names.js";
 import {
-  conditionalNote, entryHref, failedEntries, incompleteText, listDomains, listFor, recorderLine, repairList,
-  splitEntryLabel, updateList,
+  entryHref, failedEntries, splitEntryLabel,
 } from "../../custom_components/haghs/panel/frontend/overview-lists.js";
-import { render } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
 import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
 import { overviewContext, withDocument } from "./panel-q9-fixtures.mjs";
 
 const settle = async () => {
@@ -83,46 +80,6 @@ test("failed entries: without HA's entries the integration page; an entry that w
   assert.equal(failedEntries({ integration_unhealthy_entries: [] }, [], {}, EN), null);
 });
 
-test("repairs, updates and the entity and device lists", () => {
-  assert.deepEqual(repairList({ repair_count: 2, repairs: ["hassio/unhealthy", "zha"] }, { hassio: "Supervisor" }).items, [
-    { key: "hassio/unhealthy", name: "Supervisor", code: "unhealthy", parts: [], href: null },
-    { key: "zha", name: "zha", code: null, parts: [], href: null },
-  ]);
-  const snapshot = {
-    updates: [
-      { entity_id: "update.a", title: "Add-on A", installed: "1.0", latest: "1.1", counted: true },
-      { entity_id: "update.b", title: "B", installed: "2", latest: "3", counted: false },
-    ],
-  };
-  assert.deepEqual(updateList(snapshot).items, [{ key: "update.a", name: "Add-on A", code: null, parts: ["1.0 → 1.1"], href: null }]);
-  const states = { "sensor.t": { attributes: { friendly_name: "Temperature" } } };
-  const attributes = {
-    stale_watch_count: 3, stale_watch_entities: ["sensor.t"],
-    stale_candidate_count: 4, stale_candidates: ["sensor.t", "sensor.u"],
-    unregistered_count: 1, unregistered_entities: "sensor.x",
-    dead_device_count: 2, dead_devices: ["Hub", "Plug"], dead_device_ids: ["d1"],
-    empty_device_count: 0, empty_devices: [],
-  };
-  const lists = { attributes, states, snapshot, configEntries: null, titles: {}, texts: EN };
-  assert.deepEqual(listFor("stale", lists), {
-    items: [{ key: "sensor.t", name: "Temperature", code: "sensor.t", parts: [], href: "/config/entities?more-info-entity-id=sensor.t" }],
-    more: 2,
-  });
-  // The note counts the unwatched ones: 4 overdue, one of them watched.
-  assert.deepEqual(listFor("stale_candidates", lists), {
-    items: [{ key: "sensor.u", name: "sensor.u", code: null, parts: [], href: "/config/entities?more-info-entity-id=sensor.u" }],
-    more: 2,
-  });
-  assert.deepEqual(listFor("unregistered", lists).items.map((item) => item.key), ["sensor.x"]);
-  assert.deepEqual(listFor("dead_devices", lists).items, [
-    { key: "d1", name: "Hub", code: null, parts: [], href: "/config/devices/device/d1" },
-    { key: "1:Plug", name: "Plug", code: null, parts: [], href: null },
-  ]);
-  assert.equal(listFor("empty_devices", lists), null);
-  assert.equal(listFor("zombies", lists), null); // the zombie row opens the Zombies page instead
-  assert.deepEqual(listDomains({ integration_unhealthy_entries: ["hue: A", "met"], repairs: ["hue/x", "zha/y"] }), ["hue", "met", "zha"]);
-});
-
 test("integration names: one title request per new domain, the domain until HA answers or when it has none", async () => {
   resetIntegrationTitles();
   const calls = [];
@@ -149,19 +106,6 @@ test("integration names: one title request per new domain, the domain until HA a
   await settle();
   assert.deepEqual(integrationTitles(failing, "en", ["zha"], () => redraw.push(1)), {});
   resetIntegrationTitles();
-});
-
-test("value lines: the pillars of an incomplete calculation, the recorder line, the conditional label note", () => {
-  assert.equal(incompleteText({ pillar_fallbacks: [] }, EN), EN.panel_incomplete);
-  assert.equal(incompleteText({ pillar_fallbacks: ["hardware", "application"] }, EN),
-    format(EN, "panel_incomplete_pillars", { pillars: "Hardware, Application" }));
-  assert.equal(recorderLine({ db_size_mb: 412.34, recorder_keep_days: 10, recorder_filter_active: true, config_audit_bonus: 5 }, EN),
-    "Database 412.3 MB · recorder keeps 10 days · entity filter on · Config-Audit bonus 5/10");
-  assert.equal(recorderLine({ db_size_mb: 0, recorder_keep_days: null, recorder_filter_active: false, config_audit_bonus: 0 }, EN),
-    "Database size not measured · recorder not found · Config-Audit bonus 0/10");
-  assert.equal(recorderLine({}, EN), null);
-  assert.equal(conditionalNote({ conditional_ignore_active: false }, EN), null);
-  assert.equal(conditionalNote({ conditional_ignore_active: true }, EN).text, EN.panel_note_conditional_ignore);
 });
 
 // --- The overview drawing them ------------------------------------------------------------------------------------
@@ -195,47 +139,6 @@ function listsContext(calls) {
   });
 }
 
-test("the overview: the failed integration row opens its entries with reason and entry link; notes and lines", async () => {
-  resetIntegrationTitles();
-  const calls = [];
-  const ctx = listsContext(calls);
-  withDocument(() => render(ctx));
-  await settle();
-  const page = withDocument(() => render(ctx));
-  assert.deepEqual(calls.map((call) => call.type).sort(), ["config_entries/get", "frontend/get_translations"]);
-  const lists = page.find((node) => node.tag === "details" && node.className === "list");
-  assert.deepEqual(lists.map((node) => node.dataset.source), ["integrations", "dead_devices"]);
-  const [failed] = lists;
-  assert.equal(failed.open, false);
-  const link = failed.find((node) => node.tag === "a")[0];
-  assert.equal(link.href, "/config/integrations/integration/hue#config_entry=h1");
-  assert.equal(link.textContent, "Living room");
-  assert.match(failed.textContent, /Philips Hue · Retrying setup · Bridge offline/);
-  // Opened, the list stays open on the next drawing.
-  failed.open = true;
-  failed.listeners.toggle();
-  const again = withDocument(() => render(ctx));
-  assert.equal(again.find((node) => node.tag === "details" && node.dataset.source === "integrations")[0].open, true);
-  const text = again.textContent;
-  assert.ok(text.includes(EN.panel_note_conditional_ignore));
-  assert.ok(text.includes("Database 12.5 MB · recorder keeps 10 days · entity filter on · Config-Audit bonus 10/10"));
-  const note = again.find((node) => node.tag === "a" && node.href === "/haghs/excluded?entry=entry");
-  assert.equal(note.length, 1);
-  resetIntegrationTitles();
-});
-
-test("the overview: the incomplete banner names the pillar that fell back", () => {
-  const ctx = listsContext([]);
-  ctx.stateObj.attributes.pillar_fallback_count = 1;
-  ctx.stateObj.attributes.pillar_fallbacks = ["hardware"];
-  ctx.snapshot = null;
-  const page = withDocument(() => render(ctx));
-  const banner = page.find((node) => node.className === "banner")[0];
-  assert.equal(banner.textContent, format(EN, "panel_incomplete_pillars", { pillars: "Hardware" }));
-  // Without a snapshot the advisor's own integration row opens the list too.
-  assert.ok(page.find((node) => node.tag === "details" && node.dataset.source === "integrations").length === 1);
-});
-
 test("the Zombies page asks HA for the names of its integration groups and heads the groups with them", async () => {
   resetIntegrationTitles();
   const calls = [];
@@ -252,6 +155,7 @@ test("the Zombies page asks HA for the names of its integration groups and heads
       groups: { integration: [{ key: "mobile_app", name: "mobile_app", count: 1, gain: 1, blocked_by: null, blockers: [] }], device: [], area: [] },
     },
   };
+  ctx.state.mode = "integration";
   withDocument(() => renderZombies(ctx));
   await settle();
   assert.deepEqual(calls, [{ type: "frontend/get_translations", language: "en", category: "title", integration: ["mobile_app"] }]);

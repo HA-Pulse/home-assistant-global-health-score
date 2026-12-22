@@ -96,38 +96,3 @@ test("after 'done' and Close the install dialog unsubscribes from the entity onc
     assert.equal(feed.unsubscribed, 1);
   });
 });
-
-// --- Finding 3 ----------------------------------------------------------------------------------------------------
-
-test("(i): with a mouse over the note, a second click closes it until the pointer leaves", async () => {
-  const { infoNote, resetInfoNotes } = await import("../../custom_components/haghs/panel/frontend/info.js");
-  resetInfoNotes();
-  await withDocument({ hover: true }, async () => {
-    const note = infoNote("Short", "Long", "More information");
-    const [infoButton] = byTag(note, "BUTTON");
-    await note.dispatch("mouseenter");
-    await infoButton.click(); // pins it open
-    assert.ok(note.classList.contains("open"));
-    await infoButton.click(); // closes it, although the pointer still hovers
-    assert.ok(!note.classList.contains("open"));
-    assert.ok(note.classList.contains("esc"), "the hover no longer shows the text");
-    assert.equal(infoButton.attributes["aria-expanded"], "false");
-    await note.dispatch("mouseleave");
-    assert.ok(!note.classList.contains("esc"));
-    // Pointing at it again opens it on hover as before; a click there pins it.
-    await note.dispatch("mouseenter");
-    assert.equal(infoButton.attributes["aria-expanded"], "true");
-    await infoButton.click();
-    assert.ok(note.classList.contains("open") && !note.classList.contains("esc"));
-  });
-  // Without a hover (a phone or tablet), a second tap closes it with no hold: a third tap opens it again.
-  await withDocument({ hover: false }, async () => {
-    const note = infoNote("Short", "Long", "More information");
-    const [infoButton] = byTag(note, "BUTTON");
-    await infoButton.click();
-    await infoButton.click();
-    assert.ok(!note.classList.contains("open") && !note.classList.contains("esc"));
-    await infoButton.click();
-    assert.ok(note.classList.contains("open"));
-  });
-});

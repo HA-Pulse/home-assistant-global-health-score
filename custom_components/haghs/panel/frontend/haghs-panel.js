@@ -6,19 +6,24 @@
 // return a DOM node from `render(ctx)`; a page whose package is not shipped yet says `available = false` and stays
 // hidden. The shell itself never writes; the pages send their write commands (Settings: haghs/options/set).
 import { el, focusCandidates, icon, logo, patchChildren } from "./dom.js";
-import { infoNotesDrawn } from "./info.js";
+import { backLink } from "./list-pages.js";
+import * as all from "./pages/all.js";
+import * as cause from "./pages/cause.js";
 import * as excluded from "./pages/excluded.js";
 import * as exportPage from "./pages/export.js";
 import * as history from "./pages/history.js";
 import * as devices from "./pages/devices.js";
-import * as overview from "./pages/overview.js";
+import * as details from "./pages/details.js";
 import * as repairs from "./pages/repairs.js";
 import * as settings from "./pages/settings.js";
+import * as today from "./pages/today.js";
+import * as tour from "./pages/tour.js";
 import * as updates from "./pages/updates.js";
+import * as why from "./pages/why.js";
 import * as zombies from "./pages/zombies.js";
 import {
-  PAGES, availablePages, backState, backTarget, entryOptions, entryParam, pageHref, resolveRoute, sameEntryUrl,
-  tabBadge, tabs, unlistedEntry, withoutBackState,
+  PAGES, availablePages, backState, backTarget, entryOptions, entryParam, pageHref, pageOf, resolveRoute, sameEntryUrl,
+  tabs, unlistedEntry, withoutBackState,
 } from "./router.js";
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
@@ -26,7 +31,8 @@ import { format, isDarkColor, isExternal, loadTexts, selectEntry } from "./view-
 import { SnapshotSource, settleActions, toError } from "./ws.js";
 
 const MODULES = Object.freeze({
-  overview, zombies, excluded, history, settings, export: exportPage, repairs, updates, devices,
+  overview: today, history, all, cause, tour, why, details, zombies, excluded, settings, export: exportPage, repairs,
+  updates, devices,
 });
 
 const SELECT_HOLD_MS = 10_000;
@@ -52,27 +58,6 @@ export function scrollToTop(host, win) {
   } catch {
     win.scrollTo(0, 0); // a browser that does not know "instant" yet
   }
-}
-
-// b6: the tab bar scrolls sideways when its eight tabs do not fit (always on a phone): the current tab (`.on`) comes
-// into view when it is not fully visible, centred where the bar allows it. Only the bar's own `scrollLeft` moves,
-// never the page (scrollIntoView could also scroll the page up or down). Returns false while the bar has no layout
-// yet (the panel not shown, or a node without getBoundingClientRect), so the shell tries again on its next drawing.
-export function revealTab(nav) {
-  const tab = [...(nav?.children ?? [])].find((link) => link.classList?.contains("on"));
-  if (!tab) return true; // no current tab in the bar (Export): nothing to show
-  if (typeof nav.getBoundingClientRect !== "function" || typeof tab.getBoundingClientRect !== "function") return false;
-  const bar = nav.getBoundingClientRect();
-  if (!bar.width) return false;
-  const box = tab.getBoundingClientRect();
-  if (box.left < bar.left || box.right > bar.right) nav.scrollLeft += box.left + box.width / 2 - (bar.left + bar.width / 2);
-  return true;
-}
-
-// What a tab bar shows and where its links go (b6), to tell whether a redraw of the same page changed it.
-export function barKey(nav) {
-  return [...(nav?.children ?? [])].map((link) => [link.className, link.getAttribute?.("href"),
-    link.getAttribute?.("aria-current"), link.getAttribute?.("aria-label"), link.textContent].join("|")).join("\n");
 }
 
 // A page that keeps something open beyond its own drawing (the Excluded filter list and its listener on the document)
@@ -146,9 +131,6 @@ class HaghsPanel extends HTMLElement {
     this._vanishTimer = null;
     this._vanishedAt = null;
     this._source.close();
-    this._stopLayoutWatch();
-    // Out of the document the bar loses its scroll position: the next drawing brings the current tab into view again.
-    this._navDrawn = null;
   }
 
   // The selector is done (picked, left or the page closed): no hold, no pending catch-up redraw.
@@ -340,7 +322,13 @@ class HaghsPanel extends HTMLElement {
   _back(event) {
     if (!this._plainClick(event)) return;
     event.preventDefault();
-    const target = backTarget(window.history.state, this._route?.prefix, window.location.search, this._available());
+    this._leave();
+  }
+
+  _leave() {
+    const target = backTarget(
+      window.history.state, this._route?.prefix, window.location.search, this._available(), this._drawnPage,
+    );
     if (target.pop) {
       window.history.back();
       return;
@@ -362,6 +350,7 @@ class HaghsPanel extends HTMLElement {
     return {
       hass: this._hass,
       narrow: Boolean(this._narrow),
+      width: this.clientWidth || null, // of the panel itself, without Home Assistant's sidebar
       texts: this._texts,
       t: (key, values) => this._t(key, values),
       entry: view.entry,
@@ -380,9 +369,14 @@ class HaghsPanel extends HTMLElement {
       href: (page) => pageHref(this._route?.prefix, page, window.location.search),
       // Back on the export page: its link target, and what a click on it does (_back).
       back: {
-        href: backTarget(window.history.state, this._route?.prefix, search, view.available).href,
+        href: backTarget(window.history.state, this._route?.prefix, search, view.available, view.page).href,
         follow: (event) => this._back(event),
       },
+      // v2.6: the state a link to another page of the panel carries, so Back there returns here; leaving this page as
+      // Back does (an answered cause, the end of the walk-through); the snapshot as it is now, for code that waited.
+      backState: backState(view.page, search),
+      leave: () => this._leave(),
+      latest: () => this._source.state.snapshot,
       call: (type, params) => this._source.call(type, params),
       refresh: () => this._source.refresh(),
       redraw: () => this._update(true),
@@ -397,28 +391,17 @@ class HaghsPanel extends HTMLElement {
     // `main` stays, and so does a node a page keeps from one drawing to the next (the export page's text area to copy
     // by hand): patchChildren never takes a kept node out of the document.
     const main = (this._main ??= el("main"));
-    patchChildren(main, [...this._banners(view), this._page(view, ctx)]);
-    // b6: the tab bar is drawn anew like the page. On a redraw of the same page it keeps where the user scrolled it:
-    // a bar that shows and does the same stays the same node, so a swipe or its momentum goes on; one whose numbers
-    // moved is drawn anew at the old place. On another page (or the first drawing, or the other bar after `narrow`
-    // changed) the current tab comes into view. A bar without a layout yet (the panel not shown) is revealed once it
-    // gets one (_revealOnLayout).
-    const before = this._navDrawn;
-    const built = this._nav(view);
-    const same = Boolean(before?.nav && built && before.revealed && before.page === view.page
-      && before.nav.className === built.className);
-    const nav = same && barKey(before.nav) === barKey(built) ? before.nav : built;
-    const keep = same ? before.nav.scrollLeft : 0; // read before the old bar leaves the document
+    const current = pageOf(view.page);
+    const bare = current.bare === true && Boolean(view.source.snapshot) && !view.notLoaded;
+    // A page below a tab gets its Back link here, unless it draws its own.
+    const back = current.parent && !current.ownBack && view.entry && !view.notLoaded && !view.unlisted ? [backLink(ctx)] : [];
+    patchChildren(main, [...this._banners(view), ...back, this._page(view, ctx)]);
+    const nav = bare ? null : this._nav(view);
     const bottom = nav?.className === "bottom";
-    const nodes = [el("style", null, STYLES), this._toolbar(view), ...(nav && !bottom ? [nav] : []), main];
-    main.className = bottom ? "above-bar" : "";
+    const nodes = [el("style", null, STYLES), ...(bare ? [] : [this._toolbar(view)]), ...(nav && !bottom ? [nav] : []), main];
+    main.className = bare ? "tour-main" : bottom ? "above-bar" : "";
     if (bottom) nodes.push(nav);
     patchChildren(this._root, nodes);
-    infoNotesDrawn(); // an (i) note that was not drawn again loses its pin
-    if (same && nav !== before.nav) nav.scrollLeft = keep;
-    this._stopLayoutWatch(); // the bar drawn before is gone: its watch ends, at most one watch at a time
-    this._navDrawn = { nav, page: view.page, revealed: same || (nav ? revealTab(nav) : true) };
-    if (!this._navDrawn.revealed) this._revealOnLayout(this._navDrawn);
     if (focusKey) {
       for (const node of focusCandidates(this._root.querySelectorAll("[data-focus-key]"), focusKey)) {
         node.focus();
@@ -427,31 +410,10 @@ class HaghsPanel extends HTMLElement {
     }
   }
 
-  // The tab bar was drawn without a layout (revealTab returned false): bring its current tab into view as soon as the
-  // bar gets a size, without waiting for a redraw; the watch ends then, on the next drawing and when the panel leaves
-  // the page (a bar that never gets a size would otherwise keep its observer and itself alive). Without
-  // ResizeObserver the next drawing tries again.
-  _revealOnLayout(drawn) {
-    if (typeof globalThis.ResizeObserver !== "function") return;
-    const observer = new globalThis.ResizeObserver(() => {
-      if (this._navDrawn === drawn && revealTab(drawn.nav)) {
-        drawn.revealed = true;
-        this._stopLayoutWatch();
-      }
-    });
-    this._layoutWatch = observer;
-    observer.observe(drawn.nav);
-  }
-
-  _stopLayoutWatch() {
-    this._layoutWatch?.disconnect();
-    this._layoutWatch = null;
-  }
-
   _page(view, ctx) {
     if (view.notLoaded) return this._notLoadedCard();
     // Without an entry every route shows the overview's empty state (it links to the integration).
-    if (!view.entry || view.page === "overview") return overview.render(ctx);
+    if (!view.entry || view.page === "overview") return MODULES.overview.render(ctx);
     // Pages drawn from the snapshot wait for it; the others read their own commands.
     if (PAGES.find((item) => item.id === view.page)?.snapshot) {
       if (view.source.status === "error" && !view.source.snapshot) return this._errorCard(view.source.error);
@@ -517,7 +479,7 @@ class HaghsPanel extends HTMLElement {
       banners.push(banner);
     }
     // The overview has its own banner from the sensor; the other pages say why gains and groups are missing.
-    if (view.page !== "overview" && source.snapshot?.complete === false) {
+    if (!["overview", "details"].includes(view.page) && source.snapshot?.complete === false) {
       banners.push(el("div", "banner", this._t("panel_snapshot_incomplete")));
     }
     return banners;
@@ -547,26 +509,6 @@ class HaghsPanel extends HTMLElement {
     }
     if (entry && !view.unlisted) {
       right.append(this._recalculateButton(view));
-      if (view.available.includes("export")) {
-        const href = pageHref(this._route?.prefix, "export", window.location.search);
-        let exportLink;
-        if (view.page === "export") {
-          // The page already shown: no second history entry, so Back still leads to the page before it.
-          exportLink = el("a", "icon-btn");
-          exportLink.href = href;
-          exportLink.addEventListener("click", (event) => {
-            if (this._plainClick(event)) event.preventDefault();
-          });
-        } else {
-          exportLink = this._link("icon-btn", href, undefined, backState(view.page, window.location.search));
-        }
-        exportLink.dataset.focusKey = "export";
-        exportLink.setAttribute("aria-label", this._t("panel_tab_export"));
-        exportLink.title = this._t("panel_tab_export");
-        if (view.page === "export") exportLink.setAttribute("aria-current", "page");
-        exportLink.append(icon("download"));
-        right.append(exportLink);
-      }
     }
     bar.append(right);
     return bar;
@@ -639,17 +581,13 @@ class HaghsPanel extends HTMLElement {
       pageHref(this._route?.prefix, tab.id, window.location.search));
     link.dataset.focusKey = `${className}-${tab.id}`;
     if (tab.on) link.setAttribute("aria-current", "page");
-    // The spoken name carries the number exactly when the tab shows one (above 0, router.js tabBadge).
-    const badge = tabBadge(tab);
-    if (badge !== null) link.setAttribute("aria-label", this._t("panel_tab_count", { label: this._t(tab.label), count: badge }));
     return link;
   }
 
-  // The tab bar (b6, owner decision B-20261216-104400): all eight tabs, always, in the same order on every device; a
-  // number only above 0. A wide screen has the row under the toolbar; a phone (HA's `narrow`) the bottom bar, which
-  // scrolls sideways under the thumb (no second row). null when the overview is the only page (no bar needed).
+  // The tab bar (v2.6: Today, History, All): a wide screen has it as the row under the toolbar, a phone (HA's `narrow`)
+  // as the bottom bar. null when the start page is the only page (no bar needed).
   _nav(view) {
-    const tabList = tabs(view.available, view.page, view.source.snapshot);
+    const tabList = tabs(view.available, view.page);
     if (tabList.length <= 1) return null;
     return this._narrow ? this._bottomBar(tabList) : this._tabs(tabList);
   }
@@ -660,16 +598,12 @@ class HaghsPanel extends HTMLElement {
     for (const tab of tabList) {
       const link = this._tabLink(tab, "tab");
       link.append(el("span", null, this._t(tab.label)));
-      const badge = tabBadge(tab);
-      if (badge !== null) link.append(el("span", "n", badge));
       nav.append(link);
     }
     return nav;
   }
 
-  // Phones (HA's `narrow`): the tabs as a bottom bar, icon above label, clear of the home indicator. b6: all eight,
-  // each with a fixed width so about four and a half fit (the cut-off one at the edge shows there is more), scrolling
-  // sideways; the number of a tab sits on its icon.
+  // Phones: the tabs as a bottom bar, icon above label, clear of the home indicator.
   _bottomBar(tabList) {
     const nav = el("nav", "bottom");
     nav.setAttribute("aria-label", this._t("panel_tabs"));
@@ -677,8 +611,6 @@ class HaghsPanel extends HTMLElement {
       const link = this._tabLink(tab, "bottom-tab");
       const pill = el("span", "bi");
       pill.append(icon(tab.icon));
-      const badge = tabBadge(tab);
-      if (badge !== null) pill.append(el("span", "n", badge));
       link.append(pill, el("span", "bl", this._t(tab.label)));
       nav.append(link);
     }

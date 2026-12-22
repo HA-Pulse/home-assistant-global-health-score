@@ -123,9 +123,11 @@ export function viewPayload(payload, days, now) {
 // --- The moves list, grouped by day (#290) ----------------------------------------------------------------------------
 
 // The rows of `moveRows` (newest first) grouped by their day, each group with its header ("Wed, Dec 9"; the year when
-// it is not this year) and each row with its time of day.
-export function dayGroups(rows, now, locale = "en", timeZone = undefined) {
-  const thisYear = dayOf(now, timeZone).year;
+// it is not this year; `words`: "Today" and "Yesterday" for the last two days) and each row with its time of day.
+export function dayGroups(rows, now, locale = "en", timeZone = undefined, words = {}) {
+  const { key: today, year: thisYear } = dayOf(now, timeZone);
+  const yesterday = dayOf(now - DAY, timeZone).key;
+  const word = (key) => (key === today ? words.today : key === yesterday ? words.yesterday : null) ?? null;
   const groups = [];
   for (const row of rows) {
     const t = time(row.t);
@@ -135,7 +137,7 @@ export function dayGroups(rows, now, locale = "en", timeZone = undefined) {
     if (!group || group.key !== day.key) {
       group = {
         key: day.key,
-        label: dateLabel(t, locale, timeZone, { weekday: true, year: day.year !== thisYear }),
+        label: word(day.key) ?? dateLabel(t, locale, timeZone, { weekday: true, year: day.year !== thisYear }),
         rows: [],
       };
       groups.push(group);
@@ -265,8 +267,10 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
   const since = pts[0].t > viewStart ? pts[0].t : null;
   let start = since ?? viewStart;
   if (!daily && now - start < MIN_SPAN) start = now - MIN_SPAN;
-  const moves = view.moves.map((move) => ({ ...move, at: time(move.t) })).sort((a, b) => a.at - b.at);
-  const restartMoves = moves.filter((move) => move.kind === "restart");
+  const recorded = view.moves.map((move) => ({ ...move, at: time(move.t) })).sort((a, b) => a.at - b.at);
+  // A restart moved nothing: a line in the chart, no point and no entry in the list.
+  const moves = recorded.filter((move) => move.kind !== "restart");
+  const restartMoves = recorded.filter((move) => move.kind === "restart");
   const actions = view.actions.filter((action) => action.result === "ok");
   const crossesYear = dayOf(start, timeZone).year !== dayOf(now, timeZone).year;
   // The list entry a move's point jumps to: its own, or the fluctuation it is part of.
@@ -354,8 +358,7 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
         y: y(day.value),
         label: format(texts, "panel_history_point_day", {
           date: keyLabel(day.key, locale, { year: crossesYear }),
-          // Restarts are no moves (as in the summary); a day with only a restart says "moves: 0".
-          value: day.value, low: day.low, high: day.high, moves: inDay.filter((move) => move.kind !== "restart").length,
+          value: day.value, low: day.low, high: day.high, moves: inDay.length,
         }),
       });
     }
@@ -398,17 +401,14 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
         day,
         x: xTime((hour.from + hour.to) / 2),
         y: y(hour.value),
-        restart: false,
         label: format(texts, "panel_history_point_day", {
           date: dateLabel(hour.start, locale, timeZone, { clock: true, year: crossesYear }),
-          // Restarts are no moves (as in the summary).
-          value: hour.value, low: hour.low, high: hour.high, moves: inHour.filter((move) => move.kind !== "restart").length,
+          value: hour.value, low: hour.low, high: hour.high, moves: inHour.length,
         }),
       });
     }
   } else {
     for (const move of moves) {
-      const restart = move.kind === "restart";
       const key = moveKey(move);
       points.push({
         key,
@@ -416,10 +416,9 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
         target: "move",
         x: xTime(move.at),
         y: y(move.to),
-        restart,
         label: format(texts, "panel_history_point_move", {
           when: dateLabel(move.at, locale, timeZone, { clock: true, year: crossesYear }),
-          delta: restart ? `${move.from} = ${move.to}` : `${move.from} → ${move.to}`, title: moveTitle(move, texts).title,
+          delta: `${move.from} → ${move.to}`, title: moveTitle(move, texts).title,
         }),
       });
     }
@@ -432,7 +431,10 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
     point.hit = Math.min(11, gaps[index].left / 2, gaps[index].right / 2);
   });
   const hitRadius = points.reduce((smallest, point) => Math.min(smallest, point.hit), 11);
-  const restarts = restartMoves.map((move) => ({ x: x(move.at), label: format(texts, "panel_history_restart") }));
+  const restarts = restartMoves.map((move) => ({
+    x: x(move.at),
+    label: `${format(texts, "panel_legend_restart")} · ${dateLabel(move.at, locale, timeZone, { clock: true, year: crossesYear })}`,
+  }));
   // One tick per single action and one per bulk run (Q8), each at its first entry.
   const actionMarks = runMarks(actions, texts, locale, timeZone).map((mark) => ({ x: x(time(mark.ts)), label: mark.label }));
 
@@ -462,7 +464,7 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
     to: pts.at(-1).v,
     low: Math.min(...lows),
     high: Math.max(...highs),
-    moves: moves.filter((move) => move.kind !== "restart").length,
+    moves: moves.length,
     restarts: restartMoves.length,
   });
   return {

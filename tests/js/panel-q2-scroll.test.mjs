@@ -137,20 +137,20 @@ test("b: a tab click starts the new page at the top; a new snapshot and Show mor
     await settle();
     assert.ok(all(view.panel._root, () => true).length > drawn); // more rows drawn
     assert.deepEqual(places(view), DOWN);
-    await click(byKey(view.panel, "tab-excluded"));
-    assert.equal(byKey(view.panel, "tab-excluded").getAttribute("aria-current"), "page");
+    await click(byKey(view.panel, "tab-history"));
+    assert.equal(byKey(view.panel, "tab-history").getAttribute("aria-current"), "page");
     assert.deepEqual(places(view), TOP);
     assert.deepEqual(view.win.scrolls, [[{ top: 0, behavior: "instant" }]]);
   });
 });
 
-test("b: Export and the browser's back change the page (top); the same route set again keeps the place", async () => {
+test("b: a link in the page and the browser's back change the page (top); the same route set again keeps the place", async () => {
   await withDocument(async (doc) => {
     const view = await shell(doc);
-    await click(byKey(view.panel, "export")); // the toolbar's Export
+    await click(byKey(view.panel, "tab-all"));
     assert.deepEqual(places(view), TOP);
     scrolledDown(view);
-    view.panel.route = { prefix: "/haghs", path: "/zombies" }; // the browser's back (or Export's Back)
+    view.panel.route = { prefix: "/haghs", path: "/zombies" }; // the browser's back (or the page's Back)
     assert.deepEqual(places(view), TOP);
     // A phone's browser puts back the old place of that URL after the draw: the next frame starts at the top again.
     Object.assign(view.around.container, { scrollTop: 900 });
@@ -171,7 +171,7 @@ test("b: on a phone the bottom bar starts the new page at the top; a redraw of t
     scrolledDown(view);
     view.panel._update(true); // the same page drawn again
     assert.deepEqual(places(view), DOWN);
-    await click(byKey(view.panel, "bottom-tab-zombies"));
+    await click(byKey(view.panel, "bottom-tab-all"));
     assert.deepEqual(places(view), TOP);
   });
 });

@@ -46,7 +46,8 @@ test("Install opens P7's dialog with its preview; meanwhile the other buttons wa
     assert.deepEqual(buttons(page).map((button) => [button.disabled, button.title]), [
       [true, EN.panel_updates_busy], [true, EN.panel_updates_busy], [true, EN.panel_updates_busy],
     ]);
-    assert.ok(page.textContent.includes(EN.panel_updates_busy));
+    // The dialog itself shows what runs; the page does not say it as well.
+    assert.ok(!page.textContent.includes(EN.panel_updates_busy));
     // A second open while one is open does nothing.
     assert.equal(openInstall(ctx, ctx.state, null, UPDATES[0]), null);
     // Closing the dialog frees the buttons again (the page draws anew).

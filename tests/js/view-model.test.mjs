@@ -6,8 +6,8 @@ import { test } from "node:test";
 
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import {
-  APPLICATION_SOURCES, HARDWARE_SOURCES, LINKS, TILE_ROWS, advisorRows, band, buildModel, format, isExternal,
-  formulaLine, isDarkColor, loadTexts, noteRows, pointsLabel, rowKind, selectEntry, statusColor, tileRows, visibleRows,
+  APPLICATION_SOURCES, HARDWARE_SOURCES, LINKS, advisorRows, band, buildModel, format, isExternal, formulaLine,
+  isDarkColor, loadTexts, noteRows, pointsLabel, selectEntry, tileRows,
 } from "../../custom_components/haghs/panel/frontend/view-model.js";
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/${name}.json`, import.meta.url)));
@@ -74,7 +74,7 @@ test("advisor row texts, tags, chips, subtitles and links", () => {
   ], EN).sort((a, b) => ["zombies", "updates", "cpu", "power", "config_bonus", "floor_0"].indexOf(a.source)
     - ["zombies", "updates", "cpu", "power", "config_bonus", "floor_0"].indexOf(b.source));
   assert.deepEqual(zombies, {
-    source: "zombies", pillar: "application", tag: "// zombies", text: "7 zombie entities",
+    source: "zombies", pillar: "application", tag: "// zombies", text: "7 entries without a value",
     subtitle: "Unavailable is not the same as unused · Settings › Entities", points: -20,
     chip: "−20 pts", bonus: false, href: "/config/entities",
   });
@@ -107,22 +107,14 @@ test("notes: informational findings without points, device links", () => {
     stale_candidate_count: 0, unregistered_count: 3, rec_cpu_ram_unmeasured: true, rec_backup_unverified: false,
   }, EN);
   assert.deepEqual(notes.map((note) => [note.source, note.text, note.href]), [
-    ["dead_devices", "1 device with all its entities unavailable", "/config/devices/device/abc"],
-    ["empty_devices", "2 devices without any entity", "/config/devices/dashboard"],
-    ["unregistered", "3 entities without a unique ID", "/config/entities"],
-    ["cpu_ram_unmeasured", "CPU and/or RAM are not measured", null],
+    ["dead_devices", "1 device does not answer at all", "/config/devices/device/abc"],
+    ["empty_devices", "2 devices without entries", "/config/devices/dashboard"],
+    ["unregistered", "3 entries without a unique ID", "/config/entities"],
+    ["cpu_ram_unmeasured", "Processor or memory is not measured", null],
   ]);
   assert.equal(notes[0].subtitle, "Information only · no points");
   assert.deepEqual(noteRows({ rec_backup_unverified: true }, EN).map((note) => note.href), ["/config/backup"]);
   assert.deepEqual(noteRows({}, EN), []);
-});
-
-test("visible tile rows: four fit, more collapse into +N", () => {
-  const rows = [1, 2, 3, 4, 5, 6].map((n) => ({ source: `s${n}` }));
-  assert.equal(TILE_ROWS, 4);
-  assert.deepEqual(visibleRows(rows.slice(0, 4), false), { rows: rows.slice(0, 4), more: 0 });
-  assert.deepEqual(visibleRows(rows, false), { rows: rows.slice(0, 3), more: 3 });
-  assert.deepEqual(visibleRows(rows, true), { rows, more: 0 });
 });
 
 test("entry selection: query first, then the first entry with a sensor", () => {
@@ -187,13 +179,6 @@ test("model: missing or broken attributes never throw", () => {
   assert.equal(buildModel({ entity_id: "sensor.s", state: "50" }, EN).statusWord, "Critical");
 });
 
-test("status word: accent text when healthy, primary text in the attention and critical bands", () => {
-  assert.equal(statusColor("healthy"), "var(--hg-accent-fg)");
-  assert.equal(statusColor("attention"), "var(--primary-text-color)");
-  assert.equal(statusColor("critical"), "var(--primary-text-color)");
-  assert.equal(statusColor(undefined), "var(--primary-text-color)");
-});
-
 test("only the Config-Audit bonus is a bonus; a positive floor adjustment is not", () => {
   const entries = [entry("floor_0", "application", 30), entry("config_bonus", "application", 5),
     entry("backup", "application", -30)];
@@ -243,14 +228,6 @@ test("formula: the arrow only when the shown pillar scores give the score", () =
   assert.equal(formulaLine(87, 90, 89), "(87 × 0.4) + (90 × 0.6) ≈ 89");
   assert.equal(formulaLine(0, 0, 0), "(0 × 0.4) + (0 × 0.6) → 0");
   assert.equal(formulaLine(null, 90, 89), null);
-});
-
-test("advisor badges: bonus as tip, points given back as information, deductions in the band colour", () => {
-  assert.equal(rowKind({ bonus: true, points: 5 }, "critical"), "tip");
-  assert.equal(rowKind({ bonus: false, points: 12 }, "critical"), "info");
-  assert.equal(rowKind({ bonus: false, points: -10 }, "critical"), "crit");
-  assert.equal(rowKind({ bonus: false, points: -10 }, "attention"), "warn");
-  assert.equal(rowKind({ bonus: false, points: -1 }, "healthy"), "warn");
 });
 
 test("dark theme colours: HA's dark and light backgrounds, rgb() and nonsense", () => {

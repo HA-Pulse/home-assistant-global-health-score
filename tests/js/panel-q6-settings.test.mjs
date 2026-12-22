@@ -90,18 +90,6 @@ test("a page error next to a saved value goes away with the next successful save
   assert.doesNotMatch(field(render(ctx), "storage_type").text, /Something went wrong on this page/);
 });
 
-test("the banner names the gear for a loaded entry only (Home Assistant keeps the dialog for the others)", async () => {
-  const fake = server();
-  const listed = await loaded(fake);
-  const shown = render(listed.ctx).all((node) => String(node.className).includes("settings-banner"))[0];
-  assert.equal(shown.text.trim(), `${EN.panel_settings_banner} ${EN.panel_settings_gear}`);
-  const other = await loaded(server(), { listed: false });
-  const page = render(other.ctx);
-  const banner = page.all((node) => String(node.className).includes("settings-banner"))[0];
-  assert.equal(banner.text.trim(), EN.panel_settings_banner_not_loaded); // its own note (v2.6.1 item 5-4)
-  assert.doesNotMatch(page.text, new RegExp(EN.panel_settings_gear));
-});
-
 for (const [name, stored, current] of [
   ["a text", "hdd", "hdd"],
   ["a number", 5, "5"],

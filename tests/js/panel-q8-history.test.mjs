@@ -1,5 +1,5 @@
 // node --test: Q8 on the History page. The entries of one bulk run share a `bulk_id`; the chart draws one tick per
-// run ("Disabled 4 zombies · Dec 12, 14:02") instead of one per entity, singles keep their own tick and words.
+// run ("Disabled 4 entries · Dec 12, 14:02") instead of one per entity, singles keep their own tick and words.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
@@ -41,9 +41,9 @@ test("one tick per bulk run with its count and time; single actions keep their o
   const chart = chartView(payload(), 7, now, EN, { locale: "en", timeZone: "UTC" });
   assert.deepEqual(chart.actions.map((action) => action.label), [
     "Ignore in HAGHS",
-    "Disabled 3 zombies · Dec 9, 10:02",
-    "Undid 2 exclusions · Dec 9, 10:30",
-    "Deleted 1 entity · Dec 9, 10:45",
+    "Disabled 3 entries · Dec 9, 10:02",
+    "2 entries count again · Dec 9, 10:30",
+    "Deleted 1 entry · Dec 9, 10:45",
   ]);
   // The run's tick sits at its first entry.
   const single = chartView({ ...payload(), actions: [payload().actions[1]] }, 7, now, EN, { timeZone: "UTC" });
@@ -53,7 +53,7 @@ test("one tick per bulk run with its count and time; single actions keep their o
   assert.equal(actionMarks(plain.filter((action) => action.result === "ok"), EN).length, 7);
 });
 
-test("the History page draws one action mark per run with the run's words as its title", async () => {
+test("the History page names each run on its action mark; marks that touch are one", async () => {
   const answer = payload();
   const ctx = pageCtx(null, {});
   ctx.call = mock.fn(async () => answer);
@@ -66,12 +66,12 @@ test("the History page draws one action mark per run with the run's words as its
     assert.deepEqual(ctx.call.mock.calls[0].arguments, ["haghs/history/list", { days: 30 }]);
     const page = await withDom(() => render(ctx));
     const ticks = find(page, (node) => node.tagName === "PATH" && node.getAttribute("class") === "act");
-    assert.deepEqual(ticks.map((tick) => tick.textContent), [
+    assert.deepEqual(ticks.map((tick) => tick.textContent.split("\n")), [[
       t("panel_history_marker", { action: EN.panel_action_ignore }),
-      "Disabled 3 zombies · Dec 9, 10:02",
-      "Undid 2 exclusions · Dec 9, 10:30",
-      "Deleted 1 entity · Dec 9, 10:45",
-    ]);
+      "Disabled 3 entries · Dec 9, 10:02",
+      "2 entries count again · Dec 9, 10:30",
+      "Deleted 1 entry · Dec 9, 10:45",
+    ]]);
   } finally {
     now.mock.restore();
   }

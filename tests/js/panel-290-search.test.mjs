@@ -181,7 +181,7 @@ test("the Excluded page: a search field that redraws only the list; the chips an
     field.dispatch("input");
     assert.equal(ctx.state.query, "freezer");
     // b4 (U2): the row's name has its own node; the details and the entity ID follow it.
-    const names = (item) => walk(item, (node) => node.className === "name")[0].textContent;
+    const names = (item) => walk(item, (node) => node.className === "nm")[0].textContent;
     assert.deepEqual(items().map(names), [
       "Basement freezer", "Garage freezer power", "Disabled 3",
     ]);
@@ -191,7 +191,7 @@ test("the Excluded page: a search field that redraws only the list; the chips an
     field.value = "nothing like this";
     field.dispatch("input");
     assert.equal(items().length, 0);
-    assert.ok(walk(page, (node) => node.className === "clear" && node.textContent === EN.panel_no_match).length === 1);
+    assert.ok(walk(page, (node) => node.className === "empty-list" && node.textContent === EN.panel_no_match).length === 1);
 
     // A chip keeps the query; the redraw draws the field with it.
     field.value = "freezer";

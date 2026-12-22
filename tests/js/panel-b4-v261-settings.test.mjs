@@ -38,14 +38,13 @@ test("5-3: entries in setup_in_progress or unload_in_progress are not counted as
 test("5-4: an entry that is not loaded gets its own note at the top, not 'recalculate the score'", async () => {
   const { ctx } = await loaded(server(), { listed: false });
   const page = render(ctx);
-  const [banner] = page.all((node) => String(node.className).includes("settings-banner"));
-  assert.equal(banner.text.trim(), "Changes are saved at once and take effect at the entry's next setup.");
+  const [banner] = page.all((node) => String(node.className).includes("page-sub"));
+  assert.equal(banner.text.trim(), "Changes apply once HAGHS starts again");
   assert.doesNotMatch(page.text, /recalculate the score/);
-  // A loaded entry keeps the note with the recalculation and the gear.
   const listed = await loaded(server());
-  const [shown] = render(listed.ctx).all((node) => String(node.className).includes("settings-banner"));
+  const [shown] = render(listed.ctx).all((node) => String(node.className).includes("page-sub"));
   assert.equal(shown.text.trim(),
-    "Changes are saved at once and recalculate the score. The gear on the integration opens this page.");
+    "Changes apply right away");
 });
 
 test("5-8: a failed label read draws the page again", async () => {
