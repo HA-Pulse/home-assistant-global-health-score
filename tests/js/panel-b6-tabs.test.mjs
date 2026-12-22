@@ -211,6 +211,7 @@ test("phone: three equal tabs of at least 44 px, clear of the gesture bar; the d
   assert.match(rule(STYLES, ".bottom .bottom-tab"), /flex: 1 1 0;/);
   assert.match(rule(STYLES, ".bottom .bottom-tab"), /min-height: 44px;/);
   assert.match(rule(STYLES, ".tabs .tab"), /min-height: 44px;/);
+  assert.match(rule(STYLES, ".tabs .tab"), /min-width: 44px;/, "also a short name (All)");
 });
 
 // --- The shell ------------------------------------------------------------------------------------------------------

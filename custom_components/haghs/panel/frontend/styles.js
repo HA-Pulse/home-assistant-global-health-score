@@ -64,7 +64,7 @@ export const STYLES = `
 .tabs .tab {
   padding: 12px 14px; color: var(--app-header-text-color, var(--hg-fg-2)); text-decoration: none; font-size: 14px;
   border-bottom: 2px solid transparent; display: flex; gap: 6px; align-items: center; white-space: nowrap;
-  box-sizing: border-box; min-height: 44px; flex: none;
+  box-sizing: border-box; min-width: 44px; min-height: 44px; justify-content: center; flex: none;
 }
 .tabs .tab:not(.on) { opacity: .85; }
 .tabs .tab.on { color: var(--hg-accent-fg); border-bottom-color: var(--hg-accent); opacity: 1; }
