@@ -60,7 +60,7 @@ test("every list page: one title, no cards, no monospace captions", async () => 
   });
 });
 
-test("entries without a value: by device; what the group shares stands once in its head", async () => {
+test("zombie entities: by device; what the group shares stands once in its head", async () => {
   await loadHooks();
   await withDom(() => {
     const items = [tablet("Battery"), tablet("Light")];

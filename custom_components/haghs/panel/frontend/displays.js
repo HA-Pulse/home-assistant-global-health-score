@@ -429,7 +429,7 @@ export function wholeRows(items, targetName = () => null) {
     if (!whole) {
       whole = {
         ...row, whole: area ? "area" : "device", name: targetName(row) ?? (area ? row.name : row.device_name ?? row.name),
-        entity_id: null, entity_ids: [], names: [], domains: new Set(), would_count: true,
+        entity_id: null, entity_ids: [], names: [], domains: new Set(), would_count: false, counting: 0,
       };
       wholes.set(key, whole);
       rows.push(whole);
@@ -437,13 +437,37 @@ export function wholeRows(items, targetName = () => null) {
     whole.entity_ids.push(...(row.entity_ids ?? [row.entity_id]));
     whole.names.push(row.name, row.device_name);
     if (row.integration) whole.domains.add(row.integration);
-    whole.would_count = whole.would_count && row.would_count === true;
+    if (row.would_count === true) {
+      whole.would_count = true;
+      whole.counting += asZombie(row) ? 1 : 0;
+    }
   }
   for (const whole of wholes.values()) {
     whole.integration = [...whole.domains].join(" ") || null;
     delete whole.domains;
   }
   return rows;
+}
+
+// Python's `would_count`: an update entity would count as a pending update, any other as a zombie.
+const asZombie = (row) => !String(row.entity_id ?? "").startsWith("update.");
+
+// What an excluded row would count as without its exclusion, or null. A whole device or area says how many of its
+// entries would count as zombies (`counting`), one entry says it of itself.
+function wouldCountText(row, texts) {
+  if (row.would_count !== true) return null;
+  if (row.counting === 0 || !asZombie(row)) return format(texts, "panel_chip_would_count_update");
+  return row.counting && row.entity_ids.length > 1 ? countingText(row.counting, texts) : format(texts, "panel_chip_would_count");
+}
+
+const countingText = (count, texts) => format(texts, `panel_chip_would_count_${count === 1 ? "one" : "other"}`, { count });
+
+// The same for the closed entries of one device; null when none would count.
+export function foldCountText(rows, texts) {
+  const counting = rows.filter(({ row }) => row.would_count === true);
+  if (counting.length === 0) return null;
+  const zombies = counting.filter(({ row }) => asZombie(row)).length;
+  return zombies ? countingText(zombies, texts) : format(texts, "panel_chip_would_count_update");
 }
 
 // From this many single entries of one device on they are one row that opens.
@@ -547,10 +571,7 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
         twin: entityId !== null && twins.get(twin(row))?.size > 1,
         detail: entityId ? null : id,
         origin: originText(row, texts),
-        // Python's `would_count`: an update entity would count as a pending update, any other as a zombie.
-        wouldCount: row.would_count !== true ? null
-          : format(texts, String(row.entity_id ?? "").startsWith("update.")
-            ? "panel_chip_would_count_update" : "panel_chip_would_count"),
+        wouldCount: wouldCountText(row, texts),
         undo: undoOf(row, texts, settingsHref),
         row,
       };

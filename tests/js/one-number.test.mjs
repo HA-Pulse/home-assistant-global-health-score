@@ -1,5 +1,5 @@
 // node --test: one number per problem, a history told in devices, and a quiet start page (v2.6). A cause costs the same
-// on the start page and in the list of entries without a value; the history says "Kitchen tablet failed" instead of 25
+// on the start page and in the list of zombie entities; the history says "Kitchen tablet failed" instead of 25
 // names; a start page with hardly any points missing asks for nothing and shows what happened since yesterday.
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
@@ -29,7 +29,7 @@ test("a group costs what its causes cost; a part of a cause or an unknown cause 
   assert.equal(groupCost([], [entry("a")]), null);
 });
 
-test("the list of entries without a value shows the numbers of the start page; none without a bill", () => {
+test("the list of zombie entities shows the numbers of the start page; none without a bill", () => {
   const snapshot = snapshotOf("snapshot-sample");
   const costs = (value) => {
     const view = zombieView(value, EN, { mode: "device" }, "en", "UTC");
@@ -57,7 +57,7 @@ test("a device that went or came back is one thing; several are counted; a part 
     [devices("added", [out("Tablet", 25), out("Plug", 4)]), "2 devices failed: Tablet, Plug"],
     [devices("added", [out("A", 3), out("B", 3), out("C", 3)], 7), "7 devices failed: A, B, C, +4 more"],
     [devices("added", [out("Tablet", 3, false)]), "Tablet: 3 values missing"],
-    [devices("added", [out("Terrace Battery", 1, false)]), "No value: Terrace Battery"],
+    [devices("added", [out("Terrace Battery", 1, false)]), "Zombie entity: Terrace Battery"],
     [devices("removed", [back("Tablet", 3, false), back("Lamp", 1, false)]), "Tablet: 3 values back · Lamp back"],
     // Ignored or deleted: nothing came back, so the line does not say so.
     [devices("removed", [{ name: "Tablet", count: 25, whole: false, back: false }]), "Tablet: 25 values no longer count"],

@@ -28,11 +28,13 @@ function excludedSnapshot() {
 test("Zombies' head: 'n of m entities · cost p points' from one point on, the bare count without", async () => {
   const sample = snapshotOf("snapshot-sample");
   const page = await withDom(() => renderZombies(pageCtx(sample, {})));
-  const sub = textOf(page, "page-sub");
+  const line = (node) => byClass(node, "page-sub")[1].textContent; // below what a zombie entity is
+  assert.equal(textOf(page, "page-sub"), EN.panel_zombies_what);
+  const sub = line(page);
   assert.ok(sub.endsWith(" · that costs 12 points"), sub); // the same 9 + 3 as on the start page
   sample.causes.items = sample.causes.items.filter((cause) => cause.kind !== "device");
   const bare = await withDom(() => renderZombies(pageCtx(sample, {})));
-  assert.ok(!textOf(bare, "page-sub").includes("·"), textOf(bare, "page-sub"));
+  assert.ok(!line(bare).includes("·"), line(bare));
 });
 
 test("Excluded's filter: a pill 'All reasons ⌄' that opens the reasons with their counts; a choice closes it", async () => {

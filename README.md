@@ -144,7 +144,7 @@ Where the Linux kernel provides PSI, nothing is needed. Otherwise add the built-
 2.  Go to **Settings > Devices & Services > Integrations > Add Integration** and search for **HAGHS**.
 3.  Follow the setup mask: CPU and RAM sensors (only used without PSI), storage type, ignore labels and patterns, optionally a database size sensor for an external database.
 
-Change any of it later in **Settings > Devices & Services > Integrations > HAGHS**; since v2.6.0 the gear opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings); an entry with a setup problem keeps the options dialog. Changes apply immediately, no restart required.
+Change any of it later in **Settings > Devices & Services > Integrations > HAGHS**; since v2.6.0 the gear opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) while it is registered; otherwise, or for an entry with a setup problem, the options dialog. Changes apply immediately, no restart required.
 
 [All configuration options →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md)
 

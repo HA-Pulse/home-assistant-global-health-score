@@ -38,8 +38,10 @@ Every change per release, newest first. A short summary per release with upgrade
   What an answer brought is said once it is done ("Your score rises from 78 to 82").
 - **A quiet day** looks quiet: with hardly any points missing Today says that all runs well and
   shows what happened since yesterday instead of a task.
-- **Entries without a value** (the zombies) are grouped by device; the head says why they have
-  no value and what that costs. "Zombie" no longer appears in the panel's pages.
+- **Zombie entities** are grouped by device; the head says why they have no value and what that
+  costs, and one line under the title says what a zombie entity is.
+- **Excluded** says in orange what would count as a zombie once it counts again, also on a whole
+  device and on a device whose entries are folded.
 - **Updates** are two lists: overdue ones, which cost points, and new ones with the day from
   which they count.
 - The **history** starts with one sentence ("12 points less in the last 30 days") and says per
@@ -74,6 +76,24 @@ Every change per release, newest first. A short summary per release with upgrade
   version 2026.6.0.
 - Test environment only: the integration, its score and its texts do not change.
 - Files changed: `requirements_test.txt`, `requirements_test_min.txt`, `CHANGELOG.md`.
+
+### Panel: "zombie entities" is the one name; Excluded says what would count (stable)
+
+- The panel says **Zombie entities** where it said "Entries without a value": the tile under All,
+  the page, the bill, the measured values, the history, the settings ("Zombies and silent
+  sensors") and the CSV. It is the name of the sensor attributes, the options and the docs.
+  The page has one line that explains it: "Entities that have not answered for a while."
+- **Excluded** says "counts as a zombie otherwise" (an update: "counts as a pending update
+  otherwise") again, in the warning colour, instead of a grey "has no value right now". A device
+  or area listed as one row, and a device whose entries are folded, say how many.
+- Before the first complete calculation the page no longer says that there are none.
+- Display only: no score, count or address change.
+- Files changed: `custom_components/haghs/strings.json`, `translations/*.json`,
+  `panel/frontend/texts.js`, `displays.js`, `displays-styles.js`, `list-pages.js`,
+  `pages/excluded.js`, `pages/zombies.js`, `tests/test_panel_displays.py`,
+  `tests/js/*.test.mjs` (the new wording), `tests/js/panel-z14-excluded.test.mjs`,
+  `tests/js/panel-b6-zombie-groups.test.mjs`, `docs/panel.md`, `docs/configuration.md`,
+  `docs/faq.md`, `docs/changelog.md`, `CHANGELOG.md`.
 
 ### Panel: entity IDs no longer break in the middle of a word (stable)
 
@@ -1383,8 +1403,10 @@ The docs now match the code in six places: the RAM ramp, the disk thresholds and
 formula in `docs/scoring.md`; an Ignore, Disable or Delete run over several rows also stops when
 the calculation becomes incomplete (`docs/panel.md`); `rec_backup_unverified` adds up to two
 recommendation lines (`docs/attributes.md`); the ways to switch off the Core lag (`docs/faq.md`).
+The gear opens the panel's Settings only while the panel is registered (`README.md`), and the
+upgrade notes name all four new stores (`docs/changelog.md`).
 Files changed: `docs/scoring.md`, `docs/panel.md`, `docs/attributes.md`, `docs/faq.md`,
-`CHANGELOG.md`.
+`README.md`, `docs/changelog.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b6
 

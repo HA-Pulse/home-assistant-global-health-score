@@ -74,7 +74,7 @@ test("advisor row texts, tags, chips, subtitles and links", () => {
   ], EN).sort((a, b) => ["zombies", "updates", "cpu", "power", "config_bonus", "floor_0"].indexOf(a.source)
     - ["zombies", "updates", "cpu", "power", "config_bonus", "floor_0"].indexOf(b.source));
   assert.deepEqual(zombies, {
-    source: "zombies", pillar: "application", tag: "// zombies", text: "7 entries without a value",
+    source: "zombies", pillar: "application", tag: "// zombies", text: "7 zombie entities",
     subtitle: "Unavailable is not the same as unused · Settings › Entities", points: -20,
     chip: "−20 pts", bonus: false, href: "/config/entities",
   });

@@ -93,7 +93,7 @@ test("the numbers of the lists, for the tiles of All", () => {
 const TAB_LABELS = {
   overview: ["Today", "Heute"],
   all: ["All", "Alles"],
-  zombies: ["Entries without a value", "Einträge ohne Wert"],
+  zombies: ["Zombie entities", "Zombie-Entitäten"],
   updates: ["Updates", "Updates"],
   repairs: ["Repairs", "Reparaturen"],
   devices: ["Devices to look at", "Auffällige Geräte"],
@@ -130,7 +130,7 @@ test("page titles read like their tabs, in every language (Zombies, Updates, Rep
       for (const texts of [EN, STRINGS, ...Object.values(LANGUAGES)]) assert.equal(texts[title], texts[tab], title);
     }
     expectKeys({
-      panel_zombies_title: ["Entries without a value", "Einträge ohne Wert"],
+      panel_zombies_title: ["Zombie entities", "Zombie-Entitäten"],
       panel_updates_title: ["Updates", "Updates"],
       panel_repairs_title: ["Repairs", "Reparaturen"],
       panel_devices_title: ["Devices to look at", "Auffällige Geräte"],
@@ -162,7 +162,7 @@ test("the list pages draw no Back of their own: the shell puts it above every pa
 
 test("empty lists say what was checked and that nothing was found, without an absolute claim", () => {
   expectKeys({
-    panel_zombies_empty: ["Every entry has a value.", "Alle Einträge haben einen Wert."],
+    panel_zombies_empty: ["No zombie entities.", "Keine Zombie-Entitäten."],
     panel_updates_empty: ["Everything is up to date.", "Alles ist aktuell."],
     panel_repairs_empty: ["Home Assistant reports no problems.", "Home Assistant meldet keine Probleme."],
     panel_devices_dead_none: ["All devices answer.", "Alle Geräte antworten."],

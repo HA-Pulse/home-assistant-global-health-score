@@ -88,7 +88,11 @@ def test_the_new_page_texts_are_translated() -> None:
             "panel_section_integrations",
             "panel_excluded_integration_entry",
             "panel_action_unignore",
+            "panel_chip_would_count",
             "panel_chip_would_count_update",
+            "panel_chip_would_count_one",
+            "panel_chip_would_count_other",
+            "panel_zombies_what",
         }
     )
 
