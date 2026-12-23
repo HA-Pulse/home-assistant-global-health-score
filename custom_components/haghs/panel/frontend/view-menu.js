@@ -60,10 +60,10 @@ export function viewMenu(ctx, state, model, scope = null, host = null) {
   toggle.dataset.focusKey = "view-menu";
   toggle.setAttribute("aria-expanded", String(open));
   toggle.setAttribute("aria-controls", VIEW_PANEL_ID);
-  // b5 (owner design): the pill shows "By device · Name A to Z"; its name for screen readers keeps "View: …".
-  const { group, sort } = viewParts(ctx.texts, model);
+  // The pill shows how the list is grouped; its name for screen readers says the order too.
+  const { group } = viewParts(ctx.texts, model);
   toggle.setAttribute("aria-label", viewSummary(ctx.texts, model));
-  toggle.append(el("span", null, `${group} · ${sort}`), icon("chevron_down"));
+  toggle.append(el("span", null, group), icon("chevron_down"));
   // Escape, Close, the button itself: the page is drawn again and the focus goes back to the button.
   const close = () => {
     state.viewOpen = false;

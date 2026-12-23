@@ -9,8 +9,7 @@ import { mock, test } from "node:test";
 
 import { originGroups, excludedView } from "../../custom_components/haghs/panel/frontend/displays.js";
 import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
-import { ICONS, el, entityIdItem } from "../../custom_components/haghs/panel/frontend/dom.js";
-import { listRow } from "../../custom_components/haghs/panel/frontend/list-pages.js";
+import { entityIdItem } from "../../custom_components/haghs/panel/frontend/dom.js";
 import { render as renderExcluded } from "../../custom_components/haghs/panel/frontend/pages/excluded.js";
 import * as P4 from "../../custom_components/haghs/panel/frontend/row-actions.js";
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
@@ -32,6 +31,8 @@ async function loadHooks() {
   await settle();
 }
 
+const textOf = (node, className) => byClass(node, className)[0]?.textContent;
+
 const label = (entityId, fields = {}) => ({
   kind: "label", via: "entity", entity_id: entityId, entity_ids: [entityId], name: entityId.split(".")[1],
   label_id: "ignore", label_name: "Ignore", pattern: null, helper: null, target_id: null, would_count: true,
@@ -44,8 +45,6 @@ function snapshot(items) {
   for (const item of items) counts[item.kind] = (counts[item.kind] ?? 0) + 1;
   return { actions_enabled: { unignore: true, enable: true }, exclusions: { counts, items, truncated: false } };
 }
-
-const textOf = (node, name) => byClass(node, name)[0]?.textContent ?? null;
 
 test("originGroups: one group per reason, in the order its first row comes, rows in their order", () => {
   const rows = [{ origin: "a", n: 1 }, { origin: "b", n: 2 }, { origin: "a", n: 3 }];
@@ -67,87 +66,18 @@ test("excludedView: each section has its reason groups; a row's entity ID for �
   // The selection's display order (Shift+click ranges) is the order under the headings.
   assert.deepEqual(view.matching, rows.map((row) => row.row));
   const labels = view.sections.find((section) => section.id === "label");
-  assert.deepEqual(labels.groups.map((group) => group.rows.length), [1, 2, 1]);
+  assert.deepEqual(labels.groups.map((group) => group.rows.length), [4]);
   assert.notDeepEqual(labels.rows.map((row) => row.row), all.exclusions.items.filter((item) => item.kind === "label"),
-    "rows of the same reason move together");
+    "rows of the same reason move points once this group is solved");
   const byKind = (kind) => rows.find((row) => row.row.kind === kind);
   assert.deepEqual([byKind("disabled_entity").entityId, byKind("disabled_entity").detail],
     [byKind("disabled_entity").row.entity_id, null]);
-  assert.deepEqual([byKind("disabled_device").entityId, byKind("disabled_device").detail], [null, "2 entities"]);
+  assert.deepEqual([byKind("disabled_device").entityId, byKind("disabled_device").detail], [null, "2 entries"]);
   assert.deepEqual([byKind("ignored_integration_entry").entityId, byKind("ignored_integration_entry").detail],
     [null, EN.panel_excluded_integration_entry]);
 });
 
-test("rows of one reason under one heading outside their card; each row name and device in two lines", async () => {
-  await loadHooks();
-  const items = [
-    label("sensor.freezer", { name: "Freezer", device_name: "Freezer plug" }),
-    label("sensor.lost", { name: "Lost", device_name: null, would_count: false }),
-    label("sensor.attic", { name: "Attic", via: "area", undo: { kind: "link", path: "/config/areas/area/attic" } }),
-    label("sensor.cellar", { name: "Cellar", device_name: "Cellar hub" }),
-  ];
-  await withDom(async () => {
-    const page = renderExcluded(pageCtx(snapshot(items), {}));
-    const headings = byClass(page, "xgroup");
-    // The heading names where it was set, without a count (owner design), and is no part of a card.
-    assert.deepEqual(headings.map((node) => [node.tagName, node.textContent]), [
-      // Review of #322 (round 3): h2 under the page's h1, like the other lists' headings.
-      ["H2", "label Ignore on the entity · in Home Assistant"],
-      ["H2", "label Ignore on the area"],
-    ]);
-    const list = byClass(page, "xlist")[0];
-    assert.deepEqual(list.children.map((node) => node.className), ["xgroup", "card xcard", "xgroup", "card xcard"]);
-    const cards = byClass(page, "xcard");
-    assert.deepEqual(cards.map((card) => byClass(card, "xrow").map((row) => textOf(row, "name"))),
-      [["Freezer", "Lost", "Cellar"], ["Attic"]]);
-    assert.equal(byClass(page, "xcount").length, 0);
-    const rows = byClass(page, "xrow");
-    for (const row of rows) {
-      const text = byClass(row, "txt")[0];
-      // The name line and the detail line, the chip line only where the row would count; no entity ID, no reason.
-      const wouldCount = textOf(row, "name") !== "Lost";
-      assert.deepEqual(text.children.map((node) => node.className.split(" ")[0]),
-        wouldCount ? ["nm", "meta", "badges"] : ["nm", "meta"]);
-      assert.ok(!text.textContent.includes("label Ignore"));
-      assert.ok(!text.textContent.includes("sensor."));
-    }
-    assert.equal(textOf(rows[0], "meta"), "Freezer plug");
-    assert.equal(textOf(rows[1], "meta"), EN.panel_group_no_device);
-  });
-  resetRowHooks();
-});
-
-test("Undo and Enable are icon buttons, named with the entity ID, the label as tooltip; 44 px round hit area", async () => {
-  await loadHooks();
-  const items = [
-    label("sensor.freezer"),
-    { ...label("sensor.off"), kind: "disabled_entity", via: null, label_id: null, undo: { kind: "enable_entity" } },
-  ];
-  await withDom(async () => {
-    const page = renderExcluded(pageCtx(snapshot(items), {}));
-    const buttons = byClass(page, "icon-act");
-    assert.equal(buttons.length, 2);
-    for (const [button, text, entityId] of [[buttons[0], EN.panel_action_undo, "sensor.freezer"],
-      [buttons[1], EN.panel_action_enable, "sensor.off"]]) {
-      assert.equal(button.tagName, "BUTTON");
-      assert.equal(button.type, "button");
-      assert.equal(button.getAttribute("aria-label"), `${text}: ${entityId}`);
-      assert.equal(button.title, text);
-      assert.equal(textOf(button, "sr-only"), text, "the text stays for screen readers, hidden");
-      const [svg] = byTag(button, "svg");
-      assert.equal(svg.getAttribute("aria-hidden"), "true");
-      // Code review of 9c779a3: Undo keeps the arrow back, Enable draws its own icon (an eye).
-      assert.equal(byTag(svg, "path")[0].getAttribute("d"), entityId === "sensor.off" ? ICONS.eye : ICONS.undo);
-    }
-  });
-  const rule = /\n\.icon-act \{([^}]*)\}/.exec(DISPLAY_STYLES)[1].replace(/\s+/g, " ");
-  assert.match(rule, /width: 44px; height: 44px;/);
-  assert.match(rule, /border-radius: 50%;/);
-  assert.match(DISPLAY_STYLES, /\.icon-act:hover:not\(:disabled\), \.icon-act:focus-visible \{/);
-  resetRowHooks();
-});
-
-test("⋯ with Copy entity ID on the Excluded rows, the entity ID also the row's tooltip; link rows too", async () => {
+test("⋯ with Copy entity ID on the Excluded rows, the entity ID also the row's tooltip; none on a whole area", async () => {
   await loadHooks();
   const items = [
     label("sensor.freezer", { name: "Freezer" }),
@@ -157,12 +87,12 @@ test("⋯ with Copy entity ID on the Excluded rows, the entity ID also the row's
     const page = renderExcluded(pageCtx(snapshot(items), {}));
     // Code review of 9c779a3: every row of one entity has ⋯ with "Copy entity ID" (a tooltip alone is out of reach on
     // touch), after its Undo or link.
-    assert.equal(byClass(page, "row-menu").length, 2);
-    assert.equal(byClass(page, "dots").length, 2);
-    assert.equal(byClass(page, "eid-item").length, 2);
+    assert.equal(byClass(page, "row-menu").length, 1);
+    assert.equal(byClass(page, "dots").length, 1);
+    assert.equal(byClass(page, "eid-item").length, 1);
     const rows = byClass(page, "xrow");
-    assert.deepEqual(rows.map((row) => row.title), ["sensor.freezer", "sensor.attic"]);
-    assert.deepEqual(rows.map((row) => byClass(row, "acts")[0].children.length), [2, 2]);
+    assert.deepEqual(rows.map((row) => row.title ?? ""), ["", "sensor.freezer"]);
+    assert.deepEqual(rows.map((row) => byClass(row, "acts")[0].children.length), [1, 2]);
   });
   resetRowHooks();
 });
@@ -243,82 +173,71 @@ test("Copy entity ID: the export page's copy; copied, the menu closes with the f
   assert.equal(STRINGS.panel_copy_failed, EN.panel_copy_failed);
 });
 
-
-test("the note reads 'counts as a zombie otherwise' (pending update for an update entity) in every language", () => {
-  assert.equal(EN.panel_chip_would_count, "counts as a zombie otherwise");
-  assert.equal(EN.panel_chip_would_count_update, "counts as a pending update otherwise");
-  assert.equal(STRINGS.panel_chip_would_count, EN.panel_chip_would_count);
-  assert.equal(LANGUAGES.de.panel_chip_would_count, "zählt sonst als Zombie");
-  assert.equal(LANGUAGES.de.panel_chip_would_count_update, "zählt sonst als ausstehendes Update");
-  assert.equal(LANGUAGES.de.panel_action_copy_id, "Entitäts-ID kopieren");
-  for (const language of ["en", "ja", "pt-BR"]) {
-    assert.equal(LANGUAGES[language].panel_chip_would_count, EN.panel_chip_would_count, language);
-    assert.equal(LANGUAGES[language].panel_action_copy_id, "Copy entity ID", language);
-  }
-  // Shorter than before in both maintained languages.
-  assert.ok(LANGUAGES.de.panel_chip_would_count.length < "würde als Zombie zählen".length);
-});
-
-test("'counts as a zombie otherwise' is an amber outlined chip on its own line, only on rows that would count", async () => {
-  await loadHooks();
-  const items = [
-    label("sensor.a", { device_name: "Plug" }),
-    label("sensor.b", { device_name: null }),
-    label("sensor.c", { device_name: "Lamp", would_count: false }),
-  ];
-  await withDom(async () => {
-    const page = renderExcluded(pageCtx(snapshot(items), {}));
-    const rows = byClass(page, "xrow");
-    assert.deepEqual(rows.map((row) => textOf(row, "meta")), ["Plug", EN.panel_group_no_device, "Lamp"]);
-    for (const row of rows.slice(0, 2)) {
-      assert.equal(byClass(byClass(row, "meta")[0], "chip").length, 0, "not inline in the details");
-      const [badges] = byClass(row, "badges");
-      assert.deepEqual(badges.children.map((node) => [node.className, node.textContent]),
-        [["chip warn", EN.panel_chip_would_count]]);
-    }
-    assert.equal(byClass(rows[2], "badges").length, 0);
-    assert.equal(byClass(rows[2], "chip").length, 0);
-  });
-  resetRowHooks();
-  // The warning text colour on the card colour, outlined in it; in the sans font of the row.
-  assert.match(DISPLAY_STYLES,
-    /\n\.chip\.warn \{ color: var\(--hg-warn-fg\); background: var\(--hg-card\); border-color: var\(--hg-warn-fg\); \}/);
-  assert.match(DISPLAY_STYLES, /\n\.badges \.chip\.warn \{ font-family: inherit; font-size: 12\.5px; padding: 2px 10px; \}/);
-  assert.match(DISPLAY_STYLES, /\n\.txt\.item \.badges \{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; \}/);
-  // b6 (Z-20261216-03; b5: one line, cut with an ellipsis): on a phone the details line wraps, so its end stays in sight.
-  assert.match(DISPLAY_STYLES, new RegExp(":host\\(\\.narrow\\) \\.zrow \\.txt\\.item \\.meta, :host\\(\\.narrow\\) "
-    + "\\.xrow \\.txt\\.item \\.meta \\{ white-space: normal; \\}"));
-  assert.doesNotMatch(DISPLAY_STYLES, /\.chip\.inline/);
-  assert.doesNotMatch(DISPLAY_STYLES, /\.hint\.warn/);
-});
-
-test("a label after the details: details, separator, label; on a phone the line wraps (b6), no half-line cut", async () => {
-  await withDom(async () => {
-    const ctx = { t: (key) => EN[key] ?? key };
-    // The Zombies row's "can be deleted" is such a label (listRow's tags).
-    const row = listRow(ctx, { name: "A", details: ["Living room ceiling light controller"],
-      tags: [el("span", "hint", EN.panel_chip_removable)] });
-    const meta = byClass(row, "meta")[0];
-    assert.equal(meta.className, "meta tagged");
-    assert.deepEqual(meta.children.map((node) => [node.className, node.textContent]), [
-      ["det", "Living room ceiling light controller"], ["msep", " · "], ["hint", EN.panel_chip_removable],
-    ]);
-  });
-  // b6 (Z-20261216-03): the b5 phone rules that cut the details at half the line and the label with an ellipsis
-  // (`.meta.tagged` flex, `> .det` max-width 50 %, `> .msep`, `> .hint` ellipsis) are gone; the label stays whole.
-  assert.doesNotMatch(DISPLAY_STYLES, /\.meta\.tagged/);
-  assert.match(DISPLAY_STYLES, /\n\.txt\.item \.meta \.hint \{ white-space: nowrap; \}/);
-});
-
-test("one entity with the same label on itself and on its device: two rows, two undo focus keys, both with its ID", async () => {
+test("one entity with the same label on itself and on its device: two rows, two undo focus keys", async () => {
   await loadHooks();
   const items = [label("sensor.x"), label("sensor.x", { via: "device", undo: { kind: "link", path: "/config/devices/device/d1" } })];
   await withDom(async () => {
     const page = renderExcluded(pageCtx(snapshot(items), {}));
     const rows = byClass(page, "xrow");
     const keys = rows.map((row) => byClass(row, "acts")[0].children[0].dataset.focusKey);
-    assert.deepEqual(keys, ["unignore-sensor.x", "undo-label-sensor.x"]);
-    assert.deepEqual(rows.map((row) => row.title), ["sensor.x", "sensor.x"]);
+    assert.deepEqual(keys, ["undo-label-Plug", "unignore-sensor.x"]);
+    assert.deepEqual(rows.map((row) => row.title ?? ""), ["", "sensor.x"]);
   });
   resetRowHooks();
+});
+
+test("one list per label: whole devices and areas as one row each, four or more entries of a device under one that opens", async () => {
+  await loadHooks();
+  const link = (path) => ({ kind: "link", path });
+  const items = [
+    ...["CPU", "Swap", "Fan"].map((name) => label(`sensor.monitor_${name.toLowerCase()}`, {
+      name: `System Monitor ${name}`, device_name: "System Monitor", via: "device", target_id: "d1",
+      would_count: name === "Fan", undo: link("/config/devices/device/d1"),
+    })),
+    label("light.attic", { name: "Attic lamp", via: "area", target_id: "attic", would_count: false, undo: link("/config/areas/area/attic") }),
+    ...["media_player.tab", "notify.tab"].map((id) => label(id, { name: "Galaxy Tab", device_name: "Galaxy Tab" })),
+    ...["Battery", "Brightness"].map((name) => label(`sensor.tab_${name}`, { name: `Galaxy Tab ${name}`, device_name: "Galaxy Tab" })),
+    label("sensor.door", { name: "Door", device_name: "Door" }),
+  ];
+  await withDom(async () => {
+    const ctx = pageCtx(snapshot(items), {});
+    ctx.hass = { ...ctx.hass, areas: { attic: { name: "Attic" } }, devices: { d1: { name: "Monitor", name_by_user: "My Pi" } } };
+    let page = renderExcluded(ctx);
+    assert.deepEqual(byTag(page, "h2").map((node) => node.textContent), ["Label “Ignore”"]);
+    const said = () => byClass(page, "xrow").map((row) => [textOf(row, "nm"), byClass(row, "meta")[0]?.textContent ?? ""]);
+    const wholes = [["Attic", "Whole area, 1 entry"], ["My Pi", "Whole device, 3 entries"]];
+    assert.deepEqual(said().slice(0, 2), wholes);
+    // Closed, the entries of the tablet are one row; a tap opens them, without the device's name on every one.
+    const fold = byClass(page, "ghead");
+    assert.deepEqual(fold.map((node) => [byTag(node, "b")[0].textContent, byClass(node, "sub")[0].textContent]), [["Galaxy Tab", "4 entries"]]);
+    assert.equal(fold[0].getAttribute("aria-expanded"), "false");
+    assert.equal(said().length, 3);
+    fold[0].dispatch("click");
+    page = renderExcluded(ctx);
+    assert.equal(byClass(page, "ghead")[0].getAttribute("aria-expanded"), "true");
+    const names = said().map(([name]) => name);
+    assert.ok(names.includes("Battery") && names.includes("Brightness"), names.join());
+    assert.ok(!names.includes("Galaxy Tab"), "two entries named like their device say what they are instead");
+    // A search shows what it found, also inside a closed device or a whole one.
+    ctx.state.open = {};
+    ctx.state.query = "swap";
+    page = renderExcluded(ctx);
+    assert.deepEqual(said(), [["My Pi", "Whole device, 3 entries"]]);
+    ctx.state.query = "bright";
+    page = renderExcluded(ctx);
+    assert.deepEqual(said().map(([name]) => name), ["Galaxy Tab Brightness"]);
+  });
+  resetRowHooks();
+});
+
+test("every ignore label has its own filter by name, also one of your own; a single one is named as well", () => {
+  const own = [label("sensor.a"), label("sensor.b"), label("sensor.c", { label_id: "holiday", label_name: "Holiday" })];
+  const view = (items, filter) => excludedView(snapshot(items), EN, { filter }, () => null);
+  assert.deepEqual(view(own).filters.map((item) => [item.id, item.label, item.count]),
+    [["all", "All", 3], ["label:ignore", "Label “Ignore”", 2], ["label:holiday", "Label “Holiday”", 1]]);
+  const holiday = view(own, "label:holiday");
+  assert.deepEqual(holiday.matching.map((row) => row.entity_id), ["sensor.c"]);
+  assert.equal(holiday.filter, "label:holiday");
+  assert.deepEqual(view(own.slice(0, 2)).filters.at(-1), { id: "label", label: "Label “Ignore”", count: 2, on: false });
+  assert.equal(view(own.slice(0, 2), "label:holiday").filter, "all", "gone with its last entry");
 });

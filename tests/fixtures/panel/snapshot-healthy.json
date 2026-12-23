@@ -7,7 +7,9 @@
   "enable": false,
   "ignore": false,
   "install_update": false,
+  "pause": false,
   "recalculate": false,
+  "resume": false,
   "start_backup": false,
   "unignore": false
  },
@@ -15,6 +17,13 @@
   "can_start": false,
   "reason": "no_backup_service",
   "status": "user_confirmed"
+ },
+ "causes": {
+  "complete": true,
+  "format": "haghs-causes/1",
+  "items": [],
+  "reachable": 100,
+  "score": 100
  },
  "complete": true,
  "computed_at": "2026-12-09T12:00:00+00:00",

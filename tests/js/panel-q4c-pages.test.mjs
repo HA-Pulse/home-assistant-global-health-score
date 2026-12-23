@@ -21,7 +21,7 @@ import { DEVICES, REPAIRS, listCtx, loadP7, q4cSnapshot, update } from "./panel-
 import { byClass, byFocus, byTag, find, t, withDom } from "./panel-q8-fixtures.mjs";
 
 const ALL = PAGES.map((page) => page.id);
-const rowsOf = (page) => byClass(page, "lrow");
+const rowsOf = (page) => find(page, (node) => node.dataset?.key !== undefined);
 // b5 (Z-20261214-14): every update row has a ⋯ menu with "Copy entity ID". Where no row has Install…, these are the
 // page's only buttons: every one inside a row's `.row-menu`, per row (`keys`, in order) exactly its ⋯ and its copy
 // entry, and no Install… by focus key or by name.
@@ -38,19 +38,18 @@ function assertOnlyMenuButtons(root, keys, message = undefined) {
 }
 const linksOf = (node) => byTag(node, "a").filter((link) => !link.classList.contains("page-back"));
 
-// b6 (owner decision B-20261216-104400): the three list pages are tabs too, always there (before: no tab).
-test("the list pages have their own URL and a tab, wait for the snapshot, and Back returns to the overview", () => {
+// v2.6 (owner decision 2026-12-22): the list pages are reached from All and mark its tab.
+test("the list pages have their own URL below All, wait for the snapshot, and Back returns to the overview", () => {
   for (const id of ["repairs", "updates", "devices"]) {
     const page = PAGES.find((item) => item.id === id);
     assert.ok(page, `the router knows the page ${id}`);
-    assert.deepEqual([page.path, page.tab, page.snapshot], [id, true, true], id);
+    assert.deepEqual([page.path, page.parent, page.snapshot], [id, "all", true], id);
     assert.equal(pageForPath(`/${id}`, ALL), id);
     assert.equal(pageHref("/haghs", id, "?config_entry=e1&x=1"), `/haghs/${id}?entry=e1`);
     assert.deepEqual(resolveRoute("/haghs", `/${id}`, "?entry=e1", ALL), { page: id, replace: null, notLoaded: false });
     assert.ok(page.label in EN, page.label);
   }
-  assert.deepEqual(tabs(ALL, "repairs", null).map((tab) => tab.id),
-    ["overview", "zombies", "updates", "repairs", "devices", "excluded", "history", "settings"]);
+  assert.deepEqual(tabs(ALL, "repairs").filter((tab) => tab.on).map((tab) => tab.id), ["all"]);
   // Back on a list page opened from the overview steps back; opened by URL it leads to the overview.
   assert.deepEqual(backTarget(backState("overview", "?entry=e1"), "/haghs", "?entry=e1", ALL),
     { href: "/haghs?entry=e1", pop: true });
@@ -92,18 +91,16 @@ test("the repairs page draws title, integration and severity per counted repair 
         ["issues", ["hue", "met", "zha"]], ["title", ["hue", "zha", "met"]],
       ]);
       const rows = rowsOf(page);
-      // b4 (U2): the row's one action, "Open in Home Assistant", after its text.
+      // The whole row is the link to the repairs page.
       assert.deepEqual(rows.map((row) => row.textContent), [
-        `Bridge Living room is offlinePhilips Hue · Critical${EN.panel_fix_open}`,
-        `zha: old_firmware/1zha · Error${EN.panel_fix_open}`,
-        `met: gonemet${EN.panel_fix_open}`,
+        "Bridge Living room is offlinePhilips Hue · Critical",
+        "zha: old_firmware/1zha · Error",
+        "met: gonemet",
       ]);
       assert.deepEqual(linksOf(page).map((link) => link.href), ["/config/repairs", "/config/repairs", "/config/repairs"]);
       // b6 (Deniz, Z-20261216-09): Repairs is a tab like Zombies, so it has no Back button.
       assert.equal(byClass(page, "page-back").length, 0);
-      assert.ok(page.textContent.includes(EN.panel_repairs_note));
-      // b5 (owner design): the count in the page head's line, outside the card ("3 · …", no "// …" caption).
-      assert.equal(byClass(page, "page-sub")[0].textContent, `3 · ${EN.panel_cap_repairs.replace(/^\/\/\s*/, "")}`);
+      assert.equal(byClass(page, "page-sub")[0].textContent, EN.panel_cap_repairs);
     });
     resetIntegrationTitles();
     resetIssueTexts();
@@ -123,7 +120,7 @@ test("repairs: a capped list says how many more; none counted and a check that d
   });
 });
 
-test("devices: dead and empty devices in two cards, each with its area and a link to its device page", async () => {
+test("devices: dead and empty devices in two lists, each with its area and a link to its device page", async () => {
   assert.equal(devicePath("abc123"), "/config/devices/device/abc123");
   const model = devicesModel(q4cSnapshot());
   assert.deepEqual(model.dead.rows.map((row) => [row.name, row.href, row.area]), [
@@ -134,18 +131,15 @@ test("devices: dead and empty devices in two cards, each with its area and a lin
     const page = renderDevices(listCtx(q4cSnapshot()));
     const cards = find(page, (node) => node.dataset?.list !== undefined);
     assert.deepEqual(cards.map((card) => card.dataset.list), ["dead", "empty"]);
-    // b4 (U2): the name plain, "Open in Home Assistant" as the row's one action links to the device page.
     assert.deepEqual(rowsOf(cards[0]).map((row) => row.textContent),
-      [`Smart PlugKitchen${EN.panel_fix_open}`, `Desk Lamp${EN.panel_fix_open}`]);
+      ["Smart PlugKitchen", "Desk Lamp"]);
     assert.deepEqual(linksOf(cards[1]).map((link) => [link.textContent, link.href]), [
-      [EN.panel_fix_open, "/config/devices/device/dev_bridge"],
+      ["Old Bridge", "/config/devices/device/dev_bridge"],
     ]);
-    assert.deepEqual(byClass(cards[1], "name").map((node) => node.textContent), ["Old Bridge"]);
-    // b5 (owner design): each list's heading stands above its card, outside it.
-    const headings = byClass(page, "list-heading").map((node) => node.children[0].textContent);
-    assert.ok(headings[0].startsWith(EN.panel_devices_dead) && headings[1].startsWith(EN.panel_devices_empty));
-    assert.ok(page.textContent.includes(EN.panel_devices_note));
-    assert.equal(byClass(page, "page-back").length, 1);
+    assert.deepEqual(byTag(page, "h2").map((node) => node.textContent), [EN.panel_devices_dead, EN.panel_devices_empty]);
+    assert.deepEqual(byClass(page, "part-sub").map((node) => node.textContent), [EN.panel_cap_dead, EN.panel_cap_empty]);
+    assert.equal(byClass(page, "page-sub")[0].textContent, EN.panel_devices_sub);
+    assert.equal(byClass(page, "page-back").length, 0);
   });
 });
 
@@ -175,17 +169,15 @@ test("updates: the counted updates with their versions; Install per row, also wi
     const one = q4cSnapshot({ updates: [update("update.a"), update("update.b", { counted: false })] });
     assert.deepEqual(updatesModel(one, {}).rows.map((row) => row.key), ["update.a"]);
     let page = renderUpdates(listCtx(one));
-    // b4 (U2): Install… as the row's one main action, "Open in Home Assistant" in its ⋯ menu. b5 (Z-20261214-14): no
-    // entity ID line under the name (two lines at most); the ID is the row's ⋯ menu ("Copy entity ID").
+    // Install as the row's one button; a tap on its text opens the update in Home Assistant; the ID in the ⋯ menu.
     assert.deepEqual(rowsOf(page).map((row) => row.textContent),
-      [`a1.0 → 1.1${EN.panel_action_install}${EN.panel_fix_open}${EN.panel_action_copy_id}update.a`]);
+      [`a1.0 → 1.1${EN.panel_action_install}${EN.panel_action_copy_id}update.a`]);
     assert.deepEqual(byTag(page, "button").map((button) => [button.textContent, button.dataset.focusKey, button.disabled]), [
       [EN.panel_action_install, "install-update.a", false],
       ["", "more-update.a", false],
       [`${EN.panel_action_copy_id}update.a`, "copy-update.a", false],
     ]);
-    const menu = byClass(page, "row-menu")[0];
-    assert.ok(byTag(menu, "a").some((link) => link.dataset.focusKey === "open-update.a"), "Open in Home Assistant in ⋯");
+    assert.equal(byFocus(page, "open-update.a").className, "txt item");
 
     const two = q4cSnapshot({ updates: [update("update.a"), update("update.b"), update("update.c", { installable: false })] });
     page = renderUpdates(listCtx(two));

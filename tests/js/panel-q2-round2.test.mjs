@@ -2,120 +2,13 @@
 // throws (A), one pair of document listeners however often a pinned note is drawn (B), a pin that ends when its note
 // is not drawn any more (C), and "Disable instead" that is never silent when Disable has no preview (D).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { COMMANDS } from "../../custom_components/haghs/panel/frontend/row-actions.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { all, button, byTag, settle } from "./actions-support.mjs";
+import { all, button, settle } from "./actions-support.mjs";
 import { deletePreview, text, withDocument, zombie } from "./panel-q2-fixtures.mjs";
-
-const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
-const info = () => import(new URL("info.js", FRONTEND));
-
-const listenerCount = (doc) => (doc.listeners.keydown?.size ?? 0) + (doc.listeners.click?.size ?? 0);
-const isOpen = (note) => note.classList.contains("open");
-const infoButton = (note) => byTag(note, "BUTTON")[0];
-
-// --- A ------------------------------------------------------------------------------------------------------------
-
-test("A: when matchMedia throws, hover opens nothing and a click still opens the note", async () => {
-  const { infoNote, resetInfoNotes } = await info();
-  resetInfoNotes();
-  const throwing = () => {
-    throw new Error("matchMedia failed");
-  };
-  await withDocument({ matchMedia: throwing }, async () => {
-    const note = infoNote("Short", "Long", "More information");
-    await note.dispatch("mouseenter");
-    assert.equal(infoButton(note).attributes["aria-expanded"], "false");
-    await infoButton(note).click();
-    assert.ok(isOpen(note));
-    assert.equal(infoButton(note).attributes["aria-expanded"], "true");
-  });
-});
-
-test("A: when :focus-visible throws, focus opens nothing and a tap still opens the note", async () => {
-  const { infoNote, resetInfoNotes } = await info();
-  resetInfoNotes();
-  await withDocument({}, async () => {
-    const note = infoNote("Short", "Long", "More information");
-    infoButton(note).matches = () => {
-      throw new SyntaxError("unknown pseudo-class");
-    };
-    await infoButton(note).dispatch("focus");
-    assert.ok(!isOpen(note));
-    await infoButton(note).click();
-    assert.ok(isOpen(note));
-  });
-});
-
-// --- B ------------------------------------------------------------------------------------------------------------
-
-test("B: a pinned note drawn again and again keeps one pair of document listeners; none once it left the page", async () => {
-  const { infoNote, infoNotesDrawn, resetInfoNotes } = await info();
-  resetInfoNotes();
-  await withDocument({}, async (doc) => {
-    let note = infoNote("Short", "Long", "More information", { key: "help" });
-    await infoButton(note).click(); // pinned
-    assert.equal(listenerCount(doc), 2);
-    const drawnNotes = [note];
-    for (let redraw = 0; redraw < 4; redraw += 1) {
-      note = infoNote("Short", "Long", "More information", { key: "help" }); // the page draws itself again
-      assert.equal(listenerCount(doc), 2, `redraw ${redraw}: built`);
-      drawnNotes.at(-1).isConnected = false; // the old page leaves after the new one is built
-      infoNotesDrawn();
-      drawnNotes.push(note);
-      assert.ok(isOpen(note), `redraw ${redraw}`);
-      assert.equal(listenerCount(doc), 2, `redraw ${redraw}: drawn`);
-    }
-    // Escape reaches the live note once and closes it.
-    for (const listener of [...doc.listeners.keydown]) listener({ key: "Escape" });
-    assert.ok(!isOpen(note));
-    assert.equal(listenerCount(doc), 0);
-  });
-});
-
-test("B: a pinned note that left the page lets go of the document at the next draw", async () => {
-  const { infoNote, infoNotesDrawn, resetInfoNotes } = await info();
-  resetInfoNotes();
-  await withDocument({}, async (doc) => {
-    const note = infoNote("Short", "Long", "More information", { key: "zombies" });
-    await infoButton(note).click();
-    assert.equal(listenerCount(doc), 2);
-    note.isConnected = false; // another page
-    infoNotesDrawn();
-    assert.equal(listenerCount(doc), 0);
-  });
-});
-
-// --- C ------------------------------------------------------------------------------------------------------------
-
-test("C: a pin ends when its note is not drawn any more; it holds across a plain redraw", async () => {
-  const { infoNote, infoNotesDrawn, resetInfoNotes } = await info();
-  resetInfoNotes();
-  await withDocument({}, async () => {
-    const first = infoNote("Short", "Long", "More information", { key: "zombies" });
-    await infoButton(first).click();
-    // A redraw of the same page: the new note is built while the old one is still on the page.
-    const second = infoNote("Short", "Long", "More information", { key: "zombies" });
-    first.isConnected = false;
-    infoNotesDrawn();
-    assert.ok(isOpen(second));
-    // Another page (or the card without the note): nothing with this key drawn, the last note left.
-    second.isConnected = false;
-    infoNotesDrawn();
-    const later = infoNote("Short", "Long", "More information", { key: "zombies" });
-    assert.ok(!isOpen(later), "does not reopen after the note was gone");
-  });
-});
-
-test("C: the panel tells the notes after every draw of a page", () => {
-  const source = readFileSync(new URL("haghs-panel.js", FRONTEND), "utf-8");
-  assert.match(source, /import \{ infoNotesDrawn \} from "\.\/info\.js";/);
-  assert.match(source, /patchChildren\(this\._root, nodes\);\n\s*infoNotesDrawn\(\);/);
-});
 
 // --- D ------------------------------------------------------------------------------------------------------------
 

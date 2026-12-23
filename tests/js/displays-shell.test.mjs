@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { PAGES, availablePages, sameEntryUrl } from "../../custom_components/haghs/panel/frontend/router.js";
+import { sameEntryUrl } from "../../custom_components/haghs/panel/frontend/router.js";
 import {
   hookContext, hookNodes, optionalModule, resetRowHooks, rowHooks,
 } from "../../custom_components/haghs/panel/frontend/row-hooks.js";
@@ -215,7 +215,7 @@ test("the real imports: P4's row-actions.js and P7's row-actions-irreversible.js
   assert.deepEqual(Object.keys(hooks).sort(), ["irreversible", "reversible"]);
   assert.equal(typeof hooks.reversible.zombieActions, "function");
   assert.equal(typeof hooks.reversible.exclusionActions, "function");
-  for (const name of ["zombieMoreMenu", "updateActions", "backupActions"]) {
+  for (const name of ["zombieMoreMenu", "openUpdateDialog", "openBackupDialog"]) {
     assert.equal(typeof hooks.irreversible[name], "function", name);
   }
   resetRowHooks();
@@ -240,7 +240,7 @@ test("through hookContext the real P4 hooks draw Ignore for a zombie and Undo fo
     assert.deepEqual(zombie.map((node) => node.textContent), [EN.panel_action_ignore]); // b4: Disable in the ⋯ menu
     const row = { entity_id: "sensor.a", entity_ids: ["sensor.a"], undo: { kind: "remove_label", label_id: "ignore" } };
     assert.deepEqual(hookNodes(reversible, "exclusionActions", row, on).map((node) => node.textContent),
-      [EN.panel_action_undo]);
+      [EN.panel_action_resume]);
     // The sample snapshot allows no action: no buttons.
     assert.deepEqual(hookNodes(reversible, "zombieActions", sample.zombies.items[0], hookContext({ ...raw, snapshot: sample })), []);
   } finally {
@@ -292,7 +292,7 @@ test("a shipped hook gives its nodes; a failing hook gives none and is logged", 
 });
 
 test("the P3 pages call the hooks only through row-hooks.js (no button of their own)", () => {
-  for (const page of ["overview", "zombies", "excluded"]) {
+  for (const page of ["zombies", "excluded"]) {
     const source = readFileSync(new URL(`pages/${page}.js`, FRONTEND), "utf8");
     assert.match(source, /from "\.\.\/row-hooks\.js"/, page);
     assert.doesNotMatch(source, /import\(\s*["'][^"']*row-actions/, page);
@@ -303,12 +303,8 @@ test("the P3 pages call the hooks only through row-hooks.js (no button of their 
 // --- The pages P3 ships ----------------------------------------------------------------------------------------------
 
 test("P3 ships the zombies, excluded and history pages", async () => {
-  const modules = {};
-  for (const page of PAGES) modules[page.id] = await import(new URL(`pages/${page.id}.js`, FRONTEND));
-  for (const id of ["zombies", "excluded", "history"]) assert.equal(modules[id].available, true, id);
-  const shown = availablePages(modules);
-  for (const id of ["overview", "zombies", "excluded", "history"]) assert.ok(shown.includes(id), id);
-  const overview = modules.overview;
-  assert.deepEqual(overview.helpFor({ snapshot: null, texts: EN }), { state: "none" });
-  assert.equal(overview.helpFor({ snapshot: sample, texts: EN, stateObj: { attributes: {} } }).state, "rows");
+  for (const id of ["zombies", "excluded", "history"]) {
+    const module = await import(new URL(`pages/${id}.js`, FRONTEND));
+    assert.equal(module.available, true, id);
+  }
 });

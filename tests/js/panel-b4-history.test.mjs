@@ -70,18 +70,18 @@ test("7 days: one point per hour on its value, with the hour's lowest and highes
   assert.equal(chart.points.length, 168);
   assert.deepEqual(chart.points.map((p) => p.key), chart.buckets.map((bucket) => `hour:${bucket.start}`));
   const at9 = chart.points.find((p) => p.key === `hour:${nine}`);
-  assert.equal(at9.label, "Dec 10, 09:00: average 85 (low 80, high 90), moves: 2");
+  assert.equal(at9.label, "Dec 10, 09:00: average 85 (low 80, high 90), changes: 2");
   assert.deepEqual([at9.target, at9.entry, at9.day], ["move", moveKey(moves[0]), "2026-12-10"]);
   // On the line: in the middle of its hour, at its value (the same height as the hour of 85 drawn by the path).
   assert.ok(Math.abs(at9.x - (30 + ((nine + 30 * MINUTE - (NOW - 7 * DAY)) / (7 * DAY)) * 650)) < 1e-9);
   const quiet = chart.points.find((p) => p.key === `hour:${nine - HOUR}`);
-  assert.equal(quiet.label, "Dec 10, 08:00: average 90 (low 90, high 90), moves: 0");
+  assert.equal(quiet.label, "Dec 10, 08:00: average 90 (low 90, high 90), changes: 0");
   assert.deepEqual([quiet.target, quiet.entry, quiet.day], ["day", undefined, "2026-12-10"]);
   assert.ok(at9.y > quiet.y); // 85 lies below 90
-  // An hour with only a restart: it jumps to the restart's entry and counts no move.
+  // An hour with only a restart has no entry of its own: it jumps to its day.
   const eleven = chart.points.find((p) => p.key === `hour:${NOW - HOUR}`);
-  assert.deepEqual([eleven.target, eleven.entry, eleven.label], ["move", moveKey(moves[2]),
-    "Dec 10, 11:00: average 90 (low 90, high 90), moves: 0"]);
+  assert.deepEqual([eleven.target, eleven.entry, eleven.label], ["day", undefined,
+    "Dec 10, 11:00: average 90 (low 90, high 90), changes: 0"]);
   // An hour whose first move is part of a fluctuation jumps to the fluctuation.
   const flapping = [move(nine + 50 * MINUTE, 90, 85), move(nine + 55 * MINUTE, 85, 90), move(nine + 65 * MINUTE, 90, 85)];
   const flap = chartView(history([point(NOW - 10 * DAY, 90), ...flapping.map((m) => point(Date.parse(m.t), m.to))], flapping),
@@ -100,7 +100,7 @@ test("30 days and a year: the day in Home Assistant's time zone, a 25-hour and a
   const day = berlin.buckets.find((bucket) => bucket.key === "2026-10-25");
   assert.equal(day.to - day.from, 25 * HOUR);
   assert.deepEqual([day.value, day.low, day.high], [84.8, 80, 90]);
-  assert.equal(berlin.points.at(-1).label, "Oct 25: average 84.8 (low 80, high 90), moves: 1");
+  assert.equal(berlin.points.at(-1).label, "Oct 25: average 84.8 (low 80, high 90), changes: 1");
   // The same history in UTC: 11 hours 80, 13 hours 90 → 85.4.
   const utc = chartView(autumn, 30, autumnNow, EN, { timeZone: "UTC" }).buckets.find((bucket) => bucket.key === "2026-10-25");
   assert.deepEqual([utc.to - utc.from, utc.value], [24 * HOUR, 85.4]);
@@ -160,7 +160,7 @@ test("no area fill and no band in any view: the geometry has none and the styles
   }
   const styles = readFileSync(new URL("../../custom_components/haghs/panel/frontend/displays-styles.js", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /\.chart \.area|\.chart \.band/);
-  assert.match(styles, /\.chart \.line \{ fill: none;/);
+  assert.match(styles, /\.chart \.line \{ display: inline; fill: none;/);
 });
 
 // --- The score axis ---------------------------------------------------------------------------------------------------
@@ -214,9 +214,9 @@ test("three plain moves of the same sources within 15 minutes are one entry; two
   const flapping = [move(at("00:29"), 88, 85), move(at("00:35"), 85, 88), move(at("00:44"), 88, 85)];
   const [row, ...rest] = moveRows({ moves: flapping }, EN, "en", "UTC");
   assert.deepEqual(rest, []);
-  // b5: one format, "{name} fluctuating, {count}× in {duration}"; the times moved to the details.
-  assert.equal(row.title, "Integrations fluctuating, 3× in 15 min");
-  assert.equal(row.delta, "88 → 85");
+  // b5: one format, "Up and down: {name}, {count} times in {duration}"; the times moved to the details.
+  assert.equal(row.title, "Up and down: Integrations, 3 times in 15 min");
+  assert.equal(row.delta, "−3");
   assert.equal(row.dir, "down");
   assert.equal(row.kind, "move");
   assert.equal(row.detail, "between 00:29 and 00:44");
@@ -227,9 +227,9 @@ test("three plain moves of the same sources within 15 minutes are one entry; two
   // 24 flips in 15 minutes: one entry, from the first move's score to the last one's.
   const many = Array.from({ length: 24 }, (_, index) => move(at("00:29") + index * 39_000, index % 2 ? 85 : 88, index % 2 ? 88 : 85));
   const [long] = moveRows({ moves: many }, EN, "en", "UTC");
-  assert.equal(long.title, "Integrations fluctuating, 24× in 15 min"); // b5: 00:29 to 00:43:57
+  assert.equal(long.title, "Up and down: Integrations, 24 times in 15 min"); // b5: 00:29 to 00:43:57
   assert.equal(long.detail, "between 00:29 and 00:43");
-  assert.equal(long.delta, "88 → 88");
+  assert.equal(long.delta, "");
   assert.equal(long.dir, "equal");
 });
 
@@ -238,9 +238,9 @@ test("a gap over 15 minutes, other sources and other kinds split a fluctuation",
   const gap = [move(at("00:00"), 90, 88), move(at("00:15"), 88, 90), move(at("00:30"), 90, 88), move(at("00:46"), 88, 90),
     move(at("01:00"), 90, 88)];
   assert.deepEqual(moveRows({ moves: gap }, EN, "en", "UTC").map((row) => [row.title, row.delta]), [
-    ["Integrations", "90 → 88"],
-    ["Integrations", "88 → 90"],
-    ["Integrations fluctuating, 3× in 30 min", "90 → 88"], // b5: one format
+    ["Integrations", "−2"],
+    ["Integrations", "+2"],
+    ["Up and down: Integrations, 3 times in 30 min", "−2"], // b5: one format
   ]);
   // Other sources in between: no three in a row.
   const mixed = [move(at("00:00"), 90, 88), move(at("00:05"), 88, 90), move(at("00:10"), 90, 85, { sources: ["zombies"] }),
@@ -256,9 +256,10 @@ test("a gap over 15 minutes, other sources and other kinds split a fluctuation",
   for (const kind of ["exclusion", "setting", "restart"]) {
     const broken = [move(at("00:00"), 90, 88), move(at("00:05"), 88, 90), move(at("00:08"), 90, 90, { kind }),
       move(at("00:10"), 90, 88), move(at("00:12"), 88, 90)];
-    assert.equal(moveRows({ moves: broken }, EN, "en", "UTC").length, 5, kind);
+    const entries = kind === "restart" ? 0 : 1; // a restart splits a run, but is no entry itself
+    assert.equal(moveRows({ moves: broken }, EN, "en", "UTC").length, 4 + entries, kind);
     const same = [move(at("00:00"), 90, 92, { kind }), move(at("00:05"), 92, 94, { kind }), move(at("00:10"), 94, 96, { kind })];
-    assert.equal(moveRows({ moves: same }, EN, "en", "UTC").length, 3, kind);
+    assert.equal(moveRows({ moves: same }, EN, "en", "UTC").length, 3 * entries, kind);
   }
   // A move without reasons names no source: never a fluctuation.
   const untitled = [0, 5, 10].map((minutes) => ({ ...move(at("00:00") + minutes * MINUTE, 90, 89), reasons: [] }));
@@ -267,15 +268,15 @@ test("a gap over 15 minutes, other sources and other kinds split a fluctuation",
 
 test("the fluctuation words in every language file, and the old band legend gone", () => {
   // b5: one format for every fluctuation, the times under the details.
-  assert.equal(EN.panel_move_fluctuating, "{name} fluctuating, {count}× in {duration}");
+  assert.equal(EN.panel_move_fluctuating, "Up and down: {name}, {count} times in {duration}");
   assert.equal(EN.panel_move_fluctuating_times, "between {first} and {last}");
-  assert.equal(EN.panel_history_point_day, "{date}: average {value} (low {low}, high {high}), moves: {moves}");
+  assert.equal(EN.panel_history_point_day, "{date}: average {value} (low {low}, high {high}), changes: {moves}");
   assert.equal("panel_legend_band" in EN, false);
   for (const name of ["en", "de", "ja", "pt-BR"]) {
     const texts = JSON.parse(readFileSync(new URL(`../../custom_components/haghs/translations/${name}.json`, import.meta.url)));
     const panel = texts.common ?? texts;
     const found = JSON.stringify(panel);
-    assert.match(found, /"panel_move_fluctuating":"\{name\} [^"]*\{count\}× [^"]*\{duration\}[^"]*"/, name);
+    assert.match(found, /"panel_move_fluctuating":"[^"]*\{name\}[^"]*\{count\}[^"]*\{duration\}[^"]*"/, name);
     assert.match(found, /"panel_move_fluctuating_times":"[^"]*\{first\}[^"]*\{last\}"/, name);
     assert.doesNotMatch(found, /panel_legend_band/, name);
   }
@@ -364,7 +365,7 @@ test("a click on a point inside a fluctuation jumps to the fluctuation entry; an
   const items = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey);
   assert.deepEqual(items.map((item) => item.dataset.moveKey), [moveKey(later), group]);
   // b5: one format; the times behind Details.
-  assert.match(items[1].textContent, /Integrations fluctuating, 3× in 15 minDetailsbetween 09:29 and 09:4488 → 85$/);
+  assert.match(items[1].textContent, /Up and down: Integrations, 3 times in 15 min09:29 · Score 85Detailsbetween 09:29 and 09:44−3$/);
   const points = all(root, (node) => node.attributes.role === "button");
   assert.equal(points.length, 4);
   points[1].fire("click");
@@ -378,11 +379,11 @@ test("7 days: an hourly point jumps to its hour's first move (the fluctuation), 
   const { payload, later } = fixedPayload();
   const root = await atNow(() => renderPage(7, payload));
   const items = all(root, (node) => node.tagName === "LI" && node.dataset.moveKey);
-  const [today] = all(root, (node) => node.tagName === "H3" && node.dataset.dayKey === "2026-12-10");
+  const [today] = all(root, (node) => node.tagName === "H2" && node.dataset.dayKey === "2026-12-10");
   const points = all(root, (node) => node.attributes.role === "button");
   assert.equal(points.length, 72); // every hour from the first point (three days ago) up to now
   const hour = (hhmm) => points.find((node) => node.dataset.focusKey === `pt-hour:${at(hhmm)}`);
-  assert.match(hour("09:00").attributes["aria-label"], /^Dec 10, 09:00: average [\d.]+ \(low 85, high 88\), moves: 3$/);
+  assert.match(hour("09:00").attributes["aria-label"], /^Dec 10, 09:00: average [\d.]+ \(low 85, high 88\), changes: 3$/);
   hour("09:00").fire("click");
   assert.equal(items[1].focused, 1); // the fluctuation entry
   hour("11:00").fire("keydown", { key: "Enter" });
@@ -427,7 +428,7 @@ test("7 days without any move listed: the hourly points are drawn but not focusa
   const drawn = all(root, (node) => node.tagName === "G" && node.getAttribute("class") === "pt inert");
   assert.equal(drawn.length, 48);
   assert.ok(drawn.every((node) => node.getAttribute("tabindex") === null && Object.keys(node.listeners).length === 0));
-  assert.match(drawn[0].textContent, /^Dec 8, 12:00: average 90 \(low 90, high 90\), moves: 0$/);
+  assert.match(drawn[0].textContent, /^Dec 8, 12:00: average 90 \(low 90, high 90\), changes: 0$/);
 });
 
 test("the fluctuation's times with an unknown time zone or locale: never empty, the zone named in one warning", async () => {
@@ -559,7 +560,7 @@ test("7 days in a zone with a 30-minute daylight saving shift: a move after the 
   const counted = chart.points.filter((p) => p.target === "move");
   assert.equal(counted.length, 1);
   assert.equal(counted[0].key, `hour:${Date.parse("2026-10-03T16:00:00Z")}`);
-  assert.match(counted[0].label, /^Oct 4, 03:00: average 81\.7 \(low 80, high 90\), moves: 1$/);
+  assert.match(counted[0].label, /^Oct 4, 03:00: average 81\.7 \(low 80, high 90\), changes: 1$/);
   // The hours follow each other without a gap or an overlap across the change.
   for (const [index, bucket] of chart.buckets.entries()) {
     if (index > 0) assert.equal(bucket.start, chart.buckets[index - 1].end);

@@ -5,11 +5,9 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { openDialog } from "../../custom_components/haghs/panel/frontend/dialogs.js";
-import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
 import { el, entityIdItem } from "../../custom_components/haghs/panel/frontend/dom.js";
 import { idParts, idText } from "../../custom_components/haghs/panel/frontend/id-text.js";
 import { listRow } from "../../custom_components/haghs/panel/frontend/list-pages.js";
-import { render } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
 import * as Bulk from "../../custom_components/haghs/panel/frontend/row-actions-bulk.js";
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { STYLES } from "../../custom_components/haghs/panel/frontend/styles.js";
@@ -18,7 +16,6 @@ import { all, fakeDocument, settle } from "./actions-support.mjs";
 import {
   bulkPreview, eligible, fakeSubscription, find as findQ8, openDialogRoot, t, withDom,
 } from "./panel-q8-fixtures.mjs";
-import { overviewContext, withDocument } from "./panel-q9-fixtures.mjs";
 
 const ID = "binary_sensor.galaxy_tab_a9_kioskmodus";
 const PARTS = ["binary_", "sensor.", "galaxy_", "tab_", "a9_", "kioskmodus"];
@@ -154,51 +151,11 @@ test("idText uses the document it is given (dialogs pass their own)", () => {
   }
 });
 
-test("the overview's lists put the ID on its own line under the name", () => {
-  assert.match(DISPLAY_STYLES, /details\.list li \.why \{ display: block; margin-left: 0; \}/);
-});
-
-test("the overview's zombie list: the name on top, the entity ID on its own line, breaking only after '.' and '_'", () => {
-  // Deniz' tablet, 20.12.: the best next step's zombie list, where the "s" of kioskmodus wrapped alone.
-  const attributes = {
-    hardware_score: 100, application_score: 95,
-    score_deductions: [{ source: "zombies", pillar: "application", points: -5, count: 1 }],
-    zombie_entities: [ID], zombie_count: 1, pillar_fallback_count: 0, pillar_fallbacks: [],
-  };
-  const ctx = overviewContext({
-    state: "97",
-    attributes,
-    snapshot: {
-      rev: 4, complete: true, scores: { global: 97 }, coverage: [], updates: [], zombies: { groups: { integration: [] } },
-      gains: {
-        rows: [{ source: "zombies", pillar: "application", points: -5, count: 1, gain: 3, fix: "/haghs/zombies",
-                 blocked_by: null, blockers: [] }],
-        together: null,
-        held: [],
-      },
-    },
-  });
-  ctx.hass.states[ID] = { entity_id: ID, state: "unavailable", attributes: { friendly_name: "Galaxy Tab Kioskmodus" } };
-  const page = withDocument(() => render(ctx));
-  const [details] = page.find((node) => node.tag === "details" && node.dataset.source === "zombies");
-  assert.ok(details, "zombie list drawn");
-  const [li] = details.find((node) => node.tag === "li");
-  assert.deepEqual(li.children.map((child) => [child.tag, child.className]), [["a", ""], ["span", "why"]]);
-  assert.equal(li.children[0].textContent, "Galaxy Tab Kioskmodus");
-  assert.deepEqual(li.children[0].children, []);
-  assert.equal(li.children[1].textContent, ID);
-  const parts = li.children[1].find((node) => node.tag === "#text" || node.tag === "wbr")
-    .map((node) => (node.tag === "wbr" ? "<wbr>" : node.textContent));
-  assert.deepEqual(parts, withBreaks(PARTS));
-});
-
-test("list rows: a name that is an ID, the entity ID line and a detail break only after '.' and '_'", () => {
+test("list rows: a name that is an ID and a detail break only after '.' and '_'", () => {
   withFakeDocument(() => {
-    const row = listRow({}, { name: ID, details: ["mobile_app · Kitchen"], entityId: "sensor.tab_battery" });
-    const [name] = all(row, (node) => node.className === "name");
+    const row = listRow({}, { name: ID, details: ["mobile_app · Kitchen"] });
+    const [name] = all(row, (node) => node.className === "nm");
     assert.deepEqual(sequence(name), withBreaks(PARTS));
-    const [eid] = all(row, (node) => node.className === "eid");
-    assert.deepEqual(sequence(eid), ["sensor.", "<wbr>", "tab_", "<wbr>", "battery"]);
     const [meta] = all(row, (node) => node.className === "meta");
     assert.equal(meta.textContent, "mobile_app · Kitchen");
     assert.deepEqual(sequence(meta), ["mobile_", "<wbr>", "app · Kitchen"]);
@@ -310,7 +267,7 @@ test("the delete preview's entity and device items break only after '.' and '_'"
     ] };
     const list = P7.removedList(ctx, preview);
     const [entity, device] = list.children;
-    const [code] = all(entity, (node) => node.tagName === "CODE");
+    const [code] = all(entity, (node) => node.tagName === "SPAN");
     assert.equal(code.textContent, ID);
     assert.deepEqual(sequence(code), withBreaks(PARTS));
     const text = device.textContent;

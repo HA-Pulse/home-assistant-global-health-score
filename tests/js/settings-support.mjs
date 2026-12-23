@@ -109,6 +109,7 @@ export function context(fake, overrides = {}) {
   return {
     hass: { language: "en", states: {}, callWS: fake.callWS },
     narrow: false,
+    texts: EN,
     t: (key, values) => format(EN, key, values),
     entry: { entry_id: "home", title: "Home" },
     listed: true,

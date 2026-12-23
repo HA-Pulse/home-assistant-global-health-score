@@ -6,16 +6,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-
-import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
 import * as excludedPage from "../../custom_components/haghs/panel/frontend/pages/excluded.js";
-import { render as renderOverview } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
 import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
-import { STYLES } from "../../custom_components/haghs/panel/frontend/styles.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { LINKS } from "../../custom_components/haghs/panel/frontend/view-model.js";
 import { byClass, byFocus, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
-import { overviewContext, withDocument } from "./panel-q9-fixtures.mjs";
 
 const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -23,16 +17,6 @@ const LANGUAGES = Object.fromEntries(["en", "de", "ja", "pt-BR"].map((language) 
   language, read(`../../custom_components/haghs/translations/${language}.json`).common,
 ]));
 const STRINGS = read("../../custom_components/haghs/strings.json").common;
-const sample = read("../fixtures/panel/snapshot-sample.json");
-
-function rule(css, selector) {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = css.match(new RegExp(`(?:^|\\n|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`));
-  assert.ok(match, `no rule ${selector}`);
-  return match[1];
-}
-
-const zIndex = (body) => Number(/z-index: (\d+);/.exec(body)?.[1]);
 
 function expectKeys(keys) {
   for (const [key, [english, german]] of Object.entries(keys)) {
@@ -65,46 +49,9 @@ const excluded = (items) => ({
   actions_enabled: { unignore: true }, exclusions: { counts: { label: items.length }, items, truncated: false },
 });
 
-// --- B: the toolbar below the bottom bar unless a menu is open ---------------------------------------------------
-
-test("the list toolbar stays below the phone's bottom bar; only with its View menu or filter list open it rises", async () => {
-  const bar = zIndex(rule(STYLES, ".bottom"));
-  const toolbar = rule(DISPLAY_STYLES, ".filters.list-toolbar");
-  assert.match(toolbar, /position: relative; z-index: 1;/);
-  assert.ok(zIndex(toolbar) < bar, `toolbar ${zIndex(toolbar)} below the bottom bar ${bar}`);
-  const open = rule(DISPLAY_STYLES, ".filters.list-toolbar.view-open, .filters.list-toolbar.filter-open");
-  assert.equal(zIndex(open), 3);
-  assert.ok(zIndex(open) > bar);
-  // The classes come and go with the menus: Excluded's filter list ...
-  await withDom(async () => {
-    const state = {};
-    const page = excludedPage.render(pageCtx(excluded([label("sensor.a")]), state));
-    const [bar0] = byClass(page, "list-toolbar");
-    assert.equal(bar0.classList.contains("filter-open"), false);
-    const toggle = byFocus(page, "filter-toggle");
-    await toggle.click();
-    assert.equal(bar0.classList.contains("filter-open"), true);
-    await toggle.click();
-    assert.equal(bar0.classList.contains("filter-open"), false);
-    // ... drawn open, the toolbar is raised from the start.
-    state.filterOpen = true;
-    const again = excludedPage.render(pageCtx(excluded([label("sensor.a")]), state));
-    assert.equal(byClass(again, "list-toolbar")[0].classList.contains("filter-open"), true);
-    excludedPage.leave?.(state);
-  });
-  // ... and the Zombies page's View menu.
-  const viewState = { entryId: "e1", query: "", open: {}, shown: {}, viewOpen: true };
-  const zombies = await withDom(() => renderZombies(pageCtx(snapshotOf("snapshot-sample"), viewState)));
-  assert.equal(byClass(zombies, "list-toolbar")[0].classList.contains("view-open"), true);
-});
-
-// --- C: leaving the Excluded page closes the filter list and drops its listener ---------------------------------
-
-// Just enough of a browser to load the shell module (its element class is defined but not used here).
-globalThis.HTMLElement ??= class {};
-globalThis.customElements ??= { get: () => undefined, define: () => {} };
-
 test("leaving Excluded with the filter list open: closed on return, no listener left on the document", async () => {
+  globalThis.HTMLElement ??= class {};
+  globalThis.customElements ??= { get: () => undefined, define: () => {} };
   const shell = await import(new URL("haghs-panel.js?leave-test", FRONTEND));
   assert.equal(typeof shell.leavePage, "function");
   const state = {};
@@ -131,7 +78,7 @@ test("leaving Excluded with the filter list open: closed on return, no listener 
   // The shell calls it when another page is drawn and when the panel leaves the document.
   const source = readFileSync(new URL("haghs-panel.js", FRONTEND), "utf8");
   assert.match(source,
-    /if \(this\._drawnPage !== null && this\._drawnPage !== page\) \{\s+leavePage\(MODULES, this\._drawnPage, this\._pageState\(this\._drawnPage\)\);\s+\}\s+this\._render\(/);
+    /if \(this\._drawnPage !== null && this\._drawnPage !== page\) \{\s+leavePage\(MODULES, this\._drawnPage, this\._pageState\(this\._drawnPage\)\);\s+forgetFailure\(entry\?\.entry_id\);\s+\}\s+this\._render\(/);
   assert.match(source, /disconnectedCallback\(\) \{\s+leavePage\(MODULES, this\._drawnPage,/);
 });
 
@@ -154,20 +101,4 @@ test("search fields: the owner design's placeholder, the full set for screen rea
     [EN.panel_search, EN.panel_search_label],
     [EN.panel_excluded_search, EN.panel_excluded_search_label],
   ]);
-});
-
-// --- E: the database tile says it opens a new tab -----------------------------------------------------------------
-
-test("the database tile, a link to the scoring docs in a new tab, ends with a hidden '(opens in a new tab)'", () => {
-  expectKeys({ panel_opens_new_tab: ["(opens in a new tab)", "(öffnet in einem neuen Tab)"] });
-  const attributes = {
-    hardware_score: 97, application_score: 70, score_deductions: [], pillar_fallback_count: 0, pillar_fallbacks: [],
-    db_size_mb: 412.34, recorder_keep_days: 10, recorder_filter_active: true, config_audit_bonus: 5,
-  };
-  const page = withDocument(() => renderOverview(overviewContext({ state: "81", attributes, snapshot: structuredClone(sample) })));
-  const [database] = page.find((node) => node.dataset?.check === "database");
-  assert.deepEqual([database.tag, database.href, database.target, database.rel], ["a", LINKS.database, "_blank", "noopener"]);
-  const last = database.children.at(-1);
-  assert.deepEqual([last.tag, last.className, last.textContent], ["span", "sr-only", " (opens in a new tab)"]);
-  assert.match(DISPLAY_STYLES, /\n\.sr-only \{ position: absolute; width: 1px; height: 1px;/);
 });

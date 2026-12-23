@@ -3,27 +3,31 @@
 // whose package is not shipped yet exports `available = false` and stays hidden (no tab, its URL shows the overview).
 import { listCounts } from "./list-pages.js";
 
-// In tab order. b6 (owner decision B-20261216-104400): all eight pages are tabs, always there, in the same order on
-// every device (a row under the toolbar on a wide screen, the bottom bar on a phone, which scrolls sideways); each tab
-// is named like its page's title. `tab: false`: Export, reached from the toolbar. `count`: the key of its number in
-// tabCounts (a number shows only above 0, tabBadge). `snapshot: true` pages are drawn from the snapshot and wait for
-// it; the others read their own commands (history, options, export).
+// The panel's pages. v2.6 (owner decision 2026-12-22): three tabs, Today, History and All, the same on every device (a
+// row under the toolbar on a wide screen, the bottom bar on a phone); every other page is reached from one of them and
+// has a Back link (`parent`: where Back leads without a page to go back to, and the tab that stays marked). `snapshot: true` pages are drawn from the snapshot and wait for
+// it; the others read their own commands (history, options, export) or draw without it (the start page and the
+// detailed score, from the sensor). `bare`: no toolbar and no tabs around it.
 export const PAGES = Object.freeze([
-  { id: "overview", path: "", tab: true, icon: "home", label: "panel_tab_overview" },
-  { id: "zombies", path: "zombies", tab: true, icon: "zombie", label: "panel_tab_zombies", count: "zombies",
-    snapshot: true },
-  { id: "updates", path: "updates", tab: true, icon: "refresh", label: "panel_tab_updates", count: "updates",
-    snapshot: true },
-  { id: "repairs", path: "repairs", tab: true, icon: "wrench", label: "panel_tab_repairs", count: "repairs",
-    snapshot: true },
-  { id: "devices", path: "devices", tab: true, icon: "alert", label: "panel_tab_devices", count: "devices",
-    snapshot: true },
-  { id: "excluded", path: "excluded", tab: true, icon: "eye_off", label: "panel_tab_excluded",
-    count: "excluded", snapshot: true },
+  { id: "overview", path: "", tab: true, icon: "pulse", label: "panel_tab_overview" },
   { id: "history", path: "history", tab: true, icon: "history", label: "panel_tab_history" },
-  { id: "settings", path: "settings", tab: true, icon: "cog", label: "panel_tab_settings" },
-  { id: "export", path: "export", tab: false, icon: "download", label: "panel_tab_export" },
+  { id: "all", path: "all", tab: true, icon: "list", label: "panel_tab_all", snapshot: true },
+  { id: "cause", path: "cause", parent: "overview", label: "panel_tab_cause", snapshot: true, ownBack: true },
+  { id: "tour", path: "tour", parent: "overview", label: "panel_tab_tour", snapshot: true, ownBack: true, bare: true },
+  { id: "why", path: "why", parent: "overview", label: "panel_tab_why", snapshot: true, ownBack: true },
+  { id: "details", path: "details", parent: "overview", label: "panel_tab_details" },
+  { id: "zombies", path: "zombies", parent: "all", label: "panel_tab_zombies", snapshot: true },
+  { id: "updates", path: "updates", parent: "all", label: "panel_tab_updates", snapshot: true },
+  { id: "repairs", path: "repairs", parent: "all", label: "panel_tab_repairs", snapshot: true },
+  { id: "devices", path: "devices", parent: "all", label: "panel_tab_devices", snapshot: true },
+  { id: "excluded", path: "excluded", parent: "all", label: "panel_tab_excluded", snapshot: true },
+  { id: "settings", path: "settings", parent: "all", label: "panel_tab_settings" },
+  { id: "export", path: "export", parent: "all", label: "panel_tab_export", ownBack: true },
 ]);
+
+export function pageOf(id) {
+  return PAGES.find((page) => page.id === id) ?? PAGES[0];
+}
 
 // The query parameters every link between the pages keeps (SPEC item 10): the panel writes `?entry=<id>`;
 // `?config_entry=<id>` is read too (links of v2.6.0b1, and Home Assistant's gear link, see resolveRoute).
@@ -129,10 +133,12 @@ export function backState(page, search) {
 // opened from (pushed by the shell, same entry), so Back goes there like the browser's or the app's back button and
 // the history stays as it was. Else (opened from a bookmark or a link, or another entry was picked meanwhile) `href`
 // replaces the export page: the page it was opened from for the current entry, the overview without one.
-export function backTarget(state, prefix, search, available) {
+export function backTarget(state, prefix, search, available, current = null) {
   const origin = state?.[BACK_STATE];
-  const known = typeof origin?.page === "string" && origin.page !== "export" && available.includes(origin.page);
-  const page = known ? origin.page : "overview";
+  const known = typeof origin?.page === "string" && origin.page !== "export" && origin.page !== current
+    && available.includes(origin.page);
+  const parent = current === null ? "overview" : pageOf(current).parent ?? "overview";
+  const page = known ? origin.page : available.includes(parent) ? parent : "overview";
   return { href: pageHref(prefix, page, search), pop: known && sameEntryUrl(origin.search, search) };
 }
 
@@ -144,9 +150,9 @@ export function withoutBackState(state) {
   return Object.keys(rest).length ? rest : null;
 }
 
-// The numbers on the tabs, from the snapshot (null until it is read): the zombies' total, every exclusion kind, and
-// (b6) the three list pages' counts (list-pages.js, listCounts: pending updates counted or waiting, counted repairs,
-// dead plus empty devices; a check that did not run adds 0).
+// The numbers on All's tiles, from the snapshot (null until it is read): the zombies' total, every exclusion kind, and
+// the three list pages' counts (list-pages.js, listCounts: pending updates counted or waiting, counted repairs, dead
+// plus empty devices; a check that did not run adds 0).
 export function tabCounts(snapshot) {
   if (!snapshot || typeof snapshot !== "object") {
     return { zombies: null, updates: null, repairs: null, devices: null, excluded: null };
@@ -159,20 +165,13 @@ export function tabCounts(snapshot) {
   return { zombies, ...listCounts(snapshot), excluded };
 }
 
-// The tabs to draw: available tab pages with their label key, icon, count and whether they are the current page.
-export function tabs(available, current, snapshot) {
-  const counts = tabCounts(snapshot);
+// The tabs to draw: available tab pages with their label key, icon and whether they are the current page (or the page
+// above it).
+export function tabs(available, current) {
   return PAGES.filter((page) => page.tab && available.includes(page.id)).map((page) => ({
     id: page.id,
     label: page.label,
     icon: page.icon,
-    count: page.count ? counts[page.count] : null,
-    on: page.id === current,
+    on: page.id === current || page.id === pageOf(current).parent,
   }));
-}
-
-// b6 (owner: "Zahl nur über 0"): the number a tab shows, as text, only above 0; null shows none (0, not read yet, or a
-// tab without a count). The spoken name carries the same number (haghs-panel.js, _tabLink).
-export function tabBadge(tab) {
-  return typeof tab?.count === "number" && tab.count > 0 ? String(tab.count) : null;
 }

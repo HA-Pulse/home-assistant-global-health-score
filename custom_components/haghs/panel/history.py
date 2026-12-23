@@ -39,7 +39,8 @@ by name) with ``added_count`` and ``removed_count``, the full numbers. A field i
 and both sides are known: the item lists of the last point are kept with the baseline (``baseline_items``, a source
 with more than `BASELINE_ITEMS_CAP` items is left out), and a source whose list in the cycle is capped (fewer items
 than its count) is unknown. An unknown side gives no names, never a guess: a move recorded before b5, the first move
-after the update to b5 and a source above the cap keep the reason without names. The names are read from the result
+after the update to b5 and a source above the cap keep the reason without names. The reason of the entries without a
+value also carries the devices behind them (v2.6, `history_devices.py`). The names are read from the result
 the coordinator already computed (read-only); they change neither the score, the moves, their kinds nor the debounce.
 
 The panel reads it with `haghs/history/list` (`days` 7, 30 or 365) together with the panel actions of the action
@@ -71,6 +72,7 @@ from ..const import BACKUP_STARTUP_GRACE_MINUTES, DEFAULT_BATTERY_GRACE_MINUTES,
 from . import HISTORY_STORE_KEY
 from .actions import DATA_ACTION_LOGS, ActionLog
 from .api import async_entry_context
+from .history_devices import Places, add_devices, clean_devices, places_of
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
@@ -120,7 +122,7 @@ NAMES_CAP = 3
 # A source with more items than this at the last point is not kept with the baseline (its next reason has no names).
 BASELINE_ITEMS_CAP = 100
 # Panel actions that exclude something (P4) and the panel's options change (P5), as the action log names them.
-_EXCLUDING_ACTIONS = frozenset({"ignore", "disable"})
+_EXCLUDING_ACTIONS = frozenset({"ignore", "disable", "pause"})
 _SETTING_ACTIONS = frozenset({"options"})
 # What the history list passes on of an action log entry (no user, no before/after lists).
 _ACTION_FIELDS = ("id", "ts", "action", "target", "result")
@@ -413,6 +415,7 @@ def _clean_names(reason: Any) -> None:
     pairs by name)."""
     if not isinstance(reason, dict):
         return
+    clean_devices(reason)
     for side in ("added", "removed"):
         count_key = f"{side}_count"
         keys_key = f"{side}_keys"
@@ -634,11 +637,13 @@ class EntryHistory:
         *,
         excluded: bool,
         actions: Iterable[Mapping[str, Any]] = (),
+        places: Places | None = None,
     ) -> bool:
         """Take one complete result; returns whether the history changed.
 
         ``excluded``: entities counted in the cycle before are excluded now. ``actions``: action log entries since
-        the cycle before the last one (Ignore, Disable or an options change in the panel mark the kind).
+        the cycle before the last one (Ignore, Disable or an options change in the panel mark the kind). ``places``:
+        reads the devices of entries; asked only when a move is recorded.
         """
         runtime = self.runtime
         if self.read_only:
@@ -707,6 +712,13 @@ class EntryHistory:
                 # A value held for longer than DEBOUNCE, or the score stayed away for longer than DEBOUNCE_MAX
                 # without one holding: recorded as a normal move with this cycle's score and reasons.
             runtime.pending_since = runtime.pending_score = runtime.away_since = None
+            swapped = swaps(
+                cycle.deductions,
+                self._baseline_items,
+                cycle.items,
+                [reason["source"] for reason in found],
+            )
+            self._name_devices([*found, *swapped], cycle, places)
             self._append_move(
                 {
                     "t": _iso(cycle.t),
@@ -716,18 +728,7 @@ class EntryHistory:
                     "kind": kind,
                     # A swap of names with the same points and count comes along in a field of its own (b5): no
                     # reason of the move, and a version before b5 that reads the file ignores it.
-                    **(
-                        {"swaps": swapped}
-                        if (
-                            swapped := swaps(
-                                cycle.deductions,
-                                self._baseline_items,
-                                cycle.items,
-                                (reason["source"] for reason in found),
-                            )
-                        )
-                        else {}
-                    ),
+                    **({"swaps": swapped} if swapped else {}),
                 },
                 cycle.t,
             )
@@ -773,6 +774,22 @@ class EntryHistory:
         if self.runtime.setting_pending or any(a.get("action") in _SETTING_ACTIONS for a in done):
             return "setting"
         return "move"
+
+    def _name_devices(
+        self, found: list[dict[str, Any]], cycle: Cycle, places: Places | None
+    ) -> None:
+        """The devices behind the entries that came and went; a help like the names: a failure never costs the move."""
+        if places is None:
+            return
+        try:
+            add_devices(
+                found, self._baseline_items.get("zombies"), cycle.items.get("zombies"), places
+            )
+        except Exception:
+            _LOGGER.warning(
+                "HAGHS: The panel history could not read the devices of a move; it is recorded without them",
+                exc_info=True,
+            )
 
     def _seen(self, cycle: Cycle) -> None:
         self.runtime.last_started_at = cycle.started or cycle.t
@@ -1085,7 +1102,13 @@ def _async_observe(
         # Only actions of the window can come again: the rest of the used ones is forgotten.
         runtime.used_actions &= {entry.get("id") for entry in window}
         actions = [entry for entry in window if entry.get("id") not in runtime.used_actions]
-        history.observe(cycle, settling_of(coord), excluded=excluded, actions=actions)
+        history.observe(
+            cycle,
+            settling_of(coord),
+            excluded=excluded,
+            actions=actions,
+            places=lambda entity_ids: places_of(coord, entity_ids),
+        )
         if runtime.first_cycle_at is None:
             runtime.first_cycle_at = cycle.t
         runtime.previous_counted = cycle.counted

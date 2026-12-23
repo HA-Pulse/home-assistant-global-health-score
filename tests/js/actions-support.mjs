@@ -191,6 +191,18 @@ export function button(root, text) {
   return found;
 }
 
+// A clock that stands still until `tick(ms)`, back to the real one after the test (mock.timers cannot do that before
+// Node 20.11).
+export function stillClock(t, now = Date.now()) {
+  const real = Date.now;
+  let at = now;
+  Date.now = () => at;
+  t.after(() => {
+    Date.now = real;
+  });
+  return { tick: (ms) => { at += ms; } };
+}
+
 // Let pending promise callbacks run (the hooks await the fake WebSocket calls).
 export async function settle() {
   for (let round = 0; round < 10; round += 1) await new Promise((resolve) => setImmediate(resolve));

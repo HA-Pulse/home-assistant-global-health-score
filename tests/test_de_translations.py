@@ -9,14 +9,19 @@ import pytest
 from tests.factories import make_coordinator
 from tests.test_pt_br_translations import TRANSLATIONS, _assert_translation_matches
 
-# Proper names that read the same in German, and (b6, owner decision B-20261216-104400) the panel's tab names and
-# page titles "Zombies" and "Updates", which the owner named the same in German.
+# Proper names that read the same in German, and (owner decision B-20261216-104400) the page title "Updates".
 SAME_AS_ENGLISH = {
     "pillar_hardware",
-    "panel_tab_zombies",
     "panel_tab_updates",
-    "panel_zombies_title",
     "panel_updates_title",
+    # v2.6: words that are the same in German.
+    "panel_details_application",
+    "panel_dialog_ignore_label",
+    "panel_history_details",
+    "panel_history_score",
+    "panel_used_automation",
+    "panel_used_dashboard",
+    "panel_used_person",
 }
 
 

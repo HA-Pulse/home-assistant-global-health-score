@@ -51,7 +51,7 @@ test("the note finds the Core update entity in the snapshot's skipped row", () =
   assert.equal(skippedCoreEntity(null), null);
 });
 
-test("the skipped row: section Integrations and Core, its origin, a link to the entity's dialog", () => {
+test("the skipped row: section Integrations and Home Assistant, its origin, a link to the entity's dialog", () => {
   assert.deepEqual(undoOf(SKIPPED_ROW, EN, () => null), {
     kind: "more_info", entityId: CORE, href: UPDATES_PATH, label: "Open update",
   });
@@ -60,8 +60,8 @@ test("the skipped row: section Integrations and Core, its origin, a link to the 
   assert.deepEqual(view.sections.map((section) => section.id), ["integrations"]);
   const [row] = view.sections[0].rows;
   assert.deepEqual([row.name, row.id, row.origin, row.wouldCount, row.undo.kind], [
-    "Home Assistant Core Update", CORE, "Skipped in Home Assistant (no points)",
-    "counts as a pending update otherwise", "more_info", // b5 (Z-20261214-14): the shortened note
+    "Home Assistant Core Update", CORE, "Update of Home Assistant that you skipped",
+    "an update is waiting", "more_info", // b5 (Z-20261214-14): the shortened note
   ]);
   assert.equal(EN.panel_kind_core_lag_skipped, "Core lag skipped");
 });

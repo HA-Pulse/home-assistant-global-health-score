@@ -5,6 +5,66 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 
+### Panel: a new start page that names causes and asks what applies (stable)
+
+- The panel opens with **Today**: the score, one sentence about it and what costs points,
+  grouped into causes. A wall tablet that is off used to be 24 zombies, a failed integration
+  and a repair; now it is one line. Each cause shows its share of the points missing to 100;
+  the shares always add up, and **Why …?** shows them as a bill.
+- A cause opens with what happened, why it costs points and the answers that fit: leave it to
+  HAGHS, "It is off on purpose", clean up or delete with the known preview, or the right place
+  in Home Assistant.
+- A cause names exactly what is missing, where it is and **who uses it**: automations,
+  scripts, scenes, groups, persons and your dashboards. So you can tell whether it matters.
+- **"It is off on purpose" pauses a cause until it is back.** A pause does not count, changes
+  nothing in Home Assistant, can be undone and ends by itself once the device has answered for
+  the grace period. Paused targets are listed under Excluded with **Count again**. New
+  commands `haghs/action/pause` and `haghs/action/resume`, new file
+  `.storage/haghs.pauses.<entry id>`.
+- A pause ends only when the paused device answers itself: an update entity, a button, an
+  ignored entity or one that another integration attached to the device does not end it.
+  Backup Health reads a paused backup sensor as before, an outdated Home Assistant Core and
+  open repairs keep counting.
+- The **walk-through** asks one question per cause, one after the other.
+- On a desktop the score, the bill and the chosen cause stand side by side.
+- Three tabs instead of eight: Today, History, All. **All** has every list with its number,
+  the measured values, the settings and the report; every page below a tab has a Back link.
+  **All measured values** replaces the overview of the betas: one row per check in the two
+  parts of the score, and what is good to know without points. The addresses of the lists
+  stay valid.
+- **Every page has the same look:** rows instead of cards, one line of details below a name,
+  one tap to open the entry in Home Assistant, everything else in the ⋯ menu.
+- **One number per problem:** what it costs, the same on Today, on the cause and in the lists.
+  What an answer brought is said once it is done ("Your score rises from 78 to 82").
+- **A quiet day** looks quiet: with hardly any points missing Today says that all runs well and
+  shows what happened since yesterday instead of a task.
+- **Entries without a value** (the zombies) are grouped by device; the head says why they have
+  no value and what that costs. "Zombie" no longer appears in the panel's pages.
+- **Updates** are two lists: overdue ones, which cost points, and new ones with the day from
+  which they count.
+- The **history** starts with one sentence ("12 points less in the last 30 days") and says per
+  entry what happened, the score after it and how much it moved. It speaks of devices: "Kitchen
+  tablet back" instead of 25 entry names (the moves store the devices behind them from now on).
+  Restarts are lines in the chart only, without words that overlap.
+  Where several things came together, **What counted how much?** splits the change among them in
+  points of the score. Repairs have their title from Home Assistant, also once they are gone.
+- **Settings** have a short name and one sentence each; the full description is behind
+  **Read more**. The number fields say their unit in words.
+- All dialogs share one look: what happens, what it brings, one main button.
+- The panel's texts are rewritten in plain words, in English and German.
+- The snapshot carries `causes`; the actions `pause` and `resume` join `actions_enabled`, and
+  exclusion rows carry `since`. The score, its formula and the sensor attributes are unchanged.
+- Notes go by themselves: "… is paused" and "… counts again" stand at the bottom of every page
+  for 6 seconds (10 with Undo or an error), "Saved" in the settings for 4, "Too soon" for 10,
+  and "Just checked" follows the clock. What went wrong on a page is forgotten when you leave it.
+- **Excluded** has one list per ignore label: a label on a device or an area is one row for the
+  whole instead of one per entry, and four or more single entries of a device are one row that
+  opens. Every ignore label, also one of your own, has its own filter.
+- Today changes between one and two columns at once when a tablet is turned or the window is
+  resized.
+- Deleting a HAGHS entry now also deletes its stored update times
+  (`haghs.update_first_seen.<entry id>`), which stayed behind before.
+
 ### Tests: Bluetooth helper library pinned for the test runs (stable)
 
 - Since habluetooth 10 (December 2026) the test setup of Home Assistant failed before any

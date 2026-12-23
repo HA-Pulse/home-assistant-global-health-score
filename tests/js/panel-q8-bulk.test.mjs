@@ -28,6 +28,7 @@ function zombieRows(count) {
 }
 
 async function zombiesPage(snapshot, state = {}) {
+  state.mode ??= "integration";
   const ctx = pageCtx(snapshot, state);
   const page = await withDom(() => renderZombies(ctx));
   return { ctx, page };
@@ -72,13 +73,13 @@ test("select all filtered takes the matching selectable rows in display order, u
   assert.equal(toggle(selection, keys[150]), false);
   const words = Bulk.barText(t, { selected: 100, total: 240, query: "", capped: true, limit: 100, offered: ["ignore"] });
   assert.deepEqual(words.notes, ["First 100 of 240 matching selected; the rest after this run"]);
-  assert.equal(words.scope, "of 240 matching");
+  assert.equal(words.scope, "of 240");
   const all = Bulk.barText(t, { selected: 6, total: 6, query: " hue ", capped: false, limit: 100, offered: ["ignore"] });
-  assert.equal(`${all.count} · ${all.scope}`, "6 selected · all 6 matching \"hue\"");
+  assert.equal(`${all.count} · ${all.scope}`, "6 selected · all 6 matching “hue”");
   // Delete takes 25: the bar says so once more are selected.
   const many = Bulk.barText(t, { selected: 30, total: 30, query: "", capped: false, limit: 100,
     offered: ["ignore", "disable", "delete_entity"] });
-  assert.deepEqual(many.notes, ["Delete takes up to 25 entities at a time."]);
+  assert.deepEqual(many.notes, ["At most 25 entries can be deleted at a time."]);
 });
 
 test("Excluded: only one entity's own label or disable is selectable; link rows have no checkbox", () => {
@@ -152,8 +153,8 @@ test("Select mode on Zombies: checkboxes with names, the row keeps its buttons, 
   const count = byFocus(dock, "bulk-count");
   assert.equal(count.getAttribute("aria-live"), "polite");
   assert.equal(count.textContent, "0 selected");
-  assert.equal(byFocus(bar, "bulk-all").getAttribute("aria-label"), "Select all 4 matching");
-  assert.equal(byClass(bar, "bulk-all-label")[0].textContent, "Select all 4 matching");
+  assert.equal(byFocus(bar, "bulk-all").getAttribute("aria-label"), "Select all 4");
+  assert.equal(byClass(bar, "bulk-all-label")[0].textContent, "Select all 4");
   assert.equal(byFocus(dock, "bulk-leave").getAttribute("aria-label"), `${EN.panel_cancel}: ${EN.panel_bulk_leave}`);
   assert.deepEqual(byClass(dock, "bulk-acts")[0].children.map((node) => node.textContent),
     ["Ignore", "Disable", EN.panel_bulk_action_delete, EN.panel_cancel]);
@@ -162,11 +163,11 @@ test("Select mode on Zombies: checkboxes with names, the row keeps its buttons, 
   await byFocus(page, "bulk-group-integration:test_platform").click({});
   const again = (await zombiesPage(snapshot, state)).page;
   assert.equal(byFocus(again, "bulk-count").textContent, "4 selected");
-  assert.match(byClass(again, "bulk-dock")[0].textContent, /all 4 matching/);
+  assert.match(byClass(again, "bulk-dock")[0].textContent, /all 4/);
   assert.equal(byFocus(again, "bulk-ignore").disabled, false);
   assert.equal(byClass(again, "on").length, 4);
   // Escape in the list leaves the mode and clears the selection.
-  const card = byClass(again, "card")[0];
+  const card = byClass(again, "section")[0];
   assert.ok(card.classList.contains("selecting"));
   await card.dispatch("keydown", { key: "Escape" });
   assert.equal(state.selection.on, false);
@@ -252,9 +253,9 @@ test("the bulk delete dialog: the single delete's list, why, warning and tick; o
   assert.equal(content.warning, EN.panel_dialog_delete_warning);
   assert.equal(content.ack, EN.panel_dialog_delete_ack);
   assert.equal(content.why, `${EN.panel_dialog_delete_why} ${EN.panel_reason_not_provided}.`);
-  assert.equal(content.title, "Delete 2 entities?");
+  assert.equal(content.title, "Delete 2 entries?");
   assert.equal(content.softer, EN.panel_bulk_delete_softer);
-  assert.equal(content.button, "Delete 2 entities");
+  assert.equal(content.button, "Delete 2 entries");
   // Several reasons: each once with its count, in the fixed order.
   const mixed = [...items, { ...items[0], entity_id: "sensor.three", reason: "config_entry_missing" }];
   assert.equal(Bulk.reasonText(ctx, mixed),
@@ -264,8 +265,8 @@ test("the bulk delete dialog: the single delete's list, why, warning and tick; o
     const running = Bulk.runBulk({ t, call, snapshot: null }, { action: "delete_entity", targets: ["sensor.one", "sensor.two"] });
     await settle();
     const root = openDialogRoot(doc);
-    assert.equal(byTag(root, "h2")[0].textContent, "Delete 2 entities?");
-    const go = buttonOf(root, "Delete 2 entities");
+    assert.equal(byTag(root, "h2")[0].textContent, "Delete 2 entries?");
+    const go = buttonOf(root, "Delete 2 entries");
     assert.equal(go.disabled, true, "only after the tick");
     assert.equal(go.autofocus, undefined, "the destructive button is never the first focus");
     assert.ok(buttonOf(root, EN.panel_action_disable_instead));
@@ -276,7 +277,7 @@ test("the bulk delete dialog: the single delete's list, why, warning and tick; o
     tick.checked = false;
     await tick.dispatch("change");
     assert.equal(go.disabled, true);
-    assert.equal(byTag(root, "code").map((node) => node.textContent).join(","), "sensor.one,sensor.two");
+    assert.equal(byTag(byClass(root, "remove")[0], "li").map((node) => node.textContent).join(","), "Entry sensor.one,Entry sensor.two");
     await buttonOf(root, EN.panel_cancel).click();
     assert.equal(await running, null);
     assert.equal(openDialogRoot(doc), null);
@@ -318,7 +319,7 @@ test("the progress reducer counts started, item and done; Stop marks the rest as
   assert.deepEqual([end.done, end.ok, end.skipped, end.rev], [true, 2, 1, 7]);
   const result = Bulk.resultContent("disable", end, t, { global: 80 }, { global: 84, application: 72 });
   assert.equal(result.title, "2 of 3 disabled");
-  assert.equal(result.score, "Score now 84 (was 80) · application 72");
+  assert.equal(result.score, "Your score is 84 now, it was 80.");
   assert.equal(result.undo, "Undo these 2");
   assert.equal(Bulk.resultContent("disable", stopped, t).stopped, "Stopped: 1 not run, nothing changed for them.");
 });
@@ -353,8 +354,8 @@ test("a whole run: preview, confirm, progress over the subscription, result with
     assert.deepEqual(call.mock.calls[0].arguments,
       ["haghs/action/bulk_preview", { action: "disable", targets: ["sensor.one", "sensor.two", "sensor.three"] }]);
     let root = openDialogRoot(doc);
-    assert.equal(byTag(root, "h2")[0].textContent, "Disable 2 zombies?");
-    assert.match(root.textContent, /Gain: application 70 → 76, global 80 → 86 \(\+6\)/);
+    assert.equal(byTag(root, "h2")[0].textContent, "Disable 2 entries?");
+    assert.match(root.textContent, /Your score rises from 80 to 86\./);
     assert.match(root.textContent, /Skipped \(1\)/);
     await buttonOf(root, "Disable 2").click();
     await settle();
@@ -377,13 +378,13 @@ test("a whole run: preview, confirm, progress over the subscription, result with
     assert.deepEqual(Bulk.remainingTargets(finished.mock.calls[0].arguments[0]), ["sensor.two"]);
     assert.equal(call.mock.calls[1].arguments[0], "haghs/panel/snapshot");
     assert.equal(byTag(root, "h2")[0].textContent, "1 of 2 disabled");
-    assert.match(root.textContent, /Score now 86 \(was 80\) · application 76/);
+    assert.match(root.textContent, /Your score is 86 now, it was 80\./);
     await buttonOf(root, "Undo these 1").click();
     await settle();
     assert.deepEqual(call.mock.calls[2].arguments,
       ["haghs/action/bulk_preview", { action: "undo", undo_of_bulk: "a".repeat(32) }]);
     root = openDialogRoot(doc);
-    assert.equal(byTag(root, "h2")[0].textContent, "Undo 1 exclusion?");
+    assert.equal(byTag(root, "h2")[0].textContent, "Undo for 1 entry?");
     await buttonOf(root, EN.panel_cancel).click();
     await running;
   });

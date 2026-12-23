@@ -230,14 +230,6 @@ export function formulaLine(hardware, application, score) {
   return `(${hardware} × 0.4) + (${application} × 0.6) ${fromShown === score ? "→" : "≈"} ${score}`;
 }
 
-// The badge of an advisor row: the bonus as a tip, a formula adjustment that gives points back as information,
-// every deduction in the colour of the score's band.
-export function rowKind(row, scoreBand) {
-  if (row.bonus) return "tip";
-  if (row.points > 0) return "info";
-  return scoreBand === "critical" ? "crit" : "warn";
-}
-
 // timeZone: Home Assistant's (hass.config.time_zone), for the dates of "no backup detected".
 export function buildModel(stateObj, texts, timeZone) {
   if (!stateObj) return { status: "missing" };
@@ -280,12 +272,6 @@ export function selectEntry(entries, search) {
   return list.find((entry) => entry.entry_id === wanted) ?? list.find((entry) => entry.entity_id) ?? list[0] ?? null;
 }
 
-// The visible part of a tile: at most TILE_ROWS rows unless expanded; "+N more" counts the rest.
-export function visibleRows(rows, expanded) {
-  if (expanded || rows.length <= TILE_ROWS) return { rows, more: 0 };
-  return { rows: rows.slice(0, TILE_ROWS - 1), more: rows.length - (TILE_ROWS - 1) };
-}
-
 // The panel's texts in the user's language: English for every key HA has no translation for. A failed request
 // (old HA, lost connection) leaves the page in English and says so in the browser console.
 export async function loadTexts(callWS, language, fallback, warn = console.warn) {
@@ -304,13 +290,6 @@ export async function loadTexts(callWS, language, fallback, warn = console.warn)
     warn(`HAGHS panel: no ${language} texts, showing English`, error);
     return fallback;
   }
-}
-
-// The status word under the score (Deniz, 2026-12-09): healthy in the accent text colour, the attention and
-// critical bands in the primary text colour, because the theme's warning/error colours fall below WCAG AA at that
-// size. The band colour stays in the gauge arc.
-export function statusColor(band) {
-  return band === "healthy" ? "var(--hg-accent-fg)" : "var(--primary-text-color)";
 }
 
 // The status word as the panel draws it since SPEC r3 (Deniz, 2026-12-10): healthy in the accent text colour, "needs

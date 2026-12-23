@@ -178,7 +178,7 @@ test("'First 100 of N' only while the selection is full and more rows match", as
 });
 
 test("the running title has a singular", async () => {
-  assert.equal(EN.panel_bulk_running_disable_one, "Disabling 1 zombie");
+  assert.equal(EN.panel_bulk_running_disable_one, "Disabling 1 entry");
   for (const action of ["ignore", "disable", "undo", "delete_entity"]) {
     assert.ok(EN[`panel_bulk_running_${action}_one`] && EN[`panel_bulk_running_${action}_other`], action);
     assert.equal(EN[`panel_bulk_running_${action}`], undefined);
@@ -187,7 +187,7 @@ test("the running title has a singular", async () => {
     const feed = fakeSubscription();
     const ctx = { ...routedCtx(disablePreview(["sensor.one"])), subscribe: feed.subscribe };
     const { running, root } = await startRun(doc, ctx, "disable", 1);
-    assert.equal(byTag(root, "h2")[0].textContent, "Disabling 1 zombie");
+    assert.equal(byTag(root, "h2")[0].textContent, "Disabling 1 entry");
     feed.emit({ type: "done", bulk_id: RUN, ok: 0, skipped: 0, not_run: 1, stopped: null, rev: 6 });
     await settle();
     assert.equal(find(root, (node) => node.tagName === "H2")[0].textContent, "0 of 1 disabled");
@@ -267,7 +267,7 @@ test("Ignore with another label: a fresh preview with that label, the run sends 
     release();
     await settle();
     assert.equal(go.disabled, false);
-    assert.match(root.textContent, /adds the label Second/);
+    assert.match(root.textContent, /get the label Second/);
     await go.click();
     await settle();
     assert.equal(feed.messages.length, 1);
@@ -295,7 +295,7 @@ async function disableThenUndo(doc, snapshots, feed) {
   await buttonOf(first.root, "Undo these 1").click();
   await settle();
   const root = openDialogRoot(doc);
-  assert.equal(byTag(root, "h2")[0].textContent, "Undo 1 exclusion?");
+  assert.equal(byTag(root, "h2")[0].textContent, "Undo for 1 entry?");
   await byTag(root, "button").find((node) => node.className === "primary").click();
   await settle();
   return { root, first };
@@ -313,7 +313,7 @@ test("Undo these: its result starts from the score after the first run", async (
     feed.emit({ type: "item", index: 0, target: "sensor.one", result: "ok", code: null, log_id: "2" });
     feed.emit({ type: "done", bulk_id: "c".repeat(32), ok: 1, skipped: 0, not_run: 0, stopped: null, rev: 7 });
     await settle();
-    assert.match(root.textContent, /Score now 80 \(was 82\) · application 70/);
+    assert.match(root.textContent, /Your score is 80 now, it was 82\./);
     await buttonOf(root, EN.panel_close).click();
     await first.running;
   });

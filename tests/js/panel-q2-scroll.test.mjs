@@ -8,6 +8,11 @@ import { test } from "node:test";
 import { all, settle } from "./actions-support.mjs";
 import { withDocument } from "./panel-q2-fixtures.mjs";
 import { loadPanel } from "./panel-shell-fixtures.mjs";
+// The modules the page loads on demand: read here, so on a busy machine they are not still on their way (and redraw the
+// page) in the middle of a test.
+import "../../custom_components/haghs/panel/frontend/row-actions.js";
+import "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
+import "../../custom_components/haghs/panel/frontend/row-actions-bulk.js";
 
 const MANY = JSON.parse(readFileSync(new URL("../fixtures/panel/snapshot-many-zombies.json", import.meta.url)));
 const ENTRY = Object.freeze({ entry_id: "e1", title: "Home", entity_id: "sensor.home" });
@@ -137,20 +142,20 @@ test("b: a tab click starts the new page at the top; a new snapshot and Show mor
     await settle();
     assert.ok(all(view.panel._root, () => true).length > drawn); // more rows drawn
     assert.deepEqual(places(view), DOWN);
-    await click(byKey(view.panel, "tab-excluded"));
-    assert.equal(byKey(view.panel, "tab-excluded").getAttribute("aria-current"), "page");
+    await click(byKey(view.panel, "tab-history"));
+    assert.equal(byKey(view.panel, "tab-history").getAttribute("aria-current"), "page");
     assert.deepEqual(places(view), TOP);
     assert.deepEqual(view.win.scrolls, [[{ top: 0, behavior: "instant" }]]);
   });
 });
 
-test("b: Export and the browser's back change the page (top); the same route set again keeps the place", async () => {
+test("b: a link in the page and the browser's back change the page (top); the same route set again keeps the place", async () => {
   await withDocument(async (doc) => {
     const view = await shell(doc);
-    await click(byKey(view.panel, "export")); // the toolbar's Export
+    await click(byKey(view.panel, "tab-all"));
     assert.deepEqual(places(view), TOP);
     scrolledDown(view);
-    view.panel.route = { prefix: "/haghs", path: "/zombies" }; // the browser's back (or Export's Back)
+    view.panel.route = { prefix: "/haghs", path: "/zombies" }; // the browser's back (or the page's Back)
     assert.deepEqual(places(view), TOP);
     // A phone's browser puts back the old place of that URL after the draw: the next frame starts at the top again.
     Object.assign(view.around.container, { scrollTop: 900 });
@@ -171,7 +176,7 @@ test("b: on a phone the bottom bar starts the new page at the top; a redraw of t
     scrolledDown(view);
     view.panel._update(true); // the same page drawn again
     assert.deepEqual(places(view), DOWN);
-    await click(byKey(view.panel, "bottom-tab-zombies"));
+    await click(byKey(view.panel, "bottom-tab-all"));
     assert.deepEqual(places(view), TOP);
   });
 });

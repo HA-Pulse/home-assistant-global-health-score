@@ -5,8 +5,6 @@
 // groups. A popover on wide screens, a sheet at the bottom on phones (CSS).
 import assert from "node:assert/strict";
 import { afterEach, mock, test } from "node:test";
-
-import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
 import { ICONS } from "../../custom_components/haghs/panel/frontend/dom.js";
 import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
 import * as P4 from "../../custom_components/haghs/panel/frontend/row-actions.js";
@@ -52,18 +50,10 @@ const parts = (page) => {
 // A page state as after the first visit of entry e1, with the menu open (a new entry starts with it closed).
 const opened = (extra = {}) => ({ entryId: "e1", query: "", open: {}, shown: {}, viewOpen: true, ...extra });
 
-// The body of the first rule whose selector is exactly `selector`, whitespace folded.
-function rule(css, selector) {
-  const escaped = selector.replace(/[.()*+?[\]\\:]/g, "\\$&");
-  const match = new RegExp(`(?:^|\\n)\\s*${escaped} \\{([^}]*)\\}`).exec(css);
-  assert.ok(match, `rule ${selector} exists`);
-  return match[1].replace(/\s+/g, " ").trim();
-}
-
 test("one View line instead of three toggle rows: a closed disclosure next to the search, with the summary", async () => {
   installStorage(memoryStorage());
   const { page } = await draw(snapshot(), {});
-  const filters = byClass(page, "filters")[0];
+  const filters = byClass(page, "list-toolbar")[0];
   // The filter bar holds the search and the View menu only (no seg row of its own any more).
   // b5 (owner design): the search sits in its box with the magnifier.
   assert.deepEqual(filters.children.map((node) => node.className), ["search-box", "view-menu"]);
@@ -71,9 +61,9 @@ test("one View line instead of three toggle rows: a closed disclosure next to th
   const { toggle, panel } = parts(page);
   assert.equal(toggle.tagName, "BUTTON");
   assert.equal(toggle.type, "button");
-  // b5 (owner design): the pill shows the choices; its accessible name keeps "View: …".
-  assert.equal(toggle.textContent, "By integration · Name A to Z");
-  assert.equal(toggle.getAttribute("aria-label"), "View: By integration · Name A to Z");
+  // b5 (owner design): the pill shows the grouping; its accessible name keeps "View: …".
+  assert.equal(toggle.textContent, "By device");
+  assert.equal(toggle.getAttribute("aria-label"), "View: By device · A to Z");
   assert.equal(toggle.getAttribute("aria-expanded"), "false");
   assert.equal(toggle.getAttribute("aria-controls"), panel.id);
   assert.ok(panel.id);
@@ -89,7 +79,6 @@ test("one View line instead of three toggle rows: a closed disclosure next to th
   for (const name of ["seg", "group-order", "sort"]) {
     assert.ok(byClass(page, name).every((node) => node.parent.parent === panel), name);
   }
-  assert.equal(byClass(page, "card")[0].classList.contains("view-open"), false);
   assert.equal(byClass(page, "list-toolbar")[0].classList.contains("view-open"), false); // b5: the toolbar holds View
 });
 
@@ -134,12 +123,12 @@ test("each choice sets and stores what it did before; the menu stays open for th
     .filter((node) => node.getAttribute("aria-pressed") === "true").map((node) => node.textContent);
   assert.deepEqual(pressed("sort"), [EN.panel_sort_oldest]);
   assert.deepEqual(pressed("group-order"), [EN.panel_group_order_name]);
-  assert.equal(parts(drawn.page).toggle.getAttribute("aria-label"), "View: By area · Since, oldest first");
-  assert.equal(parts(drawn.page).toggle.textContent, "By area · Since, oldest first");
+  assert.equal(parts(drawn.page).toggle.getAttribute("aria-label"), "View: By area · Oldest first");
+  assert.equal(parts(drawn.page).toggle.textContent, "By area");
   assert.equal(parts(drawn.page).panel.hidden, false);
   // A fresh visit reads both back.
   const fresh = await draw(snapshot(), {});
-  assert.equal(parts(fresh.page).toggle.getAttribute("aria-label"), "View: By integration · Since, oldest first");
+  assert.equal(parts(fresh.page).toggle.getAttribute("aria-label"), "View: By device · Oldest first");
 });
 
 test("the menu leaves out the group order for No grouping and shows it again with a grouping", async () => {
@@ -149,8 +138,8 @@ test("the menu leaves out the group order for No grouping and shows it again wit
   assert.equal(byClass(drawn.page, "group-order").length, 0);
   assert.equal(byFocus(drawn.page, "group-order-size"), null);
   assert.deepEqual(byClass(drawn.page, "view-label").map((node) => node.textContent), [EN.panel_group_by, EN.panel_sort_by]);
-  assert.equal(parts(drawn.page).toggle.getAttribute("aria-label"), "View: No grouping · Name A to Z");
-  assert.equal(parts(drawn.page).toggle.textContent, "No grouping · Name A to Z");
+  assert.equal(parts(drawn.page).toggle.getAttribute("aria-label"), "View: Not grouped · A to Z");
+  assert.equal(parts(drawn.page).toggle.textContent, "Not grouped");
   await byFocus(drawn.page, "group-device").click();
   drawn = await draw(snapshot(), state);
   assert.equal(byClass(drawn.page, "group-order").length, 1);
@@ -242,20 +231,6 @@ test("with View open, a click on a zombie's ⋯ closes View in place and leaves 
     assert.equal(ctx.redraw.mock.callCount(), 1);
   });
   resetRowHooks();
-});
-
-test("popover on wide screens, sheet at the bottom on phones; hidden means not shown", () => {
-  assert.match(rule(DISPLAY_STYLES, ".view-panel"), /position: absolute;/);
-  assert.match(rule(DISPLAY_STYLES, ".row-menu-list[hidden], .view-panel[hidden]"), /display: none;/);
-  assert.match(rule(DISPLAY_STYLES, ".card.view-open"), /overflow: visible;/);
-  const narrow = rule(DISPLAY_STYLES, ":host(.narrow) .view-panel");
-  for (const part of [/position: fixed;/, /left: 0;/, /right: 0;/, /bottom: 0;/, /overflow-y: auto;/]) {
-    assert.match(narrow, part);
-  }
-  const phone = DISPLAY_STYLES.slice(DISPLAY_STYLES.indexOf("@media (max-width: 480px) {"));
-  assert.match(rule(phone, ".view-panel"), /position: fixed;.*bottom: 0;/);
-  // Above the phone's bottom tab bar (z-index 2 in styles.js).
-  assert.ok(Number(/z-index: (\d+);/.exec(rule(DISPLAY_STYLES, ".view-panel"))[1]) > 2);
 });
 
 // The fake DOM keeps no capture flag: recorded here (on the q8 node class) while `run` draws pages.

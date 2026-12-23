@@ -4,14 +4,11 @@
 // Excluded ⋯ keys tell two rows of one entity and reason apart; the database tile's short line writes the size the
 // way the panel's language does. Modules that may lack an export are imported as a whole, so each test stands alone.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
 
 import * as displays from "../../custom_components/haghs/panel/frontend/displays.js";
 import * as dom from "../../custom_components/haghs/panel/frontend/dom.js";
-import * as lists from "../../custom_components/haghs/panel/frontend/overview-lists.js";
 import { render as renderExcluded } from "../../custom_components/haghs/panel/frontend/pages/excluded.js";
-import { render as renderOverview } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
 import * as P4 from "../../custom_components/haghs/panel/frontend/row-actions.js";
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { resetRowHooks, rowHooks } from "../../custom_components/haghs/panel/frontend/row-hooks.js";
@@ -20,11 +17,6 @@ import * as viewMenu from "../../custom_components/haghs/panel/frontend/view-men
 import { settle } from "./actions-support.mjs";
 import { zombie } from "./panel-q4b-fixtures.mjs";
 import { byClass, byFocus, pageCtx, withDom } from "./panel-q8-fixtures.mjs";
-import { overviewContext, withDocument } from "./panel-q9-fixtures.mjs";
-
-const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
-const DE = { ...EN, ...read("../../custom_components/haghs/translations/de.json").common };
-const sample = read("../fixtures/panel/snapshot-sample.json");
 
 async function loadHooks() {
   resetRowHooks();
@@ -181,28 +173,4 @@ test("Excluded: two pattern rows of one entity keep distinct ⋯ and copy keys, 
     keys.forEach((key, index) => assert.equal(byClass(rows[index], "dots")[0], byFocus(page, key), key));
   });
   resetRowHooks();
-});
-
-// --- 7: the database tile's short line in the panel's language ----------------------------------------------------
-
-test("database short line: the size in the panel's language ('412,3 MB' in German); the full sentence as before", () => {
-  const attributes = { db_size_mb: 412.34, recorder_keep_days: 10, recorder_filter_active: true, config_audit_bonus: 5 };
-  assert.equal(lists.recorderShort(attributes, DE, "de"), "412,3 MB · 10 Tage · Filter aktiv · Prüfung 5/10");
-  assert.equal(lists.recorderShort(attributes, EN, "en"), "412.3 MB · 10 days · filter on · audit 5/10");
-  assert.equal(lists.recorderShort(attributes, EN), "412.3 MB · 10 days · filter on · audit 5/10", "English by default");
-  assert.equal(lists.recorderShort({ ...attributes, db_size_mb: 816 }, DE, "de").split(" · ")[0], "816,0 MB");
-  assert.equal(lists.recorderShort(attributes, EN, "not a locale!").split(" · ")[0], "412.3 MB", "an unknown language");
-  // The full sentence (the tooltip) is unchanged for now (v2.6.1 list).
-  assert.equal(lists.recorderLine(attributes, DE),
-    "Datenbank 412.3 MB · Recorder bewahrt 10 Tage auf · Entitätsfilter aktiv · Bonus der Konfigurationsprüfung 5/10");
-  // The overview's tile follows Home Assistant's language.
-  const ctx = overviewContext({
-    state: "81", snapshot: structuredClone(sample),
-    attributes: { hardware_score: 97, application_score: 70, score_deductions: [], pillar_fallback_count: 0, pillar_fallbacks: [], ...attributes },
-  });
-  ctx.hass.locale.language = "de";
-  const page = withDocument(() => renderOverview(ctx));
-  const facts = page.find((node) => node.className === "db-facts");
-  assert.equal(facts.length, 1);
-  assert.ok(facts[0].textContent.startsWith("412,3 MB · "), facts[0].textContent);
 });

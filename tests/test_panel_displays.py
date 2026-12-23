@@ -8,7 +8,6 @@ import re
 from pathlib import Path
 
 from custom_components.haghs.const import CONF_IGNORED_INTEGRATION_ENTRIES, STORAGE_TYPES
-from custom_components.haghs.panel import snapshot
 
 ROOT = Path(__file__).resolve().parent.parent
 COMPONENT = ROOT / "custom_components/haghs"
@@ -38,13 +37,6 @@ def _assert_texts(keys: set[str]) -> None:
     for language in ("en", "pt-BR", "ja"):
         common = _common(language)
         assert {key: common.get(key) for key in keys} == {key: english[key] for key in keys}
-
-
-def test_every_fix_link_has_its_label() -> None:
-    """Each place "What helps most" links to is named in words, not shown as a path."""
-    labels = dict(re.findall(r'"(/config/[a-z_/]+)": "(panel_[a-z_]+)"', _displays()))
-    assert set(snapshot.FIX_LINKS.values()) <= set(labels)
-    _assert_texts(set(labels.values()))
 
 
 def test_every_coverage_reason_and_detail_has_its_words() -> None:
@@ -87,7 +79,6 @@ def test_the_new_page_texts_are_translated() -> None:
     """The texts P3 adds (sections, history, coverage lines) exist in every language file."""
     _assert_texts(
         {
-            "panel_blocked_by",
             "panel_fix_open",
             "panel_coverage_meaning_power",
             "panel_coverage_meaning_stale",
@@ -96,12 +87,17 @@ def test_the_new_page_texts_are_translated() -> None:
             "panel_section_disabled",
             "panel_section_integrations",
             "panel_excluded_integration_entry",
-            "panel_history_restart",
-            "panel_move_count",
             "panel_action_unignore",
             "panel_chip_would_count_update",
         }
     )
+
+
+def test_every_setting_has_a_name_and_a_sentence() -> None:
+    """The settings page says each option in the panel's own words, so a new option needs them too."""
+    options = json.loads((COMPONENT / "strings.json").read_text(encoding="utf-8"))["options"]
+    keys = set(options["step"]["init"]["data"])
+    _assert_texts({f"panel_set_{key}" for key in keys} | {f"panel_set_{key}_sub" for key in keys})
 
 
 def test_the_p3_modules_are_in_the_served_folder() -> None:

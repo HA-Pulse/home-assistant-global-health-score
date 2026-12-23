@@ -104,7 +104,8 @@ export function pageContext(snapshot, state = {}) {
   return {
     snapshot, state, texts: EN, redraw: mock.fn(), entry: { entry_id: "e1" }, hass: { localize: mock.fn(() => "") },
     t: (key, values) => format(EN, key, values), href: (page) => `/haghs/${page}`,
-    link: (_icon, href, label) => Object.assign(new LayoutNode("a"), { href, _text: label }),
+    link: (_icon, href, label) => Object.assign(new LayoutNode("a"), { href, _text: label ?? "" }),
+    moreInfo: (_icon, entityId, label) => Object.assign(new LayoutNode("a"), { href: entityId, _text: label ?? "" }),
     call: mock.fn(), refresh: mock.fn(),
   };
 }

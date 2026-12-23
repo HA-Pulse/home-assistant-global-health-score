@@ -5,7 +5,6 @@
 // updates, Home Assistant's config entries (reason and ID of a failed entry) and its states (friendly names).
 // Nothing here detects, counts or scores anything: each list only shows what the attribute behind its row holds.
 import { integrationName } from "./integration-names.js";
-import { waitingUpdates } from "./list-pages.js";
 import { format } from "./view-model.js";
 
 // The config entry states HAGHS counts as failed (coordinator `_unhealthy_entries`).
@@ -170,13 +169,6 @@ export function listFor(source, ctx) {
   }
 }
 
-// The domains whose names the lists show (failed entries and repairs).
-export function listDomains(attributes) {
-  const domains = strings(attributes?.integration_unhealthy_entries).map((label) => splitEntryLabel(label).domain);
-  for (const label of strings(attributes?.repairs)) domains.push(label.split("/", 1)[0]);
-  return [...new Set(domains.filter(Boolean))];
-}
-
 // --- Lines that only show sensor values ---------------------------------------------------------------------------
 
 // The banner of an incomplete calculation names the pillars that fell back (`pillar_fallbacks`).
@@ -186,28 +178,6 @@ export function incompleteText(attributes, texts) {
     .map((name) => format(texts, `pillar_${name}`));
   if (pillars.length === 0) return format(texts, "panel_incomplete");
   return format(texts, "panel_incomplete_pillars", { pillars: pillars.join(", ") });
-}
-
-// "Database 412.3 MB · recorder keeps 10 days · entity filter on · Config-Audit bonus 5/10" from the sensor's
-// values (the advisor card's last line); null on a sensor without these attributes.
-export function recorderLine(attributes, texts) {
-  if (!attributes || !("db_size_mb" in attributes || "recorder_keep_days" in attributes)) return null;
-  const parts = [];
-  const size = attributes.db_size_mb;
-  if (typeof size === "number") {
-    parts.push(size > 0 ? format(texts, "panel_recorder_db", { size: size.toFixed(1) }) : format(texts, "panel_recorder_db_none"));
-  }
-  const keep = attributes.recorder_keep_days;
-  const recorder = typeof keep === "number";
-  parts.push(recorder ? format(texts, "panel_recorder_keep", { days: keep }) : format(texts, "panel_recorder_not_found"));
-  // Without a recorder there is no entity filter to speak of.
-  if (recorder && typeof attributes.recorder_filter_active === "boolean") {
-    parts.push(format(texts, attributes.recorder_filter_active ? "panel_recorder_filter_on" : "panel_recorder_filter_off"));
-  }
-  if (typeof attributes.config_audit_bonus === "number") {
-    parts.push(format(texts, "panel_recorder_bonus", { bonus: attributes.config_audit_bonus }));
-  }
-  return parts.join(" · ");
 }
 
 // A database size with one decimal in the panel's language; a language the browser does not know falls back to
@@ -244,25 +214,6 @@ export function recorderShort(attributes, texts, locale = "en") {
     parts.push(format(texts, "panel_db_audit", { bonus: attributes.config_audit_bonus }));
   }
   return parts.join(" · ");
-}
-
-// b6: the pending updates in their 7-day grace period (#26) as a note without points: how many wait and from when
-// the first of them counts ("1 update is waiting, counts from Dec 23"); it opens the updates page, which lists them.
-// `dateOf` writes a time the way the panel writes its dates. null when no update waits.
-export function waitingNote(snapshot, texts, dateOf) {
-  const times = waitingUpdates(snapshot).map((item) => item.counts_from);
-  if (times.length === 0) return null;
-  const first = times.reduce(
-    (earliest, time) => (Date.parse(time) < Date.parse(earliest) ? time : earliest),
-    times[0],
-  );
-  const key = times.length === 1 ? "panel_note_updates_waiting_one" : "panel_note_updates_waiting_other";
-  return {
-    source: "updates_waiting",
-    tag: "// updates waiting",
-    text: format(texts, key, { count: times.length, date: dateOf(first) }),
-    subtitle: format(texts, "panel_sub_note"),
-  };
 }
 
 // Conditional ignore labels switched on (`conditional_ignore_active`): a note that links to the Excluded page.

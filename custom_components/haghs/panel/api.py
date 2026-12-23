@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 # The modules of the later packages, in merge order (P3 history, P4 reversible actions, P5 settings, P6 export,
-# P7 irreversible actions, Q8 bulk actions). Each exposes `COMMANDS: tuple[Callable, ...]`.
+# P7 irreversible actions, Q8 bulk actions, v2.6 pauses). Each exposes `COMMANDS: tuple[Callable, ...]`.
 PACKAGE_MODULES: tuple[str, ...] = (
     "history",
     "actions_api",
@@ -48,6 +48,7 @@ PACKAGE_MODULES: tuple[str, ...] = (
     "export",
     "actions_irreversible",
     "actions_bulk",
+    "actions_pause",
 )
 
 

@@ -81,6 +81,7 @@ export function overviewContext({ state, attributes, snapshot, callWS = async ()
     entry: { entry_id: "entry" },
     stateObj: { entity_id: "sensor.system_ha_global_health_score", state, attributes },
     snapshot,
+    moreInfo: (className, id, text) => Object.assign(new FakeNode("a"), { className: className ?? "", href: id, _text: text ?? "" }),
     link: (className, href, text) => Object.assign(new FakeNode("a"), { className: className ?? "", href, _text: text ?? "" }),
     href: (page) => `/haghs/${page}?entry=entry`,
     redraw: () => {},

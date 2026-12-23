@@ -168,32 +168,9 @@ export function listCounts(snapshot) {
 
 // --- Shared DOM ---------------------------------------------------------------------------------------------------
 
-export const LIST_STYLES = `
-.page-back { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px;
-             text-decoration: none; }
-.page-back svg { width: 18px; height: 18px; }
-.lrows { padding-bottom: 6px; }
-.lrow { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 9px 20px; align-items: center;
-        border-top: 1px solid var(--hg-line); }
-.lrow:first-child { border-top: 0; }
-.lrow .txt { overflow-wrap: anywhere; }
-.lrow .txt > a { color: var(--hg-accent-fg); text-decoration: none; }
-.lrow .txt > a:hover, .lrow .txt > a:focus-visible { text-decoration: underline; outline: none; }
-.lrow small { color: var(--hg-fg-2); }
-.lrow .btn:disabled { opacity: .45; cursor: default; }
-.foot a { color: var(--hg-accent-fg); text-decoration: none; }
-.foot a:hover, .foot a:focus-visible { text-decoration: underline; outline: none; }
-:host(.narrow) .lrow { grid-template-columns: 1fr; }
-:host(.narrow) .lrow .acts { justify-content: flex-start; }
-@media (max-width: 480px) {
-  .lrow { grid-template-columns: 1fr; }
-  .lrow .acts { justify-content: flex-start; }
-}
-`;
-
 // Back to the page this one was opened from (the shell decides how: router.js, backTarget), like the export page.
 export function backLink(ctx) {
-  const link = el("a", "btn page-back");
+  const link = el("a", "back page-back");
   link.href = ctx.back?.href ?? ctx.href("overview");
   link.dataset.focusKey = "page-back";
   link.append(icon("back"), el("span", null, ctx.t("panel_back")));
@@ -201,8 +178,7 @@ export function backLink(ctx) {
   return link;
 }
 
-// b5 (owner design 2026-12-14): a page's head above its toolbar and cards, outside any card: the title, large, and
-// one muted line below it. No monospace "// …" lines: a caption's lead "// " is dropped (plain).
+// The head of a page: its title and one muted line below it.
 export function pageHead(title, subtitle = null) {
   const head = el("header", "page-head");
   head.append(el("h1", "page-title", title));
@@ -210,22 +186,16 @@ export function pageHead(title, subtitle = null) {
   return head;
 }
 
-export function plain(text) {
-  return String(text ?? "").replace(/^\/\/\s*/, "");
-}
-
-// "Repairs" with "3 · repairs that count" below it: the head of a list page (updates, repairs). One of them reads in
-// the singular ("1 · repair that counts", key `<cap>_one`; b6 test 18.12.).
-export function listHead(ctx, title, total, cap) {
-  return pageHead(ctx.t(title), `${total} · ${plain(ctx.t(total === 1 ? `${cap}_one` : cap))}`);
-}
-
-// The heading of one list outside its card ("DEAD DEVICES · 2", small and uppercase), with a muted note.
-export function listHeading(text, note = null) {
-  const head = el("div", "list-heading");
-  head.append(el("h2", null, text));
-  if (note) head.append(el("span", "sub", note));
-  return head;
+// One list of a page with several: its name, one line that says what is in it, then its rows.
+export function section(title, sub, nodes, key = null) {
+  const box = el("section", "section");
+  if (key) box.dataset.list = key;
+  const head = el("div", "part");
+  head.append(el("h2", null, title));
+  box.append(head);
+  if (sub) box.append(el("p", "part-sub", sub));
+  box.append(...nodes);
+  return box;
 }
 
 // The toolbar's search field with its magnifier (b5): the field keeps its class `search`, the box takes the width.
@@ -235,56 +205,28 @@ export function searchBox(input) {
   return box;
 }
 
-// One row of a list (b4, U2; the same on Zombies, Excluded, repairs, updates and devices): the name with its chips,
-// the details below it (device, since when and the like; a detail is a text or {text, title}, the title a tooltip
-// such as the exact time of a relative one; empty ones are left out) with `tags` after them (b5: inline labels,
-// `.hint`, behind a " · "), and on the right the row's one main action and its ⋯ menu (`actions`). b5: these two
-// lines (b6: the details wrap where they do not fit); the lists put the entity ID into the ⋯ menu (dom.js,
-// entityIdItem) and pass no `entityId` (a third line, kept for a caller that needs it). `lead`: a node before the text (a checkbox while several are selected).
-// `className`: the row's class (the Zombies and Excluded rows keep theirs). `badges`: chips on a line of their own
-// under the details, only where a row has one (the Excluded row's "counts as a zombie otherwise", owner design).
-export function listRow(ctx, {
-  name, details = [], actions = [], key, entityId = null, chips = [], tags = [], lead = null, className = "lrow",
-  badges = [],
-}) {
+// One row of a list with actions: what it is, one line of details below it (a detail is a text or {text, title}, the
+// title a tooltip such as the exact time of a relative one; empty ones are left out) and on the right what can be done
+// with it (`actions`). `open`: a link whose text the two lines become, so a tap on them opens the entry in Home
+// Assistant. `lead`: a node before the text (a checkbox while several are selected). `className`: the row's class.
+export function listRow(ctx, { name, details = [], actions = [], key, open = null, lead = null, className = "lrow" }) {
   const row = el("div", className);
   if (key) row.dataset.key = key;
   if (lead) row.append(lead);
-  const text = el("div", "txt item");
-  const title = el("div", "nm");
-  title.append(el("span", "name", name), ...chips.filter(Boolean));
-  text.append(title);
+  const text = open ?? el("div");
+  text.className = "txt item";
+  text.append(el("span", "nm", name));
   const shown = details.filter((detail) => detail && (typeof detail === "string" || detail.text));
-  const shownTags = tags.filter(Boolean);
-  if (shown.length || shownTags.length) {
-    const meta = el("small", shownTags.length ? "meta tagged" : "meta");
-    // b5: with labels the details sit in their own span (b6: on a phone the line wraps instead, displays-styles.js).
-    const detailNode = shownTags.length ? el("span", "det") : meta;
+  if (shown.length) {
+    const meta = el("span", "meta");
     shown.forEach((detail, index) => {
-      if (index > 0) detailNode.append(document.createTextNode(" · "));
-      if (typeof detail === "string") {
-        detailNode.append(el("span", null, detail)); // Z-20261220-01: through el, so an ID in it breaks after "." and "_"
-        return;
-      }
-      const part = el("span", "since", detail.text);
+      if (index > 0) meta.append(document.createTextNode(" · "));
+      const part = el("span", null, typeof detail === "string" ? detail : detail.text);
       if (detail.title) part.title = detail.title;
-      detailNode.append(part);
-    });
-    if (detailNode !== meta && shown.length) meta.append(detailNode);
-    // b5: a tag is an inline label after the details ("No device · counts as a zombie otherwise"), not a chip.
-    shownTags.forEach((tag, index) => {
-      if (shown.length || index > 0) meta.append(el("span", "msep", " · "));
-      meta.append(tag);
+      meta.append(part);
     });
     text.append(meta);
   }
-  const shownBadges = badges.filter(Boolean);
-  if (shownBadges.length) {
-    const line = el("div", "badges");
-    line.append(...shownBadges);
-    text.append(line);
-  }
-  if (entityId && entityId !== name) text.append(el("span", "eid", entityId));
   row.append(text);
   const shownActions = actions.filter(Boolean);
   if (shownActions.length) {
@@ -295,31 +237,32 @@ export function listRow(ctx, {
   return row;
 }
 
-// b5 (Z-20261214-14): the toolbar of a list page, the same on every list with a search or a filter (Zombies,
-// Excluded, History): search, filter or sort and Select in a tinted, framed area of their own above the list card
-// (displays-styles.js, .list-toolbar). It keeps the class `filters` of the bar it replaces.
+// One row of a list that only leads somewhere: the whole row is the link to its place in Home Assistant.
+export function linkRow(ctx, { name, details = [], href, key }) {
+  const link = ctx.link("line", href, undefined);
+  link.dataset.focusKey = `item-${key}`;
+  const text = el("span", "t", name);
+  const shown = details.filter(Boolean);
+  if (shown.length) text.append(el("small", null, shown.join(" · ")));
+  link.append(text, icon("chevron_right"));
+  const item = el("li");
+  item.dataset.key = key;
+  item.append(link);
+  return item;
+}
+
+// Search, order and Select above a list.
 export function listToolbar(...children) {
-  const bar = el("div", "filters list-toolbar");
+  const bar = el("div", "list-toolbar");
   bar.append(...children.filter(Boolean));
   return bar;
 }
 
-// The row's link to its place in Home Assistant ("Open in Home Assistant"), the main action of the repairs and
-// devices rows.
-export function openLink(ctx, href, key) {
-  const link = ctx.link("open-ha", href, ctx.t("panel_fix_open"));
-  if (key) link.dataset.focusKey = `item-${key}`;
-  return link;
-}
-
-// The rows of a list, its empty text ("none" or "not checked") and "n more, see Home Assistant" for a capped list.
-export function listBody(ctx, model, noneKey, row) {
-  if (model.empty) return [el("div", "clear", ctx.t(model.empty === "none" ? noneKey : "panel_list_not_checked"))];
-  const box = el("div", "lrows");
+// The rows of a list in `box`, or its empty text ("none" or "not checked"), and "n more" for a capped list.
+export function listBody(ctx, model, noneKey, row, box = el("ul", "lines")) {
+  if (model.empty) return [el("p", "empty-list", ctx.t(model.empty === "none" ? noneKey : "panel_list_not_checked"))];
   box.append(...model.rows.map(row));
-  const nodes = [box];
-  if (model.more > 0) nodes.push(el("div", "note", ctx.t("panel_list_more", { count: model.more })));
-  return nodes;
+  return model.more > 0 ? [box, el("p", "note", ctx.t("panel_list_more", { count: model.more }))] : [box];
 }
 
 export function language(ctx) {

@@ -7,7 +7,9 @@
   "enable": false,
   "ignore": false,
   "install_update": false,
+  "pause": false,
   "recalculate": false,
+  "resume": false,
   "start_backup": false,
   "unignore": false
  },
@@ -15,6 +17,52 @@
   "can_start": false,
   "reason": "no_backup_service",
   "status": "user_confirmed"
+ },
+ "causes": {
+  "complete": true,
+  "format": "haghs-causes/1",
+  "items": [
+   {
+    "cost": 3,
+    "count": 1,
+    "device_ids": [],
+    "device_removable": false,
+    "entity_ids": [],
+    "entry_id": null,
+    "entry_reason": null,
+    "entry_state": null,
+    "gain": 3,
+    "id": "updates",
+    "integration": null,
+    "kind": "updates",
+    "name": null,
+    "names": [],
+    "removable": false,
+    "repairs": [],
+    "since": null
+   },
+   {
+    "cost": 1,
+    "count": 0,
+    "device_ids": [],
+    "device_removable": false,
+    "entity_ids": [],
+    "entry_id": null,
+    "entry_reason": null,
+    "entry_state": null,
+    "gain": 1,
+    "id": "cpu",
+    "integration": null,
+    "kind": "cpu",
+    "name": null,
+    "names": [],
+    "removable": false,
+    "repairs": [],
+    "since": null
+   }
+  ],
+  "reachable": 100,
+  "score": 96
  },
  "complete": true,
  "computed_at": "2026-12-09T12:00:00+00:00",
@@ -149,6 +197,7 @@
     "name": "Old Hub",
     "pattern": null,
     "set_by": "home_assistant",
+    "since": null,
     "target_id": "device_old_hub",
     "undo": {
      "kind": "link",
@@ -171,6 +220,7 @@
     "name": "Disabled hub",
     "pattern": null,
     "set_by": "home_assistant",
+    "since": null,
     "target_id": "disabled_entry",
     "undo": {
      "kind": "link",
@@ -191,6 +241,7 @@
     "name": "Old cloud",
     "pattern": null,
     "set_by": "home_assistant",
+    "since": null,
     "target_id": "ignored_entry",
     "undo": {
      "key": "ignored_integration_entries",
@@ -213,6 +264,7 @@
     "name": "update.home_assistant_core_update",
     "pattern": null,
     "set_by": "home_assistant",
+    "since": null,
     "target_id": null,
     "undo": {
      "kind": "remove_label",
@@ -235,6 +287,7 @@
     "name": "sensor.away_sensor",
     "pattern": null,
     "set_by": "home_assistant",
+    "since": null,
     "target_id": null,
     "undo": {
      "kind": "remove_label",
@@ -257,6 +310,7 @@
     "name": "sensor.in_garage",
     "pattern": null,
     "set_by": "home_assistant",
+    "since": null,
     "target_id": "garage",
     "undo": {
      "kind": "link",
@@ -279,6 +333,7 @@
     "name": "sensor.labelled_entity",
     "pattern": null,
     "set_by": "home_assistant",
+    "since": null,
     "target_id": null,
     "undo": {
      "kind": "remove_label",
@@ -301,6 +356,7 @@
     "name": "sensor.on_labelled_device",
     "pattern": null,
     "set_by": "home_assistant",
+    "since": null,
     "target_id": "device_labelled_device",
     "undo": {
      "kind": "link",
@@ -323,6 +379,7 @@
     "name": "sensor.temp_kitchen",
     "pattern": "sensor.temp_*",
     "set_by": "home_assistant",
+    "since": null,
     "target_id": null,
     "undo": {
      "key": "ignore_patterns",
@@ -345,6 +402,7 @@
     "name": "sensor.user_disabled",
     "pattern": null,
     "set_by": "home_assistant",
+    "since": null,
     "target_id": null,
     "undo": {
      "kind": "enable_entity"
@@ -366,6 +424,7 @@
     "name": "update.ignored_firmware",
     "pattern": null,
     "set_by": "home_assistant",
+    "since": null,
     "target_id": null,
     "undo": {
      "kind": "remove_label",
