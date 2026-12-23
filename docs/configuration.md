@@ -38,7 +38,7 @@ After adding it, navigate to its entity list and **manually enable** the process
 - **Beta versions on 2026.6 to 2026.10 (HACS):** open HAGHS in HACS, use the three-dot menu, **Redownload**, turn on **Show beta versions**, pick the version and restart Home Assistant.
 
 ### 3. Options Flow (Runtime Settings)
-After setup, open the HAGHS settings to adjust the fields below: select the gear of the HAGHS entry under **Settings > Devices & Services > Integrations > HAGHS**. Since v2.6.0 the gear of a loaded entry opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) (also its **Settings** tab, with the sections Ignore, Zombies & stale, Backup, Measurement, Integrations and Panel); for an entry with a setup problem, or when the panel could not be registered, it opens the options dialog with the same fields (the table is generated from the options form; "none" means the field has no default, the form shows your current values).
+After setup, open the HAGHS settings to adjust the fields below: select the gear of the HAGHS entry under **Settings > Devices & Services > Integrations > HAGHS**. Since v2.6.0 the gear of a loaded entry opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) (in the panel under **All > Settings**, with the sections Ignore, Zombies and silent sensors, Backup, Measurement, Integrations and Sidebar); for an entry with a setup problem, or when the panel could not be registered, it opens the options dialog with the same fields (the table is generated from the options form; "none" means the field has no default, the form shows your current values).
 
 <!-- BEGIN GENERATED: options (script/gen_docs.py) -->
 | Option | Default | Range | Description |
@@ -129,6 +129,8 @@ To prevent false positives from sleeping tablets or seasonal devices, you have t
 1. **Disable the entity** (*Settings > Devices & Services > Entity > Disable entity*). HAGHS respects `entity_registry.disabled_by` automatically, so disabled entities never count as zombies or contribute to update penalties. No HAGHS configuration needed.
 2. **Apply an ignore label** (described below) for entities you want to keep enabled but exclude from scoring (e.g. vacation devices, tablets that sleep).
 3. **Use a glob pattern** (see *Pattern-Based Ignore* further down) for entities without a unique ID, which cannot carry a label.
+
+If a device or an integration is off on purpose for a while and costs points, pause it in the HAGHS panel instead: it does not count until it is back, then it counts again by itself (see [Pauses](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#pauses)).
 
 To use ignore labels:
 1.  Go to **Settings > Areas, labels & zones > Labels**.

@@ -1,8 +1,8 @@
 // Excluded page (/haghs/excluded): what does not count and why, from the snapshot's `exclusions`: a search, a filter by
 // kind (ignore labels each by name) with the counts, and one list per reason under its heading. A label on a device or
 // an area is one row for the whole; from four single entries on a device's entries are one row that opens. A row says
-// what it is, its device and, where it would cost points otherwise, that it has no value right now; a tap opens the
-// entry in Home Assistant. On the right
+// what it is, its device and, in the warning colour, that it would count as a zombie (or a pending update)
+// otherwise; a tap opens the entry in Home Assistant. On the right
 // it counts again: a button for one entry's own setting (row-actions.js, exclusionActions) or a pause, else the link
 // to the place where it is changed (device, area, integration, the settings). The search covers every row of the
 // snapshot by name, entity ID, device or integration, together with the chosen filter. "Select" picks several for one
@@ -10,7 +10,7 @@
 import { bulkPage } from "../bulk-page.js";
 import { resumePauses, session } from "../cause-view.js";
 import { el, entityIdItem, icon } from "../dom.js";
-import { PAGE_SIZE, excludedView, settingsLink, shortDate } from "../displays.js";
+import { PAGE_SIZE, excludedView, foldCountText, settingsLink, shortDate } from "../displays.js";
 import { PAGE_STYLES } from "../displays-styles.js";
 import { integrationName, integrationTitles } from "../integration-names.js";
 import { integrationNames, rowDomains, searchField } from "../list-filter.js";
@@ -205,7 +205,10 @@ function foldNode(ctx, block, state, bulk, draw) {
   toggle.dataset.focusKey = `fold-${block.id}`;
   toggle.setAttribute("aria-expanded", String(block.open));
   const text = el("span", "t");
-  text.append(el("b", null, block.name), el("span", "sub", ctx.t("panel_entities_other", { count: block.rows.length })));
+  const sub = el("span", "sub", ctx.t("panel_entities_other", { count: block.rows.length }));
+  const counting = foldCountText(block.rows, ctx.texts);
+  if (counting) sub.append(document.createTextNode(" · "), el("span", "otherwise", counting));
+  text.append(el("b", null, block.name), sub);
   const end = el("span", "end");
   toggle.append(text, end, icon("chevron_down"));
   toggle.addEventListener("click", () => {
@@ -285,7 +288,7 @@ function pausedSince(ctx, row) {
 }
 
 // One row: the name, then its device ("No device" without one; only for the kinds in DEVICE_KINDS) or how many entries
-// it covers, and that it has no value right now; on the right how it counts again and, for one entry, the ⋯ menu with
+// it covers, and what it would count as otherwise; on the right how it counts again and, for one entry, the ⋯ menu with
 // "Copy entity ID". The entity ID is also the row's tooltip. Where it was set heads the list (listNodes).
 // `within`: the device whose row holds this one; then neither its name nor its detail says the device again.
 function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map(), within = null) {
@@ -341,11 +344,13 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map(), within
   // A disabled entry has no dialog in Home Assistant.
   const open = bulk || !row.entityId || row.row.kind === "disabled_entity" ? null : ctx.moreInfo(null, row.entityId, undefined, entityHref(row.entityId));
   if (open) open.dataset.focusKey = `entry-${rowKey(row.row, new Map())}`;
+  // In the warning colour: undoing this one costs points.
+  const otherwise = row.wouldCount && row.row.kind !== "paused" ? { text: row.wouldCount, className: "otherwise" } : null;
   const node = listRow(ctx, {
     className: classes.join(" "),
     name,
     open,
-    details: [device, within === null ? type : null, row.twin ? row.entityId : null, row.detail, pausedSince(ctx, row.row), row.row.kind === "paused" ? null : row.wouldCount],
+    details: [device, within === null ? type : null, row.twin ? row.entityId : null, row.detail, pausedSince(ctx, row.row), otherwise],
     lead,
     actions,
   });

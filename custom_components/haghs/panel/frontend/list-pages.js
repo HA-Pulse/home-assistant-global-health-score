@@ -178,10 +178,11 @@ export function backLink(ctx) {
   return link;
 }
 
-// The head of a page: its title and one muted line below it.
-export function pageHead(title, subtitle = null) {
+// The head of a page: its title, `what` (a line that explains the title) and one muted line below it.
+export function pageHead(title, subtitle = null, what = null) {
   const head = el("header", "page-head");
   head.append(el("h1", "page-title", title));
+  if (what) head.append(el("p", "page-sub", what));
   if (subtitle) head.append(el("p", "page-sub", subtitle));
   return head;
 }
@@ -221,7 +222,7 @@ export function listRow(ctx, { name, details = [], actions = [], key, open = nul
     const meta = el("span", "meta");
     shown.forEach((detail, index) => {
       if (index > 0) meta.append(document.createTextNode(" · "));
-      const part = el("span", null, typeof detail === "string" ? detail : detail.text);
+      const part = el("span", detail.className ?? null, typeof detail === "string" ? detail : detail.text);
       if (detail.title) part.title = detail.title;
       meta.append(part);
     });

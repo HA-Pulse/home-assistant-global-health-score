@@ -14,7 +14,7 @@
 [![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=HA-Pulse_home-assistant-global-health-score&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=HA-Pulse_home-assistant-global-health-score)
 
 ## Abstract
-**HAGHS** gives your Home Assistant a **health score from 0 to 100** and says what costs each missing point. Its page shows the best next step and lets you fix it: preview first, undo where Home Assistant allows it.
+**HAGHS** gives your Home Assistant a **health score from 0 to 100** and says what costs each missing point. Its own page names the causes, asks what applies and lets you fix them, with undo where Home Assistant allows it.
 
 Built to avoid false alarms: a short load peak is not neglect, and a zombie or pending update counts only after its grace period. Every rule is open code; everything runs locally. More at [hapulse.dev](https://hapulse.dev).
 
@@ -39,17 +39,18 @@ Built to avoid false alarms: a short load peak is not neglect, and a zombie or p
 
 > **Short version.** Since v2.6.0; every page, action and setting is in [docs/panel.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
 
-HAGHS's own page at `/haghs`, no card needed: it shows what to fix first and lets you act on it.
+HAGHS's own page at `/haghs`, no card needed: one wall tablet that is off is one line, not 24.
 
-<img width="830" alt="Panel overview" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/panel-overview-dark.png" />
+<img width="830" alt="HAGHS panel, Today: the score, what costs points and what applies" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/panel-today.png" />
 
-<img width="560" alt="Panel zombies" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/panel-zombies.png" /> <img width="230" alt="Panel on a phone" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/panel-phone.png" />
+<img width="620" alt="HAGHS panel, History: what happened and how much it moved the score" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/panel-history.png" /> <img width="186" alt="HAGHS panel on a phone" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/panel-phone.png" />
 
-- **See:** the best next step, with the points each fix gains for the global score; coverage of every check; zombies grouped by integration, device or area; what is excluded and why; the score history.
-- **Act:** recalculate, ignore, disable, undo, delete, install updates, back up now.
-- **Set up and export:** every HAGHS setting in the panel; a report for an AI assistant; the zombie list as CSV.
+- **Today:** what costs how many points, what happened, what uses it, and the answers that fit.
+- **"It is off on purpose":** pauses a cause; it counts again by itself once it is back.
+- **History:** what moved the score, day by day.
+- **All:** every list and measured value, updates, the settings, a report for a forum or an AI assistant.
 
-**Safety:** administrators only. Every change to an entity, device, update or backup shows a preview first and needs your confirmation; all of it can be undone except deleting, installing updates and starting a backup. Everything runs locally.
+**Safety:** administrators only. Ignoring, disabling, deleting, installing and backing up show a preview first and need your confirmation; a pause changes nothing in Home Assistant. Only a delete, an installed update and a backup cannot be undone. Everything runs locally.
 
 [All panel features →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md)
 
@@ -143,7 +144,7 @@ Where the Linux kernel provides PSI, nothing is needed. Otherwise add the built-
 2.  Go to **Settings > Devices & Services > Integrations > Add Integration** and search for **HAGHS**.
 3.  Follow the setup mask: CPU and RAM sensors (only used without PSI), storage type, ignore labels and patterns, optionally a database size sensor for an external database.
 
-Change any of it later in **Settings > Devices & Services > Integrations > HAGHS**; since v2.6.0 the gear of a loaded entry opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) instead of the options dialog while the panel is registered (otherwise the options dialog, as before). Changes apply immediately, no restart required.
+Change any of it later in **Settings > Devices & Services > Integrations > HAGHS**; since v2.6.0 the gear opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) while it is registered; otherwise, or for an entry with a setup problem, the options dialog. Changes apply immediately, no restart required.
 
 [All configuration options →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md)
 
@@ -158,6 +159,8 @@ Three ways keep an entity out of the score:
 1. **Disable the entity**; disabled entities never count.
 2. **Apply an ignore label** to an area, device, entity or update entity. The `haghs_ignore` label is created during setup; list further labels under **Ignore labels** in the HAGHS settings (the gear of the HAGHS entry).
 3. **Use a glob pattern** for entities without a unique ID, which cannot carry a label.
+
+Off on purpose for a while? **Pause** it in the [HAGHS panel](#the-haghs-panel).
 
 [All label options →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md#label-configuration-smart-whitelisting)
 
@@ -199,9 +202,7 @@ Planned features, declined items, and completed milestones live in [`ROADMAP.md`
 
 > **Short version.** Installation, entity ID and what the card shows are in [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
 
-HAGHS provides all data as sensor attributes; a ready-to-use dashboard card shows them, wired to `sensor.system_ha_global_health_score`. Its links lead into the HAGHS panel.
-
-Since v2.6.0 HAGHS also has its own page for administrators, see [The HAGHS panel](#the-haghs-panel).
+HAGHS provides all data as sensor attributes; a ready-to-use dashboard card shows them, wired to `sensor.system_ha_global_health_score`.
 
 **HAGHS Lite v1.5 (Quick Check):** a compact card for a fast overview: score, sub-scores, status lines and links into the HAGHS panel. Configuration: [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml).
 
@@ -216,7 +217,7 @@ Since v2.6.0 HAGHS also has its own page for administrators, see [The HAGHS pane
 > **Short version.** All questions and full answers are in [docs/faq.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/faq.md).
 
 **Why is my score so low?**
-Open the HAGHS panel: **Best next step** shows the biggest gain; each recommendation says what costs points.
+Open the HAGHS panel: **Today** lists what costs points, the biggest cause first.
 
 **Can I delete all zombie entities?**
 No, not without checking them. A zombie only means that the entity has been `unavailable` (device domains also `unknown`) for longer than the grace period. Check its integration, device and config entry first; `zombie_reasons` tells you why each one is listed.

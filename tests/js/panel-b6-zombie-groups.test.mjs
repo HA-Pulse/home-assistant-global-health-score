@@ -75,8 +75,18 @@ test("selecting: the group of one has its group checkbox, which selects its zomb
     ["switch.speaker_loudness"]);
 });
 
+test("no zombie entities is said only after a complete calculation", async () => {
+  const empty = (complete) => ({ ...snapshot(), complete, zombies: { total: 0, denominator: 100, items: [], groups: {} } });
+  const said = async (complete) => byClass(await withDom(() => renderZombies(pageCtx(empty(complete), {}))), "empty-list")
+    .map((node) => node.textContent);
+  assert.deepEqual(await said(true), ["No zombie entities."]);
+  assert.deepEqual(await said(false), []);
+});
+
 test("the page head says what the missing values cost the score", async () => {
   const page = await withDom(() => renderZombies(pageCtx(snapshot(), {})));
-  assert.equal(byClass(page, "page-sub")[0].textContent, "3 of 100 entries · that costs 1 point");
+  // The first line says what a zombie entity is.
+  assert.equal(byClass(page, "page-sub")[0].textContent, "Entities that have not answered for a while.");
+  assert.equal(byClass(page, "page-sub")[1].textContent, "3 of 100 entries · that costs 1 point");
   assert.equal(EN.panel_zombies_cost, "that costs {points} points");
 });

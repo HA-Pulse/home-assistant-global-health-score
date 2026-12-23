@@ -205,11 +205,11 @@ test("one list per label: whole devices and areas as one row each, four or more 
     let page = renderExcluded(ctx);
     assert.deepEqual(byTag(page, "h2").map((node) => node.textContent), ["Label “Ignore”"]);
     const said = () => byClass(page, "xrow").map((row) => [textOf(row, "nm"), byClass(row, "meta")[0]?.textContent ?? ""]);
-    const wholes = [["Attic", "Whole area, 1 entry"], ["My Pi", "Whole device, 3 entries"]];
+    const wholes = [["Attic", "Whole area, 1 entry"], ["My Pi", "Whole device, 3 entries · 1 counts as a zombie otherwise"]];
     assert.deepEqual(said().slice(0, 2), wholes);
     // Closed, the entries of the tablet are one row; a tap opens them, without the device's name on every one.
     const fold = byClass(page, "ghead");
-    assert.deepEqual(fold.map((node) => [byTag(node, "b")[0].textContent, byClass(node, "sub")[0].textContent]), [["Galaxy Tab", "4 entries"]]);
+    assert.deepEqual(fold.map((node) => [byTag(node, "b")[0].textContent, byClass(node, "sub")[0].textContent]), [["Galaxy Tab", "4 entries · 4 count as zombies otherwise"]]);
     assert.equal(fold[0].getAttribute("aria-expanded"), "false");
     assert.equal(said().length, 3);
     fold[0].dispatch("click");
@@ -222,11 +222,39 @@ test("one list per label: whole devices and areas as one row each, four or more 
     ctx.state.open = {};
     ctx.state.query = "swap";
     page = renderExcluded(ctx);
-    assert.deepEqual(said(), [["My Pi", "Whole device, 3 entries"]]);
+    assert.deepEqual(said(), [["My Pi", "Whole device, 3 entries · 1 counts as a zombie otherwise"]]);
     ctx.state.query = "bright";
     page = renderExcluded(ctx);
     assert.deepEqual(said().map(([name]) => name), ["Galaxy Tab Brightness"]);
   });
+  resetRowHooks();
+});
+
+test("what undoing would cost is said in the warning colour: on the row, on a whole device, on a closed device; never on a pause", async () => {
+  await loadHooks();
+  const said = async (items) => withDom(async () => {
+    const page = renderExcluded(pageCtx(snapshot(items), {}));
+    return byClass(page, "otherwise").map((node) => node.textContent);
+  });
+  const whole = (id, fields) => label(id, { via: "device", target_id: "d1", ...fields });
+  const plug = (n, fields) => label(`sensor.p${n}`, { name: `Plug ${n}`, ...fields });
+  assert.deepEqual(await said([label("sensor.a")]), ["counts as a zombie otherwise"]);
+  assert.deepEqual(await said([label("update.a")]), ["counts as a pending update otherwise"]);
+  assert.deepEqual(await said([label("sensor.a", { would_count: false })]), []);
+  assert.deepEqual(await said([whole("sensor.a", {})]), ["counts as a zombie otherwise"]);
+  assert.deepEqual(await said([whole("sensor.a", {}), whole("sensor.b", {}), whole("sensor.c", { would_count: false })]),
+    ["2 count as zombies otherwise"]);
+  assert.deepEqual(await said([whole("update.a", {}), whole("sensor.b", { would_count: false })]),
+    ["counts as a pending update otherwise"]);
+  assert.deepEqual(await said([label("update.p"), plug(1, { would_count: false }), plug(2, { would_count: false }), plug(3, { would_count: false })]),
+    ["counts as a pending update otherwise"]);
+  assert.deepEqual(await said([1, 2, 3, 4].map((n) => plug(n, { would_count: false }))), []);
+  assert.deepEqual(await said([plug(1), plug(2, { would_count: false }), plug(3, { would_count: false }), plug(4, { would_count: false })]),
+    ["1 counts as a zombie otherwise"]);
+  assert.deepEqual(await said([label("sensor.a", { kind: "paused", via: null, entity_id: null, name: "Tablet", entity_ids: ["sensor.a", "sensor.b"],
+    undo: { kind: "resume", pause: "device", target: "d1" } })]), []);
+  assert.match(DISPLAY_STYLES, /\.otherwise \{ color: var\(--hg-warn-fg\); \}/);
+  assert.equal(LANGUAGES.de.panel_chip_would_count, "zählt sonst als Zombie");
   resetRowHooks();
 });
 

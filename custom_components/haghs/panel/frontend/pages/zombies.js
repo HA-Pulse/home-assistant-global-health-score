@@ -1,9 +1,10 @@
-// The entries without a value (/haghs/zombies): grouped by device, integration or area with what each group brings once
-// it is solved, or as one list; search by name, device or entity ID. A tap on an entry opens it in Home Assistant; its
-// ⋯ menu ignores, disables or deletes it (row-actions-irreversible.js, zombieMoreMenu; without that module a menu with
-// only "Copy entity ID"). "Select" picks several for one action (bulk-page.js). Grouping and order sit in one menu
-// (view-menu.js); the orders are kept per browser (zombie-sort.js). What all entries of a group share (why the value
-// is missing, the device's name) stands once in the group's head, not on every row.
+// The zombie entities (/haghs/zombies; "zombie" as in the docs and the sensor attributes). One line under the title says
+// what that means. Grouped by device, integration or area with what each group brings once it is solved, or as one
+// list; search by name, device or entity ID. A tap on an entry opens it in Home Assistant; its ⋯ menu ignores, disables
+// or deletes it (row-actions-irreversible.js, zombieMoreMenu; without that module a menu with only "Copy entity ID").
+// "Select" picks several for one action (bulk-page.js). Grouping and order sit in one menu (view-menu.js); the orders
+// are kept per browser (zombie-sort.js). What all entries of a group share (why the value is missing, the device's
+// name) stands once in the group's head, not on every row.
 import { bulkPage } from "../bulk-page.js";
 import { el, entityIdItem, icon } from "../dom.js";
 import { PAGE_SIZE, relativeTime, zombieView } from "../displays.js";
@@ -54,10 +55,11 @@ export function render(ctx) {
   const bulk = bulkPage(ctx, "zombies", state);
 
   page.append(pageHead(ctx.t("panel_zombies_title"),
-    model.empty ? null : [model.head.chip, model.head.cost].filter(Boolean).join(" · ")));
+    model.empty ? null : [model.head.chip, model.head.cost].filter(Boolean).join(" · "), ctx.t("panel_zombies_what")));
   if (model.empty) {
     bulk?.clear();
-    page.append(el("p", "empty-list", ctx.t("panel_zombies_empty")));
+    // Before the first complete calculation the banner above says so; "none" is not known yet.
+    if (ctx.snapshot?.complete !== false) page.append(el("p", "empty-list", ctx.t("panel_zombies_empty")));
     return page;
   }
 

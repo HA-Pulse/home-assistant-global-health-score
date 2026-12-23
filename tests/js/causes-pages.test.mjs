@@ -315,7 +315,7 @@ test("All: every list with its number, the measured values, the settings and the
   await withDom(() => {
     const page = renderAll(ctxOf());
     assert.deepEqual(byClass(page, "tile-link").map((node) => node.textContent), [
-      "4Entries without a value", "1Updates", "1Repairs", "2Devices to look at", "0Excluded",
+      "4Zombie entities", "1Updates", "1Repairs", "2Devices to look at", "0Excluded",
     ]);
     assert.deepEqual(byClass(page, "line").map((node) => node.href),
       ["/haghs/details?entry=e1", "/haghs/settings?entry=e1", "/haghs/export?entry=e1"]);
@@ -396,7 +396,7 @@ test("all measured values: one row per check, the points of each part add up, no
     let page = renderDetails(ctx);
     assert.equal(byClass(page, "arc").length, 0, "the score is not shown twice");
     const rows = byClass(page, "line").map((node) => node.textContent);
-    assert.ok(rows.some((row) => row.startsWith("Entries without a value") && row.includes("−20")));
+    assert.ok(rows.some((row) => row.startsWith("Zombie entities") && row.includes("−20")));
     assert.ok(rows.some((row) => row.startsWith("Backup") && row.includes("−10")), "a missing backup is the backup's row");
     assert.ok(rows.some((row) => row.startsWith(EN.panel_details_bonus) && row.includes("+5")));
     const points = [...byClass(page, "cost"), ...byClass(page, "plus")].map((node) => Number(node.textContent.replace("−", "-")));
