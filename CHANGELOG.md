@@ -1377,6 +1377,15 @@ Files changed: `README.md`, `ROADMAP.md`, `docs/faq.md`, `docs/configuration.md`
 `docs/images/panel-overview-dark.png` (removed), `docs/images/panel-zombies.png` (removed),
 `CHANGELOG.md`.
 
+### Docs: stable doc audit corrections
+
+The docs now match the code in six places: the RAM ramp, the disk thresholds and the zombie
+formula in `docs/scoring.md`; an Ignore, Disable or Delete run over several rows also stops when
+the calculation becomes incomplete (`docs/panel.md`); `rec_backup_unverified` adds up to two
+recommendation lines (`docs/attributes.md`); the ways to switch off the Core lag (`docs/faq.md`).
+Files changed: `docs/scoring.md`, `docs/panel.md`, `docs/attributes.md`, `docs/faq.md`,
+`CHANGELOG.md`.
+
 ### Release v2.6.0b6
 
 Beta tag `v2.6.0b6`, the manifest stays at 2.6.0; the release summary with
