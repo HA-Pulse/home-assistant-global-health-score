@@ -202,7 +202,8 @@ the selection and clears it. The selection is never kept (not per page change, n
   shows how that entity ended as the action log has it ("unknown" when the panel cannot read it within 15 seconds,
   and for the first entity when Stop comes before the run reported its start).
   A lost connection (a closed browser tab, for example) stops the run the same way. A run stops by itself when the
-  calculation becomes incomplete, the entry is no longer loaded or the action log cannot be read. A run that ended
+  entry is no longer loaded or the action log cannot be read, and an Ignore, Disable or Delete run also when the
+  calculation becomes incomplete. A run that ended
   never starts again as the same run (also not after a reconnect): every run needs its own dialog.
 - **The result** shows how many were changed and the new score. After Ignore or Disable, **Undo these** opens the
   Undo dialog for exactly the entities of that run that are still excluded by it (after Ignore it removes the label

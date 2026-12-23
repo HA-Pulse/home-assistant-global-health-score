@@ -92,7 +92,7 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 
 ## Recommendation texts
 
-Each `rec_*` flag adds one line to `recommendations` while it is set; with no flag set the line reads as in the last row. Exception: after a failed update cycle (`update_cycle_failed`) the other flags keep their last values, and `recommendations` shows only the failure warning. The table is generated from the English texts (`strings.json`); placeholders in braces are filled at runtime.
+Each `rec_*` flag adds its line to `recommendations` while it is set (`rec_backup_unverified` up to two: the cause the built-in backups name, then the line with the day the backup source went silent); with no flag set the line reads as in the last row. Exception: after a failed update cycle (`update_cycle_failed`) the other flags keep their last values, and `recommendations` shows only the failure warning. The table is generated from the English texts (`strings.json`); placeholders in braces are filled at runtime.
 
 <!-- BEGIN GENERATED: recommendations (script/gen_docs.py) -->
 | Flag | Recommendation text (English template) |
