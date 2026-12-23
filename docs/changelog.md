@@ -6,6 +6,37 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
+### [v2.6.0] - 2026-12-24
+
+The biggest release of HAGHS so far: the new **HAGHS panel** names what costs points, asks what applies and lets you fix it. Summary of v2.6.0b1 to v2.6.0b6 and the fixes after b6; every change in detail: [CHANGELOG.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/CHANGELOG.md).
+
+**Highlights**
+
+* **The HAGHS panel (#267).** HAGHS's own page at `/haghs` for administrators, with three tabs. **Today** shows the score and what costs points, grouped into causes: one wall tablet that is off is one line, not 24. **History** says what moved the score. **All** has every list and measured value, the settings and a report. Option **Show HAGHS in the sidebar** (on by default). Panel texts are in English and German. Details: [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
+* **It asks what applies.** A cause says what happened, what it costs and which automations, scripts, scenes, groups, persons and dashboards use it, and offers the answers that fit. A walk-through asks one question per cause.
+* **"It is off on purpose" pauses a cause until it is back.** A pause changes nothing in Home Assistant, can be undone and ends by itself once the device or integration works again.
+* **Fix it from the panel.** Ignore, disable or delete entries without a value (zombies), also several at once, delete a device, install an update (with a backup first where offered) and start a backup. These actions show a preview first and need your confirmation. Ignore, disable and a pause can be undone; a delete, an installed update and a backup cannot.
+* **Settings, history and report.** Every HAGHS option is in the panel (the gear of the HAGHS entry opens it), saved at once. The history covers 24 hours, 7 days, 30 days or a year. The report for a forum or an AI assistant and the zombie list as CSV hide names by default.
+* **No backup detected (#254).** An instance without a working backup no longer passes silently: a recommendation and a repair name the day, and 14 days later Backup Health deducts its 30 points. Backups made elsewhere count through an **external backup sensor** or the switch **Backups are made outside Home Assistant**.
+* **Zombies by state (#301).** `unavailable` counts in every domain except the excluded ones, `unknown` only in device domains that always report a state. A greyed-out button or a configuration switch of a working device is no zombie (#316, #333).
+* **Core lag follows your choice (#256, #299).** An ignore label or pattern on the Core update entity, or skipping the offered Core version in Home Assistant, switches Core lag off; it then shows without points.
+* **`score_deductions` (#266).** A new attribute lists what moved each pillar away from 100, one entry per source with its points.
+* **One dashboard card.** The Lite card v1.5 links into the panel; the Pro card is no longer offered.
+
+**Upgrade notes:**
+- **Backups:** instances without a working backup lose 30 application points (up to 18 points of the total) 14 days after the update, unless an external backup sensor or the switch confirms backups made outside Home Assistant. The start delay for backup recommendations drops from 15 to 5 minutes.
+- **Zombies:** detection by state can move `zombie_count` and the zombie points either way: an `unknown` sensor no longer counts, an `unavailable` button, event entity, select or number now can. Check the integration, device and entity, and ignore the entity with your ignore label if its state is expected.
+- **Core lag:** where the Core update entity is ignored or the offered Core version is skipped while Core is 3 or more months behind, the application score rises by up to 20 points (the total by up to 12).
+- **Integration Health:** an integration already counted as failing keeps counting while Home Assistant retries it, so the score no longer jumps up for one update.
+- **Global score:** computed as `(hardware × 4 + application × 6) // 10`; it rises by 1 for some pairs with a hardware score of 16 or below (for example hardware 3 and application 48 give 30 instead of 29).
+- **Settings:** the gear of a HAGHS entry under Settings > Devices & services opens the panel's Settings (an entry with a setup problem still gets the options dialog).
+- **Recommendations:** without emoji and with real plurals ("1 update", "2 updates"); templates that match a line by its emoji or text stop matching, use the new attribute `recommendation_keys`.
+- **Cards:** copy the Lite card v1.5 again; a Lite card v1.4 or older shows the linked lines twice and no longer says "System healthy". A copied Pro card keeps working but is no longer maintained.
+- **Attributes:** none renamed or removed. New: `score_deductions`, `recommendation_keys`, `backup_missing_since`, `backup_external_last_success`, `backup_external_age_hours`, `backup_external_max_age_hours`, flags `rec_core_lag_ignored` and `rec_core_lag_skipped`; `backup_status` can read `user_confirmed`.
+- **Stores:** each entry gets the action log `haghs.actions.<entry_id>`, the score history `haghs.history.<entry_id>` and the pauses `haghs.pauses.<entry_id>`, all removed with the entry. The history starts with the update.
+- **Coming from a beta:** three tabs instead of eight; the addresses of the lists stay valid, and the history is kept.
+- **Known behaviour:** while an integration cannot load because its device is off (for example a wall tablet after a restart), HAGHS counts the integration (−5) and its entities as zombies. The panel shows both as one cause, and "It is off on purpose" pauses both. A fix for the double counting is planned for v2.6.1.
+
 ### [v2.6.0b6] - 2026-12-18 (beta)
 
 **Highlights**

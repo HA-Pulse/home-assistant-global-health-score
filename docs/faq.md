@@ -6,7 +6,7 @@ Every frequently asked question in full. The README keeps the most important one
 
 ## What is the HAGHS panel?
 
-Since v2.6.0 HAGHS has its own page at `/haghs` for administrators, with an optional sidebar item; the gear of the HAGHS entry under **Settings > Devices & services** opens its settings there. It shows what helps your score most, with the points each fix gains, what each check measures, the zombies grouped by integration, device or area, what is excluded and why, and the score history. From there you can recalculate, ignore, disable or undo, delete zombies, install updates and start a backup, change every HAGHS setting and export a report for an AI assistant or the zombie list as CSV. It runs locally and loads nothing from the internet. Details in [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
+Since v2.6.0 HAGHS has its own page at `/haghs` for administrators, with an optional sidebar item; the gear of the HAGHS entry under **Settings > Devices & services** opens its settings there. **Today** shows the score and what costs points, grouped into causes: one tablet that is off is one line. Each cause says what happened, what it costs and who uses it, and asks what applies; "It is off on purpose" pauses it until it is back. **History** says what moved the score. **All** has every list (entries without a value, updates, repairs, devices, excluded), the measured values, every HAGHS setting and a report for a forum or an AI assistant, with the entries without a value as CSV. From there you can also recalculate, ignore, disable or undo, delete, install updates and start a backup. It runs locally and loads nothing from the internet. Details in [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
 
 ## Why do I still see zombies or Repairs after excluding an integration entry?
 
@@ -26,7 +26,7 @@ Only when an administrator asks for it in the HAGHS panel, after a preview and a
 
 ## How do I find and remove empty devices?
 
-An empty device has no entity at all, often a leftover after removing or re-pairing a device. HAGHS lists them in `empty_devices` and `empty_device_ids` (first 100, same order; `empty_device_count` has the full number). The HAGHS panel shows the list behind its note ("Show the list") with a link to each device. In **Developer tools > Template** you get the same list:
+An empty device has no entity at all, often a leftover after removing or re-pairing a device. HAGHS lists them in `empty_devices` and `empty_device_ids` (first 100, same order; `empty_device_count` has the full number). The HAGHS panel lists them under **All > Devices to look at**; a tap opens the device in Home Assistant. In **Developer tools > Template** you get the same list:
 
 ```jinja
 {% set e = 'sensor.system_ha_global_health_score' %}
@@ -40,7 +40,7 @@ An empty device has no entity at all, often a leftover after removing or re-pair
 To remove one, open its device page and use **⋮ > Delete**. This option only appears when the integration supports removing devices; otherwise remove the device in the integration itself (for example exclude or remove it there, or delete the integration entry it belongs to). To keep a device and stop the report, give the device (or its area) the `haghs_ignore` label; on a parent device the label also covers its child devices, and a label on the parent's area covers a child device that has no area of its own. Empty devices never cost points.
 
 ## Why is my score so low?
-Open the HAGHS panel: **Best next step** shows the fix that gains the most, and every recommendation says in one sentence what costs points (for example "5 updates pending" or "Stale backup detected").
+Open the HAGHS panel: **Today** lists what costs points, the biggest cause first, and **Why …?** shows the score as a bill. Without the panel, the `recommendations` attribute says in one sentence each what costs points (for example "5 updates pending" or "Stale backup detected").
 
 ## Does HAGHS send any data to external servers?
 No. All data collection is strictly local. HAGHS reads directly from Linux kernel interfaces (`/proc/pressure/*`), `psutil`, and the HA internal state machine. HAGHS sends nothing to outside servers. An update or a backup you start from the panel is handled by Home Assistant itself, as from its own pages.

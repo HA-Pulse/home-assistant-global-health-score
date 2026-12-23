@@ -3,7 +3,7 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
+## v2.6.0 - 2026-12-24 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 
 ### Panel: a new start page that names causes and asks what applies (stable)
 
@@ -1363,6 +1363,19 @@ Files changed: `custom_components/haghs/strings.json`,
 `custom_components/haghs/panel/frontend/texts.js`, `docs/panel.md`,
 `CONTRIBUTING.md`, `docs/images/panel-overview-dark.png`,
 `docs/images/panel-zombies.png`, `docs/images/panel-phone.png`, `CHANGELOG.md`.
+
+### Release v2.6.0
+
+Stable tag `v2.6.0`, the manifest stays at 2.6.0; the release summary with upgrade notes in
+`docs/changelog.md`; the heading of this section gets the release date. `ROADMAP.md` moves the
+v2.6 entries from "Planned" to "Completed in v2.6". README, FAQ, configuration and card docs
+describe the new panel (Today, History, All, pauses), with three new pictures taken from a test
+instance with invented devices.
+Files changed: `README.md`, `ROADMAP.md`, `docs/faq.md`, `docs/configuration.md`,
+`docs/cards.md`, `docs/changelog.md`, `docs/images/panel-today.png` (new),
+`docs/images/panel-history.png` (new), `docs/images/panel-phone.png`,
+`docs/images/panel-overview-dark.png` (removed), `docs/images/panel-zombies.png` (removed),
+`CHANGELOG.md`.
 
 ### Release v2.6.0b6
 
