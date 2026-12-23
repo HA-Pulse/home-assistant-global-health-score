@@ -1404,7 +1404,8 @@ formula in `docs/scoring.md`; an Ignore, Disable or Delete run over several rows
 the calculation becomes incomplete (`docs/panel.md`); `rec_backup_unverified` adds up to two
 recommendation lines (`docs/attributes.md`); the ways to switch off the Core lag (`docs/faq.md`).
 The gear opens the panel's Settings only while the panel is registered (`README.md`), and the
-upgrade notes name all four new stores (`docs/changelog.md`).
+upgrade notes name all four new stores (`docs/changelog.md`). Back on the report page leads to
+All without a page to go back to, and a cause for updates leads to the updates list (`docs/panel.md`).
 Files changed: `docs/scoring.md`, `docs/panel.md`, `docs/attributes.md`, `docs/faq.md`,
 `README.md`, `docs/changelog.md`, `CHANGELOG.md`.
 
