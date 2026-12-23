@@ -59,6 +59,8 @@ export class FakeNode {
 globalThis.document = {
   createElement: (tag) => new FakeNode(tag),
   createElementNS: (_ns, tag) => new FakeNode(tag),
+  // A text node keeps its text as its own (Z-20261220-01: the score sensor's ID goes in as parts between <wbr>).
+  createTextNode: (text) => Object.assign(new FakeNode("#text"), { textContent: String(text) }),
 };
 
 // A fake server: the stored values, every request, and the answers to options/set (by default the change is
@@ -107,6 +109,7 @@ export function context(fake, overrides = {}) {
   return {
     hass: { language: "en", states: {}, callWS: fake.callWS },
     narrow: false,
+    texts: EN,
     t: (key, values) => format(EN, key, values),
     entry: { entry_id: "home", title: "Home" },
     listed: true,

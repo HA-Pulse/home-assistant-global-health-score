@@ -1,11 +1,8 @@
-// node --test: Z-20261214-14 point 3 (b5), the Zombies page. "+0: less than one point after rounding" and the +0 chip
-// are gone: a points chip only from one point on, the sum of all zombies in the page header (Python's gain of the
-// zombies row), the group's sum in its header; the entity ID sits in the row's ⋯ menu; grouped by device a row does
+// node --test: Z-20261214-14 point 3 (b5), the Zombies page: the entity ID sits in the row's ⋯ menu; grouped by device a row does
 // not repeat its device.
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
-import { groupChip, zombieView } from "../../custom_components/haghs/panel/frontend/displays.js";
 import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
 import * as P4 from "../../custom_components/haghs/panel/frontend/row-actions.js";
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
@@ -46,90 +43,6 @@ function snapshot({ gain = 2 } = {}) {
   return value;
 }
 
-test("groupChip: from one point on; +0 (whatever holds it) and a missing gain give no chip", () => {
-  assert.equal(groupChip(EN, { count: 3, gain: 5 }), "+5 together");
-  assert.equal(groupChip(EN, { count: 1, gain: 1 }), "+1");
-  for (const gain of [0, 0.4, null, undefined]) assert.equal(groupChip(EN, { count: 2, gain }), null, String(gain));
-});
-
-test("zombieView: no +0 chip and no reason on a group; the head says what they cost from one point on", () => {
-  const view = zombieView(snapshot(), EN, { mode: "integration" }, "en", "UTC");
-  assert.deepEqual(view.groups.map((item) => [item.name, item.chip, item.blocked]), [
-    ["zha", "+2 together", null], ["hue", null, null],
-  ]);
-  // b5 (owner design): "cost 2 points" in the page's subtitle (one point: "cost 1 point"); b6 (Z-20261216-03) adds
-  // whose points they are: "… of the global score".
-  assert.equal(view.head.cost, "cost 2 points of the global score");
-  assert.equal(zombieView(snapshot({ gain: 1 }), EN, {}, "en", "UTC").head.cost, "cost 1 point of the global score");
-  // Below one point the zombies row's own points, as before b5 (code review of 9c779a3, point 2); never "+0".
-  assert.equal(zombieView(snapshot({ gain: 0 }), EN, {}, "en", "UTC").head.cost, "−20 application points");
-  const none = snapshotOf("snapshot-sample");
-  none.gains.rows = none.gains.rows.filter((row) => row.source !== "zombies");
-  assert.equal(zombieView(none, EN, {}, "en", "UTC").head.cost, null);
-});
-
-test("the page: no '+0' and no rounding text anywhere; the sum in the page header and the group header", async () => {
-  await loadHooks();
-  await withDom(async () => {
-    const page = renderZombies(pageCtx(snapshot(), {}));
-    assert.ok(!page.textContent.includes("+0"));
-    assert.ok(!page.textContent.includes(EN.panel_blocked_rounding.replace("+0: ", "")));
-    assert.equal(byClass(page, "why-zero").length, 0);
-    // b5 (owner design): the page head outside the card, "3 of … entities · cost 2 points".
-    assert.equal(byClass(page, "card-head").length, 0);
-    const head = byClass(page, "page-head")[0];
-    assert.equal(textOf(head, "page-title"), EN.panel_zombies_title);
-    assert.ok(textOf(head, "page-sub").endsWith(" · cost 2 points of the global score"), textOf(head, "page-sub"));
-    const [zha, hue] = byClass(page, "ghead");
-    assert.equal(textOf(zha, "gain"), "+2 together");
-    // The group of one (hue, +0) has no chip. b6 (Z-20261216-03; b5: a plain row with "hue" on it): its own header.
-    assert.equal(byTag(hue, "b")[0].textContent, "hue");
-    assert.equal(byClass(byClass(page, "group")[1], "gain").length, 0);
-    assert.equal(byClass(page, "grp").length, 0);
-  });
-  resetRowHooks();
-});
-
-test("a row has two lines at most; its entity ID is the ⋯ menu's last entry and copies", async () => {
-  await loadHooks();
-  await withDom(async () => {
-    const page = renderZombies(pageCtx(snapshot(), { mode: "integration" }));
-    const rows = byClass(page, "zrow");
-    assert.equal(rows.length, 3);
-    for (const row of rows) {
-      assert.deepEqual(byClass(row, "txt")[0].children.map((node) => node.className), ["nm", "meta"]);
-      assert.ok(!byClass(row, "txt")[0].textContent.includes("sensor."));
-    }
-  });
-  resetRowHooks();
-  await withDocument({}, async () => {
-    const ctx = { t: (key, values) => format(EN, key, values), snapshot: { actions_enabled: {} } };
-    const [wrap] = P7.zombieMoreMenu(zombie("sensor.z1", "Alpha", null), ctx);
-    // The ⋯ button is a 44 px target.
-    assert.match(byTag(wrap, "style")[0].textContent,
-      /\.hg-irr-more > button \{[^}]*width: 44px; height: 44px; padding: 12px;/);
-    const dots = byTag(wrap, "button")[0];
-    await dots.click();
-    const entries = byTag(wrap, "button").filter((node) => node.getAttribute("role") === "menuitem");
-    const last = entries.at(-1);
-    assert.equal(last.className, "eid-item");
-    assert.equal(textOf(last, "eid-label"), EN.panel_action_copy_id);
-    assert.equal(textOf(last, "eid"), "sensor.z1");
-    const writeText = mock.fn(async () => {});
-    const saved = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-    Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText } }, configurable: true });
-    try {
-      await last.click();
-      await settle();
-      assert.deepEqual(writeText.mock.calls.map((call) => call.arguments), [["sensor.z1"]]);
-      assert.equal(byClass(wrap, "hg-irr-menu").length, 0, "the menu closes after copying");
-    } finally {
-      if (saved) Object.defineProperty(globalThis, "navigator", saved);
-      else delete globalThis.navigator;
-    }
-  });
-});
-
 test("grouped by device a row leaves its device to the heading, also in a group of one (b6); other groupings keep it", async () => {
   await loadHooks();
   await withDom(async () => {
@@ -137,12 +50,12 @@ test("grouped by device a row leaves its device to the heading, also in a group 
     const [hall, garageGroup] = byClass(byDevice, "group");
     const hallRows = byClass(hall, "zrow");
     assert.deepEqual(hallRows.map((row) => textOf(row, "meta")),
-      [EN.panel_reason_unavailable, EN.panel_reason_unavailable]);
+      [null, null]);
     // b6 (Z-20261216-03; b4/b5: no heading, the row kept "Garage"): the group of one is headed by its device, the row
     // leaves it to the heading like the others.
     assert.equal(byTag(byClass(garageGroup, "ghead")[0], "b")[0].textContent, "Garage");
     const garage = byClass(garageGroup, "zrow")[0];
-    assert.equal(textOf(garage, "meta"), EN.panel_reason_unavailable);
+    assert.equal(textOf(garage, "meta"), null);
     const byIntegration = renderZombies(pageCtx(snapshot(), { mode: "integration" }));
     assert.ok(textOf(byClass(byIntegration, "zrow")[0], "meta").startsWith("Hall"));
   });

@@ -74,7 +74,7 @@ test("review 4 and 6 on the page: the capped no-match text and the sentence for 
     const texts = (root) => {
       const found = [];
       const walk = (node) => {
-        if (node.className === "clear") found.push(node.textContent);
+        if (node.className === "empty-list") found.push(node.textContent);
         node.children.forEach(walk);
       };
       walk(root);

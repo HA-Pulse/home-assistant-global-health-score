@@ -23,6 +23,11 @@ class FakeNode {
     this.className = "";
   }
 
+  // Z-20261220-01: id-text.js reads the tag (a style sheet stays one plain text).
+  get tagName() {
+    return this.tag.toUpperCase();
+  }
+
   append(...nodes) {
     this.children.push(...nodes);
   }
@@ -83,7 +88,7 @@ test("the export page is shipped: available, in the page list, without the pendi
   const source = readFileSync(new URL("pages/export.js", FRONTEND), "utf8");
   assert.doesNotMatch(source, /pendingPage|pending\.js/);
   assert.ok(availablePages({ export: page }).includes("export"));
-  assert.equal(PAGES.find((item) => item.id === "export").tab, false, "reached from the toolbar icon");
+  assert.equal(PAGES.find((item) => item.id === "export").tab ?? false, false, "reached from the toolbar icon and All");
 });
 
 test("render draws both cards, asks for both files anonymized and shows them once they arrive", async () => {

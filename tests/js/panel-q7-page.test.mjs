@@ -23,6 +23,7 @@ function fakeNode(tag) {
   const node = {
     isFakeNode: true, tag, children: [], attributes: {}, dataset: {}, listeners: {}, textContent: "", className: "",
     style: { setProperty() {} },
+    tagName: tag.toUpperCase(), // Z-20261220-01: id-text.js reads the tag (a style sheet stays one plain text)
   };
   // Children with a parent, as patchChildren (dom.js) uses them: a node that goes in elsewhere leaves its old parent.
   node.parent = null;
@@ -120,17 +121,17 @@ test("the export page draws Back first, as a link to its target; a click goes th
   assert.deepEqual(followed, [event]);
 });
 
-test("the shell pushes the origin with the Export link, adds no second entry on the export page, pops on Back", () => {
+test("the shell pushes the origin with a link and pops on Back; no Export icon in the top bar", () => {
   const shell = readFileSync(new URL("haghs-panel.js", FRONTEND), "utf8");
-  assert.match(shell, /this\._link\("icon-btn", href, undefined, backState\(view\.page, window\.location\.search\)\)/);
-  assert.match(shell, /if \(view\.page === "export"\) \{[\s\S]*?if \(this\._plainClick\(event\)\) event\.preventDefault\(\);/);
+  assert.doesNotMatch(shell, /icon\("download"\)/, "the report stands under All, not in the top bar");
   assert.match(shell, /window\.history\.pushState\(state, "", href\);/);
-  const back = shell.match(/\n {2}_back\(event\) \{\n([\s\S]*?)\n {2}\}\n/);
-  assert.ok(back, "_back is there");
+  assert.match(shell, /\n {2}_back\(event\) \{\n\s*if \(!this\._plainClick\(event\)\) return;\n\s*event\.preventDefault\(\);\n\s*this\._leave\(\);/);
+  const back = shell.match(/\n {2}_leave\(\) \{\n([\s\S]*?)\n {2}\}\n/);
+  assert.ok(back, "_leave is there");
   assert.match(back[1], /if \(target\.pop\) \{\n\s*window\.history\.back\(\);/);
   assert.match(back[1], /window\.history\.replaceState\(withoutBackState\(window\.history\.state\), "", target\.href\);/);
   assert.match(back[1], /new CustomEvent\("location-changed", \{ detail: \{ replace: true \} \}\)/);
-  assert.match(shell, /back: \{\n\s*href: backTarget\(window\.history\.state, this\._route\?\.prefix, search, view\.available\)\.href,/);
+  assert.match(shell, /back: \{\n\s*href: backTarget\(window\.history\.state, this\._route\?\.prefix, search, view\.available, view\.page\)\.href,/);
 });
 
 test("the shell reads the focused control before the page draws (the kept text area moves into the new tree)", () => {
@@ -153,8 +154,8 @@ test("the CSV preview hint says rows and counts rows; the report's says lines an
   withDocument(() => render(ctx));
   await settle();
   const texts = withDocument(() => render(ctx)).texts();
-  assert.ok(texts.includes("Preview of the first rows; Copy and Download take all 42 rows."), "header + 41 rows");
-  assert.ok(texts.includes("Preview of the first lines; Copy and Download take all 45 lines."));
+  assert.ok(texts.includes("Preview. The whole table has 42 rows."), "header + 41 rows");
+  assert.ok(texts.includes("Preview. The whole text has 45 lines."));
   assert.ok(!texts.some((text) => /\b42 lines\b/.test(text)), "no 'lines' for records");
 });
 
@@ -172,7 +173,7 @@ test("the hint texts agree with their counts in every language file", () => {
   assert.match(strings.panel_export_preview_cut, /\{count\} rows\.$/);
   assert.match(strings.panel_export_preview_cut_report, /\{count\} lines\.$/);
   const de = read("translations/de.json");
-  assert.match(de.panel_export_preview_cut, /\{count\} Tabellenzeilen\.$/);
+  assert.match(de.panel_export_preview_cut, /\{count\} Zeilen\.$/);
   assert.match(de.panel_export_preview_cut_report, /\{count\} Zeilen\.$/);
   assert.equal(de.panel_back, "Zurück");
   assert.equal(de.panel_export_select_all, "Alles markieren");

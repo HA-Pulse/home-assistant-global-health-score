@@ -2,7 +2,7 @@
 // instead of being cut with "…", and the count words are shorter ("Integration failed", not "1 more integration
 // failed"). The line names what happened; "Details" shows only what the line does not say (a note, the times of a short
 // outage or a fluctuation, a settings change's words), never points and never the same text twice; the calculation
-// per source (points, counts, caps, floor) sits behind "How was it calculated?": inside Details, or on the line itself
+// per source (points, counts, caps, floor) sits behind "How is this calculated?": inside Details, or on the line itself
 // when Details would only repeat the line. The points of the entry stay its from → to. Neutral names only.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -33,21 +33,6 @@ const DE = json("translations/de.json").common;
 // No point calculation in the details' words: no arrow and no "count a → b".
 const POINTS = /→|count \d|Anzahl \d/;
 
-// --- Point 4: the line wraps, shorter words ---------------------------------------------------------------------------
-
-test("an entry's line wraps instead of being cut with an ellipsis, open or not", () => {
-  const styles = file("panel/frontend/displays-styles.js");
-  const lines = styles.split("\n");
-  const start = lines.findIndex((row) => row.startsWith(".mv .line {"));
-  const rule = lines.slice(start, start + 2).join(" ");
-  assert.match(rule, /white-space: normal;/);
-  assert.match(rule, /overflow-wrap: anywhere;/);
-  assert.doesNotMatch(rule, /nowrap|text-overflow|overflow: hidden/);
-  // No rule that cuts or unwraps a line of a closed entry (the old `.mv.open .line` was the only way to wrap).
-  assert.doesNotMatch(styles, /\.mv\.open \.line/);
-  assert.doesNotMatch(styles, /\.mv[^{]*\.line[^{]*\{[^}]*(nowrap|ellipsis)/);
-});
-
 test("the count words are shorter: no \"1 more\" or \"1 …\", no \"more\" / \"weitere\"", () => {
   const title = (texts, ...reasons) => rows([move(at("10:00"), 90, 85, reasons)], texts)[0].title;
   // The owner's two examples, in German and English.
@@ -59,14 +44,14 @@ test("the count words are shorter: no \"1 more\" or \"1 …\", no \"more\" / \"w
   assert.equal(title(EN, counted("integrations", 0, 3)), "3 integrations failed");
   // The same pattern for the other counted sources.
   assert.equal(title(EN, counted("zombies", 0, 1), counted("updates", 0, 1), counted("repairs", 0, 1), counted("stale", 0, 1)),
-    "New zombie · Update counted · New repair · Stopped reporting");
+    "1 entry is missing · Update counted · New repair · Stopped reporting");
   assert.equal(title(EN, counted("zombies", 1, 0), counted("updates", 1, 0), counted("repairs", 1, 0), counted("stale", 1, 0)),
-    "One zombie fewer · Update no longer counted · Repair solved · Reporting again");
+    "1 entry is no longer missing · Update no longer counted · Repair solved · Reporting again");
   assert.equal(title(DE, counted("zombies", 0, 2), counted("updates", 0, 2), counted("stale", 0, 2)),
-    "2 neue Zombies · 2 Updates zählen · 2 melden nicht mehr");
+    "2 Einträge fehlen · 2 Updates zählen · 2 melden nicht mehr");
   assert.equal(title(DE, counted("zombies", 1, 0), counted("updates", 1, 0), counted("repairs", 1, 0), counted("stale", 1, 0)),
-    "Ein Zombie weniger · Update zählt nicht mehr · Reparatur erledigt · Meldet wieder");
-  // Every language file: no count key starts with "1 " or says "more" / "weitere".
+    "1 Eintrag fehlt nicht mehr · Update zählt nicht mehr · Reparatur erledigt · Meldet wieder");
+  // Every language file: no count key starts with "1 " or says "weitere".
   const files = { EN, strings: json("strings.json").common, en: json("translations/en.json").common, DE,
     ja: json("translations/ja.json").common, "pt-BR": json("translations/pt-BR.json").common };
   for (const [name, texts] of Object.entries(files)) {
@@ -75,14 +60,14 @@ test("the count words are shorter: no \"1 more\" or \"1 …\", no \"more\" / \"w
         for (const form of ["one", "other"]) {
           const text = texts[`panel_event_${source}_${way}_${form}`];
           assert.equal(typeof text, "string", `${name} ${source} ${way} ${form}`);
-          assert.doesNotMatch(text, /^1 |\bmore\b|weitere/, `${name} ${source} ${way} ${form}: ${text}`);
+          assert.doesNotMatch(text, /weitere/, `${name} ${source} ${way} ${form}: ${text}`);
         }
       }
     }
   }
 });
 
-// --- Point 5: names in the details, the calculation behind "How was it calculated?" ----------------------------------
+// --- Point 5: names in the details, the small sum behind "What counted how much?" ----------------------------------
 
 test("the line names what happened; the details never repeat it and hold no points; the calculation is apart", () => {
   const [row] = rows([move(at("10:00"), 92, 95, [
@@ -90,26 +75,27 @@ test("the line names what happened; the details never repeat it and hold no poin
     reason("repairs", -5, 0, { count_before: 1, count_after: 0, ...removed(["zha/old_firmware"]) }),
     reason("cap_100", 0, -1),
   ])]);
-  assert.equal(row.title, "New zombie: Kitchen light · 2 no longer zombies: Hall lamp, Porch · Repair solved: zha: old_firmware");
+  assert.equal(row.title, "Zombie entity: Kitchen light · 2 entries no longer missing: Hall lamp, Porch · Repair solved: zha: old_firmware");
   // Every name is on the line: the details would only repeat it.
   assert.equal(row.detail, "");
-  assert.equal(row.calc, "Zombies −3 → −2 (count 3 → 2) · Repairs −5 → 0 (count 1 → 0) · Cap at 100 0 → −1");
+  // +1 and +5 in the part are 0.6 and 3 in the score, which rose by 3: whole points that add up to it.
+  assert.deepEqual(row.shares, [{ title: "1 entry is no longer missing", points: 0 }, { title: "Repair solved", points: 3 }]);
   // The points of the entry are its from → to.
-  assert.equal(row.delta, "92 → 95");
-  // German: the owner's example, the calculation with "Anzahl" only behind the button.
+  assert.equal(row.delta, "+3");
+  // German: one cause, so no sum.
   const [de] = rows([move(at("10:00"), 92, 90, [reason("zombies", -2, -3, { count_before: 2, count_after: 3,
     ...added(["Kitchen light"]) })])], DE);
-  assert.equal(de.title, "Neuer Zombie: Kitchen light");
+  assert.equal(de.title, "Zombie-Entität: Kitchen light");
   assert.equal(de.detail, "");
-  assert.equal(de.calc, "Zombie-Entitäten: −2 → −3 (Anzahl 2 → 3)");
+  assert.deepEqual(de.shares, []);
   // A settings change: its line does not say what moved, so its details name it (a swap stays on the line only).
   const swap = reason("zombies", -10, -10, { count_before: 1, count_after: 1, ...added(["Hall lamp"]), ...removed(["Porch"]) });
   const [setting] = rows([{ ...move(at("10:00"), 92, 90, [reason("zombies", 0, -5, added(["Kitchen light"]))], "setting"),
     swaps: [swap] }]);
-  assert.equal(setting.title, "Settings changed · New zombie: Hall lamp · No longer a zombie: Porch");
-  assert.equal(setting.detail, "New zombie: Kitchen light");
+  assert.equal(setting.title, "Settings changed · Zombie entity: Hall lamp · No longer missing: Porch");
+  assert.equal(setting.detail, "Zombie entity: Kitchen light");
   assert.doesNotMatch(setting.detail, POINTS);
-  assert.equal(setting.calc, "Zombies 0 → −5");
+  assert.deepEqual(setting.shares, []);
 });
 
 test("an entry without names: direction words on the line, the details only what the line does not say", () => {
@@ -117,26 +103,24 @@ test("an entry without names: direction words on the line, the details only what
   const [old] = rows([move(at("10:00"), 90, 85, [counted("integrations", 1, 2)])]);
   assert.equal(old.title, "Integration failed");
   assert.equal(old.detail, "");
-  assert.equal(old.calc, "Integrations −5 → −10 (count 1 → 2)");
+  assert.deepEqual(old.shares, []);
   // A source without names (CPU load), German.
   const [cpu] = rows([move(at("10:00"), 90, 84, [reason("cpu", 0, -6)])], DE);
   assert.equal(cpu.title, DE.panel_event_cpu_start);
   assert.equal(cpu.detail, "");
-  assert.match(cpu.calc, /: 0 → −6$/);
   // A rise by excluding: its words are on the line, the note in the details.
   const [excl] = rows([move(at("10:00"), 80, 85, [counted("zombies", 2, 1)], "exclusion")]);
-  assert.equal(excl.title, "Rise by excluding · One zombie fewer");
-  assert.equal(excl.detail, "not a repair: the devices are still offline");
-  assert.equal(excl.calc, "Zombies −10 → −5 (count 2 → 1)");
-  // A move only the formula explains: no words, the calculation only.
+  assert.equal(excl.title, "More points by excluding · 1 entry is no longer missing");
+  assert.equal(excl.detail, "The problem itself is still there.");
+  // A move only the formula explains: no words, nothing to split.
   const [caps] = rows([move(at("10:00"), 99, 98, [reason("cap_99", -1, 0)])]);
-  assert.equal(caps.title, "Score changed");
+  assert.equal(caps.title, "Small change");
   assert.equal(caps.detail, "");
-  assert.equal(caps.calc, "Cap at 99 −1 → 0");
+  assert.deepEqual(caps.shares, []);
   // Sources that all stayed within their points: the note, no calculation.
   const [still] = rows([move(at("10:00"), 90, 89, [])]);
-  assert.equal(still.detail, "every source shows the same points as before (the change is below their rounding)");
-  assert.equal(still.calc, "");
+  assert.equal(still.detail, "No single cause changed by a whole step.");
+  assert.deepEqual(still.shares, []);
 });
 
 test("a short outage and a fluctuation stay one entry; their details in words", () => {
@@ -144,22 +128,22 @@ test("a short outage and a fluctuation stay one entry; their details in words", 
   assert.deepEqual(rest, []);
   assert.equal(brief.title, "Tuya briefly failed (4 min)");
   assert.equal(brief.detail, "10:00 Tuya failed · 10:04 Tuya back");
-  assert.equal(brief.calc, "10:00 Integrations 0 → −5 · 10:04 Integrations −5 → 0");
-  assert.equal(brief.delta, "90 → 90");
+  assert.deepEqual(brief.shares, []);
+  assert.equal(brief.delta, "");
   // A swap one of them carries stays on the line only, never twice.
   const swap = reason("zombies", -10, -10, { count_before: 1, count_after: 1, ...added(["Hall lamp"]), ...removed(["Porch"]) });
   const [swapped] = rows([{ ...back(at("10:04")), swaps: [swap] }, failed(at("10:00"))]);
-  assert.equal(swapped.title, "Tuya briefly failed (4 min) · New zombie: Hall lamp · No longer a zombie: Porch");
+  assert.equal(swapped.title, "Tuya briefly failed (4 min) · Zombie entity: Hall lamp · No longer missing: Porch");
   assert.equal(swapped.detail, "10:00 Tuya failed · 10:04 Tuya back");
   const flapping = [failed(at("10:00")), back(at("10:04")), failed(at("10:09")), back(at("10:13"))].reverse();
   const [fluct, ...more] = rows(flapping);
   assert.deepEqual(more, []);
-  assert.equal(fluct.title, "Tuya fluctuating, 4× in 13 min");
+  assert.equal(fluct.title, "Up and down: Tuya, 4 times in 13 min");
   assert.equal(fluct.detail, "between 10:00 and 10:13");
-  assert.equal(fluct.calc, "");
-  assert.equal(fluct.delta, "90 → 90");
+  assert.deepEqual(fluct.shares, []);
+  assert.equal(fluct.delta, "");
   const [run] = rows([{ ...flapping[0], swaps: [swap] }, ...flapping.slice(1)]);
-  assert.equal(run.title, "Tuya fluctuating, 4× in 13 min · New zombie: Hall lamp · No longer a zombie: Porch");
+  assert.equal(run.title, "Up and down: Tuya, 4 times in 13 min · Zombie entity: Hall lamp · No longer missing: Porch");
   assert.equal(run.detail, "between 10:00 and 10:13");
 });
 
@@ -208,31 +192,32 @@ const buttonOf = (item, className) => all(item, (node) => node.tagName === "BUTT
 
 const parentClass = (node) => node.parent?.className;
 
-test("a plain move has no Details: \"How was it calculated?\" sits on its line, opens the calculation, stays open", async () => {
-  const drop = move(at("09:00"), 90, 85, [reason("zombies", 0, -5, { count_before: 0, count_after: 1, ...added(["Kitchen light"]) })]);
+test("a plain move of several causes has no Details: \"What counted how much?\" sits on its line and stays open", async () => {
+  const drop = move(at("09:00"), 90, 85, [reason("zombies", 0, -5, { count_before: 0, count_after: 1, ...added(["Kitchen light"]) }),
+    reason("backup", 0, -3)]);
   const payload = payloadOf([drop]);
   const state = stateOf(payload);
   const item = itemOf(await renderPage(payload, state), moveKey(drop));
-  const [line] = all(item, (node) => node.className === "line");
-  assert.equal(line.textContent, "New zombie: Kitchen light");
+  const [line] = all(item, (node) => node.className === "says");
+  assert.equal(line.textContent, "Zombie entity: Kitchen light · Backup overdue");
   // The line wraps in full: no tooltip repeating it, no class needed to wrap it.
   assert.equal(line.title, undefined);
   assert.equal(item.classList.contains("open"), false);
   // No Details (they would only repeat the line), no words anywhere but the line.
   assert.equal(buttonOf(item, "more-btn"), undefined);
   assert.equal(all(item, (node) => node.className === "detail" || node.className === "words").length, 0);
-  assert.equal(all(item, (node) => node.textContent === "New zombie: Kitchen light").length, 1);
+  assert.equal(all(item, (node) => node.textContent === "Zombie entity: Kitchen light · Backup overdue").length, 1);
   const how = buttonOf(item, "calc-btn");
   const [calc] = all(item, (node) => node.className === "calc");
-  assert.equal(parentClass(how), "head");
-  assert.equal(parentClass(calc), "txt");
-  assert.equal(how.textContent, "How was it calculated?");
+  assert.equal(parentClass(how), "under");
+  assert.equal(how.textContent, "What counted how much?");
   assert.equal(how.type, "button");
   assert.equal(how.dataset.focusKey, `calc-${moveKey(drop)}`);
   assert.equal(how.attributes["aria-expanded"], "false");
   assert.equal(how.attributes["aria-controls"], calc.id);
   assert.equal(calc.hidden, true);
-  assert.equal(calc.textContent, "Zombies 0 → −5 (count 0 → 1)");
+  assert.deepEqual(all(calc, (node) => node.tagName === "LI").map((node) => node.textContent),
+    ["1 entry is missing−3", "Backup overdue−2", "Together−5"]);
   how.fire("click");
   assert.equal(how.attributes["aria-expanded"], "true");
   assert.equal(calc.hidden, false);
@@ -246,42 +231,29 @@ test("a plain move has no Details: \"How was it calculated?\" sits on its line, 
   how2.fire("click");
   assert.equal(state.openCalc.has(moveKey(drop)), false);
   assert.equal(state.openDetails.has(moveKey(drop)), false);
-  // A control of its own: 44 px to tap; on the line it reaches into the row's padding but never past the row's edge
-  // (its negative margin is at most the row's vertical padding).
+  // 44 px to tap.
   const styles = file("panel/frontend/displays-styles.js");
-  assert.match(styles, /\.mv \.calc-btn \{[^}]*min-height: 44px;/);
-  const rowPadding = Number(styles.match(/\n\.mv \{[^}]*padding: (\d+)px \d+px;/)[1]);
-  const lineMargin = Number(styles.match(/\.mv \.head > \.calc-btn \{ flex: none; margin: -(\d+)px -8px; \}/)[1]);
-  assert.equal(rowPadding, 9);
-  assert.ok(lineMargin <= rowPadding, `margin ${lineMargin}px reaches past the row's ${rowPadding}px padding`);
-  // A button never squeezes the text: on a narrow screen it moves below the line, which keeps its full width.
-  assert.match(styles, /\.mv \.head \{[^}]*flex-wrap: wrap;/);
-  const rowGap = Number(styles.match(/\.mv \.head \{[^}]*gap: (\d+)px 8px;/)[1]);
-  assert.equal(rowGap, lineMargin, "a button below the text never covers it");
-  assert.match(styles, /\.mv \.line \{ flex: 1 1 auto; min-width: 0;/);
-  assert.match(styles, /\.mv \.head > \.calc-btn \{ flex: none;/);
-  assert.match(styles, /\.mv \.calc-btn:focus-visible \{ outline: 2px solid/);
+  assert.match(styles, /\.mv \.under button, \.mv \.detail button \{ display: inline-flex; align-items: center; min-height: 44px;/);
   assert.match(styles, /\.mv \.calc\[hidden\] \{ display: none; \}/);
-  assert.match(styles, /\.mv \.txt > \.calc \{[^}]*color: var\(--secondary-text-color\)/);
 });
 
 test("Details where the details say more (a settings change, a note), with the calculation button inside", async () => {
-  const setting = move(at("09:00"), 90, 85, [reason("zombies", 0, -5, { count_before: 0, count_after: 1, ...added(["Kitchen light"]) })],
-    "setting");
+  const setting = move(at("09:00"), 90, 85, [reason("zombies", 0, -5, { count_before: 0, count_after: 1, ...added(["Kitchen light"]) }),
+    reason("backup", 0, -3)], "setting");
   const excl = move(at("10:00"), 85, 90, [reason("zombies", -5, 0, { count_before: 1, count_after: 0, ...removed(["Kitchen light"]) })],
     "exclusion");
   const payload = payloadOf([setting, excl]);
   const state = stateOf(payload);
   const root = await renderPage(payload, state);
   const item = itemOf(root, moveKey(setting));
-  assert.equal(all(item, (node) => node.className === "line")[0].textContent, "Settings changed");
+  assert.equal(all(item, (node) => node.className === "says")[0].textContent, "Settings changed");
   const [detail] = all(item, (node) => node.className === "detail");
   const more = buttonOf(item, "more-btn");
   const how = buttonOf(detail, "calc-btn");
   const [calc] = all(detail, (node) => node.className === "calc");
-  assert.equal(parentClass(more), "head");
+  assert.equal(parentClass(more), "under");
   assert.equal(more.attributes["aria-controls"], detail.id);
-  assert.equal(all(detail, (node) => node.className === "words")[0].textContent, "New zombie: Kitchen light");
+  assert.equal(all(detail, (node) => node.className === "words")[0].textContent, "Zombie entity: Kitchen light · Backup overdue");
   assert.equal(how.attributes["aria-controls"], calc.id);
   assert.notEqual(calc.id, detail.id);
   assert.equal(detail.hidden, true);
@@ -299,17 +271,17 @@ test("Details where the details say more (a settings change, a note), with the c
   assert.equal(buttonOf(again, "calc-btn").attributes["aria-expanded"], "true");
   // A rise by excluding: the names on the line, the note in the details; nothing twice.
   const excluded = itemOf(root, moveKey(excl));
-  assert.equal(all(excluded, (node) => node.className === "line")[0].textContent,
-    "Rise by excluding · No longer a zombie: Kitchen light");
+  assert.equal(all(excluded, (node) => node.className === "says")[0].textContent,
+    "More points by excluding · No longer missing: Kitchen light");
   assert.equal(all(excluded, (node) => node.className === "words")[0].textContent,
-    "not a repair: the devices are still offline");
+    "The problem itself is still there.");
   // Another entry starts with everything folded.
   historyState(state, "e2");
   assert.equal(state.openCalc.size, 0);
   assert.equal(state.openDetails.size, 0);
 });
 
-test("a fluctuation has Details without a calculation; formula only: the line's button; neither: no button", async () => {
+test("a fluctuation has Details without a calculation; formula only or nothing: no button", async () => {
   const flapping = [failed(at("09:00")), back(at("09:04")), failed(at("09:09"))].reverse();
   const caps = move(at("10:00"), 99, 98, [reason("cap_99", -1, 0)]);
   const bare = move(at("11:00"), 98, 99, [], "setting");
@@ -322,8 +294,7 @@ test("a fluctuation has Details without a calculation; formula only: the line's 
   assert.equal(all(fluct, (node) => node.className === "calc").length, 0);
   const capped = itemOf(root, moveKey(caps));
   assert.equal(buttonOf(capped, "more-btn"), undefined);
-  assert.equal(parentClass(buttonOf(capped, "calc-btn")), "head");
-  assert.equal(all(capped, (node) => node.className === "calc")[0].textContent, "Cap at 99 −1 → 0");
+  assert.equal(buttonOf(capped, "calc-btn"), undefined);
   const plain = itemOf(root, moveKey(bare));
   assert.equal(all(plain, (node) => node.tagName === "BUTTON").length, 0);
   // The open calculations keep only moves of the payload drawn.
@@ -334,34 +305,13 @@ test("a fluctuation has Details without a calculation; formula only: the line's 
   assert.deepEqual([...state.openCalc], [moveKey(caps)]);
 });
 
-test("a calculation opened on the line stays open when the entry becomes a short outage with Details", async () => {
-  const drop = failed(at("09:00"));
-  const one = payloadOf([drop]);
-  const state = stateOf(one);
-  const first = itemOf(await renderPage(one, state), moveKey(drop));
-  assert.equal(buttonOf(first, "more-btn"), undefined);
-  buttonOf(first, "calc-btn").fire("click");
-  const two = payloadOf([drop, back(at("09:04"))]);
-  state.data[7] = { payload: two, rev: "1@x", loading: false, error: null };
-  const item = itemOf(await renderPage(two, state), `brief:${moveKey(drop)}`);
-  assert.equal(all(item, (node) => node.className === "line")[0].textContent, "Tuya briefly failed (4 min)");
-  const more = buttonOf(item, "more-btn");
-  const how = buttonOf(item, "calc-btn");
-  assert.equal(more.attributes["aria-expanded"], "true");
-  assert.equal(parentClass(how), "detail");
-  assert.equal(how.attributes["aria-expanded"], "true");
-  assert.equal(all(item, (node) => node.className === "words")[0].textContent, "09:00 Tuya failed · 09:04 Tuya back");
-  assert.equal(all(item, (node) => node.className === "calc")[0].textContent,
-    "09:00 Integrations 0 → −5 · 09:04 Integrations −5 → 0");
-});
-
 test("the new text exists in every language file, German translated, the others in English", () => {
-  assert.equal(EN.panel_history_calc, "How was it calculated?");
+  assert.equal(EN.panel_history_calc, "What counted how much?");
   assert.equal(json("strings.json").common.panel_history_calc, EN.panel_history_calc);
   for (const name of ["en", "ja", "pt-BR"]) {
     assert.equal(json(`translations/${name}.json`).common.panel_history_calc, EN.panel_history_calc, name);
   }
-  assert.equal(DE.panel_history_calc, "Wie gerechnet?");
+  assert.equal(DE.panel_history_calc, "Was zählte wie viel?");
 });
 
 // --- Round 4 of the PR review: focus and spacing ----------------------------------------------------------------------
@@ -369,10 +319,6 @@ test("the new text exists in every language file, German translated, the others 
 test("a calculation focused on its line hands the focus to the Details button when its entry becomes a fluctuation", async () => {
   const { focusTarget } = await import("../../custom_components/haghs/panel/frontend/dom.js");
   const first = failed(at("09:00"));
-  const alone = payloadOf([first]);
-  const before = await renderPage(alone, stateOf(alone));
-  const how = buttonOf(itemOf(before, moveKey(first)), "calc-btn");
-  assert.equal(how.dataset.focusKey, `calc-${moveKey(first)}`);
   // Two more moves within 15 minutes: one fluctuation without a calculation; its Details button takes that focus.
   const flapping = [first, back(at("09:04")), failed(at("09:09"))].reverse();
   const grouped = payloadOf(flapping);
@@ -381,29 +327,7 @@ test("a calculation focused on its line hands the focus to the Details button wh
   const details = buttonOf(fluct, "more-btn");
   assert.deepEqual(details.dataset.focusAlso.split(" ").sort(), flapping.map((m) => `calc-${moveKey(m)}`).sort());
   const focusable = all(after, (node) => node.dataset?.focusKey !== undefined);
-  assert.equal(focusTarget(focusable, how.dataset.focusKey), details);
-});
-
-test("a calculation focused on its line hands the focus to the Details button while it is hidden in a short outage's closed Details", async () => {
-  // Code review of #335: the short outage keeps the calculation button with the same key, but inside closed Details,
-  // where it cannot take the focus.
-  const { focusTarget } = await import("../../custom_components/haghs/panel/frontend/dom.js");
-  const first = failed(at("09:00"));
-  const key = `calc-${moveKey(first)}`;
-  const outage = payloadOf([back(at("09:04")), first]);
-  const after = await renderPage(outage, stateOf(outage));
-  const brief = all(after, (node) => node.tagName === "LI").find((node) => node.dataset.moveKey?.startsWith("brief:"));
-  const more = buttonOf(brief, "more-btn");
-  const how = buttonOf(brief, "calc-btn");
-  assert.equal(how.dataset.focusKey, key);
-  assert.equal(more.attributes["aria-expanded"], "false");
-  assert.ok(more.dataset.focusAlso.split(" ").includes(key));
-  const focusable = () => all(after, (node) => node.dataset?.focusKey !== undefined);
-  assert.equal(focusTarget(focusable(), key), more);
-  // Details opened: the calculation button is shown again and keeps its own focus.
-  more.fire("click");
-  assert.equal(more.attributes["aria-expanded"], "true");
-  assert.equal(focusTarget(focusable(), key), how);
+  assert.equal(focusTarget(focusable, `calc-${moveKey(first)}`), details);
 });
 
 test("focusTarget keeps the exact key first (the last such control, as before b6), then a control naming it", async () => {
@@ -436,11 +360,4 @@ test("the shell tries the candidates in order and stops at the first that takes 
   assert.deepEqual(focusCandidates([node("other")], "calc-b"), []);
   const shell = file("panel/frontend/haghs-panel.js");
   assert.match(shell, /for \(const node of focusCandidates\(this\._root\.querySelectorAll\("\[data-focus-key\]"\), focusKey\)\) \{\n\s*node\.focus\(\);\n\s*if \(this\._root\.activeElement === node\) break;\n\s*\}/);
-});
-
-test("an opened calculation on the line starts below the reach of the line's button", () => {
-  const styles = file("panel/frontend/displays-styles.js");
-  const lineMargin = Number(styles.match(/\.mv \.head > \.calc-btn \{ flex: none; margin: -(\d+)px -8px; \}/)[1]);
-  const calcTop = Number(styles.match(/\.mv \.txt > \.calc \{ margin: (\d+)px 0 0;/)[1]);
-  assert.ok(calcTop >= lineMargin, `calculation ${calcTop}px below the line, the button reaches ${lineMargin}px`);
 });

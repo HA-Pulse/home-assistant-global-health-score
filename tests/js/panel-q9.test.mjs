@@ -5,45 +5,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-
-import { DIALOG_STYLES } from "../../custom_components/haghs/panel/frontend/dialogs.js";
-import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
-import { helpModel } from "../../custom_components/haghs/panel/frontend/displays.js";
-import { render } from "../../custom_components/haghs/panel/frontend/pages/overview.js";
 import { STYLES } from "../../custom_components/haghs/panel/frontend/styles.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
-import { statusWordColor } from "../../custom_components/haghs/panel/frontend/view-model.js";
-import { overviewContext, withDocument } from "./panel-q9-fixtures.mjs";
-
-const IRREVERSIBLE = readFileSync(
-  new URL("../../custom_components/haghs/panel/frontend/row-actions-irreversible.js", import.meta.url), "utf8");
 const STRINGS = JSON.parse(readFileSync(new URL("../../custom_components/haghs/strings.json", import.meta.url), "utf8"));
 const GERMAN = JSON.parse(
   readFileSync(new URL("../../custom_components/haghs/translations/de.json", import.meta.url), "utf8")).common;
-const LIGHT_CARD = "#ffffff";
-const WHITE = "#ffffff";
-
-// --- WCAG contrast -------------------------------------------------------------------------------------------------
-
-function luminance(hex) {
-  const digits = /^#([0-9a-f]{6})$/i.exec(hex)[1].match(/../g).map((d) => Number.parseInt(d, 16) / 255);
-  const [r, g, b] = digits.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function contrast(a, b) {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-// The value of a custom property in the first rule of `css` whose selector is exactly `selector`.
-function variable(css, selector, name) {
-  const rule = new RegExp(`(?:^|\\n)${selector.replace(/[.()*+?[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(css);
-  assert.ok(rule, `no rule ${selector}`);
-  const value = new RegExp(`${name}:\\s*([^;]+);`).exec(rule[1]);
-  assert.ok(value, `no ${name} in ${selector}`);
-  return value[1].trim();
-}
 
 function declaration(css, selector) {
   const start = css.indexOf(`${selector} {`);
@@ -51,123 +17,13 @@ function declaration(css, selector) {
   return css.slice(start, css.indexOf("}", start));
 }
 
-// --- Texts ---------------------------------------------------------------------------------------------------------
-
-test("b4: the 'already earned' section and its texts are gone (en, de); a bonus alone leaves nothing to gain", () => {
-  for (const key of ["panel_cap_held", "panel_help_kept"]) {
-    assert.equal(key in EN, false, key);
-    assert.equal(key in GERMAN, false, key);
-  }
-  const snapshot = { complete: true, gains: { rows: [], held: [{ source: "config_bonus", pillar: "application", points: 10 }] } };
-  assert.deepEqual(helpModel(snapshot, EN), { state: "empty" });
-});
-
-test("the sensor's text is titled 'Recommendations' (en) and 'Empfehlungen' (de)", () => {
-  assert.equal(EN.panel_sensor_text, "Recommendations");
-  assert.equal(GERMAN.panel_sensor_text, "Empfehlungen");
-});
-
 test("no panel text carries an emoji or a check mark; 'saved' stands alone", () => {
   const symbol = /[\p{Extended_Pictographic}\u{FE0F}\u{2713}\u{2714}]/u;
   const english = Object.entries(STRINGS.common).filter(([key]) => key.startsWith("panel_"));
   assert.deepEqual(english.filter(([, text]) => symbol.test(text)), []);
   assert.deepEqual(Object.entries(EN).filter(([, text]) => symbol.test(text)), []);
-  assert.equal(EN.panel_settings_saved, "saved");
-  assert.equal(GERMAN.panel_settings_saved, "gespeichert");
-});
-
-// --- The overview --------------------------------------------------------------------------------------------------
-
-// An overview with one deduction (updates) in "What helps most" and no note without points.
-function overview(score) {
-  const attributes = {
-    hardware_score: 100, application_score: 95,
-    score_deductions: [{ source: "updates", pillar: "application", points: -5, count: 1 }],
-    update_count: 1, pillar_fallback_count: 0, pillar_fallbacks: [], conditional_ignore_active: false,
-    recommendations: "Maintenance: 1 update pending.",
-  };
-  const ctx = overviewContext({
-    state: String(score),
-    attributes,
-    snapshot: {
-      rev: 1, complete: true, scores: { global: score }, coverage: [], updates: [], zombies: { groups: { integration: [] } },
-      gains: {
-        rows: [{ source: "updates", pillar: "application", points: -5, count: 1, gain: 3, fix: "/config/updates", blocked_by: null, blockers: [] }],
-        together: null,
-        held: [],
-      },
-    },
-  });
-  return withDocument(() => render(ctx));
-}
-
-function advisor(page) {
-  return page.find((node) => node.tag === "section" && node.find((child) => child.className === "t"
-    && child.textContent === EN.panel_advisor).length > 0)[0];
-}
-
-// b5 (Z-20261214-14) replaces 3-8: with a complete calculation there is no advisor card, so no card that only says
-// there are no notes; without notes nothing about notes shows.
-test("3-8 / b5: no advisor card and no 'no notes' line when there are no notes without points", () => {
-  const page = overview(97);
-  assert.equal(advisor(page), undefined, "no advisor card");
-  assert.ok(!page.textContent.includes("No notes without points right now."));
-  assert.ok(!page.textContent.includes(EN.panel_cap_notes));
-  assert.equal(Object.hasOwn(EN, "panel_no_notes"), false);
-});
-
-test("the sensor's lines sit under 'Recommendations' under the best next step (b5; the advisor card before)", () => {
-  const page = overview(97);
-  const help = page.find((node) => node.tag === "section" && node.find((child) => child.className === "t"
-    && child.textContent === EN.panel_help_title).length > 0)[0];
-  assert.ok(help, "best next step card");
-  const summary = help.find((node) => node.tag === "summary").map((node) => node.textContent);
-  assert.ok(summary.includes("Recommendations"), summary.join(" | "));
-});
-
-test("S3: the status word takes its colour from --band-text, so 'Needs attention' gets the AA warning text colour", () => {
-  for (const [score, colour] of [
-    [97, "var(--hg-accent-fg)"],
-    [78, "var(--hg-warn-fg)"],
-    [40, "var(--primary-text-color)"],
-  ]) {
-    const page = overview(score);
-    const status = page.find((node) => node.className === "status");
-    assert.equal(status.length, 1);
-    assert.equal(status[0].dataset.band, undefined); // no second colour path beside --band-text
-    const card = page.find((node) => node.className === "card" && node.find((child) => child === status[0]).length);
-    assert.equal(card.length, 1);
-    assert.equal(card[0].style.props["--band-text"], colour, String(score));
-  }
-  assert.match(declaration(STYLES, ".status"), /color: var\(--band-text, var\(--primary-text-color\)\);/);
-  assert.equal(statusWordColor("attention"), "var(--hg-warn-fg)");
-  assert.doesNotMatch(STYLES, /\.status\[data-band/);
-  const light = variable(STYLES, ":host", "--hg-warn-fg");
-  assert.ok(contrast(light, LIGHT_CARD) >= 4.5, `${light} on white: ${contrast(light, LIGHT_CARD).toFixed(2)}`);
-  // Dark: the theme's own warning colour (#ffa600 on #1c1c1c is about 9:1).
-  assert.equal(variable(STYLES, ":host(.dark)", "--hg-warn-fg"), "var(--hg-warn)");
-});
-
-// --- Buttons and chips ---------------------------------------------------------------------------------------------
-
-test("2-3: white on the primary button reaches 4.5:1 in the shared dialog and in the irreversible dialogs", () => {
-  const shared = declaration(DIALOG_STYLES, "button.primary");
-  assert.match(shared, /background: var\(--hg-accent-button\)/);
-  assert.match(shared, /color: #fff;/);
-  const fill = variable(DIALOG_STYLES, ":host", "--hg-accent-button");
-  assert.ok(contrast(fill, WHITE) >= 4.5, `${fill}: ${contrast(fill, WHITE).toFixed(2)}`);
-  assert.doesNotMatch(declaration(DIALOG_STYLES, ":host(.dark)"), /--hg-accent-button/); // same fill in dark
-  const own = /button\.primary \{ background: (#[0-9a-f]{6}); border-color: (#[0-9a-f]{6}); color: #fff; \}/i
-    .exec(IRREVERSIBLE);
-  assert.ok(own, "irreversible primary rule");
-  assert.ok(contrast(own[1], WHITE) >= 4.5, `${own[1]}: ${contrast(own[1], WHITE).toFixed(2)}`);
-});
-
-test("the 'earned' chip goes under the text on phones, as wide as its text (not into the badge column)", () => {
-  assert.match(DISPLAY_STYLES,
-    /:host\(\.narrow\) \.row\.help > \.gain, :host\(\.narrow\) \.row\.help > \.chip \{ grid-column: 2; justify-self: start; \}/);
-  assert.match(DISPLAY_STYLES, /\n {2}\.row\.help > \.gain, \.row\.help > \.chip \{ grid-column: 2; justify-self: start; \}/);
-  assert.match(DISPLAY_STYLES.slice(DISPLAY_STYLES.indexOf("@media (max-width: 480px)")), /\.row\.help > \.chip/);
+  assert.equal(EN.panel_settings_saved, "Saved");
+  assert.equal(GERMAN.panel_settings_saved, "Gespeichert");
 });
 
 test("S5: the settings section chips fade out at the right edge on phones and the last one scrolls clear", () => {

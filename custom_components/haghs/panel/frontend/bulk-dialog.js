@@ -3,44 +3,31 @@
 // own shadow root on document.body, so a redraw of the page on a new result never touches it. Escape closes it like
 // Cancel, never while the run works (`handle.busy`). Text goes in through textContent only (names come from users).
 import { DIALOG_STYLES } from "./dialogs.js";
+import { idText } from "./id-text.js";
 
 export const BULK_DIALOG_STYLES = `
-dialog { width: min(560px, calc(100vw - 32px)); }
-.list { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--hg-line); border-radius: 12px;
+dialog { width: min(520px, calc(100vw - 32px)); }
+.list { list-style: none; margin: 0 0 14px; padding: 0 16px; border-radius: 16px; background: var(--hg-bg-2);
   max-height: 212px; overflow: auto; }
-.list li { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 8px 14px;
+.list li { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 10px 0;
   border-top: 1px solid var(--hg-line); }
 .list li:first-child { border-top: 0; }
-.list .n { color: var(--primary-text-color, #212121); overflow-wrap: anywhere; }
-.list .id { display: block; font-family: var(--hg-mono); font-size: 12px; color: var(--secondary-text-color, #5f6368);
-  overflow-wrap: anywhere; }
-.list .why { display: block; font-size: 12.5px; color: var(--secondary-text-color, #5f6368); }
-.list .st { font-family: var(--hg-mono); font-size: 12px; color: var(--secondary-text-color, #5f6368); white-space: nowrap; }
+.list .n { overflow-wrap: anywhere; line-height: 1.35; }
+.list .id, .list .why { display: block; font-size: 14px; color: var(--hg-fg-2); overflow-wrap: anywhere; }
+.list .st { font-size: 14px; color: var(--hg-fg-2); white-space: nowrap; }
 .list .st.ok { color: var(--hg-accent-fg); }
-details { margin: 0 0 12px; }
-details summary { cursor: pointer; margin: 0 0 8px; color: var(--primary-text-color, #212121); }
-.box.remove { background: rgba(219, 68, 55, .08); border-color: rgba(219, 68, 55, .45); color: var(--primary-text-color, #212121); }
-.box.remove ul { margin: 6px 0; padding-left: 20px; max-height: 212px; overflow: auto; }
-.box.remove li { margin: 4px 0; overflow-wrap: anywhere; }
-.box.warn { background: rgba(255, 166, 0, .10); border-color: rgba(255, 166, 0, .55); color: var(--primary-text-color, #212121); }
-code { font-family: var(--hg-mono); font-size: .95em; }
-.softer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-button.chip { padding: 4px 14px; font-size: 13px; }
-label.ack { display: flex; flex-direction: row; gap: 10px; align-items: center; font-size: 14px;
-  color: var(--primary-text-color, #212121); cursor: pointer; }
-input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--hg-accent); margin: 0; flex: none; }
-.counts { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 6px; font-size: 14px;
-  color: var(--secondary-text-color, #5f6368); }
-.bar { height: 8px; border-radius: 4px; background: var(--hg-line); overflow: hidden; margin: 0 0 12px; }
-.bar > div { height: 100%; width: 0; background: var(--hg-accent); }
-@media (prefers-reduced-motion: no-preference) { .bar > div { transition: width .3s; } }
-.score { font-family: var(--hg-mono); font-size: 13px; }
+details { margin: 0 0 14px; }
+details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 500; }
+.softer { display: flex; align-items: center; gap: 0 8px; flex-wrap: wrap; }
+.counts { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 6px; font-size: 15px; color: var(--hg-fg-2); }
+.score { font-weight: 500; }
 `;
 
+// Z-20261220-01: every text through id-text.js, so an ID anywhere in it breaks only after "." and "_".
 function node(doc, tag, className, text) {
   const item = doc.createElement(tag);
   if (className) item.className = className;
-  if (text !== undefined && text !== null) item.textContent = text;
+  if (text !== undefined && text !== null) idText(item, text, { doc });
   return item;
 }
 

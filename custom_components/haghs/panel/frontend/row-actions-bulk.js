@@ -193,11 +193,11 @@ export function resultContent(action, state, t, before = null, after = null, { a
   }
   return {
     title: t(`panel_bulk_result_${again && action === "undo" ? "count" : action}`, { ok: state.ok, total: state.total }),
-    score: after && before ? t("panel_bulk_score_now", {
-      score: after.global, before: before.global, application: after.application,
+    score: after && before ? t(after.global === before.global ? "panel_bulk_score_same" : "panel_bulk_score_now", {
+      score: after.global, before: before.global,
     }) : null,
     stopped,
-    note: t("panel_bulk_result_note"),
+    note: remainingTargets(state).length ? t("panel_bulk_result_note") : null,
     undo: undoOffered(action, state) ? t("panel_bulk_undo_these", { count: state.ok }) : null,
   };
 }
@@ -223,64 +223,45 @@ export function barText(t, { selected, total, query, capped, limit, offered }) {
 
 // Styles of the page parts (the bar, the checkboxes); the page's shadow root gets them with the bar.
 export const BULK_PAGE_STYLES = `
-.card.selecting, .xlist.selecting { overflow: visible; }
-/* Excluded (b5, owner design): the bar stands above the cards per reason, framed like them. */
-.xlist > .bulk-bar { border: 1px solid var(--hg-line); border-radius: 12px; }
-/* b6 (Z-20261216-03): the bar above the list selects all; the action bar (dock) sits at the bottom of the list and
-   stays in view while it scrolls: "N selected", the actions, Cancel. One look on every page and every width. */
-.bulk-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
-  padding: 8px 20px; border-bottom: 1px solid var(--hg-line);
-  /* The tint over the card colour: opaque, so rows scrolling under the sticky bar do not show through. */
-  background: linear-gradient(var(--hg-accent-soft), var(--hg-accent-soft)), var(--hg-card); }
-.bulk-bar .bulk-all-label { font-size: 14px; cursor: pointer; }
-.bulk-note { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--hg-fg-2); }
+/* Above the list: select all, with the notes; at the bottom the dock: "N selected", the actions, Cancel. Both stay in
+   view while the list scrolls, on every page and every width. */
+.bulk-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center;
+  padding: 4px 0; border-bottom: 1px solid var(--hg-line); background: var(--primary-background-color, #fafafa); }
+.bulk-bar .bulk-all-label { font-size: 16px; font-weight: 500; cursor: pointer; }
+.bulk-note { flex-basis: 100%; margin: 0 0 6px; font-size: 14px; color: var(--hg-fg-2); }
 .bulk-note:empty { display: none; }
-.bulk-dock { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
-  padding: 10px 20px; background: var(--hg-card); border-top: 2px solid var(--hg-accent-line);
-  box-shadow: 0 -4px 14px rgba(0, 0, 0, .12); }
-.xlist > .bulk-dock { border: 1px solid var(--hg-line); border-top: 2px solid var(--hg-accent-line); border-radius: 12px; }
-.bulk-dock .bulk-count { font-size: 15px; font-weight: 600; }
-.bulk-dock .bulk-count:focus-visible { outline: 2px solid var(--hg-accent-line); }
-.bulk-dock .bulk-scope { color: var(--hg-fg-2); font-size: 13px; }
+.bulk-dock { position: sticky; bottom: 12px; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  margin-top: 12px; padding: 14px 16px; border: 1px solid var(--hg-line); border-radius: 20px; background: var(--hg-card);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .28); }
+.bulk-dock .bulk-count { font-size: 16px; font-weight: 500; }
+.bulk-dock .bulk-count:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 2px; border-radius: 6px; }
+.bulk-dock .bulk-scope { color: var(--hg-fg-2); font-size: 14px; }
 .bulk-acts { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.bulk-acts .btn { min-height: 44px; background: var(--hg-card); }
+.bulk-acts .btn { background: var(--hg-bg-2); }
 .bulk-acts .btn.danger { color: var(--hg-crit); }
-/* White on emerald 700 in both themes (5.5:1, as the dialogs' primary button); Delete keeps the outlined button. */
-.bulk-acts .btn.act { background: #047857; color: #fff; border-color: transparent; font-weight: 600; }
-.bulk-acts .btn.act:not(:disabled):hover, .bulk-acts .btn.act:not(:disabled):focus-visible { background: #065f46; }
-.bulk-acts .btn:disabled { opacity: .5; cursor: default; }
-.bulk-acts .leave { min-height: 44px; padding: 0 14px; border: 0; background: none; color: inherit; font: inherit;
-  font-size: 14px; cursor: pointer; border-radius: 22px; }
-.bulk-acts .leave:hover, .bulk-acts .leave:focus-visible { background: var(--hg-bg-2); outline: none; }
-.bulk-check { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; cursor: pointer;
-  margin: -10px 0; }
-.bulk-check input { width: 20px; height: 20px; margin: 0; accent-color: var(--hg-accent); cursor: pointer; }
+.bulk-acts .leave { min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--hg-fg-2);
+  font: inherit; font-size: 15px; cursor: pointer; }
+.bulk-acts .leave:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 2px; }
+.bulk-check { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; margin: 0 -4px 0 -11px;
+  cursor: pointer; }
+.bulk-check input { width: 22px; height: 22px; margin: 0; accent-color: var(--hg-accent); cursor: pointer; }
 .bulk-check.off { cursor: not-allowed; }
 .bulk-check.off input { cursor: not-allowed; opacity: .45; }
-/* The 44 px hit area reaches 12 px into the 20 px edge, so the visible box stays in the rows' 20 px column. */
-.sel .bulk-check, .ghead-sel .bulk-check { margin-left: -12px; margin-right: -4px; }
-.select-toggle[aria-pressed="true"] { background: var(--hg-accent-soft); color: var(--hg-accent-fg);
-  border-color: var(--hg-accent-line); }
-/* The row keeps its columns: the checkbox in the lead (on Zombies in the dot's place), text, the row's own buttons. */
+.select-toggle[aria-pressed="true"] { background: var(--hg-accent-soft); color: var(--hg-accent-fg); }
 .zrow.sel, .xrow.sel { grid-template-columns: auto minmax(0, 1fr) auto; }
-.zrow.sel { padding-left: 20px; }
-.xrow.sel { padding-left: 12px; }
-.zrow.sel.on, .xrow.sel.on { background: var(--hg-accent-soft); box-shadow: inset 4px 0 0 var(--hg-accent); }
-/* The rows keep their buttons while selecting: a control reached with Tab scrolls clear of the sticky bar above and
-   the dock below (the dock may wrap to two lines), so the focus is never hidden under them. */
+.group > .zrow.sel { padding-left: 0; }
+.zrow.sel.on, .xrow.sel.on { background: var(--hg-accent-soft); }
+/* The rows keep their buttons while selecting: a control reached with Tab scrolls clear of the bar above and the dock
+   below (the dock may wrap to two lines), so the focus is never hidden under them. */
 .sel :is(a, button, input, select) { scroll-margin-top: 96px; scroll-margin-bottom: 128px; }
-.ghead-sel { display: flex; align-items: center; padding-left: 20px; }
-.ghead-sel .ghead { padding-left: 0; flex: 1; width: auto; }
-.ghead-sel .of { font-size: 12px; color: var(--hg-fg-2); white-space: nowrap; }
-.bulk-hidden { padding: 10px 20px 12px; font-size: 12.5px; color: var(--hg-fg-2); }
-/* Phones: the dock stands above the bottom tab bar, over the full width of the list. */
-:host(.narrow) .bulk-dock { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); padding: 8px 12px; }
+.ghead-sel { display: flex; align-items: center; gap: 12px; }
+.ghead-sel .ghead { flex: 1; min-width: 0; }
+.ghead-sel .of { font-size: 14px; color: var(--hg-fg-2); white-space: nowrap; }
+/* Phones: the dock stands above the bottom tab bar. */
+:host(.narrow) .bulk-dock { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 :host(.narrow) .sel :is(a, button, input, select) { scroll-margin-bottom: calc(192px + env(safe-area-inset-bottom, 0px)); }
-:host(.narrow) .bulk-acts { margin-left: 0; flex: 1 1 100%; justify-content: flex-end; }
-/* Selecting rows keep the card's 20 px: Zombies rows sit at the card edge, Excluded rows inside the 8 px list gutter. */
-:host(.narrow) .zrow.sel, :host(.narrow) .xrow.sel { grid-template-columns: auto minmax(0, 1fr) auto; }
-:host(.narrow) .zrow.sel { padding-left: 20px; }
-:host(.narrow) .xrow.sel { padding-left: 12px; }
+:host(.narrow) .bulk-acts { margin-left: 0; flex: 1 1 100%; }
+:host(.narrow) .bulk-acts .btn { flex: 1 1 auto; }
 `;
 
 function checkbox(label, state, onClick) {
@@ -388,7 +369,7 @@ export function selectionBar(ctx, { selection, keys, query, offered, announce, o
   const acts = el("span", "bulk-acts");
   const targets = selectedInOrder(selection, keys);
   for (const action of offered) {
-    const button = el("button", action === "delete_entity" ? "btn danger" : "btn act", t(ACTION_LABEL[action]));
+    const button = el("button", action === "delete_entity" ? "btn danger" : action === offered[0] ? "btn go" : "btn", t(ACTION_LABEL[action]));
     button.type = "button";
     button.dataset.focusKey = `bulk-${action}`;
     button.disabled = targets.length === 0 || targets.length > limitOf(action);
@@ -588,7 +569,7 @@ function confirmDelete(ctx, handle, preview, targets, onFinished) {
   tick.type = "checkbox";
   ack.append(tick, handle.node("span", null, content.ack));
   const skipped = skippedNode(handle, previewContent({ ...preview, action: "disable" }, t));
-  handle.body.replaceChildren(...[softer, removed, handle.node("div", "box warn", content.warning), ack, skipped]
+  handle.body.replaceChildren(...[removed, handle.node("p", null, content.warning), softer, ack, skipped]
     .filter(Boolean));
   return new Promise((resolve) => {
     handle.done.then(() => resolve(null));
@@ -762,7 +743,7 @@ async function showResult(ctx, handle, action, state, before, wording = {}) {
     why: row.code ? skipText({ code: row.code }, t) : null,
   })), (row) => ({ className: row.status === "ok" ? "st ok" : "st", text: t(`panel_bulk_status_${row.status}`) })));
   if (content.stopped) nodes.push(handle.node("p", null, content.stopped));
-  nodes.push(handle.node("p", "note", content.note));
+  if (content.note) nodes.push(handle.node("p", "note", content.note));
   handle.body.replaceChildren(...nodes);
   const buttons = [];
   if (content.undo) {

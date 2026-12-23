@@ -6,6 +6,50 @@ refreshed whenever a release lands.
 
 ---
 
+## Completed in v2.6
+
+All work below is released in v2.6.0 and described in detail in
+[`CHANGELOG.md`](./CHANGELOG.md).
+
+### Features
+
+- **HAGHS panel (#267)**: HAGHS's own page in Home Assistant for
+  administrators, with three tabs. Today groups what costs points into causes
+  and asks what applies, History says what moved the score, All has every
+  list, the measured values, the settings and a report.
+- **Pauses**: "It is off on purpose" takes a cause out of the score until it is
+  back; the pause ends by itself and changes nothing in Home Assistant.
+- **Backup Health when no backup is detected (#254)**: a recommendation and a
+  repair name the day, and 14 days later Backup Health deducts its 30 points,
+  unless an external backup sensor or the switch "Backups are made outside
+  Home Assistant" covers backups made elsewhere; the start-up wait drops from
+  15 to 5 minutes.
+- **Core lag and ignore labels (#256)**: decided for v2.6: an ignore label or
+  pattern on the Core update entity switches Core lag off, and so does
+  skipping the offered Core version in Home Assistant; Core lag then shows
+  without points.
+- **Score deductions as an attribute (#266)**: `score_deductions` lists what
+  moved each pillar away from 100, with the points of every source.
+- **Zombies by state**: `unavailable` counts in every domain outside the
+  excluded ones, `unknown` only in device domains that always report a state.
+- **One dashboard card**: the Lite card v1.5 links into the panel; the Pro
+  card is no longer offered.
+
+### Bug fixes
+
+- **Buttons of a working device (#316)**: a greyed-out button, and from b6 a
+  configuration switch reading `unknown`, of a device that still reports is
+  no zombie.
+- **Zombie menu and Excluded list (#290)**: the menu of an entry is no longer
+  cut off, and the Excluded page has a search.
+- **Integration retries**: an integration already counted as failing keeps
+  counting while Home Assistant retries it, so the score no longer jumps for
+  one update.
+- **Global score rounding**: `(hardware × 4 + application × 6) // 10`, so
+  0.4 and 0.6 no longer lose a point to binary rounding.
+
+---
+
 ## Completed in v2.5
 
 All work below is released in v2.5.0 and described in detail in
@@ -220,24 +264,6 @@ Every entry below belongs to an issue in the milestone of its version; the
 [milestones](https://github.com/HA-Pulse/home-assistant-global-health-score/milestones)
 show the live state between releases.
 
-### v2.6
-
-- **Backup Health when no backup is detected (#254)**: an instance without any
-  detected backup gets a repair at once and loses 30 points after 14 days,
-  unless an external backup sensor or a confirmation covers backups made
-  outside Home Assistant; separately, the start-up wait after a restart drops
-  from 15 to 5 minutes.
-- **Core lag and ignore labels (#256)**: open question, to be decided for
-  v2.6: whether an ignore label or pattern on the Core update entity also
-  switches off the Core lag deduction.
-- **Score deductions as an attribute (#266)**: a new sensor attribute lists
-  what moved each pillar away from 100, with the points of every source, so
-  every point of the score can be traced.
-- **HAGHS panel (#267)**: the score on its own page in Home Assistant, with
-  the big number, the two pillar tiles and an advisor list that links to where
-  each point can be won back; if it is not ready for the 2.6.0 beta, it moves
-  to v2.7.
-
 ### v3.0
 
 - **Module framework (#139)**: new health dimensions arrive as removable
@@ -288,4 +314,4 @@ clickable links. This would require a feature request to HA Core.
 
 ---
 
-*Last updated: 2026-11-18*
+*Last updated: 2026-12-24*

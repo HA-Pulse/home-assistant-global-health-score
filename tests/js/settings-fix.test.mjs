@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ChangeQueue, change, render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+import { ChangeQueue, SAVED_MS, change, render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+import { stillClock } from "./actions-support.mjs";
 import { fixture, loaded, server, tick } from "./settings-support.mjs";
 
 test("a failure while handling one save's answer does not stop the next save; the page shows it on that field", async (t) => {
@@ -98,4 +99,16 @@ test("a stored value outside a select's choices is shown as such and selected; p
   select.listeners.change();
   await tick();
   assert.deepEqual(fake.sets(), [{ storage_type: "sd-card" }]);
+});
+
+test("'Saved' stands next to the field for a moment only", async (t) => {
+  const { ctx, state } = await loaded(server(), { section: "measurement" });
+  state.status.update_interval = { kind: "saved" };
+  const clock = stillClock(t);
+  ctx.later = t.mock.fn();
+  const said = () => render(ctx).text.includes(ctx.t("panel_settings_saved"));
+  assert.equal(said(), true);
+  assert.equal(ctx.later.mock.calls.at(-1).arguments[0], SAVED_MS);
+  clock.tick(SAVED_MS);
+  assert.equal(said(), false);
 });

@@ -5,9 +5,9 @@
 // says what happened ("Tuya failed", "2 new zombies: Kitchen light, Hall lamp"). A move without names (recorded before
 // b5, or a source whose items were not known) keeps the general text. From b6 the line wraps, "Details" shows only
 // what the line does not say (a note, the times of a short outage or a fluctuation, the words of a settings change),
-// and the points per source sit behind "How was it calculated?" (`calc`): inside Details, or on the line itself when
+// and what counted how much sits behind its own button (`shares`): inside Details, or on the line itself when
 // there are no such words.
-import { format, pointsLabel } from "./view-model.js";
+import { format } from "./view-model.js";
 import { shortDate } from "./displays.js";
 import { ERROR_CODES } from "./ws.js";
 
@@ -50,6 +50,8 @@ const ACTION_LABELS = {
   delete_device: "panel_action_delete",
   install_update: "panel_action_install",
   start_backup: "panel_action_backup",
+  pause: "panel_action_pause",
+  resume: "panel_action_resume",
   options: "panel_tab_settings",
 };
 
@@ -59,26 +61,6 @@ const RUN_KINDS = { ignore: "ignore", disable: "disable", unignore: "undo", enab
 function time(value) {
   const t = Date.parse(value);
   return Number.isNaN(t) ? null : t;
-}
-
-function points(value) {
-  return value === 0 ? "0" : pointsLabel(value);
-}
-
-// One reason's calculation: "Zombies −20 → −16 (count 4 → 1)" (the counts when both are known and differ); a swap
-// changed no points and gives its names.
-export function reasonText(reason, texts) {
-  // A swap (b5) changed no points: its details are its names.
-  const swapped = isSwap(reason) ? events(reason, texts) : [];
-  if (swapped.length) return swapped.join(" · ");
-  const source = format(texts, `panel_source_${reason.source}`);
-  let text = format(texts, "panel_move_reason", { source, before: points(reason.before), after: points(reason.after) });
-  if (typeof reason.count_before === "number" || typeof reason.count_after === "number") {
-    if (reason.count_before !== reason.count_after) {
-      text += ` (${format(texts, "panel_move_count", { before: reason.count_before ?? 0, after: reason.count_after ?? 0 })})`;
-    }
-  }
-  return text;
 }
 
 // The panel's actions in the range whose outcome nobody could follow and HA did not report (`unknown`: a backup
@@ -129,15 +111,108 @@ export function nameList(names, count, texts) {
   return [...shown, ...(more > 0 ? [format(texts, "panel_more", { count: more })] : [])].join(", ");
 }
 
-// What happened in one reason, as words: one phrase per side with names ("Tuya failed", "Update available: Core
+// The devices behind the entries without a value that came or went (v2.6, `history_devices.py`): {items, count}, or
+// null for a move recorded without them.
+export function devicesOf(reason, side) {
+  const items = reason?.[`${side}_devices`];
+  const count = reason?.[`${side}_devices_count`];
+  if (reason?.source !== "zombies" || !Array.isArray(items) || items.length === 0) return null;
+  if (!items.every((item) => typeof item?.name === "string" && Number.isInteger(item.count))) return null;
+  return Number.isInteger(count) && count >= items.length ? { items, count } : null;
+}
+
+// What happened to them: a device that went or came back as a whole ("Kitchen tablet failed"), several of them in one
+// phrase, else how many of its values ("Kitchen tablet: 3 values missing") or which one.
+function deviceEvents(found, side, texts) {
+  const { items, count } = found;
+  const way = side === "added" ? "added" : items.every((item) => item.back) ? "back" : "removed";
+  if (count > 1 && way !== "removed" && items.every((item) => item.whole)) {
+    return [format(texts, `panel_event_devices_${way}`, { count, names: nameList(items.map((item) => item.name), count, texts) })];
+  }
+  const said = items.map((item) => {
+    const own = side === "added" ? "added" : item.back ? "back" : "removed";
+    if (item.whole) return format(texts, `panel_event_device_${own}`, { name: item.name });
+    return format(texts, `panel_event_values_${own}_${item.count === 1 ? "one" : "other"}`, { name: item.name, count: item.count });
+  });
+  if (count > items.length) said.push(format(texts, "panel_more", { count: count - items.length }));
+  return said;
+}
+
+// Moves recorded before v2.6 know only up to three names of what may be one tablet. Where Home Assistant still knows
+// the devices of these entries, the line names them instead ("25 entries without a value, among them Kitchen tablet").
+export function withDevices(payload, hass) {
+  if (!Array.isArray(payload?.moves) || !hass?.entities || !hass?.devices) return payload;
+  const deviceName = (key) => {
+    const device = hass.devices[hass.entities[key]?.device_id];
+    return device?.name_by_user || device?.name || null;
+  };
+  const known = (reason) => {
+    let result = reason;
+    for (const side of ["added", "removed"]) {
+      const named = namesOf(reason, side);
+      if (reason?.source !== "zombies" || devicesOf(reason, side) || !named?.keys || named.count <= named.names.length) continue;
+      const among = [...new Set(named.keys.map((key, index) => deviceName(key) ?? named.names[index]))];
+      result = { ...result, [`${side}_among`]: among };
+    }
+    return result;
+  };
+  return {
+    ...payload,
+    moves: payload.moves.map((move) => (Array.isArray(move?.reasons) ? { ...move, reasons: move.reasons.map(known) } : move)),
+  };
+}
+
+// The repairs in a payload as their page in Home Assistant calls them: the history stores "domain/issue_id".
+// `nameOf(domain, issueId)`: the title, or null while it is not known (the raw name stays then).
+export function withRepairTitles(payload, nameOf) {
+  if (!Array.isArray(payload?.moves)) return payload;
+  const title = (raw) => {
+    const at = RAW_REPAIR.test(raw) ? raw.indexOf("/") : -1;
+    return at < 0 ? raw : nameOf(raw.slice(0, at), raw.slice(at + 1)) ?? raw;
+  };
+  const known = (reason) => {
+    if (reason?.source !== "repairs") return reason;
+    const result = { ...reason };
+    for (const side of ["added", "removed"]) if (namesOf(reason, side)) result[side] = reason[side].map(title);
+    return result;
+  };
+  return {
+    ...payload,
+    moves: payload.moves.map((move) => (Array.isArray(move?.reasons) ? { ...move, reasons: move.reasons.map(known) } : move)),
+  };
+}
+
+// The integrations whose repairs a payload names.
+export function repairDomains(payload) {
+  const reasons = (Array.isArray(payload?.moves) ? payload.moves : []).flatMap((move) => causes(move));
+  const names = reasons.filter((reason) => reason?.source === "repairs")
+    .flatMap((reason) => ["added", "removed"].flatMap((side) => (namesOf(reason, side) ? reason[side] : [])));
+  return [...new Set(names.filter((name) => RAW_REPAIR.test(name)).map((name) => name.slice(0, name.indexOf("/"))))];
+}
+
+// What happened in one reason, as words: one phrase per side with names ("Tuya failed", "Update counts now: Core
 // 2026.12.3"); empty without names.
 function events(reason, texts) {
   const found = [];
   for (const side of ["added", "removed"]) {
+    const devices = devicesOf(reason, side);
+    if (devices) {
+      found.push(...deviceEvents(devices, side, texts));
+      continue;
+    }
     const named = namesOf(reason, side);
     if (!named) continue;
+    if (reason.source === "zombies" && named.count > named.names.length) {
+      found.push(format(texts, `panel_event_zombies_${side}_among`, {
+        names: (reason[`${side}_among`] ?? named.names).join(", "), count: named.count,
+      }));
+      continue;
+    }
+    // Two repairs called by their integration read alike: once is enough.
+    const names = reason.source === "repairs" ? [...new Set(named.names)] : named.names;
+    const listed = nameList(names, named.count - (named.names.length - names.length), texts);
     found.push(format(texts, `panel_event_${reason.source}_${side}_${named.count === 1 ? "one" : "other"}`, {
-      names: nameList(named.names, named.count, texts), count: named.count,
+      names: listed, count: named.count,
     }));
   }
   return found;
@@ -221,7 +296,8 @@ function saidOf(reasons, texts) {
       said.push(...phrases(reason, texts));
     }
   }
-  return said;
+  // An integration with one device often has its name: "Kitchen tablet failed" once is enough.
+  return [...new Set(said)];
 }
 
 // The reasons a line words: every source but the formula's caps and floor; of the two backup sources that hand over
@@ -241,7 +317,7 @@ function worded(reasons) {
 // The title of a move by its kind and the note under it: a plain move says what happened (b5: with names where it has
 // them, else which way each source went), joined by " · "; a move whose sources all stayed within their shown points
 // (no reasons, 3-4), or one of the formula's caps and floor only, says that the score changed (the caps and floor are
-// never a line of their own: they stay in the calculation). A rise by excluding says so, then what came and went.
+// never a line of their own: `shareRows` counts them in). A rise by excluding says so, then what came and went.
 // `parts` are the phrases of the title (b6: what the details leave out, so no text shows twice).
 export function moveTitle(move, texts) {
   const { parts, note } = titleParts(move, texts);
@@ -262,9 +338,6 @@ function titleParts(move, texts) {
     };
   }
   if (move?.kind === "setting") return { parts: [format(texts, "panel_move_setting"), ...swapped], note: null };
-  if (move?.kind === "restart") {
-    return { parts: [format(texts, "panel_move_restart")], note: format(texts, "panel_move_restart_note") };
-  }
   const untitled = [format(texts, "panel_move_untitled"), ...swapped];
   if (reasons.length === 0) return { parts: untitled, note: format(texts, "panel_move_untitled_note") };
   if (named.length === 0) return { parts: untitled, note: null };
@@ -297,10 +370,42 @@ function wordsOf(move, texts, line = []) {
   return said.filter((phrase) => !line.includes(phrase));
 }
 
-// How a move was calculated (b6, behind "How was it calculated?"): each reason with its points and counts, the
-// formula's caps and floor included.
-function calcOf(move, texts) {
-  return causes(move).map((reason) => reasonText(reason, texts));
+// The part of the score a source belongs to, as its share in the global score (scoring.py: 40 and 60 percent).
+const HARDWARE = new Set(["cpu", "ram", "io", "disk", "power"]);
+
+// So far apart the sources and the change can be by rounding alone (both parts and the score are whole numbers).
+const ROUNDING = 1.5;
+
+// Whole numbers that add up to `total`, each next to its exact value (largest remainder, as causes.py splits the bill).
+function wholes(exact, total) {
+  const result = exact.map(Math.floor);
+  const order = exact.map((_, index) => index)
+    .sort((a, b) => (exact[b] - result[b]) - (exact[a] - result[a]) || a - b);
+  const left = total - result.reduce((sum, value) => sum + value, 0);
+  const given = Math.min(Math.max(left, 0), order.length);
+  for (const index of order.slice(0, given)) result[index] += 1;
+  // The parts of the score are rounded on their own: a point beyond that goes to what counted most.
+  const most = exact.reduce((best, value, index) => (Math.abs(value) > Math.abs(exact[best]) ? index : best), 0);
+  result[most] += left - given;
+  return result;
+}
+
+// What counted how much (v2.6): one line per source of a move in points of the score, always adding up to the change.
+// What the limits of the formula held back or gave is a line of its own. Empty where the entry has one cause only: its
+// line and the number at its end say it all.
+export function shareRows(move, texts) {
+  const total = Math.round(move.to - move.from);
+  const found = causes(move).filter((reason) => !FORMULA.has(reason?.source) && numeric(reason) && reason.after !== reason.before);
+  if (found.length < 2) return [];
+  const exact = found.map((reason) => (reason.after - reason.before) * (HARDWARE.has(reason.source) ? 0.4 : 0.6));
+  const sum = exact.reduce((all, value) => all + value, 0);
+  const own = Math.abs(sum - total) < ROUNDING ? total : Math.round(sum);
+  const rows = wholes(exact, own).map((points, index) => ({
+    title: (NAMED.has(found[index].source) ? countPhrase(found[index], texts) : null) ?? saidOf([found[index]], texts).join(", "),
+    points,
+  }));
+  if (own !== total) rows.push({ title: format(texts, "panel_history_calc_limit"), points: total - own });
+  return rows;
 }
 
 // The sources a plain move names (as its title does), sorted; null for any other kind or a move without reasons.
@@ -402,10 +507,14 @@ function groupKey(group) {
   return moveKey(group[0]);
 }
 
+function isEntry(group) {
+  return group[0]?.kind !== "restart";
+}
+
 // The list's entries, newest first: each with its key and the time it is listed at (a fluctuation or a short outage at
 // its first move).
 export function entryTimes(moves) {
-  return groupMoves(moves).map((group) => ({ key: groupKey(group), t: time(group.at(-1).t) }));
+  return groupMoves(moves).filter(isEntry).map((group) => ({ key: groupKey(group), t: time(group.at(-1).t) }));
 }
 
 // Which list entry the point of a move jumps to when the move is part of a fluctuation or a short outage (move key ->
@@ -458,6 +567,13 @@ function direction(from, to) {
   return "equal";
 }
 
+// What an entry shows at its end ("+3", "−6"; nothing where the score came out the same) and the score after it.
+function change(from, to) {
+  const diff = Math.round(to - from);
+  const delta = diff === 0 ? "" : diff > 0 ? `+${diff}` : `−${-diff}`;
+  return { delta, score: to };
+}
+
 // The sources of a plain move by their labels ("CPU, Integrations"): what a fluctuation without names is named after.
 function sourceTitle(move, texts) {
   const reasons = causes(move);
@@ -482,7 +598,13 @@ function duration(from, to, texts) {
 // them known (at most three stored per reason); none otherwise, so neither a part is named as the whole (a move before
 // b5 in the group) nor different things are said to fluctuate (three zombies that came one after another).
 function groupNames(group) {
-  const sidesOf = (reason) => ["added", "removed"].map((side) => namesOf(reason, side)).filter(Boolean);
+  const sideOf = (reason, side) => {
+    const devices = devicesOf(reason, side);
+    if (!devices) return namesOf(reason, side);
+    const names = devices.items.map((item) => item.name);
+    return { names, count: devices.count, keys: names.map((name) => `device ${name}`) };
+  };
+  const sidesOf = (reason) => ["added", "removed"].map((side) => sideOf(reason, side)).filter(Boolean);
   const named = (move) => causes(move).filter((reason) => !FORMULA.has(reason?.source));
   // By item key when every move carries keys (two entries titled "Home" are two items), else by name.
   const byKey = group.every((move) => named(move).every((reason) => sidesOf(reason).every((side) => side.keys)));
@@ -536,10 +658,9 @@ function fluctuationRow(group, texts, locale, timeZone) {
     kind: "move",
     title: [title, ...swappedOf(group, texts)].join(" · "),
     detail: times,
-    calc: "",
-    delta: `${oldest.from} → ${newest.to}`,
+    shares: [],
+    ...change(oldest.from, newest.to),
     dir: direction(oldest.from, newest.to),
-    faded: false,
     count: group.length,
   };
 }
@@ -557,7 +678,7 @@ function swappedOf(group, texts) {
 
 // One entry for a short outage (b5): "Tuya briefly failed (4 min)", from the score before the drop to the score after
 // the return, listed at the drop; its details give both moves in words with their times ("10:00 Tuya failed · 10:04
-// Tuya back"; a swap only on the line), their calculation the same way behind "How was it calculated?".
+// Tuya back"; a swap only on the line).
 function briefRow(group, texts, locale, timeZone) {
   const [newer, older] = group;
   const swapped = swappedOf(group, texts);
@@ -574,26 +695,25 @@ function briefRow(group, texts, locale, timeZone) {
     kind: "move",
     title,
     detail: timed(wordsOf),
-    calc: timed(calcOf),
-    delta: `${older.from} → ${newer.to}`,
+    shares: [],
+    ...change(older.from, newer.to),
     dir: direction(older.from, newer.to),
-    faded: false,
     count: 2,
   };
 }
 
 // The moves, newest first: when, title by kind (a plain move says what happened or names its sources), what "Details"
 // says beyond the line (`detail`, b6: notes, times and words the line does not show, no points; empty when the line
-// says it all), the calculation behind "How was it calculated?" (`calc`: the points per source, b6), from → to; a
+// says it all), what counted how much (`shares`), from → to; a
 // fluctuation (b4) and a short outage (b5) are one entry each.
+// Restarts are no entries: they moved nothing, and the chart shows them as lines.
 export function moveRows(payload, texts, locale = "en", timeZone = undefined) {
-  return groupMoves(payload?.moves).map((group) => {
+  return groupMoves(payload?.moves).filter(isEntry).map((group) => {
     if (group.length >= FLUCTUATION_MIN) return fluctuationRow(group, texts, locale, timeZone);
     if (group.brief) return briefRow(group, texts, locale, timeZone);
     const [move] = group;
     const { title, note, parts } = moveTitle(move, texts);
     const words = wordsOf(move, texts, parts);
-    const restart = move.kind === "restart";
     return {
       key: moveKey(move),
       t: move.t,
@@ -601,10 +721,9 @@ export function moveRows(payload, texts, locale = "en", timeZone = undefined) {
       kind: move.kind,
       title,
       detail: [...words, ...(note ? [note] : [])].join(" · "),
-      calc: calcOf(move, texts).join(" · "),
-      delta: restart ? `${move.from} = ${move.to}` : `${move.from} → ${move.to}`,
-      dir: move.to > move.from ? "up" : move.to < move.from ? "down" : "equal",
-      faded: restart,
+      shares: shareRows(move, texts),
+      ...change(move.from, move.to),
+      dir: direction(move.from, move.to),
     };
   });
 }
@@ -642,6 +761,24 @@ export function actionMarks(actions, texts, locale = "en", timeZone = undefined)
   return marks.map(({ ts, label }) => ({ ts, label }));
 }
 
+// v2.6: the history in one sentence ("12 points less in the last 30 days"): the score the range starts with (its first
+// point, or the last one before it) against the latest one. Null without two points to compare.
+export function trend(payload, days, now, texts) {
+  const points = (Array.isArray(payload?.points) ? payload.points : [])
+    .map((point) => ({ at: time(point?.t), score: point?.global }))
+    .filter((point) => point.at !== null && typeof point.score === "number")
+    .sort((a, b) => a.at - b.at);
+  if (points.length < 2) return null;
+  const from = now - days * 86_400_000;
+  const first = points.filter((point) => point.at <= from).at(-1) ?? points[0];
+  const diff = points.at(-1).score - first.score;
+  const range = days === 1 ? format(texts, "panel_trend_day")
+    : days >= 365 ? format(texts, "panel_trend_year") : format(texts, "panel_trend_days", { count: days });
+  if (diff === 0) return format(texts, "panel_trend_same", { range });
+  const count = Math.abs(diff);
+  return format(texts, `panel_trend_${diff > 0 ? "up" : "down"}_${count === 1 ? "one" : "other"}`, { count, range });
+}
+
 // What the page keeps per entry and range read: the answer, the result it was read at (readKey), a running read, an
 // error. Another entry starts over (30 days); the chosen range stays across redraws (`state.days`).
 // While the entry reloads (or is not loaded) every range is marked: the new coordinator counts its results from 1
@@ -654,7 +791,7 @@ export function historyState(state, entryId, status = "ok", error = null) {
     state.openDetails = new Set();
     state.openCalc = new Set();
   }
-  // The entries whose "Details" are open (b5), and those whose "How was it calculated?" is open (b6), kept across
+  // The entries whose "Details" are open (b5), and those whose "What counted how much?" is open (b6), kept across
   // redraws.
   state.openDetails ??= new Set();
   state.openCalc ??= new Set();

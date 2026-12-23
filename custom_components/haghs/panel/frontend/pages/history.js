@@ -1,22 +1,34 @@
-// History page (/haghs/history, SPEC item 5, Q5): the global score over 24 hours, 7 days, 30 days or a year (own
-// SVG, no library; geometry in history-chart.js) with markers for the panel's actions and for restarts, then the moves
-// newest first, grouped by day (a fluctuation as one entry, b4; a short outage as one entry, b5). Each entry is what
-// happened, wrapped over as many lines as it needs (b6), with the score change at its end; "Details" (b5) shows only
-// what the line does not say (a note, times; b6), the points per source sit behind "How was it calculated?" (inside
-// Details, or on the line when Details would only repeat it), each opened by a click, a tap or Enter and kept open
-// across redraws. A point of the chart jumps to its entry in the list (click, tap,
-// or the arrow keys and Enter). Read with `haghs/history/list`; read again when a newer result arrives (a move may
-// have been recorded).
+// History page (/haghs/history): the score over 24 hours, 7 days, 30 days or a year. On top one sentence says what the
+// line shows; the line is an own SVG (geometry in history-chart.js) with marks for the panel's actions and for
+// restarts; below, day by day, what happened, newest first (a fluctuation and a short outage as one entry each). An
+// entry says what changed, when, the score after it and at its end how much it moved. "Details" opens only what the
+// line does not say (a note, times), "What counted how much?" one line per cause where several came together; both stay open across redraws.
+// A point of the chart jumps to its entry (click, tap, or the arrow keys and Enter). Read with `haghs/history/list`;
+// read again when a newer result arrives (a move may have been recorded).
 import { el, svgEl } from "../dom.js";
-import { DISPLAY_STYLES } from "../displays-styles.js";
+import { PAGE_STYLES } from "../displays-styles.js";
 import { chartView, dayGroups, viewPayload } from "../history-chart.js";
 import {
-  LIST, VIEWS, errorKey, historyState, moveKey, moveRows, needsRead, readDays, readKey, unknownRows,
+  LIST, VIEWS, errorKey, historyState, moveKey, moveRows, needsRead, readDays, readKey, trend, repairDomains, unknownRows, withDevices, withRepairTitles,
 } from "../history-model.js";
+import { integrationName, integrationTitles } from "../integration-names.js";
+import { issueTexts, pastRepairTitle } from "../issue-titles.js";
+import { language, pageHead } from "../list-pages.js";
 import { hookContext, rowHooks } from "../row-hooks.js";
 import { locale } from "./zombies.js";
 
 export const available = true;
+
+// The history with the names a person knows: devices and repair titles as Home Assistant shows them. A repair without
+// a title is called by its integration.
+function readable(ctx, payload) {
+  const domains = repairDomains(payload);
+  if (!domains.length) return withDevices(payload, ctx.hass);
+  const texts = issueTexts(ctx.hass, language(ctx), domains, ctx.redraw);
+  const titles = integrationTitles(ctx.hass, language(ctx), domains, ctx.redraw);
+  return withRepairTitles(withDevices(payload, ctx.hass),
+    (domain, issueId) => pastRepairTitle(texts, domain, issueId) ?? integrationName(titles, domain));
+}
 
 export function render(ctx) {
   const state = ctx.state;
@@ -26,11 +38,9 @@ export function render(ctx) {
   if (entryId && needsRead(slot, rev, ctx.status, ctx.error)) read(ctx, state, slot, rev);
 
   const page = el("div", "page");
-  page.append(el("style", null, DISPLAY_STYLES));
-  const card = el("section", "card");
-  const head = el("div", "card-head wrap");
-  head.append(el("span", "t", ctx.t("panel_history_title")));
-  const seg = el("div", "seg");
+  page.append(el("style", null, PAGE_STYLES));
+  const box = el("section", "section");
+  const seg = el("div", "seg range");
   seg.setAttribute("role", "group");
   for (const range of VIEWS) {
     const button = el("button", null, ctx.t(range.label));
@@ -43,42 +53,74 @@ export function render(ctx) {
     });
     seg.append(button);
   }
-  head.append(el("span", "cap", ctx.t("panel_cap_history")));
-  card.append(head);
-  // b5 (Z-20261214-14): the range stands in the lists' toolbar above the card (displays-styles.js, .list-toolbar).
-  const toolbar = el("div", "filters list-toolbar range-bar");
-  toolbar.append(seg);
-  page.append(toolbar);
+  // What the chart says, as a sentence above it.
+  const sentence = slot.payload === null ? null : trend(slot.payload, state.days, Date.now(), ctx.texts);
+  page.append(pageHead(sentence ?? ctx.t("panel_history_title")), seg);
 
   if (slot.payload === null) {
-    if (slot.error) card.append(errorBox(ctx, slot));
-    else card.append(el("div", "clear", ctx.t("panel_loading")));
-    page.append(card);
+    page.append(slot.error ? errorBox(ctx, slot) : el("p", "empty-list", ctx.t("panel_loading")));
     return page;
   }
   pruneOpen(state);
   const timeZone = ctx.hass?.config?.time_zone;
   const now = Date.now();
-  const chart = chartView(slot.payload, state.days, now, ctx.texts, {
+  const payload = readable(ctx, slot.payload);
+  const chart = chartView(payload, state.days, now, ctx.texts, {
     width: ctx.narrow ? 360 : 700, height: ctx.narrow ? 180 : 190, locale: locale(ctx), timeZone,
   });
-  if (!chart.empty) card.append(chartNode(chart, ctx.t("panel_history_title"), state), legend(ctx, chart));
-  const rows = moveRows(viewPayload(slot.payload, state.days, now), ctx.texts, locale(ctx), timeZone);
+  if (!chart.empty) box.append(chartNode(chart, ctx.t("panel_history_title"), state), ...legend(ctx, chart));
+  const rows = moveRows(viewPayload(payload, state.days, now), ctx.texts, locale(ctx), timeZone);
   if (rows.length === 0) {
-    card.append(el("div", "clear", ctx.t("panel_history_empty")));
+    box.append(el("p", "empty-list", ctx.t("panel_history_empty")));
   } else {
-    card.append(dayList(dayGroups(rows, now, locale(ctx), timeZone), ctx));
+    const words = { today: ctx.t("panel_history_day_today"), yesterday: ctx.t("panel_history_day_yesterday") };
+    box.append(dayList(dayGroups(rows, now, locale(ctx), timeZone, words), ctx));
   }
   const unknown = unknownList(
     unknownRows(slot.payload, state.days, Date.now(), ctx.texts, locale(ctx), timeZone),
     rowHooks(ctx.redraw),
     hookContext(ctx),
   );
-  if (unknown) card.append(unknown);
-  if (slot.error) card.append(errorBox(ctx, slot));
-  card.append(el("div", "note", ctx.t("panel_history_limit")));
-  page.append(card);
+  if (unknown) box.append(unknown);
+  if (slot.error) box.append(errorBox(ctx, slot));
+  page.append(box, el("p", "note", ctx.t("panel_history_limit")));
   return page;
+}
+
+const RECENT = 3; // rows on the start page
+
+// What happened since yesterday, for a quiet start page: the last few entries, the way to the whole history through
+// each. Nothing while it is read or could not be read: the start page never waits for it.
+export function recentNodes(ctx) {
+  const kept = ctx.state.recent ??= {};
+  const entryId = ctx.entry?.entry_id ?? null;
+  historyState(kept, entryId, ctx.status, ctx.error);
+  kept.days = 7;
+  const slot = historyState(kept, entryId, ctx.status, ctx.error);
+  const rev = readKey(ctx.snapshot);
+  if (entryId && needsRead(slot, rev, ctx.status, ctx.error)) read(ctx, kept, slot, rev);
+  if (slot.payload === null) return [];
+  const timeZone = ctx.hass?.config?.time_zone;
+  const now = Date.now();
+  const words = { today: ctx.t("panel_history_day_today"), yesterday: ctx.t("panel_history_day_yesterday") };
+  const rows = moveRows(viewPayload(readable(ctx, slot.payload), 2, now), ctx.texts, locale(ctx), timeZone);
+  const recent = dayGroups(rows, now, locale(ctx), timeZone, words)
+    .filter((group) => Object.values(words).includes(group.label))
+    .flatMap((group) => group.rows.map((row) => ({ ...row, when: `${group.label}, ${row.clock}` })))
+    .slice(0, RECENT);
+  if (recent.length === 0) return [el("p", "since-none", ctx.t("panel_today_since_none"))];
+  const list = el("ul", "lines");
+  for (const row of recent) {
+    const link = ctx.link("line", ctx.href("history"), undefined);
+    link.dataset.focusKey = `recent-${row.key}`;
+    const text = el("span", "t", row.title);
+    text.append(el("small", null, row.when));
+    link.append(text, el("span", `delta ${row.dir}`, row.delta));
+    const item = el("li");
+    item.append(link);
+    list.append(item);
+  }
+  return [el("h2", "since", ctx.t("panel_today_since")), list];
 }
 
 // The open "Details" keep only moves of a loaded range (any of `state.data`): a move that left every range or was
@@ -114,10 +156,10 @@ function read(ctx, state, slot, rev) {
 }
 
 function errorBox(ctx, slot) {
-  const box = el("div", "clear");
+  const box = el("div", "empty");
   box.append(el("p", null, ctx.t(errorKey(slot.error))));
   if (slot.error?.message) box.append(el("p", null, ctx.t("panel_error_detail", { message: slot.error.message })));
-  const retry = el("button", "btn small", ctx.t("panel_retry"));
+  const retry = el("button", "btn", ctx.t("panel_retry"));
   retry.type = "button";
   retry.dataset.focusKey = "history-retry";
   retry.addEventListener("click", () => {
@@ -148,14 +190,16 @@ function chartNode(chart, label, state) {
   // One line, no fill below it and no band (b4): the hourly and daily values already calm it.
   deco.append(svgEl("path", { class: "line", d: chart.path }));
   for (const restart of chart.restarts) {
-    deco.append(svgEl("line", { class: "rs", x1: restart.x, x2: restart.x, y1: chart.top, y2: chart.bottom }));
-    deco.append(text({ class: "lbl", x: restart.x - 4, y: chart.top + 8, "text-anchor": "end" }, restart.label));
+    // The line alone: the legend below says what it is, so several restarts close together never write over each other.
+    const line = svgEl("line", { class: "rs", x1: restart.x, x2: restart.x, y1: chart.top, y2: chart.bottom });
+    line.append(titleOf(restart.label));
+    deco.append(line);
   }
   for (const label of chart.xLabels) {
     deco.append(text({ class: "lbl", x: label.x, y: chart.bottom + 14, "text-anchor": label.anchor }, label.text));
   }
   svg.append(deco);
-  for (const action of chart.actions) {
+  for (const action of apart(chart.actions)) {
     const mark = svgEl("path", {
       class: "act", d: `M${action.x.toFixed(1)} ${chart.bottom - 7} l4 7 h-8 z`,
     });
@@ -165,6 +209,19 @@ function chartNode(chart, label, state) {
   svg.append(pointsNode(chart.points, state, chart.hitRadius ?? 11));
   box.append(svg, summary);
   return box;
+}
+
+// Marks that would touch become one, which names all of them.
+const MARK_WIDTH = 9;
+
+function apart(marks) {
+  const kept = [];
+  for (const mark of [...marks].sort((a, b) => a.x - b.x)) {
+    const last = kept.at(-1);
+    if (last && mark.x - last.x < MARK_WIDTH) last.label = `${last.label}\n${mark.label}`;
+    else kept.push({ ...mark });
+  }
+  return kept;
 }
 
 // The points: one tab stop (the newest point, or the one last clicked or reached with the keys while it is still
@@ -183,7 +240,7 @@ function pointsNode(drawn, state, hit = 11) {
   };
   const nodes = points.map((point, index) => {
     const node = svgEl("g", {
-      class: point.restart ? "pt restart" : "pt", role: "button", tabindex: index === stop ? "0" : "-1",
+      class: "pt", role: "button", tabindex: index === stop ? "0" : "-1",
       "aria-label": point.label,
     });
     node.dataset.focusKey = `pt-${point.key}`;
@@ -256,25 +313,25 @@ function titleOf(content) {
 }
 
 function legend(ctx, chart) {
-  const box = el("div", "legend");
   // Only what the view draws: action markers, restart lines.
   const items = [];
   if (chart.actions.length) items.push(["▲", "panel_legend_action"]);
   if (chart.restarts.length) items.push(["┊", "panel_legend_restart"]);
-  if (items.length === 0) return el("div", "legend");
+  if (items.length === 0) return [];
+  const box = el("div", "legend");
   for (const [symbol, key] of items) {
     const item = el("span");
     item.append(el("span", "sym", symbol), document.createTextNode(ctx.t(key)));
     box.append(item);
   }
-  return box;
+  return [box];
 }
 
 // The moves grouped by day (#290): a header per day, then its moves newest first with their time of day.
 function dayList(groups, ctx) {
   const box = el("div", "days");
   for (const group of groups) {
-    const head = el("h3", "day-head", group.label);
+    const head = el("h2", "day-head", group.label);
     head.dataset.dayKey = group.key;
     head.tabIndex = -1;
     const list = el("ul", "moves");
@@ -301,14 +358,19 @@ export function unknownList(rows, hooks, hookCtx) {
     if (!node) continue;
     const item = el("li", "mv");
     item.dataset.kind = "unknown";
-    const body = el("div", "txt", row.label);
-    const detail = el("small", null);
-    detail.append(node);
-    body.append(detail);
-    item.append(el("span", "when", row.when), body);
+    const body = el("div");
+    const under = el("div", "under");
+    under.append(el("span", "when", row.when), node);
+    body.append(el("span", "says", row.label), under);
+    item.append(body);
     list.append(item);
   }
   return list.children.length ? list : null;
+}
+
+function signed(points) {
+  if (points === 0) return "0";
+  return points > 0 ? `+${points}` : `−${-points}`;
 }
 
 let detailCount = 0;
@@ -336,36 +398,44 @@ function disclosure(button, panel, opened, members, toggled = () => {}) {
   });
 }
 
-// The "How was it calculated?" button and the calculation it opens (b6): 44 px to tap, kept open in `openCalc`.
+// The "What counted how much?" button and the small sum it opens: 44 px to tap, kept open in `openCalc`.
 function calcNodes(row, members, ctx, toggled) {
-  const calc = el("p", "calc", row.calc);
+  const calc = el("ul", "calc");
+  const line = (title, points, className = null) => {
+    const item = el("li", className);
+    item.append(el("span", "t", title), el("span", "p", points));
+    calc.append(item);
+  };
+  for (const { title, points } of row.shares) line(title, points === 0 ? "< 1" : signed(points));
+  line(ctx.t("panel_history_calc_sum"), signed(row.shares.reduce((sum, share) => sum + share.points, 0)), "sum");
   const how = el("button", "calc-btn", ctx.t("panel_history_calc"));
   how.dataset.focusKey = `calc-${members.at(-1)}`;
   disclosure(how, calc, ctx.state.openCalc, members, toggled);
   return [how, calc];
 }
 
-// One entry: its time, what happened (wrapped over as many lines as it needs, b6: every name readable on a phone without
-// opening it, so no tooltip), the score change. Text never shows twice (b6): when the details have words the line does
-// not say (`detail`: a note, times, a settings change's words; no points), a "Details" button opens them below, with
-// the "How was it calculated?" button of the calculation (`calc`: points per source) inside; without such words, the
-// line carries "How was it calculated?" itself; with neither, no button. Which entries and calculations are open is
-// kept in the page state (`openDetails`, `openCalc`, set by `historyState`); `ctx` (texts and state) is required.
+// One entry: what happened, below it when and the score after it, at the end how much it moved. Text never shows twice:
+// when the details have words the line does not say (`detail`: a note, times; no points), a "Details" button opens
+// them, with the "What counted how much?" button (`shares`) inside; without such
+// words the line carries that button itself; with neither, no button. Which entries and calculations are open is kept
+// in the page state (`openDetails`, `openCalc`, set by `historyState`); `ctx` (texts and state) is required.
 function moveNode(row, when, ctx) {
-  const item = el("li", row.faded ? "mv restart" : "mv");
+  const item = el("li", "mv");
   item.dataset.kind = row.kind;
   item.dataset.moveKey = row.key;
   item.tabIndex = -1;
-  const body = el("div", "txt");
-  const head = el("div", "head");
-  head.append(el("span", "line", row.title));
-  body.append(head);
+  const body = el("div");
+  const under = el("div", "under");
+  const facts = [when ?? row.when, row.delta ? ctx.t("panel_history_score", { score: Math.round(row.score) }) : null];
+  under.append(el("span", "when", facts.filter(Boolean).join(" · ")));
+  body.append(el("div", "says", row.title), under);
+  let sum = null; // below both columns, so its numbers stand under the entry's own
   // Focus follows the entry's first move.
   const members = Array.isArray(row.keys) && row.keys.length ? row.keys : [row.key];
   if (row.detail) {
     const detail = el("div", "detail");
     detail.append(el("p", "words", row.detail));
-    if (row.calc) detail.append(...calcNodes(row, members, ctx));
+    if (row.shares.length) detail.append(...calcNodes(row, members, ctx));
     const toggle = el("button", "more-btn", ctx.t("panel_history_details"));
     toggle.dataset.focusKey = `details-${members.at(-1)}`;
     // The entry's Details button takes the focus of a calculation button one of its moves had on its line while that
@@ -373,9 +443,9 @@ function moveNode(row, when, ctx) {
     // user keeps their place when the moves are grouped. With the Details open, the calculation button keeps it.
     toggle.dataset.focusAlso = members.map((key) => `calc-${key}`).join(" ");
     disclosure(toggle, detail, ctx.state.openDetails, members);
-    head.append(toggle);
+    under.append(toggle);
     body.append(detail);
-  } else if (row.calc) {
+  } else if (row.shares.length) {
     // Opened on the line, the entry counts as open too: when a move joins it (a short outage, a fluctuation) its
     // Details open with the calculation still open inside.
     const opened = ctx.state.openDetails;
@@ -385,9 +455,9 @@ function moveNode(row, when, ctx) {
         else opened.delete(key);
       }
     });
-    head.append(how);
-    body.append(calc);
+    under.append(how);
+    sum = calc;
   }
-  item.append(el("span", "when", when ?? row.when), body, el("span", `delta ${row.dir}`, row.delta));
+  item.append(body, el("span", `delta ${row.dir}`, row.delta), ...(sum ? [sum] : []));
   return item;
 }

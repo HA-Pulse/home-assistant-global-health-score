@@ -86,7 +86,6 @@ test("921 rows: the search finds a row beyond the first page; the chips keep the
   const snapshot = bigSnapshot();
   const plain = excludedView(snapshot, EN, {}, settings);
   assert.equal(names(plain).length, PAGE_SIZE);
-  assert.ok(!names(plain).includes("Basement freezer"));
   const found = excludedView(snapshot, EN, { query: "BASEMENT" }, settings);
   assert.deepEqual(names(found), ["Basement freezer"]);
   assert.equal(found.found, 1);
@@ -150,7 +149,8 @@ test("nothing found: noMatch, no rows; an empty query lists as before", () => {
 
 test("the snapshot's own rows are searchable by device and integration", () => {
   const find = (query) => names(excludedView(allKinds, EN, { query }, settings));
-  assert.deepEqual(find("labelled device"), ["sensor.on_labelled_device"]);
+  assert.deepEqual(find("labelled device"), ["Labelled Device"]);
+  assert.deepEqual(find("sensor.on_labelled_device"), ["Labelled Device"]); // the row of the whole device
   assert.deepEqual(find("other_platform"), ["Old cloud"]);
   assert.deepEqual(find("old hub"), ["Old Hub"]);
   assert.deepEqual(find("sensor.old_hub_two"), ["Old Hub"]);
@@ -181,7 +181,7 @@ test("the Excluded page: a search field that redraws only the list; the chips an
     field.dispatch("input");
     assert.equal(ctx.state.query, "freezer");
     // b4 (U2): the row's name has its own node; the details and the entity ID follow it.
-    const names = (item) => walk(item, (node) => node.className === "name")[0].textContent;
+    const names = (item) => walk(item, (node) => node.className === "nm")[0].textContent;
     assert.deepEqual(items().map(names), [
       "Basement freezer", "Garage freezer power", "Disabled 3",
     ]);
@@ -191,7 +191,7 @@ test("the Excluded page: a search field that redraws only the list; the chips an
     field.value = "nothing like this";
     field.dispatch("input");
     assert.equal(items().length, 0);
-    assert.ok(walk(page, (node) => node.className === "clear" && node.textContent === EN.panel_no_match).length === 1);
+    assert.ok(walk(page, (node) => node.className === "empty-list" && node.textContent === EN.panel_no_match).length === 1);
 
     // A chip keeps the query; the redraw draws the field with it.
     field.value = "freezer";

@@ -21,7 +21,6 @@ const NOW = Date.parse("2026-12-10T12:00:00+00:00");
 const iso = (t) => new Date(t).toISOString();
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/history/${name}`, import.meta.url)));
 const exclusion = fixture("history-exclusion.json");
-const restart = fixture("history-restart.json");
 const move = (t, from, to, kind = "move", reasons = [{ source: "zombies", before: 0, after: to - from, count_before: null, count_after: 1 }]) =>
   ({ t: iso(t), kind, from, to, reasons: kind === "restart" ? [] : reasons });
 const point = (t, global) => ({ t: iso(t), global, hardware: 100, application: global });
@@ -100,20 +99,18 @@ test("7 days: a step line, no dot per move; markers only for actions and restart
   assert.equal(chart.daily, false);
   assert.equal(chart.markers, undefined);
   assert.equal(chart.path.match(/V/g).length, 5); // five moves in the week
-  assert.deepEqual(chart.restarts.map((line) => line.label), ["restart"]);
+  assert.deepEqual(chart.restarts.map((line) => line.label), ["Restart · Dec 8, 12:00"]);
   assert.deepEqual(chart.actions.map((action) => action.label), ["Ignore in HAGHS"]); // a refused action is none
-  // b4: one point per hour (168 hours; the clock is on the hour, so no empty hour starts now); the six hours with a
+  // b4: one point per hour (168 hours; the clock is on the hour, so no empty hour starts now); the five hours with a
   // move jump to it.
   assert.equal(chart.points.length, 168);
   const moving = chart.points.filter((p) => p.target === "move");
-  assert.deepEqual(moving.map((p) => [p.target, Boolean(p.restart)]), [
-    ["move", false], ["move", false], ["move", false], ["move", false], ["move", false], ["move", false],
-  ]);
+  assert.equal(moving.length, 5); // the hour of the restart has no entry to jump to
   const keys = new Set(moveRows(viewPayload(history, 7, NOW), EN, "en", "UTC").map((row) => row.key));
   for (const p of moving) assert.ok(keys.has(p.entry), p.entry); // each point has its list entry
-  assert.equal(moving[0].label, "Dec 7, 07:00: average 80 (low 80, high 80), moves: 1");
-  assert.equal(moving[3].label, "Dec 8, 12:00: average 86 (low 86, high 86), moves: 0");
-  assert.equal(chart.summary, "Score from 84 to 89 (lowest 80, highest 92); moves: 5, restarts: 1.");
+  assert.equal(moving[0].label, "Dec 7, 07:00: average 80 (low 80, high 80), changes: 1");
+  assert.equal(moving[3].label, "Dec 9, 16:00: average 92 (low 92, high 92), changes: 1");
+  assert.equal(chart.summary, "Score from 84 to 89 (lowest 80, highest 92); changes: 5, restarts: 1.");
 });
 
 test("30 days and a year: one value per day (time-weighted mean), no band, no fill", () => {
@@ -124,10 +121,10 @@ test("30 days and a year: one value per day (time-weighted mean), no band, no fi
   assert.equal(chart.band, undefined);
   // Dec 7: 84 held until 07:00, then 80, 88 at 10:00, 86 from 11:00: mean 84.75 → 84.8, low 80, high 88.
   const dec7 = chart.points.find((p) => p.day === "2026-12-07");
-  assert.equal(dec7.label, "Dec 7: average 84.8 (low 80, high 88), moves: 3");
+  assert.equal(dec7.label, "Dec 7: average 84.8 (low 80, high 88), changes: 3");
   assert.equal(dec7.target, "day");
-  // Days with moves only (Nov 20, Dec 7, Dec 8 with the restart, Dec 9 and Dec 10).
-  assert.deepEqual(chart.points.map((p) => p.day), ["2026-11-20", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"]);
+  // Days with moves only (Nov 20, Dec 7, Dec 9 and Dec 10; the restart on Dec 8 is none).
+  assert.deepEqual(chart.points.map((p) => p.day), ["2026-11-20", "2026-12-07", "2026-12-09", "2026-12-10"]);
   // 31 day slots (Nov 10 .. Dec 10), runs of equal days joined: 90, 87, 84, 84.8, 86, 88, 90.8.
   assert.equal(chart.path.match(/H/g).length, 7);
   const year = chartView(history, 365, NOW, EN, { width: 700, timeZone: "UTC" });
@@ -169,24 +166,24 @@ test("the 100 line is a tick when the range reaches 100, and only then (b4; 3-5 
 test("a move without reasons has a title and says why (3-4)", () => {
   const plain = { t: "2026-12-09T10:00:00+00:00", kind: "move", from: 89, to: 90, reasons: [] };
   const [row] = moveRows({ moves: [plain] }, EN, "en", "UTC");
-  assert.equal(row.title, "Score changed");
-  assert.equal(row.detail, "every source shows the same points as before (the change is below their rounding)");
-  assert.equal(moveTitle(plain, EN).title, "Score changed");
+  assert.equal(row.title, "Small change");
+  assert.equal(row.detail, "No single cause changed by a whole step.");
+  assert.equal(moveTitle(plain, EN).title, "Small change");
   assert.equal(row.key, moveKey(plain));
   // The other kinds keep their titles.
   assert.equal(moveTitle({ ...plain, kind: "setting" }, EN).title, "Settings changed");
   // b5: the formula's caps and floor never get a line of their own (they stay in the details).
-  assert.equal(moveTitle({ ...plain, reasons: [{ source: "cap_99", before: -1, after: 0 }] }, EN).title, "Score changed");
+  assert.equal(moveTitle({ ...plain, reasons: [{ source: "cap_99", before: -1, after: 0 }] }, EN).title, "Small change");
 });
 
 test("the moves grouped by day, newest first, each with its time of day (#290)", () => {
   const rows = moveRows(longHistory(), EN, "en", "UTC");
   const groups = dayGroups(rows, NOW, "en", "UTC");
   assert.deepEqual(groups.map((group) => [group.key, group.label, group.rows.length]), [
-    ["2026-12-10", "Thu, Dec 10", 1], ["2026-12-09", "Wed, Dec 9", 1], ["2026-12-08", "Tue, Dec 8", 1],
+    ["2026-12-10", "Thu, Dec 10", 1], ["2026-12-09", "Wed, Dec 9", 1],
     ["2026-12-07", "Mon, Dec 7", 3], ["2026-11-20", "Fri, Nov 20", 1],
   ]);
-  assert.deepEqual(groups[3].rows.map((row) => row.clock), ["11:00", "10:00", "07:00"]);
+  assert.deepEqual(groups[2].rows.map((row) => row.clock), ["11:00", "10:00", "07:00"]);
   // In Home Assistant's time zone, and with the year for another year.
   const berlin = dayGroups(moveRows({ moves: [move(Date.parse("2024-12-31T23:30:00Z"), 90, 80)] }, EN), NOW, "en", "Europe/Berlin");
   assert.deepEqual(berlin.map((group) => [group.key, group.label, group.rows[0].clock]), [["2025-01-01", "Wed, Jan 1, 2025", "00:30"]]);
@@ -320,17 +317,17 @@ test("the page: views, a described chart, day headers, and a click on a point ju
   assert.equal(svg.attributes.role, "group");
   const [summary] = all(root, (node) => node.className === "sr-only");
   assert.equal(svg.attributes["aria-describedby"], summary.id);
-  assert.match(summary.textContent, /^Score from \d+ to \d+ \(lowest \d+, highest \d+\); moves: 5, restarts: 1\.$/);
+  assert.match(summary.textContent, /^Score from \d+ to \d+ \(lowest \d+, highest \d+\); changes: 5, restarts: 1\.$/);
   assert.equal(all(root, (node) => node.tagName === "CIRCLE" && /\bmk\b/.test(node.className)).length, 0);
-  const heads = all(root, (node) => node.tagName === "H3");
-  assert.ok(heads.length >= 4);
+  const heads = all(root, (node) => node.tagName === "H2");
+  assert.ok(heads.length >= 3);
   assert.ok(heads.every((head) => head.className === "day-head" && head.dataset.dayKey));
   // b4: one point per hour of the week; an hour with a move jumps to its first move.
   const points = all(root, (node) => node.attributes.role === "button");
   assert.equal(points.length, 169);
   // One tab stop: the newest point.
   assert.deepEqual(points.map((node) => node.attributes.tabindex), [...Array(168).fill("-1"), "0"]);
-  const moving = points.filter((node) => /moves: [1-9]/.test(node.attributes["aria-label"]));
+  const moving = points.filter((node) => /changes: [1-9]/.test(node.attributes["aria-label"]));
   assert.equal(moving.length, 5);
   const byTo = (to) => moveKey(history.moves.find((m) => m.to === to && m.kind === "move"));
   moving[0].fire("click");
@@ -358,7 +355,7 @@ test("the page: the year view jumps to the day header; the 24-hour view reads th
   const points = all(root, (node) => node.attributes.role === "button");
   const last = points.at(-1);
   last.fire("click");
-  const [head] = all(root, (node) => node.tagName === "H3" && node.focused === 1);
+  const [head] = all(root, (node) => node.tagName === "H2" && node.focused === 1);
   assert.equal(`pt-day:${head.dataset.dayKey}`, last.dataset.focusKey);
   const fresh = await renderPage(1, null);
   fresh.state.data = {};

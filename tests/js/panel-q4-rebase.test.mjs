@@ -34,7 +34,7 @@ async function excludedPage(ctx) {
   const page = render(ctx);
   // b4 (U2): the row's name has its own node; the details and the entity ID follow it.
   return walk(page, (node) => node.tagName === "LI")
-    .map((item) => walk(item, (node) => node.className === "name")[0].textContent);
+    .map((item) => walk(item, (node) => node.className === "nm")[0].textContent);
 }
 
 test("a row whose integration has a title from get_translations but none from localize is found by that title", () =>

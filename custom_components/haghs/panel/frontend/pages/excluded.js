@@ -1,24 +1,21 @@
-// Excluded page (/haghs/excluded, SPEC item 4): what is disabled or ignored and why, read-only from the snapshot's
-// `exclusions`: a filter by kind with the counts, the rows grouped by where they were set, per row its name and
-// device. b5 (Z-20261214-14, owner design 2026-12-14): the page's title and one line ("11 entries · Not counted in
-// the score · grouped by reason") above a toolbar (search, the filter as a menu pill, Select); where it was set heads
-// its rows once, outside the cards, with one card per reason; a row has its name, its device and, only where it would
-// count otherwise, the amber chip "counts as a zombie otherwise" on a line of its own; Undo (an arrow back) and Enable
-// (an eye) are icon buttons whose names carry the entity ID, which is also the row's tooltip; every row of one entity
-// has a ⋯ menu with "Copy entity ID", as on Zombies and Updates, so the ID is reachable on touch too. The Undo and
-// Enable buttons come from P4's optional hook (`row-actions.js`, exclusionActions); what is not one entity's own
-// setting links to the place where it is changed (device, area, integration, the settings; SPEC §14 decision 3).
-// A search field (#290) narrows every row of the snapshot by name, entity ID, device or integration, together with
-// the chosen filter. An integration matches by its domain, the frontend's own title and the title the Zombies page
-// heads its groups with (integration-names.js). Q8: "Select" picks several single-entity exclusions for one bulk
-// Undo (bulk-page.js); link rows keep their link and get no checkbox.
+// Excluded page (/haghs/excluded): what does not count and why, from the snapshot's `exclusions`: a search, a filter by
+// kind (ignore labels each by name) with the counts, and one list per reason under its heading. A label on a device or
+// an area is one row for the whole; from four single entries on a device's entries are one row that opens. A row says
+// what it is, its device and, in the warning colour, that it would count as a zombie (or a pending update)
+// otherwise; a tap opens the entry in Home Assistant. On the right
+// it counts again: a button for one entry's own setting (row-actions.js, exclusionActions) or a pause, else the link
+// to the place where it is changed (device, area, integration, the settings). The search covers every row of the
+// snapshot by name, entity ID, device or integration, together with the chosen filter. "Select" picks several for one
+// go (bulk-page.js); rows that only link get no checkbox.
 import { bulkPage } from "../bulk-page.js";
+import { resumePauses, session } from "../cause-view.js";
 import { el, entityIdItem, icon } from "../dom.js";
-import { PAGE_SIZE, excludedView, settingsLink } from "../displays.js";
-import { DISPLAY_STYLES } from "../displays-styles.js";
-import { integrationTitles } from "../integration-names.js";
+import { PAGE_SIZE, excludedView, foldCountText, settingsLink, shortDate } from "../displays.js";
+import { PAGE_STYLES } from "../displays-styles.js";
+import { integrationName, integrationTitles } from "../integration-names.js";
 import { integrationNames, rowDomains, searchField } from "../list-filter.js";
-import { listRow, listToolbar, pageHead, searchBox } from "../list-pages.js";
+import { listRow, listToolbar, pageHead, searchBox, section } from "../list-pages.js";
+import { entityHref } from "../overview-lists.js";
 import { hookContext, hookNodes, rowHooks } from "../row-hooks.js";
 import { selectable } from "../selection.js";
 import { rowMenu } from "../view-menu.js";
@@ -48,9 +45,11 @@ export function pageState(ctx) {
     state.filter = "all";
     state.shown = PAGE_SIZE;
     state.query = "";
+    state.open = {}; // the devices whose entries show
     state.filterOpen = false; // another entry's filter list starts closed, like the Zombies page's View menu
   }
   state.query ??= "";
+  state.open ??= {};
   return state;
 }
 
@@ -62,26 +61,23 @@ export function render(ctx) {
   // there) and the frontend's own title; either may be missing, the domain always matches.
   const localized = integrationNames(ctx.hass);
   const items = Array.isArray(ctx.snapshot?.exclusions?.items) ? ctx.snapshot.exclusions.items : [];
-  const titles = integrationTitles(ctx.hass, locale(ctx), items.flatMap(rowDomains), ctx.redraw);
+  const titles = integrationTitles(ctx.hass, locale(ctx), 
+    items.flatMap((row) => [...rowDomains(row), ...(namedLikeDevice(row) ? [domainOf(row)] : [])]), ctx.redraw);
   const names = (domain) => [titles[domain] ?? null, localized(domain)];
-  const view = () => excludedView(ctx.snapshot, ctx.texts, state, settingsHref, names);
+  const view = () => excludedView(ctx.snapshot, ctx.texts, state, settingsHref, names, (row) => targetName(ctx.hass, row));
   const model = view();
   const bulk = bulkPage(ctx, "excluded", state);
   const page = el("div", "page");
-  // b5 (owner design): the page is titled as its tab ("Excluded"), the line below says how many there are (all of
-  // the snapshot's counts, like the Zombies page's "4 of 64 entities") and what they are.
+  // All of the snapshot's counts, not only the rows it lists.
   const total = model.empty ? null
     : ctx.t(model.total === 1 ? "panel_excluded_total_one" : "panel_excluded_total", { count: model.total });
-  page.append(el("style", null, DISPLAY_STYLES),
-    pageHead(ctx.t("panel_tab_excluded"), [total, ctx.t("panel_excluded_sub")].filter(Boolean).join(" · ")));
+  page.append(el("style", null, PAGE_STYLES), pageHead(ctx.t("panel_tab_excluded"), total));
   if (model.empty) {
     // No toolbar without exclusions (the last one undone while the filter list was open): the list is closed and its
     // listener on the document goes, as when the page is left.
     leave(state);
     bulk?.clear();
-    const card = el("section", "card");
-    card.append(el("div", "clear", ctx.t("panel_excluded_empty")));
-    page.append(card);
+    page.append(el("p", "empty-list", ctx.t("panel_excluded_empty")));
     return page;
   }
 
@@ -131,7 +127,7 @@ export function render(ctx) {
   // The selection's action bar (b6) follows the lists and stays at the bottom of the view while they scroll.
   if (bar) body.append(bar.dock);
   page.append(body);
-  if (model.truncated) page.append(el("div", "note", model.truncated));
+  if (model.truncated) page.append(el("p", "note", model.truncated));
   return page;
 }
 
@@ -191,30 +187,72 @@ function filterMenu(ctx, model, state, raise = () => {}) {
   return wrap;
 }
 
-// A message in place of the lists (no hit, beyond the snapshot's limit), in a card like the lists'.
-function messageCard(text) {
-  const card = el("section", "card");
-  card.append(el("div", "clear", text));
-  return card;
+// The device or area a label sits on, by the name Home Assistant shows.
+function targetName(hass, row) {
+  if (row.via === "area") return hass?.areas?.[row.target_id]?.name ?? null;
+  const device = hass?.devices?.[row.target_id];
+  return device?.name_by_user || device?.name || null;
+}
+
+const domainOf = (row) => String(row.entity_id ?? "").split(".", 1)[0];
+const namedLikeDevice = (row) => Boolean(row.entity_id && row.device_name) && row.name === row.device_name;
+
+// The entries of one device: its name, how many, and the entries below while it is open.
+function foldNode(ctx, block, state, bulk, draw) {
+  const box = el("div", "group");
+  const toggle = el("button", "ghead");
+  toggle.type = "button";
+  toggle.dataset.focusKey = `fold-${block.id}`;
+  toggle.setAttribute("aria-expanded", String(block.open));
+  const text = el("span", "t");
+  const sub = el("span", "sub", ctx.t("panel_entities_other", { count: block.rows.length }));
+  const counting = foldCountText(block.rows, ctx.texts);
+  if (counting) sub.append(document.createTextNode(" · "), el("span", "otherwise", counting));
+  text.append(el("b", null, block.name), sub);
+  const end = el("span", "end");
+  toggle.append(text, end, icon("chevron_down"));
+  toggle.addEventListener("click", () => {
+    state.open[block.id] = !block.open;
+    ctx.redraw();
+  });
+  const keys = bulk ? block.rows.filter((row) => selectable("excluded", row.row)).map((row) => row.row.entity_id) : [];
+  if (bulk) {
+    const [check, ...notes] = keys.length ? bulk.groupCheck(keys, block.name, block.open, `fold-${block.id}`)
+      : [bulk.disabledCheck()];
+    end.prepend(...notes);
+    const line = el("div", "ghead-sel");
+    line.append(check, toggle);
+    box.append(line);
+  } else {
+    box.append(toggle);
+  }
+  if (block.open) {
+    const list = el("ul", "rowlist");
+    for (const row of block.rows) list.append(draw(row));
+    box.append(list);
+  }
+  const item = el("li", "fold");
+  item.append(box);
+  return item;
 }
 
 function listNodes(ctx, model, state, hooks, hookCtx, bulk = null) {
-  if (model.beyond) return [messageCard(model.beyond)];
-  if (model.noMatch) return [messageCard(model.noMatchText)];
+  if (model.beyond) return [el("p", "empty-list", model.beyond)];
+  if (model.noMatch) return [el("p", "empty-list", model.noMatchText)];
   const nodes = [];
   const keys = new Map(); // the ⋯ keys drawn so far (rowKey)
-  for (const section of model.sections) {
-    // b5 (owner design): where it was set heads its rows once, outside the card; one card per reason.
-    for (const group of section.groups) {
-      const card = el("section", "card xcard");
-      const list = el("ul", "rows");
-      for (const row of group.rows) list.append(rowNode(ctx, row, hooks, hookCtx, bulk, keys));
-      card.append(list);
-      nodes.push(el("h2", "xgroup", group.origin), card); // under the page's h1, like the other lists' headings
+  for (const part of model.sections) {
+    for (const group of part.groups) {
+      const list = el("ul", "rowlist");
+      for (const block of group.blocks) {
+        const draw = (row) => rowNode(ctx, row, hooks, hookCtx, bulk, keys, block.id === null ? null : block.name);
+        list.append(block.id === null ? draw(block.rows[0]) : foldNode(ctx, block, state, bulk, draw));
+      }
+      nodes.push(section(group.origin, null, [list]));
     }
   }
   if (model.more > 0) {
-    const more = el("button", "btn small more", ctx.t("panel_show_more", { count: model.more }));
+    const more = el("button", "btn more", ctx.t("panel_show_more", { count: model.more }));
     more.type = "button";
     more.dataset.focusKey = "excluded-more";
     more.addEventListener("click", () => {
@@ -243,12 +281,17 @@ function rowKey(item, keys) {
   return seen > 1 ? `${key}-${seen}` : key;
 }
 
-// One row (b4, U2; b5 owner design): the name, then the device for one entity's row ("No device" without one; only
-// for the kinds in DEVICE_KINDS) or "n entities" / "integration entry", and only where it would count otherwise the
-// chip "counts as a zombie otherwise" on a line of its own; on the right the undo (P4's icon button, its name with the
-// entity ID, or the link to its place) and, on a row of one entity, the ⋯ menu with "Copy entity ID" (also where
-// the row has no action). The entity ID is also the row's tooltip. Where it was set heads the group (listNodes).
-function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map()) {
+// "paused since Dec 22" on a paused row (v2.6), null on every other one.
+function pausedSince(ctx, row) {
+  const date = row.kind === "paused" ? shortDate(row.since, locale(ctx), ctx.hass?.config?.time_zone, false) : null;
+  return date ? ctx.t("panel_paused_since", { date }) : null;
+}
+
+// One row: the name, then its device ("No device" without one; only for the kinds in DEVICE_KINDS) or how many entries
+// it covers, and what it would count as otherwise; on the right how it counts again and, for one entry, the ⋯ menu with
+// "Copy entity ID". The entity ID is also the row's tooltip. Where it was set heads the list (listNodes).
+// `within`: the device whose row holds this one; then neither its name nor its detail says the device again.
+function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map(), within = null) {
   const check = bulk && selectable("excluded", row.row);
   const classes = ["xrow"];
   let lead = null;
@@ -262,7 +305,12 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map()) {
   }
   // The device detail only where Python gives the row its entity's device (DEVICE_KINDS); "No device" when that
   // entity has none.
-  const device = row.row.entity_id && DEVICE_KINDS.has(row.row.kind)
+  const type = namedLikeDevice(row.row)
+    ? integrationName(integrationTitles(ctx.hass, locale(ctx), [domainOf(row.row)], ctx.redraw), domainOf(row.row)) : null;
+  const name = within === null ? row.name : type
+    ?? (row.name.startsWith(`${within} `) ? row.name.slice(within.length + 1) : row.name);
+  const device = within === null && row.row.entity_id && DEVICE_KINDS.has(row.row.kind)
+    && !(row.row.device_name && row.name.startsWith(row.row.device_name)) // the name says it already
     ? row.row.device_name || ctx.t("panel_group_no_device") : null;
   let actions = [];
   if (row.undo.kind === "button") {
@@ -271,6 +319,15 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map()) {
     const link = ctx.link(null, row.undo.href, row.undo.label);
     link.dataset.focusKey = `undo-${row.row.kind}-${row.row.entity_id ?? row.row.target_id ?? row.name}`;
     actions = [link];
+  } else if (row.undo.kind === "resume" && ctx.snapshot?.actions_enabled?.resume === true) {
+    const { pause } = row.undo;
+    const resume = el("button", "btn small", row.undo.label);
+    resume.type = "button";
+    resume.dataset.focusKey = `resume-${pause.kind}-${pause.target}`;
+    resume.setAttribute("aria-label", `${row.undo.label}: ${row.name}`);
+    resume.disabled = session(ctx).busy !== null;
+    resume.addEventListener("click", () => void resumePauses(ctx, [pause], row.name));
+    actions = [resume];
   } else if (row.undo.kind === "more_info") {
     const link = ctx.moreInfo(null, row.undo.entityId, row.undo.label, row.undo.href);
     link.dataset.focusKey = `undo-${row.row.kind}-${row.undo.entityId}`;
@@ -284,11 +341,16 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map()) {
       { focusKey: `copy-${key}`, failed: ctx.t("panel_copy_failed") });
     actions = [...actions, ...rowMenu(ctx, [copy], `more-${key}`)];
   }
+  // A disabled entry has no dialog in Home Assistant.
+  const open = bulk || !row.entityId || row.row.kind === "disabled_entity" ? null : ctx.moreInfo(null, row.entityId, undefined, entityHref(row.entityId));
+  if (open) open.dataset.focusKey = `entry-${rowKey(row.row, new Map())}`;
+  // In the warning colour: undoing this one costs points.
+  const otherwise = row.wouldCount && row.row.kind !== "paused" ? { text: row.wouldCount, className: "otherwise" } : null;
   const node = listRow(ctx, {
     className: classes.join(" "),
-    name: row.name,
-    details: [device, row.detail],
-    badges: [row.wouldCount ? el("span", "chip warn", row.wouldCount) : null],
+    name,
+    open,
+    details: [device, within === null ? type : null, row.twin ? row.entityId : null, row.detail, pausedSince(ctx, row.row), otherwise],
     lead,
     actions,
   });

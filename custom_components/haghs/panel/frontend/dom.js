@@ -1,5 +1,6 @@
 // HAGHS panel: small DOM helpers shared by the shell and the pages. Text always goes in through textContent
 // (entity and entry names come from users), never as HTML.
+import { idText } from "./id-text.js";
 import { copyText } from "./pages/export-model.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -33,11 +34,15 @@ export const ICONS = {
   // (mdi-checkbox-marked-outline) and the database tile's chevron (mdi-chevron-right).
   magnify: "M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5z",
   checkbox: "M19 19H5V5h10V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8h-2zM7.91 10.08 6.5 11.5 11 16 21 6l-1.41-1.42L11 13.17z",
+  // v2.6: the start page's tab (mdi-pulse), "All" (mdi-format-list-bulleted) and closing the walk-through (mdi-close).
+  pulse: "M3 13h5.79l1.42-5.68L13.3 19h1.6l2.5-6H21v-2h-4.94l-1.6 3.9L11 3H9.4L7.21 11H3z",
+  list: "M7 5h14v2H7zm0 8v-2h14v2zM4 4.5A1.5 1.5 0 0 1 5.5 6 1.5 1.5 0 0 1 4 7.5 1.5 1.5 0 0 1 2.5 6 1.5 1.5 0 0 1 4 4.5m0 6A1.5 1.5 0 0 1 5.5 12 1.5 1.5 0 0 1 4 13.5 1.5 1.5 0 0 1 2.5 12 1.5 1.5 0 0 1 4 10.5M7 19v-2h14v2zm-3-2.5A1.5 1.5 0 0 1 5.5 18 1.5 1.5 0 0 1 4 19.5 1.5 1.5 0 0 1 2.5 18 1.5 1.5 0 0 1 4 16.5z",
+  close: "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
   chevron_right: "M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z",
 };
 export const FILLED = new Set([
   "menu", "home", "zombie", "eye_off", "history", "cog", "download", "recalculate", "back", "magnify", "checkbox",
-  "chevron_right", "dots", "chevron_down", "undo", "eye",
+  "chevron_right", "pulse", "list", "close", "dots", "chevron_down", "undo", "eye",
 ]);
 // Filled icons whose cut-outs are drawn with the even-odd rule (the others wind their holes for nonzero).
 export const EVENODD = new Set(["zombie"]);
@@ -45,7 +50,8 @@ export const EVENODD = new Set(["zombie"]);
 export function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = text;
+  // Z-20261220-01: every text through id-text.js, so an ID anywhere in it breaks only after "." and "_".
+  if (text !== undefined && text !== null) idText(node, text);
   return node;
 }
 
@@ -108,6 +114,17 @@ export function scrollRoots(node) {
     current = root.host ?? null;
   }
   return roots;
+}
+
+// The viewport a ⋯ menu may use: the layout viewport without the scrollbars (the root element's client size, the
+// window's inner size where there is none), above the phone's bottom tab bar (the shell's `nav.bottom`, fixed).
+export function menuViewport(anchor, win, doc) {
+  const page = doc?.documentElement;
+  let bottom = page?.clientHeight || win?.innerHeight || 0;
+  const bar = anchor.getRootNode?.()?.querySelector?.("nav.bottom");
+  const barTop = bar?.getBoundingClientRect?.().top;
+  if (typeof barTop === "number" && barTop > 0 && barTop < bottom) bottom = barTop;
+  return { top: 0, bottom, width: page?.clientWidth || win?.innerWidth || 0 };
 }
 
 // The button moved since the menu opened (more than a pixel either way): the page scrolled under the fixed menu.

@@ -3,7 +3,165 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.6.0 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
+## v2.6.0 - 2026-12-24 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
+
+### Panel: a new start page that names causes and asks what applies (stable)
+
+- The panel opens with **Today**: the score, one sentence about it and what costs points,
+  grouped into causes. A wall tablet that is off used to be 24 zombies, a failed integration
+  and a repair; now it is one line. Each cause shows its share of the points missing to 100;
+  the shares always add up, and **Why …?** shows them as a bill.
+- A cause opens with what happened, why it costs points and the answers that fit: leave it to
+  HAGHS, "It is off on purpose", clean up or delete with the known preview, or the right place
+  in Home Assistant.
+- A cause names exactly what is missing, where it is and **who uses it**: automations,
+  scripts, scenes, groups, persons and your dashboards. So you can tell whether it matters.
+- **"It is off on purpose" pauses a cause until it is back.** A pause does not count, changes
+  nothing in Home Assistant, can be undone and ends by itself once the device has answered for
+  the grace period. Paused targets are listed under Excluded with **Count again**. New
+  commands `haghs/action/pause` and `haghs/action/resume`, new file
+  `.storage/haghs.pauses.<entry id>`.
+- A pause ends only when the paused device answers itself: an update entity, a button, an
+  ignored entity or one that another integration attached to the device does not end it.
+  Backup Health reads a paused backup sensor as before, an outdated Home Assistant Core and
+  open repairs keep counting.
+- The **walk-through** asks one question per cause, one after the other.
+- On a desktop the score, the bill and the chosen cause stand side by side.
+- Three tabs instead of eight: Today, History, All. **All** has every list with its number,
+  the measured values, the settings and the report; every page below a tab has a Back link.
+  **All measured values** replaces the overview of the betas: one row per check in the two
+  parts of the score, and what is good to know without points. The addresses of the lists
+  stay valid.
+- **Every page has the same look:** rows instead of cards, one line of details below a name,
+  one tap to open the entry in Home Assistant, everything else in the ⋯ menu.
+- **One number per problem:** what it costs, the same on Today, on the cause and in the lists.
+  What an answer brought is said once it is done ("Your score rises from 78 to 82").
+- **A quiet day** looks quiet: with hardly any points missing Today says that all runs well and
+  shows what happened since yesterday instead of a task.
+- **Zombie entities** are grouped by device; the head says why they have no value and what that
+  costs, and one line under the title says what a zombie entity is.
+- **Excluded** says in orange what would count as a zombie once it counts again, also on a whole
+  device and on a device whose entries are folded.
+- **Updates** are two lists: overdue ones, which cost points, and new ones with the day from
+  which they count.
+- The **history** starts with one sentence ("12 points less in the last 30 days") and says per
+  entry what happened, the score after it and how much it moved. It speaks of devices: "Kitchen
+  tablet back" instead of 25 entry names (the moves store the devices behind them from now on).
+  Restarts are lines in the chart only, without words that overlap.
+  Where several things came together, **What counted how much?** splits the change among them in
+  points of the score. Repairs have their title from Home Assistant, also once they are gone.
+- **Settings** have a short name and one sentence each; the full description is behind
+  **Read more**. The number fields say their unit in words.
+- All dialogs share one look: what happens, what it brings, one main button.
+- The panel's texts are rewritten in plain words, in English and German.
+- The snapshot carries `causes`; the actions `pause` and `resume` join `actions_enabled`, and
+  exclusion rows carry `since`. The score, its formula and the sensor attributes are unchanged.
+- Notes go by themselves: "… is paused" and "… counts again" stand at the bottom of every page
+  for 6 seconds (10 with Undo or an error), "Saved" in the settings for 4, "Too soon" for 10,
+  and "Just checked" follows the clock. What went wrong on a page is forgotten when you leave it.
+- **Excluded** has one list per ignore label: a label on a device or an area is one row for the
+  whole instead of one per entry, and four or more single entries of a device are one row that
+  opens. Every ignore label, also one of your own, has its own filter.
+- Today changes between one and two columns at once when a tablet is turned or the window is
+  resized.
+- Deleting a HAGHS entry now also deletes its stored update times
+  (`haghs.update_first_seen.<entry id>`), which stayed behind before.
+
+### Tests: Bluetooth helper library pinned for the test runs (stable)
+
+- Since habluetooth 10 (December 2026) the test setup of Home Assistant failed before any
+  HAGHS test ran, because it patches `habluetooth.util.recover_adapter`, which version 10 no
+  longer has. Both test environments now install the version Home Assistant itself pins:
+  `habluetooth==7.1.2` for Home Assistant 2026.11.0 and `habluetooth==6.8.1` for the minimum
+  version 2026.6.0.
+- Test environment only: the integration, its score and its texts do not change.
+- Files changed: `requirements_test.txt`, `requirements_test_min.txt`, `CHANGELOG.md`.
+
+### Panel: "zombie entities" is the one name; Excluded says what would count (stable)
+
+- The panel says **Zombie entities** where it said "Entries without a value": the tile under All,
+  the page, the bill, the measured values, the history, the settings ("Zombies and silent
+  sensors") and the CSV. It is the name of the sensor attributes, the options and the docs.
+  The page has one line that explains it: "Entities that have not answered for a while."
+- **Excluded** says "counts as a zombie otherwise" (an update: "counts as a pending update
+  otherwise") again, in the warning colour, instead of a grey "has no value right now". A device
+  or area listed as one row, and a device whose entries are folded, say how many.
+- Before the first complete calculation the page no longer says that there are none.
+- Display only: no score, count or address change.
+- Files changed: `custom_components/haghs/strings.json`, `translations/*.json`,
+  `panel/frontend/texts.js`, `displays.js`, `displays-styles.js`, `list-pages.js`,
+  `pages/excluded.js`, `pages/zombies.js`, `tests/test_panel_displays.py`,
+  `tests/js/*.test.mjs` (the new wording), `tests/js/panel-z14-excluded.test.mjs`,
+  `tests/js/panel-b6-zombie-groups.test.mjs`, `docs/panel.md`, `docs/configuration.md`,
+  `docs/faq.md`, `docs/changelog.md`, `CHANGELOG.md`.
+
+### Panel: entity IDs no longer break in the middle of a word (stable)
+
+- Long technical IDs broke at any letter, so on a tablet a single letter could end up alone
+  on the next line, for example the "s" of `binary_sensor.galaxy_tab_a9_kioskmodus` in the
+  overview's zombie list. IDs with "." or "_" (entity, issue and label IDs, helper entity IDs)
+  now break only after the "." and "_" inside them (a line break opportunity there); a part
+  breaks only when it alone is wider than the line. One shared helper does this for the texts
+  the pages, dialogs and ⋯ menus draw (names, ID lines, details, dialog lines and notes, and
+  Home Assistant's messages), also for IDs whose object ID starts with a digit
+  (`sensor.0x00158d…_battery`) and for names in any script (`Küchen_Übersicht`). IDs without
+  "." or "_" (device IDs, entry IDs) have no such place and wrap as before. The full ID stays
+  visible; places that are one line by design keep their "…" as before (for example the
+  Settings value chips and the toolbar's entry name), and drop-down choices (the entry
+  switcher, the Settings selects) show the text as the browser does.
+- The overview's lists (Best next step) show the name on top and the ID on its own line
+  below (the entity ID; in the repairs list the issue ID), as the other pages do.
+- Version numbers, clock times ("2026.12.3", "v2.5", "17.40"), short abbreviations ("e.g.")
+  and a sentence's full stops before a space wrap as before. Names and texts get the same
+  break points where they hold an ID-shaped "." or "_": a name that is an ID or contains
+  one (`Kitchen_Tablet`), a file name (`configuration.yaml`), or a word joined to the next
+  by a "." without a space. Export, copy, tooltips and screen reader labels keep the raw
+  ID.
+- Display only: no score, count or text change.
+- Files changed: `custom_components/haghs/panel/frontend/id-text.js` (new), `dom.js`,
+  `list-pages.js`, `dialogs.js`, `bulk-dialog.js`, `row-actions-irreversible.js`,
+  `displays-styles.js`, `styles.js`, `pages/overview.js`, `tests/js/panel-id-wrap.test.mjs` (new), `tests/js/panel-z14-overview.test.mjs`,
+  `tests/js/panel-290-review-menu.test.mjs`, `tests/js/actions-support.mjs`,
+  `tests/js/settings-support.mjs`, `tests/js/export-page.test.mjs`,
+  `tests/js/panel-q7-keep.test.mjs`, `tests/js/panel-q7-page.test.mjs`, `docs/panel.md`,
+  `CHANGELOG.md`.
+
+### Docs: one voice for README and docs, stable doc sentences, panel pictures (stable)
+
+- README, HAGHS_PHILOSOPHY.md (vision line) and the docs speak with one voice: the
+  question "Is your Home Assistant healthy, and what should you do next?", a calm tone, no
+  superlatives, and undo is named only for the actions that have one. The FAQ points to the
+  panel's Best next step and says that an update or a backup started from the panel is
+  handled by Home Assistant itself. "(beta)" is gone from the README and the FAQ.
+- docs/panel.md: the Devices page has its title below its Back link; History and Settings
+  do not start with cards; the Updates page lists the pending updates. docs/changelog.md:
+  waiting updates are installable where Home Assistant offers it.
+- The three README pictures show the panel of the stable candidate.
+- Docs only: no code, score or behaviour change.
+- Files changed: `README.md`, `HAGHS_PHILOSOPHY.md`, `docs/faq.md`,
+  `docs/configuration.md`, `docs/cards.md`, `docs/scoring.md`, `docs/panel.md`,
+  `docs/changelog.md`, `docs/images/panel-overview-dark.png`, `docs/images/panel-zombies.png`,
+  `docs/images/panel-phone.png`, `CHANGELOG.md`.
+
+### Panel: the settings sections no longer show their path (stable)
+
+- The head of each settings section showed its address, for example
+  "/haghs/settings?section=backup", next to its name, which read like developer text. The
+  head now shows only the section's name. Each section keeps its own address, so a
+  bookmark or a link to it works as before. The "// " before list captions stays.
+- Display only: no score, count, option or text changes.
+
+### Panel: "1 update that counts" in the singular (stable)
+
+- The line under the Updates and Repairs titles read "1 · updates that count" (German "1 ·
+  Aktualisierungen, die zählen") for a single entry. One entry now reads in the singular:
+  "1 · update that counts", "1 · repair that counts" (German "1 · Aktualisierung, die
+  zählt", "1 · Reparatur, die zählt"); none and several stay in the plural.
+- The same for a single update in its grace period on the Updates page: "1 · pending,
+  1 of them waiting to count" now reads "1 · pending, waiting to count" (German "1 ·
+  ausstehend, in der Wartezeit").
+- Texts only: no score or count changes. New texts `panel_cap_updates_one`,
+  `panel_cap_repairs_one`, `panel_cap_updates_waiting_one`.
 
 ### Panel: a zombie of its own integration gets its own group; details wrap; the actions note in three lines (b6)
 
@@ -36,6 +194,22 @@ Every change per release, newest first. A short summary per release with upgrade
   `panel-b4-lists-rows.test.mjs`, `panel-q2-info.test.mjs`, `panel-q4-lists.test.mjs`,
   `panel-z14-codereview.test.mjs`, `panel-z14-design.test.mjs`, `panel-z14-excluded.test.mjs`,
   `panel-z14-zombies.test.mjs`.
+
+### Panel: the ⋯ menu of a list row stays on a narrow screen (stable)
+
+- On a phone or a narrow window (390 to 500 px) the ⋯ menu of an Updates row (and of a
+  Zombies or Excluded row without the zombie actions) could open past the left edge of the
+  screen, with "Open in Home Assistant" and "Copy entity ID" only half visible. The menu
+  now moves right until it keeps a small gap to the left edge and is never wider than the
+  screen. It is placed like the zombie actions menu: measured at its final width first,
+  inside the screen without its scrollbar, above the phone's bottom tab bar (it opens
+  upwards when the room below the bar is too small and there is more room above), no
+  taller than the room on its side (a longer menu scrolls), and corrected when the page
+  sits in a container that shifts fixed elements.
+- Display only: no score, count or action changes.
+- Files: `panel/frontend/view-menu.js` (`rowMenuPlacement`, `placeRowMenu`), `dom.js`
+  (`menuViewport`, moved), `row-actions-irreversible.js`; test
+  `tests/js/panel-s1-menu-clamp.test.mjs`.
 
 ### Panel: the ⋯ menu stays open after a long search on a phone (b6)
 
@@ -191,6 +365,16 @@ Files changed: `custom_components/haghs/coordinator.py`,
 `custom_components/haghs/panel/actions_api.py`, `script/docs_attributes.py`,
 `docs/attributes.md`, `docs/scoring.md`,
 `tests/test_zombie_config_context.py` (new), `CHANGELOG.md`.
+
+### Panel: the history says "Update counts now" when an update starts to count (stable)
+
+- An update enters the history when it starts to count, usually when its grace period
+  ends. The line read "Update available: <name>", although the update had been available
+  for days.
+  It now reads "Update counts now: <name>" ("2 updates count now: …"; German "Update zählt
+  jetzt: …").
+- Texts only: the score, and when an update starts to count, stay the same. Changed texts
+  `panel_event_updates_added_one`, `panel_event_updates_added_other`.
 
 ### Panel: history lines wrap and name what changed (b6)
 
@@ -1199,6 +1383,31 @@ Files changed: `custom_components/haghs/strings.json`,
 `custom_components/haghs/panel/frontend/texts.js`, `docs/panel.md`,
 `CONTRIBUTING.md`, `docs/images/panel-overview-dark.png`,
 `docs/images/panel-zombies.png`, `docs/images/panel-phone.png`, `CHANGELOG.md`.
+
+### Release v2.6.0
+
+Stable tag `v2.6.0`, the manifest stays at 2.6.0; the release summary with upgrade notes in
+`docs/changelog.md`; the heading of this section gets the release date. `ROADMAP.md` moves the
+v2.6 entries from "Planned" to "Completed in v2.6". README, FAQ, configuration and card docs
+describe the new panel (Today, History, All, pauses), with three new pictures taken from a test
+instance with invented devices.
+Files changed: `README.md`, `ROADMAP.md`, `docs/faq.md`, `docs/configuration.md`,
+`docs/cards.md`, `docs/changelog.md`, `docs/images/panel-today.png` (new),
+`docs/images/panel-history.png` (new), `docs/images/panel-phone.png`,
+`docs/images/panel-overview-dark.png` (removed), `docs/images/panel-zombies.png` (removed),
+`CHANGELOG.md`.
+
+### Docs: stable doc audit corrections
+
+The docs now match the code in six places: the RAM ramp, the disk thresholds and the zombie
+formula in `docs/scoring.md`; an Ignore, Disable or Delete run over several rows also stops when
+the calculation becomes incomplete (`docs/panel.md`); `rec_backup_unverified` adds up to two
+recommendation lines (`docs/attributes.md`); the ways to switch off the Core lag (`docs/faq.md`).
+The gear opens the panel's Settings only while the panel is registered (`README.md`), and the
+upgrade notes name all four new stores (`docs/changelog.md`). Back on the report page leads to
+All without a page to go back to, and a cause for updates leads to the updates list (`docs/panel.md`).
+Files changed: `docs/scoring.md`, `docs/panel.md`, `docs/attributes.md`, `docs/faq.md`,
+`README.md`, `docs/changelog.md`, `CHANGELOG.md`.
 
 ### Release v2.6.0b6
 

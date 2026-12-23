@@ -37,6 +37,7 @@ from ..scoring import (
     ScoreInputs,
     gain,
 )
+from .cause_facts import causes
 from .removal import device_removable, entity_removable
 
 if TYPE_CHECKING:
@@ -327,6 +328,8 @@ def exclusions(
             "undo": undo,
             "device_name": device_name,
             "integration": integration,
+            # Only a pause knows since when (v2.6).
+            "since": None,
         }
 
     def device_of(reg_entry: er.RegistryEntry | None) -> str | None:
@@ -356,10 +359,14 @@ def exclusions(
         for state in hass.states.async_all("update")
         if state.state == "on" and state.entity_id != core
     ]
+    paused: dict[tuple[str, str], list[str]] = {}
     for entity_id, reg_entry in sorted(candidates, key=lambda pair: pair[0]):
         found = coord.exclusion_for(entity_id, reg_entry)
         if found is None:
             continue
+        if found.kind == "paused":
+            paused.setdefault((found.extra["pause"], str(found.target_id)), []).append(entity_id)
+            continue  # one row per pause, below
         if found.kind == "disabled_entity" and found.disabled_by != "user":
             continue  # an integration's default, not the user's choice
         if found.kind in ("disabled_device", "disabled_config_entry") and reg_entry is not None:
@@ -416,6 +423,21 @@ def exclusions(
         )
     # Grouped and special rows first, so the cap at EXCLUSION_ITEMS_CAP only ever cuts single-entity rows.
     special: list[dict[str, Any]] = list(grouped.values())
+    # v2.6: one row per pause, also when nothing of it would count right now.
+    for pause in coord.pauses.all():
+        entity_ids = paused.get(pause.key, [])
+        pause_row = row(
+            None,
+            "paused",
+            pause.name,
+            entity_ids,
+            pause.target,
+            {"kind": "resume", "pause": pause.kind, "target": pause.target},
+            any(would_count(entity_id) for entity_id in entity_ids),
+            None,
+        )
+        pause_row.update(set_by="haghs", since=pause.since.isoformat())
+        special.append(pause_row)
     options = {**entry.data, **entry.options}
     for entry_id in options.get(CONF_IGNORED_INTEGRATION_ENTRIES) or []:
         config_entry = hass.config_entries.async_get_entry(entry_id)
@@ -684,6 +706,9 @@ ACTIONS: tuple[str, ...] = (
     "start_backup",
     # Q8: the bulk runs of Ignore, Disable, Undo and Delete (each still needs its own action to be on).
     "bulk",
+    # v2.6: "off on purpose, until it is back" for one cause, and its end.
+    "pause",
+    "resume",
 )
 
 
@@ -713,6 +738,7 @@ def build_snapshot(
         "gains": gains(
             inputs if complete else ScoreInputs(complete=False), data.get("score_deductions") or []
         ),
+        "causes": causes(hass, coord, complete),
         "zombies": zombies(hass, coord),
         "exclusions": exclusions(hass, entry, coord, log),
         "coverage": coverage(hass, coord),

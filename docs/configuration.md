@@ -38,7 +38,7 @@ After adding it, navigate to its entity list and **manually enable** the process
 - **Beta versions on 2026.6 to 2026.10 (HACS):** open HAGHS in HACS, use the three-dot menu, **Redownload**, turn on **Show beta versions**, pick the version and restart Home Assistant.
 
 ### 3. Options Flow (Runtime Settings)
-After setup, open the HAGHS settings to adjust the fields below: select the gear of the HAGHS entry under **Settings > Devices & Services > Integrations > HAGHS**. Since v2.6.0 the gear of a loaded entry opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) (also its **Settings** tab, with the sections Ignore, Zombies & stale, Backup, Measurement, Integrations and Panel); for an entry with a setup problem, or when the panel could not be registered, it opens the options dialog with the same fields (the table is generated from the options form; "none" means the field has no default, the form shows your current values).
+After setup, open the HAGHS settings to adjust the fields below: select the gear of the HAGHS entry under **Settings > Devices & Services > Integrations > HAGHS**. Since v2.6.0 the gear of a loaded entry opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) (in the panel under **All > Settings**, with the sections Ignore, Zombies and silent sensors, Backup, Measurement, Integrations and Sidebar); for an entry with a setup problem, or when the panel could not be registered, it opens the options dialog with the same fields (the table is generated from the options form; "none" means the field has no default, the form shows your current values).
 
 <!-- BEGIN GENERATED: options (script/gen_docs.py) -->
 | Option | Default | Range | Description |
@@ -59,7 +59,7 @@ After setup, open the HAGHS settings to adjust the fields below: select the gear
 | **External backup sensor** | none | – | For backups made outside Home Assistant (for example Proxmox or a NAS): a timestamp sensor or a date-and-time helper (input_datetime) with the time of the last successful backup. HAGHS checks it like its own backup sources: older than the maximum age below costs 30 application points, once for all sources. An unavailable sensor never counts as stale; if it stays silent and no other source reports a working backup, the 14 days of "no backup detected" run. HAGHS reads it locally and never guesses backups by entity names. |
 | **Maximum age of the external backup (days)** | `8` | 1–60 d | How old the last backup from the external sensor may be. Whole days from 1 to 60; default: 8. |
 | **Backups are made outside Home Assistant and cannot be checked** | `False` | – | Switch on when your backups run outside Home Assistant and nothing in Home Assistant reports them. As long as no source reports ok or stale, HAGHS then shows the backup status as confirmed by you and deducts nothing, a deduction already due included. Otherwise, without a working backup, the 30 points count 14 days after the last working backup HAGHS saw; a repair shows once no backup has been seen for 5 minutes. A stale backup that Home Assistant or the external sensor reports still counts. |
-| **Show HAGHS in the sidebar** | `True` | – | Shows the HAGHS panel (score, best next step, zombies, history and settings) as an item in the sidebar for administrators. Switched off, the panel stays reachable through the gear of the HAGHS entry under Settings > Devices & services, or at /haghs. |
+| **Show HAGHS in the sidebar** | `True` | – | Shows the HAGHS panel (score, what costs points, history and settings) as an item in the sidebar for administrators. Switched off, the panel stays reachable through the gear of the HAGHS entry under Settings > Devices & services, or at /haghs. |
 | **Exclude integration entries from Integration Health** | none | – | Select individual integration entries to exclude from the Integration Health count, penalty and recommendation. Each entry is identified by its title, domain and entry ID. Leave empty to include all entries. This does not exclude entities or devices from zombie detection, and does not ignore Repairs. Device and entity ignore labels do not exclude integration entries. |
 <!-- END GENERATED: options -->
 
@@ -130,12 +130,14 @@ To prevent false positives from sleeping tablets or seasonal devices, you have t
 2. **Apply an ignore label** (described below) for entities you want to keep enabled but exclude from scoring (e.g. vacation devices, tablets that sleep).
 3. **Use a glob pattern** (see *Pattern-Based Ignore* further down) for entities without a unique ID, which cannot carry a label.
 
+If a device or an integration is off on purpose for a while and costs points, pause it in the HAGHS panel instead: it does not count until it is back, then it counts again by itself (see [Pauses](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#pauses)).
+
 To use ignore labels:
 1.  Go to **Settings > Areas, labels & zones > Labels**.
 2.  The `haghs_ignore` label is created automatically during setup. Create additional labels if needed (e.g. `vacation`, `guest_mode`).
 3.  Open the HAGHS settings (the gear of the HAGHS entry, see [Options Flow](#3-options-flow-runtime-settings); in the panel the section Ignore) and add every label you want HAGHS to honour to the **Ignore labels** field. The field accepts a list, so all listed labels are evaluated.
 4.  Assign any of those labels to any **Area**, **Device**, **Entity**, or **Update Entity**.
-    * **Pro Tip:** Assigning a label to a **Device** automatically whitelists **all underlying entities** belonging to that specific device. On a parent device (Home Assistant 2026.11+) the label also covers the entities of its child devices, for example every socket of a power strip.
+    * **Tip:** Assigning a label to a **Device** automatically whitelists **all underlying entities** belonging to that specific device. On a parent device (Home Assistant 2026.11+) the label also covers the entities of its child devices, for example every socket of a power strip.
     * **Area Tip:** An ignore label on an area excludes entities whose effective Home Assistant area is that area. An entity's own area takes precedence over its device's area; entities without their own area inherit the effective device area. Existing entity and device ignore labels remain independent exclusion rules. Area and label changes take effect on the next regular evaluation.
     * **Update Tip:** Labelled update entities are excluded from the update count and penalty. Since v2.6.0 this includes Core lag (Home Assistant Core 3 or more months behind): with an ignore label on the Core update entity, its device or its area (a conditional label while it is active, or an ignore pattern, too) it costs no points and is shown as a note without points (disabling that entity turns the Core lag check off). A Core version you skip in Home Assistant (**Skip** on the Core update) costs no Core lag points either and shows the same kind of note, until a newer version is offered.
     * **Note on `hidden_by`:** Hiding an entity from auto-generated dashboards does **not** exclude it from HAGHS. To exclude a hidden entity, disable it or apply an ignore label.
@@ -144,7 +146,7 @@ To use ignore labels:
 
 Area, device and entity ignore labels do not exclude whole integration entries from Integration Health. Use the separate integration-entry selection in the HAGHS options for that purpose.
 
-**Without Spook: conditional ignore labels.** In the HAGHS options, put a label like
+**Conditional ignore labels.** In the HAGHS options, put a label like
 `vacation` into **Conditional ignore labels** and pick a helper (for example
 `input_boolean.vacation_mode`) in **Active while (helper)**. While the helper is `on`,
 entities, devices and areas with that label are excluded like with a normal ignore
@@ -167,9 +169,9 @@ whether the labels currently apply.
         entity_id: input_boolean.vacation_mode
 ```
 
-**With Spook: switch the label on the entities.** The label actions used below are provided by the
-[Spook](https://spook.boo) custom integration. Without Spook, assign or remove the
-labels in the UI. List a label like `vacation` in the HAGHS *Ignore labels* field, then
+**Switch the label on the entities.** The label actions used below come from the
+[Spook](https://spook.boo) custom integration; Home Assistant has none of its own.
+Without it, assign or remove the labels in the UI. List a label like `vacation` in the HAGHS *Ignore labels* field, then
 assign/remove it from automations:
 
 ```yaml

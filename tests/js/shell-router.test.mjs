@@ -13,15 +13,14 @@ import * as router from "../../custom_components/haghs/panel/frontend/router.js"
 const ALL = PAGES.map((page) => page.id);
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/${name}.json`, import.meta.url)));
 
-// b6 (owner decision B-20261216-104400): eight of them tabs, in tab order; Export stays off the tab bar.
-test("the routes of SPEC item 10, eight of them tabs", () => {
-  assert.deepEqual(PAGES.map((page) => `/haghs${page.path ? `/${page.path}` : ""}`), [
-    "/haghs", "/haghs/zombies", "/haghs/updates", "/haghs/repairs", "/haghs/devices", "/haghs/excluded",
-    "/haghs/history", "/haghs/settings", "/haghs/export",
+// v2.6 (owner decision 2026-12-22): three of them tabs, in tab order.
+test("the routes of the panel, three of them tabs", () => {
+  assert.deepEqual(PAGES.map((page) => page.id), [
+    "overview", "history", "all", "cause", "tour", "why", "details", "zombies", "updates", "repairs", "devices", "excluded",
+    "settings", "export",
   ]);
-  assert.deepEqual(PAGES.filter((page) => page.tab).map((page) => page.id), [
-    "overview", "zombies", "updates", "repairs", "devices", "excluded", "history", "settings",
-  ]);
+  for (const page of PAGES) assert.equal(page.path, page.id === "overview" ? "" : page.id);
+  assert.deepEqual(PAGES.filter((page) => page.tab).map((page) => page.id), ["overview", "history", "all"]);
   assert.deepEqual(KEPT_PARAMS, ["entry", "section"]);
 });
 
@@ -113,19 +112,24 @@ test("tab counts come from the snapshot: zombies total and every exclusion kind"
   assert.deepEqual(tabCounts(all), { zombies: all.zombies.total, updates: 1, repairs: 0, devices: 0, excluded: total });
 });
 
-test("tabs lists the available tab pages in order, marks the current one and carries the counts", () => {
-  const snapshot = fixture("snapshot-sample");
-  assert.deepEqual(tabs(ALL, "zombies", snapshot), [
-    { id: "overview", label: "panel_tab_overview", icon: "home", count: null, on: false },
-    { id: "zombies", label: "panel_tab_zombies", icon: "zombie", count: 4, on: true },
-    { id: "updates", label: "panel_tab_updates", icon: "refresh", count: 1, on: false },
-    { id: "repairs", label: "panel_tab_repairs", icon: "wrench", count: 1, on: false },
-    { id: "devices", label: "panel_tab_devices", icon: "alert", count: 2, on: false },
-    { id: "excluded", label: "panel_tab_excluded", icon: "eye_off", count: 0, on: false },
-    { id: "history", label: "panel_tab_history", icon: "history", count: null, on: false },
-    { id: "settings", label: "panel_tab_settings", icon: "cog", count: null, on: false },
+test("tabs lists the available tab pages in order and marks the current one or the one above the current page", () => {
+  assert.deepEqual(tabs(ALL, "zombies"), [
+    { id: "overview", label: "panel_tab_overview", icon: "pulse", on: false },
+    { id: "history", label: "panel_tab_history", icon: "history", on: false },
+    { id: "all", label: "panel_tab_all", icon: "list", on: true },
   ]);
-  assert.deepEqual(tabs(["overview", "export"], "overview", null).map((tab) => tab.id), ["overview"]);
+  assert.deepEqual(tabs(["overview", "export"], "overview").map((tab) => tab.id), ["overview"]);
+});
+
+test("Back without a page to go back to leads to the tab above; never from a page to itself", () => {
+  const back = (state, current) => router.backTarget(state, "/haghs", "?entry=e1", ALL, current);
+  assert.deepEqual(back(null, "zombies"), { href: "/haghs/all?entry=e1", pop: false });
+  assert.deepEqual(back(null, "cause"), { href: "/haghs?entry=e1", pop: false });
+  const origin = router.backState("why", "?entry=e1");
+  assert.deepEqual(back(origin, "cause"), { href: "/haghs/why?entry=e1", pop: true });
+  assert.deepEqual(back(origin, "why"), { href: "/haghs?entry=e1", pop: false });
+  assert.deepEqual(router.backTarget(null, "/haghs", "?entry=e1", ["overview", "zombies"], "zombies"),
+    { href: "/haghs?entry=e1", pop: false });
 });
 
 test("unlistedEntry: a named entry that is not loaded", () => {

@@ -1,5 +1,5 @@
-// node --test: #290 (Q4b, second part) the order of the groups on the Zombies page. "Groups by size" (as today, the
-// default) or "Groups by name" (the name the page shows, case-insensitive, ties by key) for the integration, device
+// node --test: #290 (Q4b, second part) the order of the groups on the Zombies page. "Largest first" (as today, the
+// default) or "A to Z" (the name the page shows, case-insensitive, ties by key) for the integration, device
 // and area groupings; no control without groups. The choice is kept per browser in localStorage under its own key,
 // with the row sort's error handling. Q8's "select all filtered" takes the first 100 in the shown order: group order,
 // then the row order inside each group.
@@ -17,7 +17,7 @@ import { byClass, byFocus, byTag, pageCtx, snapshotOf, withDom } from "./panel-q
 
 const KEY = "haghs-zombies-group-order";
 const SORT_KEY = "haghs-zombies-sort";
-const LABELS = ["Groups by size", "Groups by name"];
+const LABELS = ["Largest first", "A to Z"];
 
 
 // Eight zombies over four integrations, four devices (two named "Hallway" and "hallway") and two areas; in the
@@ -130,27 +130,27 @@ test("the group order control: labelled, two choices, by size by default; a clic
   assert.ok(control, "the page has a group order control");
   assert.equal(control.getAttribute("role"), "group");
   assert.equal(control.getAttribute("aria-label"), EN.panel_group_order_by);
-  assert.equal(EN.panel_group_order_by, "Group order");
+  assert.equal(EN.panel_group_order_by, "Order of the groups");
   assert.deepEqual(control.children.map((node) => node.textContent), LABELS);
   assert.deepEqual(control.children.map((node) => node.type), ["button", "button"]);
   // b4 (U2): in the View menu next to the search.
   assert.ok(control.parent.classList.contains("view-group"));
   assert.ok(control.parent.parent.classList.contains("view-panel"));
-  assert.deepEqual(pressed(first.page), ["Groups by size"]);
+  assert.deepEqual(pressed(first.page), ["Largest first"]);
   assert.deepEqual(headings(first.page), ["Hallway", "attic", "hallway", "No device"]);
   await byFocus(first.page, "group-order-name").click();
   assert.equal(first.ctx.redraw.mock.callCount(), 1);
   assert.equal(state.groupOrder, "name");
   assert.deepEqual(storage.calls.filter((call) => call[0] === "set"), [["set", KEY, "name"]]);
   const again = await draw(snapshot, state);
-  assert.deepEqual(pressed(again.page), ["Groups by name"]);
+  assert.deepEqual(pressed(again.page), ["A to Z"]);
   assert.deepEqual(headings(again.page), ["attic", "Hallway", "hallway", "No device"]);
   // The row sort keeps its own key and value.
   assert.equal(storage.data.get(SORT_KEY), undefined);
   // Another entry keeps the browser's group order.
   const other = pageCtx(snapshot, state);
   other.entry = { entry_id: "e2" };
-  assert.deepEqual(pressed(await withDom(() => renderZombies(other))), ["Groups by name"]);
+  assert.deepEqual(pressed(await withDom(() => renderZombies(other))), ["A to Z"]);
 });
 
 test("without groups the group order control is not drawn; it comes back with a grouping", async () => {
@@ -163,7 +163,7 @@ test("without groups the group order control is not drawn; it comes back with a 
   assert.ok(byClass(flat.page, "sort")[0], "the row sort stays");
   await byFocus(flat.page, "group-area").click();
   const grouped = await draw(snapshot, state);
-  assert.deepEqual(pressed(grouped.page), ["Groups by name"]);
+  assert.deepEqual(pressed(grouped.page), ["A to Z"]);
   assert.deepEqual(headings(grouped.page), ["bedroom", "Kitchen", "No area"]);
 });
 
@@ -171,10 +171,10 @@ test("both choices are read on a fresh visit, each from its own key", async () =
   const storage = memoryStorage({ [KEY]: "name", [SORT_KEY]: "oldest" });
   installStorage(storage);
   const { page } = await draw(snapshotWith(), { mode: "integration" });
-  assert.deepEqual(pressed(page), ["Groups by name"]);
+  assert.deepEqual(pressed(page), ["A to Z"]);
   const sortPressed = byClass(page, "sort")[0].children
     .filter((node) => node.getAttribute("aria-pressed") === "true").map((node) => node.textContent);
-  assert.deepEqual(sortPressed, ["Since, oldest first"]);
+  assert.deepEqual(sortPressed, ["Oldest first"]);
   assert.deepEqual(storage.calls.filter((call) => call[1] === KEY), [["get", KEY]]);
   // The page has no HA integration titles here: the groups are headed by their domains.
   assert.deepEqual(headings(page), ["hue", "mqtt", "No integration", "zha"]);
@@ -194,9 +194,9 @@ test("storage errors and malformed values fall back to by size without breaking 
   });
   const state = { mode: "device" };
   const thrown = await draw(snapshot, state);
-  assert.deepEqual(pressed(thrown.page), ["Groups by size"]);
+  assert.deepEqual(pressed(thrown.page), ["Largest first"]);
   await byFocus(thrown.page, "group-order-name").click();
-  assert.deepEqual(pressed((await draw(snapshot, state)).page), ["Groups by name"]);
+  assert.deepEqual(pressed((await draw(snapshot, state)).page), ["A to Z"]);
   // The storage property itself throws.
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
@@ -205,7 +205,7 @@ test("storage errors and malformed values fall back to by size without breaking 
     },
   });
   const blocked = await draw(snapshot, { mode: "device" });
-  assert.deepEqual(pressed(blocked.page), ["Groups by size"]);
+  assert.deepEqual(pressed(blocked.page), ["Largest first"]);
   await byFocus(blocked.page, "group-order-name").click();
   assert.equal(blocked.ctx.redraw.mock.callCount(), 1);
   // Writing throws (quota, private mode): the choice holds for this visit.
@@ -229,12 +229,12 @@ test("storage errors and malformed values fall back to by size without breaking 
   for (const value of ["NAME", "", "\"name\"", "{", "newest", " name", "null"]) {
     installStorage(memoryStorage({ [KEY]: value }));
     const { page } = await draw(snapshot, { mode: "device" });
-    assert.deepEqual(pressed(page), ["Groups by size"], `stored ${JSON.stringify(value)}`);
+    assert.deepEqual(pressed(page), ["Largest first"], `stored ${JSON.stringify(value)}`);
     assert.deepEqual(headings(page), ["Hallway", "attic", "hallway", "No device"]);
   }
   // No storage at all.
   delete globalThis.localStorage;
-  assert.deepEqual(pressed((await draw(snapshot, { mode: "device" })).page), ["Groups by size"]);
+  assert.deepEqual(pressed((await draw(snapshot, { mode: "device" })).page), ["Largest first"]);
 });
 
 // 150 zombies in three integrations: zha 70, hue 50, mqtt 30 (by size zha, hue, mqtt; by name hue, mqtt, zha). The
@@ -274,9 +274,9 @@ test("on the page, the bar's select all follows the stored group order and row o
   const items = many();
   const snapshot = snapshotWith(items, MANY_GROUPS);
   installStorage(memoryStorage({ [KEY]: "name", [SORT_KEY]: "newest" }));
-  const state = {};
+  const state = { mode: "integration" };
   const first = await draw(snapshot, state);
-  assert.deepEqual(pressed(first.page), ["Groups by name"]);
+  assert.deepEqual(pressed(first.page), ["A to Z"]);
   assert.deepEqual(headings(first.page), ["hue", "mqtt", "zha"]);
   await byFocus(first.page, "bulk-select").click();
   const selecting = await draw(snapshot, state);

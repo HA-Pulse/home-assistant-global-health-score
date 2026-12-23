@@ -24,6 +24,8 @@ ExclusionKind = Literal[
     "disabled_entity",
     "disabled_device",
     "disabled_config_entry",
+    # v2.6: paused in the panel until it is back (pauses.py); checked last, by the coordinator.
+    "paused",
 ]
 ExclusionVia = Literal["entity", "device", "parent_device", "area"]
 

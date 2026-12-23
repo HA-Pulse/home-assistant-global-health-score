@@ -30,12 +30,15 @@ Q4C_KEYS = (
     "panel_repairs_title",
     "panel_cap_repairs",
     "panel_repairs_empty",
-    "panel_repairs_note",
     "panel_severity_critical",
     "panel_severity_error",
     "panel_severity_warning",
     "panel_updates_title",
-    "panel_cap_updates",
+    "panel_updates_counted",
+    "panel_updates_counted_sub",
+    "panel_updates_waiting",
+    "panel_updates_waiting_sub",
+    "panel_updates_all",
     "panel_updates_empty",
     "panel_updates_busy",
     "panel_updates_open_failed",
@@ -46,10 +49,8 @@ Q4C_KEYS = (
     "panel_devices_empty",
     "panel_cap_empty",
     "panel_devices_empty_none",
-    "panel_devices_note",
+    "panel_devices_sub",
     "panel_list_not_checked",
-    "panel_help_open_repairs",
-    "panel_help_open_updates",
 )
 
 
@@ -301,4 +302,4 @@ def test_the_list_page_texts_exist_in_every_language() -> None:
     assert german["panel_severity_critical"] == "Kritisch"
     assert german["panel_repairs_title"] == "Reparaturen"
     assert german["panel_updates_title"] == "Updates"
-    assert german["panel_devices_title"] == "Geräte"
+    assert german["panel_devices_title"] == "Auffällige Geräte"

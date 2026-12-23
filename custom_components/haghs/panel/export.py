@@ -28,6 +28,7 @@ from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
@@ -301,14 +302,19 @@ def _target(hass: HomeAssistant, row: dict[str, Any], names: Names) -> str | Non
 
 def _exclusion(hass: HomeAssistant, row: dict[str, Any], names: Names) -> dict[str, Any]:
     kind = row["kind"]
-    if kind in _DEVICE_ROWS:
+    pause = row["undo"].get(
+        "pause"
+    )  # a paused device or integration entry is named like any other one
+    if kind in _DEVICE_ROWS or pause == "device":
         name = names.device(row["target_id"], row["name"])
-    elif kind in _INTEGRATION_ROWS:
+    elif kind in _INTEGRATION_ROWS or pause == "entry":
         name = names.integration(row["target_id"], row["name"])
     elif row["entity_ids"]:
         name = names.entity_name(row["entity_ids"][0], row["name"])
-    else:  # pragma: no cover - every other kind names exactly one entity
-        name = None
+    else:  # a paused entity that something else excludes too: its row lists no entity
+        target = str(row["undo"].get("target"))
+        entity = er.async_get(hass).entities.get_entry(target)
+        name = names.entity_name(entity.entity_id if entity else target, row["name"])
     return {
         "kind": kind,
         "via": row["via"],
@@ -348,6 +354,7 @@ _SPECIAL_EXCLUSION_KINDS = frozenset(
         "ignored_integration_entry",
         "core_lag_ignored",
         "core_lag_skipped",
+        "paused",
     }
 )
 

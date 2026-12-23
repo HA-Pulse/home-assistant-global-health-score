@@ -163,6 +163,8 @@ export function fakeDocument() {
     defaultView: null,
     createElement: (tag) => new FakeNode(tag),
     createElementNS: (_ns, tag) => new FakeNode(tag),
+    // Like the DOM's text node, as append makes from a string (Z-20261220-01: IDs go in as parts between <wbr>).
+    createTextNode: (text) => Object.assign(new FakeNode("#text"), { _text: String(text) }),
   };
   return doc;
 }
@@ -187,6 +189,18 @@ export function button(root, text) {
   const found = byTag(root, "button").find((item) => item.textContent === text);
   if (!found) throw new Error(`no button "${text}"`);
   return found;
+}
+
+// A clock that stands still until `tick(ms)`, back to the real one after the test (mock.timers cannot do that before
+// Node 20.11).
+export function stillClock(t, now = Date.now()) {
+  const real = Date.now;
+  let at = now;
+  Date.now = () => at;
+  t.after(() => {
+    Date.now = real;
+  });
+  return { tick: (ms) => { at += ms; } };
 }
 
 // Let pending promise callbacks run (the hooks await the fake WebSocket calls).

@@ -39,14 +39,14 @@ export function memoryStorage(initial = {}) {
   };
 }
 
-// The bulk module, loaded and settled: its first import can take longer than one settle when an earlier draw already
-// started it.
+// The bulk module, loaded and settled. Imported here first, because on a slow machine its first import takes longer than
+// any number of settles.
 export async function bulkReady() {
+  await import("../../custom_components/haghs/panel/frontend/row-actions-bulk.js");
   await loadBulk();
   for (let round = 0; round < 50 && !bulkHooks(null); round += 1) await settle();
   assert.ok(bulkHooks(null), "the bulk module is loaded");
 }
-
 
 export async function draw(snapshot, state) {
   const ctx = pageCtx(snapshot, state);

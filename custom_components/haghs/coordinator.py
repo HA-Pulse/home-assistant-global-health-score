@@ -112,6 +112,7 @@ from .const import (
 )
 from .exclusions import Exclusion, ExclusionContext, IgnorePattern, exclusion_for
 from .exclusions import parent_of as _parent_of
+from .pauses import Pauses
 from .scoring import (
     AppTerms,
     Component,
@@ -872,6 +873,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # counting while Home Assistant retries it (SETUP_IN_PROGRESS), so a cycle during a retry attempt does not
         # drop it.
         self._counted_integration_entries: set[str] = set()
+        # "Off on purpose, until it is back" (v2.6): set in the panel, read before the first calculation.
+        self.pauses = Pauses(hass, entry.entry_id)
         self._ignore_pattern_list: list[IgnorePattern] = _compile_pattern_list(
             opts.get(CONF_IGNORE_PATTERNS)
         )
@@ -1050,6 +1053,8 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         entity_id: str,
         entity_entry: er.RegistryEntry | None,
         labels: list[str] | None = None,
+        *,
+        pauses: bool = True,
     ) -> bool:
         """Return True if an entity should be excluded from health checks.
 
@@ -1075,18 +1080,43 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         service), not via a HAGHS-specific service.
 
         ``labels`` replaces the active ignore labels (Backup Health #254 checks the
-        configured ones without the conditional labels).
+        configured ones without the conditional labels). ``pauses=False`` leaves the pauses out: Backup Health reads
+        a paused backup sensor as before and the Core lag counts, so a pause never hides that backups are missing or
+        that Home Assistant itself is outdated.
         """
-        return self.exclusion_for(entity_id, entity_entry, labels) is not None
+        return self.exclusion_for(entity_id, entity_entry, labels, pauses=pauses) is not None
+
+    def _counts_without_pause(self, entity_entry: er.RegistryEntry) -> bool | None:
+        """Whether the entity would count without the pauses, so its reading can end one. An update entity says nothing
+        about its device, and one the user ignores can have a value while the device is off, for example the time it was
+        last seen. None: never; False: only a conditional label hides it now."""
+        if not zombie_domain(entity_entry.domain):
+            return None
+        entity_id = entity_entry.entity_id
+        if not self._is_ignored(entity_id, entity_entry, pauses=False):
+            return True
+        return (
+            None if self._is_ignored(entity_id, entity_entry, self._base_ignore_labels) else False
+        )
 
     def exclusion_for(
         self,
         entity_id: str,
         entity_entry: er.RegistryEntry | None,
         labels: list[str] | None = None,
+        *,
+        pauses: bool = True,
     ) -> Exclusion | None:
-        """Why the entity is not counted (`exclusions.exclusion_for`), or None when it is."""
-        return exclusion_for(self.hass, entity_id, entity_entry, self._exclusion_context(labels))
+        """Why the entity is not counted (`exclusions.exclusion_for`), or None when it is.
+
+        A pause (v2.6) comes last, and only for the active rules: a check with explicit ``labels`` asks what the user
+        configured for good."""
+        found = exclusion_for(self.hass, entity_id, entity_entry, self._exclusion_context(labels))
+        if found is None and labels is None and pauses:
+            pause = self.pauses.covering(entity_entry)
+            if pause is not None:
+                return Exclusion("paused", target_id=pause.target, extra={"pause": pause.kind})
+        return found
 
     def _exclusion_context(self, labels: list[str] | None = None) -> ExclusionContext:
         """The labels and patterns of this cycle; explicit ``labels`` replace the active ignore labels."""
@@ -1164,6 +1194,17 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         await self._async_load_update_first_seen()
         await self._async_load_backup_missing()
+        await self.pauses.async_load()
+        if self._registries_ready:  # before that, nothing has a state yet that could say "back"
+            self.pauses.end_returned(
+                dt_util.utcnow(),
+                self._zombie_grace_seconds,
+                reports_a_reading,
+                lambda state: zombie_state(state.domain, state.state),
+                self._counts_without_pause,
+                _device_config_entry_ids,
+                self._ignored_integration_entries,
+            )
         # Recorder info — read before app pillar so config audit can use it
         self.recorder_info = self._read_recorder_info()
 
@@ -2330,7 +2371,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return True
 
     def _unhealthy_entries(self) -> Iterator[ConfigEntry]:
-        """Yield the config entries in an unhealthy state that are not ignored.
+        """Yield the config entries in an unhealthy state that are not ignored or paused.
 
         Home Assistant sets an entry to SETUP_IN_PROGRESS for every retry attempt and back to
         SETUP_RETRY (or SETUP_ERROR) when it fails again. An entry counted in the last published result that
@@ -2354,6 +2395,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
             )
             and entry.entry_id not in self._ignored_integration_entries
+            and self.pauses.get("entry", entry.entry_id) is None
         )
 
     def _count_unhealthy_integrations(self) -> int:
@@ -2650,7 +2692,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return None
             entity_entry = ent_reg.async_get(entity_id)
             state = self.hass.states.get(entity_id)
-            if not self._is_ignored(entity_id, entity_entry):
+            if not self._is_ignored(entity_id, entity_entry, pauses=False):
                 return state
             if state is None and entity_entry is None:
                 return None  # a broad pattern alone is no source
@@ -2801,9 +2843,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         state = self.hass.states.get(self._backup_external)
         if _disabled_not_by_user(self.hass, entity_entry):
             return False
-        if self._is_ignored(self._backup_external, entity_entry) and not self._is_ignored(
-            self._backup_external, entity_entry, self._base_ignore_labels
-        ):
+        if self._is_ignored(
+            self._backup_external, entity_entry, pauses=False
+        ) and not self._is_ignored(self._backup_external, entity_entry, self._base_ignore_labels):
             return False  # hidden only by an active conditional label: not read, like a missing one
         if state is not None:
             return not state.attributes.get("restored", False)
@@ -2945,15 +2987,16 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 continue
             state = self.hass.states.get(stale_id)
             entity_entry = ent_reg.async_get(stale_id)
-            ignored = self._is_ignored(stale_id, entity_entry)  # disabled counts as ignored
+            # Disabled counts as ignored.
+            ignored = self._is_ignored(stale_id, entity_entry, pauses=False)
             if not ignored and state is None and entity_entry is not None:
                 continue  # registered, no state yet: not ready
             if (
                 not ignored
                 and state is not None
-                and state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+                and state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN, STATE_ON)
             ):
-                continue
+                continue  # not ready, or on: paused, so after the pause or its Undo it counts as before
             del self._update_first_seen[stale_id]
             self._update_seen_version.pop(stale_id, None)
             changed = True
@@ -2977,7 +3020,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     if ((lat_parts[0] * 12) + lat_parts[1]) - (
                         (cur_parts[0] * 12) + cur_parts[1]
                     ) >= 3:
-                        if self._is_ignored(core_entity_id, ent_reg.async_get(core_entity_id)):
+                        # A pause waits until something is back; it never hides an outdated Core.
+                        if self._is_ignored(
+                            core_entity_id, ent_reg.async_get(core_entity_id), pauses=False
+                        ):
                             self._core_lag_ignored = True
                         elif _skipped_version(core_state.attributes) == latest:
                             self._core_lag_skipped = latest

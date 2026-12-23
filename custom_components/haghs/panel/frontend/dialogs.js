@@ -4,49 +4,63 @@
 // (HAGHS adds only its emerald accent); a destructive confirmation uses the theme's --error-color. Text goes in
 // through textContent only (names come from users).
 
+import { idText } from "./id-text.js";
 import { isDarkColor } from "./view-model.js";
 
 export const DIALOG_STYLES = `
 :host {
   --hg-accent: #059669;
-  --hg-accent-fg: #047857;
-  /* White text on the primary button: emerald 700 in both themes (5.5:1, WCAG AA; #059669 is 3.8:1). */
-  --hg-accent-button: #047857;
+  --hg-accent-fg: #046c4e;
+  /* White on the main button: emerald 700 (5.5:1, WCAG AA); in dark a dark text on the light green, as in the panel. */
+  --hg-go: #047857;
+  --hg-go-fg: #fff;
   --hg-line: var(--divider-color, rgba(0, 0, 0, .12));
   --hg-bg-2: var(--secondary-background-color, #f3f4f5);
-  --hg-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --hg-fg-2: var(--secondary-text-color, #5f6368);
 }
-:host(.dark) { --hg-accent: #10b981; --hg-accent-fg: #34d399; }
+:host(.dark) { --hg-accent: #10b981; --hg-accent-fg: #34d399; --hg-go: #34d399; --hg-go-fg: #06281c; }
 * { box-sizing: border-box; }
 dialog {
-  width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 24px; border: 0;
-  border-radius: var(--ha-dialog-border-radius, 28px); font-family: var(--paper-font-body1_-_font-family, inherit);
+  width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 24px; border: 0;
+  border-radius: 24px; font-family: var(--paper-font-body1_-_font-family, inherit); font-size: 16px; line-height: 1.5;
   background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121);
   box-shadow: 0 12px 40px rgba(0, 0, 0, .28);
 }
-dialog::backdrop { background: rgba(0, 0, 0, .32); }
-h2 { margin: 0 0 8px; font-size: 22px; font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; }
-p { margin: 0 0 12px; line-height: 1.5; color: var(--secondary-text-color, #5f6368); }
-.box { border: 1px solid var(--hg-line); border-radius: 12px; padding: 12px 16px; margin: 0 0 12px; }
-.box .main { color: var(--primary-text-color, #212121); margin: 0 0 4px; }
-.box .mono { font-family: var(--hg-mono); font-size: 12px; margin: 0; overflow-wrap: anywhere; }
-.note { font-size: 13px; }
-label { display: grid; gap: 4px; margin: 0 0 12px; font-size: 13px; color: var(--secondary-text-color, #5f6368); }
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+h2 { margin: 0 0 12px; font-size: 22px; font-weight: 500; line-height: 1.25; letter-spacing: -.2px; text-wrap: balance;
+     overflow-wrap: anywhere; }
+p { margin: 0 0 12px; }
+a { color: var(--hg-accent-fg); }
+.sub, .note { color: var(--hg-fg-2); font-size: 15px; }
+.box { margin: 0 0 14px; padding: 14px 16px; border-radius: 16px; background: var(--hg-bg-2); }
+.box .main { margin: 0; font-weight: 500; }
+.box .mono { margin: 2px 0 0; font-size: 14px; color: var(--hg-fg-2); overflow-wrap: anywhere; }
+.box ul { margin: 6px 0; padding-left: 20px; max-height: 212px; overflow: auto; }
+.box li { margin: 4px 0; overflow-wrap: anywhere; }
+label { display: grid; gap: 6px; margin: 0 0 14px; font-size: 15px; color: var(--hg-fg-2); }
+label.ack { display: flex; gap: 12px; align-items: center; min-height: 44px; font-size: 16px; line-height: 1.35;
+            color: var(--primary-text-color, #212121); cursor: pointer; }
+input[type=checkbox] { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--hg-accent); }
 select {
-  font: inherit; color: inherit; background: transparent; border: 1px solid var(--hg-line); border-radius: 8px;
-  padding: 6px 8px;
+  width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid var(--hg-line); border-radius: 14px;
+  background: transparent; color: var(--primary-text-color, #212121); font: inherit;
 }
-.error { color: var(--error-color, #db4437); font-size: 13px; }
+.error { color: var(--error-color, #db4437); font-size: 15px; }
 .error:empty { display: none; }
-.buttons { display: flex; justify-content: flex-end; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+.buttons { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 button {
-  font: inherit; font-size: 14px; border-radius: 999px; padding: 9px 20px; cursor: pointer;
-  border: 1px solid var(--hg-line); background: transparent; color: var(--primary-text-color, #212121);
+  min-height: 48px; padding: 8px 18px; border: 0; border-radius: 14px; background: var(--hg-bg-2);
+  color: var(--primary-text-color, #212121); font: inherit; font-weight: 500; cursor: pointer;
 }
-button:focus-visible { outline: 2px solid var(--hg-accent); outline-offset: 2px; }
-button.primary { border-color: transparent; background: var(--hg-accent-button); color: #fff; }
-button.danger { border-color: transparent; background: var(--error-color, #db4437); color: #fff; }
+.buttons button { flex: 1 1 auto; }
+button:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 2px; }
+button.primary { background: var(--hg-go); color: var(--hg-go-fg); }
+button.danger { background: var(--error-color, #db4437); color: #fff; }
+button.chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0; background: none; color: var(--hg-accent-fg); }
 button:disabled { opacity: .5; cursor: default; }
+.bar { height: 8px; margin: 0 0 12px; border-radius: 4px; background: var(--hg-line); overflow: hidden; }
+.bar > div { width: 0; height: 100%; background: var(--hg-accent); }
+@media (prefers-reduced-motion: no-preference) { .bar > div { transition: width .3s; } }
 `;
 
 // What `onConfirm` throws to show a text in the dialog (the action was refused or failed).
@@ -58,14 +72,15 @@ export class DialogError extends Error {
   }
 }
 
+// Z-20261220-01: every text through id-text.js, so an ID anywhere in it breaks only after "." and "_".
 function node(doc, tag, className, text) {
   const item = doc.createElement(tag);
   if (className) item.className = className;
-  if (text !== undefined && text !== null) item.textContent = text;
+  if (text !== undefined && text !== null) idText(item, text, { doc });
   return item;
 }
 
-function isDark(doc, dark) {
+export function isDark(doc = globalThis.document, dark = undefined) {
   if (typeof dark === "boolean") return dark;
   try {
     return isDarkColor(doc.defaultView?.getComputedStyle?.(doc.documentElement)
@@ -190,7 +205,7 @@ export function openDialog(content, onConfirm, { doc = globalThis.document, dark
       close();
     } catch (failure) {
       busy = false;
-      error.textContent = failure instanceof DialogError ? failure.text : String(failure?.message ?? failure);
+      idText(error, failure instanceof DialogError ? failure.text : String(failure?.message ?? failure), { doc });
       confirm.textContent = label;
       confirm.disabled = false;
       if (cancel) cancel.disabled = false;

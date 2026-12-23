@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  applyEntityMessage, backupActions, backupEventEntity, backupResult, deleteButtonText, errorText, installPhase,
-  menuEntries, offersBackup, offersInstall, tr, updateActions,
+  applyEntityMessage, backupEventEntity, backupResult, deleteButtonText, errorText, installPhase,
+  menuEntries, offersBackup, offersInstall, tr,
 } from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
@@ -43,14 +43,14 @@ test("More: an entity its integration still provides shows why it cannot be dele
     ["delete_device", false, "panel_cannot_delete_device_here"],
   ]);
   assert.equal(tr(ctx, entries[1].note, entries[1].values),
-    "Can't delete: zha still provides it. Disable it, or remove it in zha.");
+    "Cannot be deleted: zha still provides it. Disable it instead.");
 });
 
 test("More: a device HA does not let go says so neutrally (the snapshot has no device reason)", () => {
   const entries = menuEntries(zombie({ device_removable: false }), { actions_enabled: ON });
   const device = entries.find((e) => e.key === "delete_device");
   assert.deepEqual([device.enabled, device.note], [false, "panel_cannot_delete_device_here"]);
-  assert.equal(tr(ctx, device.note, device.values), "Home Assistant doesn't allow deleting this device here.");
+  assert.equal(tr(ctx, device.note, device.values), "Home Assistant does not allow this here.");
 });
 
 test("More: nothing to delete while the server offers no delete; no device row without a device", () => {
@@ -75,7 +75,6 @@ test("Install only where the server enables it", () => {
   const update = sample.updates[0];
   assert.equal(offersInstall(update, sample), false);
   assert.equal(offersInstall(update, { actions_enabled: ON }), true);
-  assert.deepEqual(updateActions(update, sample), []);
 });
 
 test("Back up now only when HA can start one and Backup Health is not fine", () => {
@@ -86,14 +85,13 @@ test("Back up now only when HA can start one and Backup Health is not fine", () 
   assert.equal(offersBackup({ status: "user_confirmed", can_start: true }, snapshot), false);
   assert.equal(offersBackup({ status: "stale", can_start: false }, snapshot), false);
   assert.equal(offersBackup({ status: "stale", can_start: true }, { actions_enabled: {} }), false);
-  assert.deepEqual(backupActions({ status: "stale", can_start: true }, { snapshot: sample }), []);
 });
 
 test("refusal texts: not_removable by reason, HA's message for ha_refused, the code's text otherwise", () => {
   assert.equal(errorText(ctx, { code: "not_removable", message: "working_entities" }),
     EN.panel_cannot_delete_working);
   assert.equal(errorText(ctx, { code: "not_removable", message: "integration_unsupported" }, { integration: "zha" }),
-    "zha does not let HAGHS remove this device. Open the device page.");
+    "zha does not let HAGHS remove this device. Open its page in Home Assistant.");
   assert.equal(errorText(ctx, { code: "not_removable", message: "composite" }), EN.panel_cannot_delete_device_page);
   assert.equal(errorText(ctx, { code: "not_removable", message: "something new" }), EN.panel_error_not_removable);
   assert.equal(errorText(ctx, { code: "ha_refused", message: "Update already in progress" }),
@@ -103,9 +101,9 @@ test("refusal texts: not_removable by reason, HA's message for ha_refused, the c
 });
 
 test("the delete button names what goes", () => {
-  assert.equal(deleteButtonText(ctx, { action: "delete_entity", count: 1 }), "Delete entity");
-  assert.equal(deleteButtonText(ctx, { action: "delete_device", count: 1 }), "Delete device and 1 entity");
-  assert.equal(deleteButtonText(ctx, { action: "delete_device", count: 3 }), "Delete device and 3 entities");
+  assert.equal(deleteButtonText(ctx, { action: "delete_entity", count: 1 }), "Delete entry");
+  assert.equal(deleteButtonText(ctx, { action: "delete_device", count: 1 }), "Delete device and 1 entry");
+  assert.equal(deleteButtonText(ctx, { action: "delete_device", count: 3 }), "Delete device and 3 entries");
 });
 
 test("subscribe_entities messages: added, changed (+/-), removed", () => {
@@ -177,7 +175,7 @@ test("every text key the module uses has an English text", () => {
 
 test("the hooks keep the names of the conventions", async () => {
   const module = await import(SOURCE);
-  for (const name of ["zombieMoreMenu", "updateActions", "backupActions"]) assert.equal(typeof module[name], "function");
+  for (const name of ["zombieMoreMenu", "openUpdateDialog", "openBackupDialog"]) assert.equal(typeof module[name], "function");
 });
 
 test("Back up before updating: ticked by default where the update supports a backup, not shown elsewhere", () => {
@@ -203,7 +201,7 @@ test("Install sends backup only as ticked; the default sends true", () => {
 test("an action-log entry with the result unknown: 'Result unknown' with a link to the backup page", () => {
   assert.equal(typeof P7.resultRow, "function");
   assert.deepEqual(P7.resultRow(ctx, { action: "start_backup", result: "unknown" }), {
-    text: "Result unknown", link: { text: "Open backups", href: "/config/backup" },
+    text: "It is not clear whether it worked", link: { text: "Open backups", href: "/config/backup" },
   });
   for (const result of ["ok", "error", "pending", "refused"]) {
     assert.equal(P7.resultRow(ctx, { action: "start_backup", result }), null);
@@ -214,7 +212,7 @@ test("an action-log entry with the result unknown: 'Result unknown' with a link 
 
 test("an install with the result unknown: 'Result unknown' with a link to HA's updates page", () => {
   assert.deepEqual(P7.resultRow(ctx, { action: "install_update", result: "unknown" }), {
-    text: "Result unknown", link: { text: "Open updates", href: "/config/updates" },
+    text: "It is not clear whether it worked", link: { text: "Open updates", href: "/config/updates" },
   });
   for (const result of ["ok", "error", "pending", "refused"]) {
     assert.equal(P7.resultRow(ctx, { action: "install_update", result }), null);
@@ -239,7 +237,7 @@ test("the history lists the panel's actions with the result unknown in the range
   };
   const rows = unknownRows(payload, 7, now, EN, "en", "UTC");
   assert.deepEqual(rows.map((row) => [row.record.id, row.label, row.when]), [
-    ["b", "Install…", "Dec 11, 09:00"],
+    ["b", "Install", "Dec 11, 09:00"],
     ["a", "Back up now", "Dec 10, 08:00"],
   ]);
   assert.deepEqual(unknownRows({}, 7, now, EN), []);
@@ -258,8 +256,8 @@ test("the history page draws each unknown result with P7's resultNode and its li
     const links = all(list, (node) => node.tagName === "A").map((node) => [node.textContent, node.href]);
     assert.deepEqual(links, [["Open backups", "/config/backup"], ["Open updates", "/config/updates"]]);
     assert.deepEqual(list.children.map((item) => item.textContent), [
-      "Dec 10, 08:00Back up nowResult unknown · Open backups",
-      "Dec 11, 09:00InstallResult unknown · Open updates",
+      "Back up nowDec 10, 08:00It is not clear whether it worked · Open backups",
+      "InstallDec 11, 09:00It is not clear whether it worked · Open updates",
     ]);
     // Without P7's module, or without such an action: nothing.
     assert.equal(unknownList(rows, { irreversible: null }, ctx), null);
@@ -283,8 +281,8 @@ test("the delete preview names a disabled entity explicitly as deleted too (Deni
     const list = P7.removedList(ctx, preview);
     assert.deepEqual(list.children.map((item) => item.textContent), [
       "Device Old Plug (Hub)",
-      "Entity sensor.old_plug_power",
-      "Entity sensor.old_plug_rssi (disabled, deleted too)",
+      "Entry sensor.old_plug_power",
+      "Entry sensor.old_plug_rssi (disabled)",
     ]);
   } finally {
     globalThis.document = original;

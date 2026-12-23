@@ -1,17 +1,17 @@
 // HAGHS panel, package P7: the irreversible actions (SPEC items 11 to 13). The pages call these hooks through a
 // dynamic import (a missing module means no buttons): `zombieMoreMenu(item, ctx)` for a zombie row (the ⋯ menu, b4:
-// Disable, Delete entity / Delete device where Home Assistant allows it, Open in Home Assistant),
-// `updateActions(update, ctx)` for a pending update ("Install…"), `backupActions(backup, ctx)` for the backup row
-// ("Back up now"). Each returns an
-// array of DOM nodes (empty when there is nothing to offer). `resultNode(ctx, record)` draws an action-log entry
+// Ignore, Disable, Delete entity / Delete device where Home Assistant allows it, Open in Home Assistant), an array of
+// DOM nodes (empty when there is nothing to offer); `openUpdateDialog` and `openBackupDialog` for an install and a
+// backup. `resultNode(ctx, record)` draws an action-log entry
 // with the result `unknown` ("Result unknown" and a link to HA's updates page for an install, to its backup page for
 // a backup; null for every other entry).
 //
 // Python decides, the panel draws: every dialog first asks the server for its preview (the exact list, what HA
 // offers) and sends back what it showed; the server checks everything again. The dialogs live in their own shadow
-// root on document.body, so a redraw of the page never closes one. Until P4's shared dialog component is merged this
-// module has its own minimal dialog.
-import { anchorMoved, el, entityIdItem, icon, scrollMovesAnchor, scrollRoots } from "./dom.js";
+// root on document.body, so a redraw of the page never closes one; they share the look of dialogs.js.
+import { DIALOG_STYLES, isDark } from "./dialogs.js";
+import { anchorMoved, el, entityIdItem, icon, menuViewport, scrollMovesAnchor, scrollRoots } from "./dom.js";
+import { idText } from "./id-text.js";
 import { EN } from "./texts.js";
 import { format } from "./view-model.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout } from "./ws.js";
@@ -85,10 +85,11 @@ export function menuPlacement(anchor, menu, viewport, { gap = 4, margin = 8 } = 
   return { up, top, left, maxHeight: room };
 }
 
-// What the ⋯ menu of a zombie row lists (b4, U2): Disable (the row's one button is Ignore), the deletes, and Open in
-// Home Assistant (the entity's dialog there).
+// What the ⋯ menu of an entry without a value lists, the gentlest first: Ignore, Disable, the deletes, and Open in Home
+// Assistant (the entity's dialog there).
 export function moreEntries(item, snapshot) {
-  return [...menuEntries(item, snapshot), { key: "open", enabled: true }];
+  return [...(enabled(snapshot, "ignore") ? [{ key: "ignore", enabled: true }] : []), ...menuEntries(item, snapshot),
+    { key: "open", enabled: true }];
 }
 
 export function offersInstall(update, snapshot) {
@@ -215,65 +216,31 @@ export function resultNode(ctx, record) {
   return node;
 }
 
-// --- Dialog (minimal, own shadow root; replaced by P4's dialogs.js at the rebase) -------------------------------
+// --- Dialog (own shadow root, on the styles all dialogs of the panel share: dialogs.js) ------------------------------
 
-const DIALOG_STYLES = `
-* { box-sizing: border-box; }
-dialog { border: 0; border-radius: 24px; padding: 24px; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px);
-  background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121);
-  font-family: var(--paper-font-body1_-_font-family, inherit); box-shadow: 0 8px 32px rgba(0,0,0,.3); }
-dialog::backdrop { background: rgba(0,0,0,.42); }
-h2 { font-size: 24px; font-weight: 400; margin: 0 0 8px; line-height: 1.3; }
-p { margin: 0 0 12px; line-height: 1.45; }
-.sub { color: var(--secondary-text-color, #5f6368); }
-.box { border-radius: 12px; padding: 12px 16px; margin: 12px 0; line-height: 1.45; }
-.box ul { margin: 6px 0; padding-left: 20px; } .box li { margin: 4px 0; }
-.remove { background: rgba(219, 68, 55, .08); border: 1px solid rgba(219, 68, 55, .45); }
-.warn { background: rgba(255, 166, 0, .10); border: 1px solid rgba(255, 166, 0, .55); }
-.plain { border: 1px solid var(--divider-color, rgba(0,0,0,.12)); }
-.error { color: var(--error-color, #db4437); }
-code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .95em; overflow-wrap: anywhere; }
-label.ack { display: flex; gap: 10px; align-items: center; margin: 12px 0; cursor: pointer; }
-input[type=checkbox] { width: 20px; height: 20px; accent-color: #059669; margin: 0; }
-.buttons { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
-button { font: inherit; font-size: 15px; border-radius: 999px; padding: 9px 22px; cursor: pointer;
-  border: 1px solid var(--divider-color, rgba(0,0,0,.2)); background: transparent; color: inherit; }
-button.chip { padding: 4px 14px; font-size: 14px; }
-button.primary { background: #047857; border-color: #047857; color: #fff; } /* white on emerald 700: WCAG AA */
-button.danger { background: var(--error-color, #db4437); border-color: var(--error-color, #db4437); color: #fff; }
-button:disabled { opacity: .45; cursor: default; }
-a { color: var(--primary-color, #047857); }
-.bar { height: 8px; border-radius: 4px; background: var(--divider-color, #e6e8ea); overflow: hidden; margin: 10px 0 6px; }
-.bar > div { height: 100%; background: #059669; width: 0; transition: width .3s; }
+const OWN_STYLES = `
 .bar.indeterminate > div { width: 30%; animation: slide 1.2s infinite linear; }
 @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
-.notes { white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: 13px; }
+.notes { white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: 14px; }
 `;
 
 const MENU_STYLES = `
 .hg-irr-more { position: relative; display: inline-block; }
-.hg-irr-act > button { font: inherit; font-size: 14px; border-radius: 999px; padding: 6px 16px; cursor: pointer;
-  border: 1px solid var(--divider-color, rgba(0,0,0,.2)); background: transparent; color: var(--primary-text-color, #212121); }
-.hg-irr-act > button:hover, .hg-irr-act > button:focus-visible { background: var(--secondary-background-color, #f3f4f5); }
-.hg-irr-more > button { font: inherit; border: 0; background: none; color: var(--secondary-text-color, #5f6368);
-  cursor: pointer; width: 44px; height: 44px; padding: 12px; border-radius: 50%; display: inline-grid; place-items: center; }
+.hg-irr-more > button { width: 44px; height: 44px; margin-right: -10px; padding: 12px; border: 0; border-radius: 50%; background: none;
+  color: var(--secondary-text-color, #5f6368); font: inherit; cursor: pointer; display: inline-grid; place-items: center; }
 .hg-irr-more > button svg { width: 20px; height: 20px; }
 .hg-irr-more > button:hover, .hg-irr-more > button:focus-visible { background: var(--secondary-background-color, #f3f4f5);
   outline: none; }
 .hg-irr-menu { position: absolute; right: 0; top: 100%; z-index: 5; min-width: 240px; max-width: min(320px, calc(100vw - 16px));
-  padding: 6px 0; overflow-y: auto;
-  background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); border-radius: 12px;
-  box-shadow: 0 4px 18px rgba(0,0,0,.25); }
-.hg-irr-menu button { display: block; width: 100%; text-align: left; font: inherit; border: 0; background: none;
-  color: inherit; padding: 10px 16px; cursor: pointer; }
-.hg-irr-menu button.danger { color: var(--error-color, #db4437); }
+  padding: 6px 0; overflow-y: auto; border-radius: 16px; background: var(--card-background-color, #fff);
+  color: var(--primary-text-color, #212121); box-shadow: 0 8px 28px rgba(0, 0, 0, .28); }
+.hg-irr-menu button { display: block; width: 100%; min-height: 48px; padding: 12px 18px; border: 0; background: none;
+  color: inherit; font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+.hg-irr-menu button.danger:not(:disabled) { color: var(--error-color, #db4437); }
 .hg-irr-menu button:hover:not(:disabled), .hg-irr-menu button:focus-visible { background: var(--secondary-background-color, #f3f4f5); outline: none; }
 .hg-irr-menu button:disabled { cursor: default; opacity: .6; }
-.hg-irr-menu small { display: block; font-size: 12px; color: var(--secondary-text-color, #5f6368); margin-top: 2px; white-space: normal; }
-.hg-irr-menu .eid-item { border-top: 1px solid var(--divider-color, rgba(0,0,0,.12)); }
-.hg-irr-menu .eid-item .eid { display: block; margin-top: 2px; font-size: 12px; overflow-wrap: anywhere;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; color: var(--secondary-text-color, #5f6368);
-  user-select: text; }
+.hg-irr-menu small, .hg-irr-menu .eid-item .eid { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4;
+  color: var(--secondary-text-color, #5f6368); white-space: normal; overflow-wrap: anywhere; user-select: text; }
 .hg-irr-menu .eid-item.failed .eid-label { color: var(--hg-warn-fg, #9a4507); }
 `;
 
@@ -282,7 +249,8 @@ export function openDialog(title) {
   host.className = "haghs-irreversible-dialog";
   const root = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
-  style.textContent = DIALOG_STYLES;
+  style.textContent = DIALOG_STYLES + OWN_STYLES;
+  if (isDark()) host.classList.add("dark");
   const dialog = document.createElement("dialog");
   const heading = el("h2", null, title);
   const body = el("div");
@@ -309,15 +277,6 @@ function button(text, className, onClick) {
   node.type = "button";
   node.addEventListener("click", onClick);
   return node;
-}
-
-// A row button for the page (inside the panel's shadow root, with the few styles it needs).
-function rowButton(text, onClick) {
-  const wrap = el("span", "hg-irr-act");
-  const style = document.createElement("style");
-  style.textContent = MENU_STYLES;
-  wrap.append(style, button(text, null, onClick));
-  return wrap;
 }
 
 function link(text, href, external) {
@@ -355,11 +314,18 @@ export function refreshFailedText(ctx, error, done = true) {
 async function refreshInto(ctx, node, done = true) {
   const shown = node.textContent;
   const failed = await awaitRefresh(ctx);
-  if (failed && node.textContent === shown) node.append(` ${refreshFailedText(ctx, failed, done)}`);
+  // Z-20261220-01: Home Assistant's message can name an entity ID; through el, it breaks only after "." and "_".
+  if (failed && node.textContent === shown) node.append(" ", el("span", null, refreshFailedText(ctx, failed, done)));
 }
 
 function cancelButton(handle, ctx, key = "panel_cancel") {
   return button(tr(ctx, key), null, () => handle.close());
+}
+
+// Ignore: the shared dialog of row-actions.js with its preview.
+async function openIgnore(item, ctx) {
+  const acts = await import("./row-actions.js");
+  return acts.runAction(ctx, "ignore", { entity_id: item.entity_id });
 }
 
 // "Disable" and "Disable instead": P4's Disable dialog, the same as the row's Disable button (its preview with the
@@ -422,12 +388,12 @@ export function removedList(ctx, preview) {
   for (const row of preview.items) {
     const li = el("li");
     if (row.kind === "device") {
-      li.append(tr(ctx, "panel_dialog_delete_device_item", { name: `${row.name ?? row.device_id} (${row.integration_title || row.integration})` }));
+      idText(li, tr(ctx, "panel_dialog_delete_device_item", { name: `${row.name ?? row.device_id} (${row.integration_title || row.integration})` }));
     } else {
       // A disabled entity goes with its device too: named so explicitly (Deniz 2026-12-11, round 4).
       const key = row.disabled ? "panel_dialog_delete_disabled_item" : "panel_dialog_delete_entity_item";
       const [before, after] = tr(ctx, key, { entity_id: "\u0000" }).split("\u0000");
-      li.append(before ?? "", el("code", null, row.entity_id), after ?? "");
+      li.append(before ?? "", el("span", null, row.entity_id), after ?? "");
     }
     list.append(li);
   }
@@ -486,14 +452,13 @@ export async function openDeleteDialog(item, ctx, kind, anchor) {
     }
     const why = whyLines(ctx, preview);
     if (why.length) removed.append(el("div", null, `${tr(ctx, "panel_dialog_delete_why")} ${why.join("; ")}.`));
-    const warning = el("div", "box warn", tr(ctx, "panel_dialog_delete_warning"));
+    const warning = el("p", null, tr(ctx, "panel_dialog_delete_warning"));
     const ack = el("label", "ack");
     const box = document.createElement("input");
     box.type = "checkbox";
     ack.append(box, el("span", null, tr(ctx, "panel_dialog_delete_ack")));
-    const nodes = [softer];
-    if (notice) nodes.push(el("p", "error", notice));
-    nodes.push(removed, warning, ack);
+    const nodes = notice ? [el("p", "error", notice)] : [];
+    nodes.push(removed, warning, softer, ack);
     handle.body.replaceChildren(...nodes);
     const go = button(deleteButtonText(ctx, preview), "danger", async () => {
       go.disabled = true;
@@ -601,11 +566,13 @@ export function zombieMoreMenu(item, ctx) {
     menu.setAttribute("role", "menu");
     for (const entry of entries) {
       const disable = entry.key === "disable";
+      const ignore = entry.key === "ignore";
       const open = entry.key === "open";
       const label = open ? "panel_fix_open" : `panel_action_${entry.key}`;
-      const node = button(tr(ctx, label), disable || open ? null : "danger", () => {
+      const node = button(tr(ctx, label), ignore || disable || open ? null : "danger", () => {
         close();
-        if (disable) void openDisable(item, ctx, more);
+        if (ignore) void openIgnore(item, ctx);
+        else if (disable) void openDisable(item, ctx, more);
         else if (open) openMoreInfo(item, more);
         else void openDeleteDialog(item, ctx, entry.key, more);
       });
@@ -639,20 +606,9 @@ export function zombieMoreMenu(item, ctx) {
   return [wrap];
 }
 
-// scrollRoots and anchorMoved live in dom.js since b4 (the updates row's ⋯ menu uses them too), exported here as
-// before.
-export { anchorMoved, scrollRoots };
-
-// The viewport the menu may use: the layout viewport without the scrollbars (the root element's client size, the
-// window's inner size where there is none), above the phone's bottom tab bar (the shell's `nav.bottom`, fixed).
-export function menuViewport(anchor, win, doc) {
-  const page = doc?.documentElement;
-  let bottom = page?.clientHeight || win?.innerHeight || 0;
-  const bar = anchor.getRootNode?.()?.querySelector?.("nav.bottom");
-  const barTop = bar?.getBoundingClientRect?.().top;
-  if (typeof barTop === "number" && barTop > 0 && barTop < bottom) bottom = barTop;
-  return { top: 0, bottom, width: page?.clientWidth || win?.innerWidth || 0 };
-}
+// scrollRoots and anchorMoved live in dom.js since b4 (the updates row's ⋯ menu uses them too), menuViewport since
+// the stable (the same row menu places itself with it), exported here as before.
+export { anchorMoved, menuViewport, scrollRoots };
 
 // Puts the open menu next to its button (menuPlacement). It is measured at the fixed origin first: that gives its size
 // and corrects for a container that moves the origin of fixed elements (a transform). Without layout (no
@@ -693,7 +649,9 @@ function watchEntity(ctx, entityId, onState) {
 }
 
 export async function openUpdateDialog(update, ctx) {
-  const handle = openDialog(tr(ctx, "panel_dialog_update_title", { title: update.title ?? update.entity_id, version: update.latest ?? "" }));
+  // A version like "1.43.1-1" stays on one line: its hyphens do not break.
+  const version = String(update.latest ?? "").replaceAll("-", "\u2011");
+  const handle = openDialog(tr(ctx, "panel_dialog_update_title", { title: update.title ?? update.entity_id, version }));
   handle.body.replaceChildren(el("p", "sub", "…"));
   let preview;
   try {
@@ -719,7 +677,7 @@ export async function openUpdateDialog(update, ctx) {
         notesBox.textContent = text ?? ""; // plain text, never HTML
         notesBox.dataset.loaded = "1";
       } catch (error) {
-        notesBox.textContent = errorText(ctx, { code: "ha_refused", message: error?.message });
+        idText(notesBox, errorText(ctx, { code: "ha_refused", message: error?.message }));
       }
     });
     head.append(notes);
@@ -729,7 +687,7 @@ export async function openUpdateDialog(update, ctx) {
   const nodes = [head, notesBox];
   let coreBox = null;
   if (preview.core) {
-    nodes.push(el("div", "box warn", tr(ctx, "panel_dialog_update_core")));
+    nodes.push(el("p", null, tr(ctx, "panel_dialog_update_core")));
     if (preview.installable) {
       // Core restarts Home Assistant: its own tick, as a delete has one (7-1).
       const label = el("label", "ack");
@@ -762,6 +720,7 @@ export async function openUpdateDialog(update, ctx) {
     if (!ready()) return;
     install.disabled = true;
     for (const box of [backupBox, coreBox]) if (box) box.disabled = true;
+    progressBar(progress, ctx); // at once: Home Assistant may take some seconds to confirm the start
     try {
       await ctx.call("haghs/action/install_update", installParams(update, preview, backupBox?.checked));
     } catch (error) {
@@ -831,13 +790,19 @@ export function installFollower(target, { show, finish, setTimer = setTimeout, c
   };
 }
 
-function showProgress(handle, ctx, box, entityId, target) {
+// The running bar and its line, in the dialog's progress box.
+function progressBar(box, ctx) {
   box.hidden = false;
   const bar = el("div", "bar indeterminate");
   const fill = el("div");
   bar.append(fill);
   const line = el("p", "sub", tr(ctx, "panel_dialog_update_started"));
   box.replaceChildren(bar, line);
+  return { bar, fill, line };
+}
+
+function showProgress(handle, ctx, box, entityId, target) {
+  const { bar, fill, line } = progressBar(box, ctx);
   let stopWatch = () => {};
   const follower = installFollower(target, {
     show(phase, percent) {
@@ -867,11 +832,6 @@ function showProgress(handle, ctx, box, entityId, target) {
   });
 }
 
-export function updateActions(update, ctx) {
-  if (!offersInstall(update, ctx?.snapshot)) return [];
-  return [rowButton(tr(ctx, "panel_action_install"), () => void openUpdateDialog(update, ctx))];
-}
-
 // --- Backup ---------------------------------------------------------------------------------------------------------
 
 export function openBackupDialog(ctx) {
@@ -890,7 +850,7 @@ export function openBackupDialog(ctx) {
     } catch (error) {
       result.hidden = false;
       result.className = "error";
-      result.textContent = errorText(ctx, error);
+      idText(result, errorText(ctx, error));
       if (error?.code === "ha_refused") {
         result.append(" ", link(tr(ctx, "panel_dialog_backup_settings"), BACKUP_SETTINGS, false));
       }
@@ -912,9 +872,4 @@ export function openBackupDialog(ctx) {
   });
   handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"), start);
   return handle;
-}
-
-export function backupActions(backup, ctx) {
-  if (!offersBackup(backup, ctx?.snapshot)) return [];
-  return [rowButton(tr(ctx, "panel_action_backup"), () => void openBackupDialog(ctx))];
 }

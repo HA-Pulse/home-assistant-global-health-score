@@ -1,5 +1,5 @@
-// node --test: #290 (Q4b) the sort order of the Zombies page. "Name A to Z" (the snapshot's order, the default),
-// "Since, newest first" and "Since, oldest first" inside each group and in the list without groups; the groups keep
+// node --test: #290 (Q4b) the sort order of the Zombies page. "A to Z" (the snapshot's order, the default),
+// "Newest first" and "Oldest first" inside each group and in the list without groups; the groups keep
 // their order by size; rows without a readable since last in both, ties by name. The choice is kept per browser in
 // localStorage, and a storage that is missing, throws or holds anything else falls back to the default. Q8's "select
 // all filtered" takes the first 100 in the chosen order.
@@ -16,7 +16,7 @@ import { bulkReady, draw, group, installStorage, memoryStorage, zombie } from ".
 import { byClass, byFocus, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtures.mjs";
 
 const KEY = "haghs-zombies-sort";
-const LABELS = ["Name A to Z", "Since, newest first", "Since, oldest first"];
+const LABELS = ["A to Z", "Newest first", "Oldest first"];
 
 
 // A snapshot with `items` (in the order given) and the integration groups `groups` (largest first, as Python sends).
@@ -139,10 +139,10 @@ test("the sort control: a labelled group of three, Name A to Z pressed by defaul
   assert.ok(control, "the page has a sort control");
   assert.equal(control.getAttribute("role"), "group");
   assert.equal(control.getAttribute("aria-label"), EN.panel_sort_by);
-  assert.equal(EN.panel_sort_by, "Sort");
+  assert.equal(EN.panel_sort_by, "Order of the entries");
   assert.deepEqual(control.children.map((node) => node.textContent), LABELS);
   assert.deepEqual(control.children.map((node) => node.type), ["button", "button", "button"]);
-  assert.deepEqual(pressed(first.page), ["Name A to Z"]);
+  assert.deepEqual(pressed(first.page), ["A to Z"]);
   // b4 (U2): in the View menu, next to the grouping and the group order.
   assert.ok(control.parent.classList.contains("view-group"), "in a labelled row of the View menu");
   assert.ok(control.parent.parent.classList.contains("view-panel"), "inside the View menu");
@@ -152,18 +152,18 @@ test("the sort control: a labelled group of three, Name A to Z pressed by defaul
   assert.equal(state.sort, "newest");
   assert.deepEqual(storage.calls.filter((call) => call[0] === "set"), [["set", KEY, "newest"]]);
   const again = await draw(snapshot, state);
-  assert.deepEqual(pressed(again.page), ["Since, newest first"]);
+  assert.deepEqual(pressed(again.page), ["Newest first"]);
   assert.deepEqual(rowIds(again.page).slice(0, 2), ["sensor.new", "sensor.tie_a"]);
   // Another entry keeps the browser's order (the search and open groups are per entry).
   const other = pageCtx(snapshot, state);
   other.entry = { entry_id: "e2" };
   const page = await withDom(() => renderZombies(other));
-  assert.deepEqual(pressed(page), ["Since, newest first"]);
+  assert.deepEqual(pressed(page), ["Newest first"]);
 });
 
 test("a stored order is read on a fresh visit; each valid value maps to its button", async () => {
-  for (const [value, label] of [["oldest", "Since, oldest first"], ["newest", "Since, newest first"],
-    ["name", "Name A to Z"]]) {
+  for (const [value, label] of [["oldest", "Oldest first"], ["newest", "Newest first"],
+    ["name", "A to Z"]]) {
     const storage = memoryStorage({ [KEY]: value });
     installStorage(storage);
     const { page } = await draw(snapshotWith(FLAT), { mode: "none" });
@@ -182,20 +182,20 @@ test("storage that throws on read falls back to the default; the page still draw
   });
   const state = { mode: "none" };
   const { ctx, page } = await draw(snapshotWith(FLAT), state);
-  assert.deepEqual(pressed(page), ["Name A to Z"]);
+  assert.deepEqual(pressed(page), ["A to Z"]);
   assert.equal(rowIds(page).length, FLAT.length);
   await byFocus(page, "sort-oldest").click();
   assert.equal(ctx.redraw.mock.callCount(), 1);
-  assert.deepEqual(pressed((await draw(snapshotWith(FLAT), state)).page), ["Since, oldest first"]);
+  assert.deepEqual(pressed((await draw(snapshotWith(FLAT), state)).page), ["Oldest first"]);
   // Blocked storage: reading the property itself throws.
   installThrowingStorageGetter();
   const blocked = await draw(snapshotWith(FLAT), { mode: "none" });
-  assert.deepEqual(pressed(blocked.page), ["Name A to Z"]);
+  assert.deepEqual(pressed(blocked.page), ["A to Z"]);
   await byFocus(blocked.page, "sort-newest").click();
   assert.equal(blocked.ctx.redraw.mock.callCount(), 1);
   // No storage at all (an old browser, node): the default.
   delete globalThis.localStorage;
-  assert.deepEqual(pressed((await draw(snapshotWith(FLAT), { mode: "none" })).page), ["Name A to Z"]);
+  assert.deepEqual(pressed((await draw(snapshotWith(FLAT), { mode: "none" })).page), ["A to Z"]);
 });
 
 test("storage that throws on write (quota, private mode) keeps the choice for this visit without an error", async () => {
@@ -216,7 +216,7 @@ test("storage that throws on write (quota, private mode) keeps the choice for th
   assert.equal(ctx.redraw.mock.callCount(), 1);
   assert.equal(state.sort, "newest");
   const again = await draw(snapshotWith(FLAT), state);
-  assert.deepEqual(pressed(again.page), ["Since, newest first"]);
+  assert.deepEqual(pressed(again.page), ["Newest first"]);
   assert.equal(rowIds(again.page)[0], "sensor.new");
 });
 
@@ -224,12 +224,12 @@ test("a malformed stored value is the default", async () => {
   for (const value of ["banana", "", "NEWEST", "\"newest\"", "{", "null", " oldest"]) {
     installStorage(memoryStorage({ [KEY]: value }));
     const { page } = await draw(snapshotWith(FLAT), { mode: "none" });
-    assert.deepEqual(pressed(page), ["Name A to Z"], `stored ${JSON.stringify(value)}`);
+    assert.deepEqual(pressed(page), ["A to Z"], `stored ${JSON.stringify(value)}`);
     assert.deepEqual(rowIds(page), FLAT.map((item) => item.entity_id));
   }
   // A storage whose getItem gives no string (a broken polyfill) is the default too.
   installStorage({ getItem: () => ({ toString: () => "newest" }), setItem: () => {} });
-  assert.deepEqual(pressed((await draw(snapshotWith(FLAT), { mode: "none" })).page), ["Name A to Z"]);
+  assert.deepEqual(pressed((await draw(snapshotWith(FLAT), { mode: "none" })).page), ["A to Z"]);
 });
 
 // 150 zombies: the name order is the index order; `since` is a permutation of it, every tenth without one.
@@ -277,9 +277,9 @@ test("on the page, the bar's select all takes the first 100 group by group in th
   assert.deepEqual([zha.length, hue.length], [90, 60]);
   const snapshot = snapshotWith(items, [group("zha", 90), group("hue", 60)]);
   installStorage(memoryStorage({ [KEY]: "oldest" }));
-  const state = {};
+  const state = { mode: "integration" };
   const first = await draw(snapshot, state);
-  assert.deepEqual(pressed(first.page), ["Since, oldest first"]);
+  assert.deepEqual(pressed(first.page), ["Oldest first"]);
   await byFocus(first.page, "bulk-select").click();
   const selecting = await draw(snapshot, state);
   await byFocus(selecting.page, "bulk-all").click({});
