@@ -4,7 +4,8 @@
 // entry says what changed, when, the score after it and at its end how much it moved. "Details" opens only what the
 // line does not say (a note, times), "What counted how much?" one line per cause where several came together; both stay open across redraws.
 // A point of the chart jumps to its entry (click, tap, or the arrow keys and Enter). Read with `haghs/history/list`;
-// read again when a newer result arrives (a move may have been recorded).
+// read again when a newer result arrives (a move may have been recorded). When the history starts is said only by the
+// chart ("History since …", from the first point); before the first point one sentence says that it is still to come.
 import { el, svgEl } from "../dom.js";
 import { PAGE_STYLES } from "../displays-styles.js";
 import { chartView, dayGroups, viewPayload } from "../history-chart.js";
@@ -71,7 +72,9 @@ export function render(ctx) {
   if (!chart.empty) box.append(chartNode(chart, ctx.t("panel_history_title"), state), ...legend(ctx, chart));
   const rows = moveRows(viewPayload(payload, state.days, now), ctx.texts, locale(ctx), timeZone);
   if (rows.length === 0) {
-    box.append(el("p", "empty-list", ctx.t("panel_history_empty")));
+    // No point yet: the first one waits for the grace periods after the start (history.py), so on a new installation
+    // the page is empty for about an hour. With a point, only the range on screen had no change.
+    box.append(el("p", "empty-list", ctx.t(slot.payload.points?.length ? "panel_history_empty" : "panel_history_none")));
   } else {
     const words = { today: ctx.t("panel_history_day_today"), yesterday: ctx.t("panel_history_day_yesterday") };
     box.append(dayList(dayGroups(rows, now, locale(ctx), timeZone, words), ctx));
@@ -83,7 +86,7 @@ export function render(ctx) {
   );
   if (unknown) box.append(unknown);
   if (slot.error) box.append(errorBox(ctx, slot));
-  page.append(box, el("p", "note", ctx.t("panel_history_limit")));
+  page.append(box);
   return page;
 }
 
