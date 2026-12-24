@@ -18,7 +18,8 @@ Every change per release, newest first. A short summary per release with upgrade
 - **Today** leaves out "Nothing has changed since yesterday." until the history reaches back to
   yesterday. Previously a new installation said so on its first day.
 - When the stored history cannot be read, the page now says so, that nothing is recorded and that
-  HAGHS tries again at the next start (`haghs/history/list` answers with `read_only`).
+  HAGHS tries again at the next start of Home Assistant (`haghs/history/list` answers with
+  `read_only`).
 
 ## v2.6.0 - 2026-12-24 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 

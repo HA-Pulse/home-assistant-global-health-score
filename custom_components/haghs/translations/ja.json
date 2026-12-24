@@ -347,7 +347,7 @@
     "panel_history_marker": "{action} in HAGHS",
     "panel_history_empty": "No change was recorded in this period.",
     "panel_history_none": "No history yet. It usually starts about an hour after HAGHS has started.",
-    "panel_history_unreadable": "The saved history could not be read, so nothing is recorded. HAGHS tries again at the next start. Details are in the Home Assistant log.",
+    "panel_history_unreadable": "The saved history could not be read, so nothing is recorded. HAGHS tries again at the next start of Home Assistant. Details are in the log.",
     "panel_fix_open": "Open in Home Assistant",
     "panel_coverage_detail_psi": "PSI",
     "panel_coverage_detail_sensor": "system sensor",

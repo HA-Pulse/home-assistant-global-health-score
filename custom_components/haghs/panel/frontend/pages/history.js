@@ -74,7 +74,7 @@ export function render(ctx) {
   if (rows.length === 0) {
     // No point yet: the first one waits for the grace periods after HAGHS started in this run (history.py), so on a new
     // installation the page is empty for about an hour. With a point, only the range on screen had no change. A stored
-    // history that could not be read (`read_only`) records nothing before the next start.
+    // history that could not be read (`read_only`) records nothing before the next start of Home Assistant.
     const none = slot.payload.read_only ? "panel_history_unreadable" : "panel_history_none";
     box.append(el("p", "empty-list", ctx.t(slot.payload.points?.length ? "panel_history_empty" : none)));
   } else {
