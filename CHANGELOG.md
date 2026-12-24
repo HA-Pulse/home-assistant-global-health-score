@@ -3,7 +3,7 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.6.1
+## Unreleased
 
 ### Panel: the History page says correctly when the history starts
 
@@ -13,8 +13,10 @@ Every change per release, newest first. A short summary per release with upgrade
 - Until the first point is recorded, usually about an hour after Home Assistant has started,
   the page now says that there is no history yet and when it starts. Previously it said
   "Nothing has changed yet.".
-- A range without a change says "Nothing changed in this period.", also when the history
-  before it has entries. Previously it read as if nothing had ever changed.
+- A range without a change says "No change was recorded in this period.". Previously it said
+  "Nothing has changed yet." there too, also when the history before it has entries.
+- **Today** leaves out "Nothing has changed since yesterday." until the history has its first
+  point. Previously a new installation said so within its first hour.
 
 ## v2.6.0 - 2026-12-24 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 

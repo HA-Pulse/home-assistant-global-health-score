@@ -128,7 +128,8 @@ function quiet(moves, more = []) {
   ctx.status = "ok";
   ctx.stateObj = { state: "98", attributes: {} };
   ctx.hass.config.time_zone = "UTC";
-  ctx.call = mock.fn(async () => ({ days: 7, points: [], actions: [], moves }));
+  const points = [{ t: "2026-12-20T10:00:00+00:00", global: 98 }]; // a running history has at least its first point
+  ctx.call = mock.fn(async () => ({ days: 7, points, actions: [], moves }));
   return ctx;
 }
 

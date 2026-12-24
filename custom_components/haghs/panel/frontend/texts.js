@@ -309,7 +309,7 @@ export const EN = Object.freeze({
   panel_move_exclusion_note: "The problem itself is still there.",
   panel_move_setting: "Settings changed",
   panel_history_marker: "{action} in HAGHS",
-  panel_history_empty: "Nothing changed in this period.",
+  panel_history_empty: "No change was recorded in this period.",
   panel_history_none: "No history yet. It usually starts about an hour after Home Assistant has started.",
   panel_settings_banner: "Changes apply right away",
   panel_settings_banner_not_loaded: "Changes apply once HAGHS starts again",

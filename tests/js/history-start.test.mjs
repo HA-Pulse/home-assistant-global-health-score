@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { readDays } from "../../custom_components/haghs/panel/frontend/history-model.js";
-import { render } from "../../custom_components/haghs/panel/frontend/pages/history.js";
+import { recentNodes, render } from "../../custom_components/haghs/panel/frontend/pages/history.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { listCtx, q4cSnapshot } from "./panel-q4c-fixtures.mjs";
 import { byClass, byTag, withDom } from "./panel-q8-fixtures.mjs";
@@ -64,6 +64,23 @@ test("a quiet day in a longer history is not called a history without changes", 
   assert.deepEqual([week.empty, week.notes], [[], []]);
 });
 
+test("Today says nothing about yesterday before the first point, and does so with it", async () => {
+  const since = async (points) => {
+    let texts;
+    await withDom(() => {
+      const ctx = listCtx(q4cSnapshot());
+      ctx.entry = { entry_id: "e1" };
+      ctx.status = "ok";
+      ctx.error = null;
+      ctx.state = { recent: { entryId: "e1", days: 7, data: { 7: { payload: { points, moves: [], actions: [] }, loading: true } } } };
+      texts = recentNodes(ctx).map((node) => node.textContent);
+    });
+    return texts;
+  };
+  assert.deepEqual(await since([]), []);
+  assert.deepEqual(await since([point(30, 90)]), [EN.panel_today_since_none]);
+});
+
 test("no language says that the history starts with a version; German has its own words", () => {
   const files = { texts: EN, strings: read("strings.json").common };
   for (const name of ["en", "de", "ja", "pt-BR"]) files[name] = read(`translations/${name}.json`).common;
@@ -75,5 +92,5 @@ test("no language says that the history starts with a version; German has its ow
     }
   }
   assert.equal(files.de.panel_history_none, "Noch kein Verlauf. Er beginnt meist etwa eine Stunde nach dem Start von Home Assistant.");
-  assert.equal(files.de.panel_history_empty, "In diesem Zeitraum hat sich nichts geändert.");
+  assert.equal(files.de.panel_history_empty, "In diesem Zeitraum wurde keine Änderung aufgezeichnet.");
 });

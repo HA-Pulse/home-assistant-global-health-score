@@ -93,7 +93,8 @@ export function render(ctx) {
 const RECENT = 3; // rows on the start page
 
 // What happened since yesterday, for a quiet start page: the last few entries, the way to the whole history through
-// each. Nothing while it is read or could not be read: the start page never waits for it.
+// each. Nothing while it is read or could not be read (the start page never waits for it). "Nothing has changed" only
+// once the history has a point: on a new installation HAGHS does not know what happened since yesterday.
 export function recentNodes(ctx) {
   const kept = ctx.state.recent ??= {};
   const entryId = ctx.entry?.entry_id ?? null;
@@ -111,7 +112,9 @@ export function recentNodes(ctx) {
     .filter((group) => Object.values(words).includes(group.label))
     .flatMap((group) => group.rows.map((row) => ({ ...row, when: `${group.label}, ${row.clock}` })))
     .slice(0, RECENT);
-  if (recent.length === 0) return [el("p", "since-none", ctx.t("panel_today_since_none"))];
+  if (recent.length === 0) {
+    return slot.payload.points?.length ? [el("p", "since-none", ctx.t("panel_today_since_none"))] : [];
+  }
   const list = el("ul", "lines");
   for (const row of recent) {
     const link = ctx.link("line", ctx.href("history"), undefined);
