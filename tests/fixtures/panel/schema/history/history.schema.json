@@ -15,6 +15,11 @@
     365
    ]
   },
+  "read_only": {
+   "enum": [
+    true
+   ]
+  },
   "points": {
    "type": "array",
    "items": {
