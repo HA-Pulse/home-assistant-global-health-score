@@ -15,8 +15,10 @@ Every change per release, newest first. A short summary per release with upgrade
   "Nothing has changed yet.".
 - A range without a change says "No change was recorded in this period.". Previously it said
   "Nothing has changed yet." there too, also when the history before it has entries.
-- **Today** leaves out "Nothing has changed since yesterday." until the history has its first
-  point. Previously a new installation said so within its first hour.
+- **Today** leaves out "Nothing has changed since yesterday." until the history reaches back to
+  yesterday. Previously a new installation said so on its first day.
+- When the stored history cannot be read, the page now says so and that nothing is recorded until
+  the next start (`haghs/history/list` answers with `read_only`).
 
 ## v2.6.0 - 2026-12-24 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 

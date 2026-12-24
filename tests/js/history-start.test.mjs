@@ -64,7 +64,12 @@ test("a quiet day in a longer history is not called a history without changes", 
   assert.deepEqual([week.empty, week.notes], [[], []]);
 });
 
-test("Today says nothing about yesterday before the first point, and does so with it", async () => {
+test("a stored history that could not be read: the page says so and announces no start", async () => {
+  const drawn = await page(30, { points: [], read_only: true });
+  assert.deepEqual([drawn.empty, drawn.charts], [[EN.panel_history_unreadable], 0]);
+});
+
+test("Today says nothing about yesterday before the history reaches back to it", async () => {
   const since = async (points) => {
     let texts;
     await withDom(() => {
@@ -78,6 +83,7 @@ test("Today says nothing about yesterday before the first point, and does so wit
     return texts;
   };
   assert.deepEqual(await since([]), []);
+  assert.deepEqual(await since([point(0, 90)]), []); // the first day
   assert.deepEqual(await since([point(30, 90)]), [EN.panel_today_since_none]);
 });
 
@@ -86,7 +92,7 @@ test("no language says that the history starts with a version; German has its ow
   for (const name of ["en", "de", "ja", "pt-BR"]) files[name] = read(`translations/${name}.json`).common;
   for (const [name, texts] of Object.entries(files)) {
     assert.equal(texts.panel_history_limit, undefined, name);
-    for (const key of ["panel_history_none", "panel_history_empty"]) {
+    for (const key of ["panel_history_none", "panel_history_empty", "panel_history_unreadable"]) {
       assert.ok(texts[key], `${name}: ${key}`);
       assert.doesNotMatch(texts[key], /v?\d+\.\d+/, `${name}: ${key}`);
     }

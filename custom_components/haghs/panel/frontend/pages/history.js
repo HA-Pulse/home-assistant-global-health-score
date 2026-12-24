@@ -8,7 +8,7 @@
 // chart ("History since …", from the first point); before the first point one sentence says that it is still to come.
 import { el, svgEl } from "../dom.js";
 import { PAGE_STYLES } from "../displays-styles.js";
-import { chartView, dayGroups, viewPayload } from "../history-chart.js";
+import { chartView, dayGroups, dayOf, viewPayload } from "../history-chart.js";
 import {
   LIST, VIEWS, errorKey, historyState, moveKey, moveRows, needsRead, readDays, readKey, trend, repairDomains, unknownRows, withDevices, withRepairTitles,
 } from "../history-model.js";
@@ -73,8 +73,10 @@ export function render(ctx) {
   const rows = moveRows(viewPayload(payload, state.days, now), ctx.texts, locale(ctx), timeZone);
   if (rows.length === 0) {
     // No point yet: the first one waits for the grace periods after the start (history.py), so on a new installation
-    // the page is empty for about an hour. With a point, only the range on screen had no change.
-    box.append(el("p", "empty-list", ctx.t(slot.payload.points?.length ? "panel_history_empty" : "panel_history_none")));
+    // the page is empty for about an hour. With a point, only the range on screen had no change. A stored history that
+    // could not be read (`read_only`) records nothing before the next start.
+    const none = slot.payload.read_only ? "panel_history_unreadable" : "panel_history_none";
+    box.append(el("p", "empty-list", ctx.t(slot.payload.points?.length ? "panel_history_empty" : none)));
   } else {
     const words = { today: ctx.t("panel_history_day_today"), yesterday: ctx.t("panel_history_day_yesterday") };
     box.append(dayList(dayGroups(rows, now, locale(ctx), timeZone, words), ctx));
@@ -94,7 +96,7 @@ const RECENT = 3; // rows on the start page
 
 // What happened since yesterday, for a quiet start page: the last few entries, the way to the whole history through
 // each. Nothing while it is read or could not be read (the start page never waits for it). "Nothing has changed" only
-// once the history has a point: on a new installation HAGHS does not know what happened since yesterday.
+// once the history reaches back to yesterday: on the first day HAGHS does not know what happened since then.
 export function recentNodes(ctx) {
   const kept = ctx.state.recent ??= {};
   const entryId = ctx.entry?.entry_id ?? null;
@@ -113,7 +115,9 @@ export function recentNodes(ctx) {
     .flatMap((group) => group.rows.map((row) => ({ ...row, when: `${group.label}, ${row.clock}` })))
     .slice(0, RECENT);
   if (recent.length === 0) {
-    return slot.payload.points?.length ? [el("p", "since-none", ctx.t("panel_today_since_none"))] : [];
+    const first = Date.parse(slot.payload.points?.[0]?.t); // oldest first
+    const known = !Number.isNaN(first) && dayOf(first, timeZone).key !== dayOf(now, timeZone).key;
+    return known ? [el("p", "since-none", ctx.t("panel_today_since_none"))] : [];
   }
   const list = el("ul", "lines");
   for (const row of recent) {

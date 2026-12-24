@@ -1167,7 +1167,8 @@ async def async_report_history(
 def history_payload(
     history: EntryHistory, log: ActionLog | None, days: int, now: datetime
 ) -> dict[str, Any]:
-    """What `haghs/history/list` answers: points, moves and the panel actions of the window as markers."""
+    """What `haghs/history/list` answers: points, moves and the panel actions of the window as markers. `read_only`
+    only when the stored history could not be read, so the panel does not announce a history that will not start."""
     cutoff = now - timedelta(days=days)
     actions = [
         {key: entry.get(key) for key in _ACTION_FIELDS}
@@ -1175,7 +1176,13 @@ def history_payload(
         for entry in (log.entries() if log is not None else [])
         if (when := _parse(entry.get("ts"))) is not None and when >= cutoff
     ]
-    return {"format": HISTORY_FORMAT, "days": days, **history.window(days, now), "actions": actions}
+    return {
+        "format": HISTORY_FORMAT,
+        "days": days,
+        **history.window(days, now),
+        "actions": actions,
+        **({"read_only": True} if history.read_only else {}),
+    }
 
 
 @websocket_api.websocket_command(
