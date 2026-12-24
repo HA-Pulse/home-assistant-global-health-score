@@ -84,6 +84,7 @@ test("Today says nothing about yesterday before the history reaches back to it",
   };
   assert.deepEqual(await since([]), []);
   assert.deepEqual(await since([point(0, 90)]), []); // the first day
+  assert.deepEqual(await since([point(-24, 90)]), []); // the browser clock behind the server around midnight
   assert.deepEqual(await since([point(30, 90)]), [EN.panel_today_since_none]);
 });
 
@@ -97,6 +98,6 @@ test("no language says that the history starts with a version; German has its ow
       assert.doesNotMatch(texts[key], /v?\d+\.\d+/, `${name}: ${key}`);
     }
   }
-  assert.equal(files.de.panel_history_none, "Noch kein Verlauf. Er beginnt meist etwa eine Stunde nach dem Start von Home Assistant.");
+  assert.equal(files.de.panel_history_none, "Noch kein Verlauf. Er beginnt meist etwa eine Stunde nach dem Start von HAGHS.");
   assert.equal(files.de.panel_history_empty, "In diesem Zeitraum wurde keine Änderung aufgezeichnet.");
 });

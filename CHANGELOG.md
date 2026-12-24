@@ -10,15 +10,15 @@ Every change per release, newest first. A short summary per release with upgrade
 - **History** no longer ends with "The history starts with HAGHS v2.6.". On an installation
   that began with a later version the sentence was wrong. The chart already names the start
   of your own history ("History since ...").
-- Until the first point is recorded, usually about an hour after Home Assistant has started,
+- Until the first point is recorded, usually about an hour after HAGHS has started,
   the page now says that there is no history yet and when it starts. Previously it said
   "Nothing has changed yet.".
 - A range without a change says "No change was recorded in this period.". Previously it said
   "Nothing has changed yet." there too, also when the history before it has entries.
 - **Today** leaves out "Nothing has changed since yesterday." until the history reaches back to
   yesterday. Previously a new installation said so on its first day.
-- When the stored history cannot be read, the page now says so and that nothing is recorded until
-  the next start (`haghs/history/list` answers with `read_only`).
+- When the stored history cannot be read, the page now says so, that nothing is recorded and that
+  HAGHS tries again at the next start (`haghs/history/list` answers with `read_only`).
 
 ## v2.6.0 - 2026-12-24 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 

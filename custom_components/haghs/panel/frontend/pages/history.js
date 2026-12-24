@@ -72,9 +72,9 @@ export function render(ctx) {
   if (!chart.empty) box.append(chartNode(chart, ctx.t("panel_history_title"), state), ...legend(ctx, chart));
   const rows = moveRows(viewPayload(payload, state.days, now), ctx.texts, locale(ctx), timeZone);
   if (rows.length === 0) {
-    // No point yet: the first one waits for the grace periods after the start (history.py), so on a new installation
-    // the page is empty for about an hour. With a point, only the range on screen had no change. A stored history that
-    // could not be read (`read_only`) records nothing before the next start.
+    // No point yet: the first one waits for the grace periods after HAGHS started in this run (history.py), so on a new
+    // installation the page is empty for about an hour. With a point, only the range on screen had no change. A stored
+    // history that could not be read (`read_only`) records nothing before the next start.
     const none = slot.payload.read_only ? "panel_history_unreadable" : "panel_history_none";
     box.append(el("p", "empty-list", ctx.t(slot.payload.points?.length ? "panel_history_empty" : none)));
   } else {
@@ -116,7 +116,7 @@ export function recentNodes(ctx) {
     .slice(0, RECENT);
   if (recent.length === 0) {
     const first = Date.parse(slot.payload.points?.[0]?.t); // oldest first
-    const known = !Number.isNaN(first) && dayOf(first, timeZone).key !== dayOf(now, timeZone).key;
+    const known = !Number.isNaN(first) && dayOf(first, timeZone).n < dayOf(now, timeZone).n;
     return known ? [el("p", "since-none", ctx.t("panel_today_since_none"))] : [];
   }
   const list = el("ul", "lines");
