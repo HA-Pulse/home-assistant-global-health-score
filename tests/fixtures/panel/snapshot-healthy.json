@@ -1,11 +1,13 @@
 {
  "actions_enabled": {
   "bulk": false,
+  "count_restart": false,
   "delete_device": false,
   "delete_entity": false,
   "disable": false,
   "enable": false,
   "ignore": false,
+  "ignore_restart": false,
   "install_update": false,
   "pause": false,
   "recalculate": false,

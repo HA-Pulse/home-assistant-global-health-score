@@ -49,6 +49,7 @@ PACKAGE_MODULES: tuple[str, ...] = (
     "actions_irreversible",
     "actions_bulk",
     "actions_pause",
+    "actions_restart",
 )
 
 

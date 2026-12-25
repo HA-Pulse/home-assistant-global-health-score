@@ -1,11 +1,13 @@
 {
  "actions_enabled": {
   "bulk": false,
+  "count_restart": false,
   "delete_device": false,
   "delete_entity": false,
   "disable": false,
   "enable": false,
   "ignore": false,
+  "ignore_restart": false,
   "install_update": false,
   "pause": false,
   "recalculate": false,
@@ -22,6 +24,34 @@
   "complete": true,
   "format": "haghs-causes/1",
   "items": [
+   {
+    "cost": 6,
+    "count": 2,
+    "device_ids": [],
+    "device_removable": false,
+    "entity_ids": [],
+    "entry_id": null,
+    "entry_reason": null,
+    "entry_state": null,
+    "gain": 6,
+    "id": "restart",
+    "integration": null,
+    "kind": "restart",
+    "name": null,
+    "names": [],
+    "removable": false,
+    "repairs": [
+     {
+      "domain": "hacs",
+      "issue_id": "restart_required_0_v1"
+     },
+     {
+      "domain": "hacs",
+      "issue_id": "restart_required_1_v1"
+     }
+    ],
+    "since": null
+   },
    {
     "cost": 3,
     "count": 1,
@@ -62,7 +92,7 @@
    }
   ],
   "reachable": 100,
-  "score": 96
+  "score": 90
  },
  "complete": true,
  "computed_at": "2026-12-09T12:00:00+00:00",
@@ -178,6 +208,7 @@
    "disabled_device": 1,
    "disabled_entity": 1,
    "ignored_integration_entry": 1,
+   "ignored_restart": 1,
    "label": 4,
    "pattern": 1
   },
@@ -246,6 +277,32 @@
     "undo": {
      "key": "ignored_integration_entries",
      "kind": "options"
+    },
+    "via": null,
+    "would_count": false
+   },
+   {
+    "device_name": null,
+    "entity_id": null,
+    "entity_ids": [],
+    "helper": null,
+    "integration": null,
+    "kind": "ignored_restart",
+    "label_id": null,
+    "label_name": null,
+    "name": "Old Card",
+    "pattern": null,
+    "set_by": "home_assistant",
+    "since": null,
+    "target_id": "restart",
+    "undo": {
+     "kind": "count_restart",
+     "repairs": [
+      {
+       "domain": "hacs",
+       "issue_id": "restart_required_2_v1"
+      }
+     ]
     },
     "via": null,
     "would_count": false
@@ -437,10 +494,22 @@
   "truncated": false
  },
  "format": "haghs-snapshot/1",
- "formula": "(97.5 × 0.4) + (95 × 0.6) → 96",
+ "formula": "(97.5 × 0.4) + (85 × 0.6) → 90",
  "gains": {
   "held": [],
   "rows": [
+   {
+    "blocked_by": null,
+    "blockers": [],
+    "count": 2,
+    "fix": "/config/repairs",
+    "gain": 6,
+    "pillar": "application",
+    "points": -10,
+    "score_after": 96,
+    "source": "repairs",
+    "volatile": false
+   },
    {
     "blocked_by": null,
     "blockers": [],
@@ -449,7 +518,7 @@
     "gain": 3,
     "pillar": "application",
     "points": -5,
-    "score_after": 99,
+    "score_after": 93,
     "source": "updates",
     "volatile": false
    },
@@ -461,7 +530,7 @@
     "gain": 1,
     "pillar": "hardware",
     "points": -2.5,
-    "score_after": 97,
+    "score_after": 91,
     "source": "cpu",
     "volatile": true
    }
@@ -469,19 +538,38 @@
   "together": {
    "blocked_by": null,
    "blockers": [],
-   "gain": 4,
+   "gain": 10,
    "score_after": 100
   }
  },
  "repairs": {
-  "items": [],
-  "total": 0,
+  "items": [
+   {
+    "domain": "hacs",
+    "issue_id": "restart_required_0_v1",
+    "severity": "warning",
+    "translation_key": "restart_required",
+    "translation_placeholders": {
+     "name": "Browser Mod"
+    }
+   },
+   {
+    "domain": "hacs",
+    "issue_id": "restart_required_1_v1",
+    "severity": "warning",
+    "translation_key": "restart_required",
+    "translation_placeholders": {
+     "name": "Mushroom"
+    }
+   }
+  ],
+  "total": 2,
   "truncated": false
  },
  "rev": 1,
  "scores": {
-  "application": 95,
-  "global": 96,
+  "application": 85,
+  "global": 90,
   "hardware": 97.5
  },
  "updates": [

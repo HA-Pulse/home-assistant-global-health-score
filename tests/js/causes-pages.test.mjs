@@ -1,4 +1,4 @@
-// node --test: the start page, one cause, the walk-through, the bill and All (v2.6), drawn from real payload fixtures.
+// node --test: the start page, one cause, the check-up, the bill and All (v2.6), drawn from real payload fixtures.
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 
@@ -53,18 +53,98 @@ beforeEach(() => {
   resetUsage();
 });
 
-test("start page on a phone: the score, one sentence, the most expensive cause, then the others", async () => {
+test("start page on a phone: the score, one sentence, the green check-up card, then every cause", async () => {
   await withDom(() => {
     const ctx = ctxOf();
     const page = renderToday(ctx);
     assert.equal(byClass(page, "arc")[0].children.at(-1).textContent, "81");
     assert.equal(byTag(page, "h1")[0].textContent, "5 things cost you points.");
-    assert.equal(byTag(byClass(page, "lead")[0], "h2")[0].textContent, "Smart Plug cannot be reached");
-    assert.equal(byClass(page, "cost")[0].textContent, "−9");
-    assert.equal(byClass(page, "big")[0].href, `/haghs/cause?entry=e1&cause=${encodeURIComponent(PLUG)}`);
-    const lines = byClass(page, "line").map((node) => node.textContent);
-    assert.equal(lines.length, 4);
+    const [card] = byClass(page, "checkup");
+    assert.equal(byTag(card, "h2")[0].textContent, "Check-up");
+    assert.ok(card.textContent.includes("All 5 things"));
+    assert.deepEqual(byClass(page, "big").map((node) => [node.textContent, node.href]), [["Start check-up", "/haghs/tour?entry=e1"]],
+      "one green button on the page");
+    assert.equal(byClass(page, "lead").length, 0);
+    const lines = byClass(page, "line");
+    assert.equal(lines.length, 5);
+    assert.equal(lines[0].href, `/haghs/cause?entry=e1&cause=${encodeURIComponent(PLUG)}`);
+    assert.ok(lines[0].textContent.startsWith("Smart Plug cannot be reached"));
+    assert.ok(lines[0].textContent.includes("3 values are missing"));
+    assert.equal(byClass(lines[0], "cost")[0].textContent, "−9");
     assert.ok(!page.textContent.toLowerCase().includes("zombie"), "plain words on the start page");
+    const wide = renderToday(ctxOf({ narrow: false }));
+    assert.equal(byClass(wide, "checkup").length, 1, "the same card on a desktop");
+  });
+});
+
+test("start page with a single cause: no round of one, the cause itself is the next step", async () => {
+  await withDom(() => {
+    const snapshot = snapshotOf("snapshot-sample");
+    snapshot.causes.items = snapshot.causes.items.slice(0, 1);
+    const page = renderToday(ctxOf({ snapshot }));
+    assert.equal(byClass(page, "checkup").length, 0);
+    assert.equal(byTag(byClass(page, "lead")[0], "h2")[0].textContent, "Smart Plug cannot be reached");
+    assert.deepEqual(byClass(page, "big").map((node) => node.href), [`/haghs/cause?entry=e1&cause=${encodeURIComponent(PLUG)}`]);
+  });
+});
+
+const REPAIRS = ["1", "2"].map((n) => ({ domain: "hacs", issue_id: `restart_required_${n}` }));
+const restartRow = (repairs) => ({
+  kind: "ignored_restart", via: null, entity_id: null, entity_ids: [], name: "Browser Mod, Mushroom", label_id: null,
+  label_name: null, pattern: null, helper: null, target_id: "restart", would_count: false, set_by: "haghs",
+  undo: { kind: "count_restart", repairs }, device_name: null, integration: null, since: null,
+});
+
+function waiting() {
+  const snapshot = snapshotOf("snapshot-sample");
+  snapshot.causes.items.unshift({
+    ...snapshot.causes.items[1], id: "restart", kind: "restart", integration: null, count: 2, cost: 6, repairs: REPAIRS,
+  });
+  snapshot.repairs.items = REPAIRS.map((item, index) => ({
+    ...item, severity: "warning", translation_key: "restart_required",
+    translation_placeholders: { name: ["Browser Mod", "Mushroom"][index] },
+  }));
+  return snapshot;
+}
+
+test("'Ignore' on a needed restart is one tap, says what it brought, and Undo takes back only these repairs", async () => {
+  await withDom(async () => {
+    const ctx = ctxOf({ snapshot: waiting(), search: "?cause=restart" });
+    const mine = { domain: "hacs", issue_id: "restart_required_0" }; // ignored in Home Assistant long ago
+    ctx.snapshot.exclusions.items = [restartRow([mine])];
+    const page = renderCause(ctx);
+    assert.ok(page.textContent.includes("Waiting for it: Browser Mod, Mushroom"));
+    buttonOf(page, EN.panel_answer_ignore_restart_sub).dispatch("click");
+    assert.ok(buttonOf(renderCause(ctx), EN.panel_dialog_working), "the answer says that it works");
+    const after = structuredClone(ctx.snapshot);
+    after.causes.items.shift();
+    after.causes.score += 6;
+    after.exclusions.items = [restartRow([mine, ...REPAIRS])];
+    ctx.latest = () => after;
+    await settle();
+    assert.deepEqual(ctx.call.mock.calls[0].arguments, ["haghs/action/ignore_restart", { confirm: true }]);
+    assert.equal(ctx.leave.mock.callCount(), 1);
+    ctx.snapshot = after;
+    const flash = flashNode(ctx);
+    assert.ok(flash.textContent.startsWith(`${EN.panel_flash_restart_ignored} Your score rises from 81 to 87.`));
+    buttonOf(flash, EN.panel_action_undo).dispatch("click");
+    await settle();
+    assert.deepEqual(ctx.call.mock.calls[1].arguments, ["haghs/action/count_restart", { repairs: REPAIRS }]);
+    assert.ok(flashNode(ctx).textContent.includes(EN.panel_flash_restart_counts));
+  });
+});
+
+test("an ignored restart stands on Excluded and counts again from there", async () => {
+  await withDom(async () => {
+    const ctx = ctxOf({ snapshot: snapshotOf("snapshot-sample") });
+    ctx.snapshot.exclusions = { counts: { ignored_restart: 1 }, items: [restartRow(REPAIRS)], truncated: false };
+    const page = renderExcluded(ctx);
+    assert.ok(page.textContent.includes("Browser Mod, Mushroom"));
+    buttonOf(page, EN.panel_action_resume).dispatch("click");
+    await settle();
+    assert.deepEqual(ctx.call.mock.calls[0].arguments, ["haghs/action/count_restart", { repairs: REPAIRS }]);
+    ctx.snapshot.actions_enabled.count_restart = false;
+    assert.equal(buttonOf(renderExcluded(ctx), EN.panel_action_resume), undefined);
   });
 });
 
@@ -276,7 +356,7 @@ test("'I will switch it on again' writes nothing and says that HAGHS keeps an ey
   });
 });
 
-test("walk-through: every cause once, solved ones are skipped, and it starts over next time", async () => {
+test("check-up: every cause once, solved ones are skipped, and it starts over next time", async () => {
   await withDom(async () => {
     const ctx = ctxOf();
     const { state } = ctx;
@@ -322,7 +402,7 @@ test("All: every list with its number, the measured values, the settings and the
   });
 });
 
-test("the walk-through names what is missing, where it is and who uses it", async () => {
+test("the check-up names what is missing, where it is and who uses it", async () => {
   await withDom(async () => {
     const snapshot = snapshotOf("snapshot-sample");
     const lamp = snapshot.causes.items.find((cause) => cause.name === "Desk Lamp");
@@ -457,7 +537,7 @@ test("what Home Assistant has no entry of is not offered a pause", () => {
   assert.equal(offered(null), false);
 });
 
-test("before the first complete calculation neither the walk-through nor a cause says that all is solved", async () => {
+test("before the first complete calculation neither the check-up nor a cause says that all is solved", async () => {
   await withDom(() => {
     const ctx = ctxOf({ search: `?cause=${encodeURIComponent(PLUG)}` });
     const full = ctx.snapshot;

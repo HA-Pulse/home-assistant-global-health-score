@@ -20,9 +20,10 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..scoring import (
+    INTEGRATION_PENALTY_PER_ENTRY,
     AppTerms,
     ScoreInputs,
-    integration_penalty,
+    application_parts,
     repair_penalty,
     stale_penalty,
     update_penalty,
@@ -38,6 +39,7 @@ KINDS: tuple[str, ...] = (
     "partial",  # a device answers, some of its values do not
     "leftover",  # entries nobody provides any more
     "entity",  # one entity without a device
+    "restart",  # every repair that only says Home Assistant needs a restart
     "repair",
     "repairs_more",  # counted repairs beyond the listed ones
     "backup",
@@ -97,6 +99,7 @@ class FailedEntry:
 class Repair:
     domain: str
     issue_id: str
+    restart: bool = False  # it only says that Home Assistant needs a restart (`restarts.py`)
 
 
 @dataclass(frozen=True)
@@ -279,14 +282,19 @@ def _by_device(facts: Facts, lost: list[Lost]) -> list[Cause]:
 
 def _repairs(facts: Facts, terms: AppTerms, causes: list[Cause]) -> list[Cause]:
     """A repair joins the failed entry it can only belong to (the one entry of its integration); every other one is a
-    cause of its own. The count of the cycle decides: repairs beyond the list become one more cause."""
+    cause of its own, except those that only ask for a restart: one restart solves them all, so they are one cause.
+    The count of the cycle decides: repairs beyond the list become one more cause."""
     failed: dict[str, list[Cause]] = {}
     for cause in causes:
         if cause.kind == "integration" and cause.integration:
             failed.setdefault(cause.integration, []).append(cause)
     result = []
     listed = facts.repairs[: terms.repair_count]
+    if restarts := [repair for repair in listed if repair.restart]:
+        result.append(Cause("restart", "", repairs=restarts, count=len(restarts)))
     for repair in listed:
+        if repair.restart:
+            continue
         owners = failed.get(repair.domain, [])
         if len(owners) == 1 and facts.domain_entries.get(repair.domain, 0) == 1:
             owners[0].repairs.append(repair)
@@ -333,6 +341,25 @@ def _sources(facts: Facts, inputs: ScoreInputs) -> list[Cause]:
 # --- Points -----------------------------------------------------------------------------------------------------
 
 
+def _entry_share(entry_id: str, terms: AppTerms) -> float:
+    """What this failed entry costs on top of its zombies: its part of what all of them cost, by what their own zombies
+    leave of the 5 points of each."""
+    own = dict(terms.entry_zombies)
+
+    def left(zombies: int) -> float:
+        covered = zombie_penalty(zombies, terms.zombie_denominator)
+        return max(0, INTEGRATION_PENALTY_PER_ENTRY - covered)
+
+    points = application_parts(terms).p_integration
+    without_zombies = max(0, terms.integration_count - len(own))
+    every = without_zombies * left(0) + sum(left(count) for count in own.values())
+    if (
+        not every
+    ):  # the zombies of others hold the penalty at its cap, so every entry costs the same
+        return points / terms.integration_count
+    return points * left(own.get(entry_id, 0)) / every
+
+
 def _weigh(cause: Cause, inputs: ScoreInputs) -> float:
     """What the cause takes from the score before caps at 99, the bonus and rounding, in global points."""
     terms = inputs.app
@@ -341,7 +368,7 @@ def _weigh(cause: Cause, inputs: ScoreInputs) -> float:
         whole = zombie_penalty(terms.zombie_count, terms.zombie_denominator)
         application += whole * len(cause.lost) / terms.zombie_count
     if cause.entry is not None and terms.integration_count:
-        application += integration_penalty(terms.integration_count) / terms.integration_count
+        application += _entry_share(cause.entry.entry_id, terms)
     repairs = cause.count if cause.kind == "repairs_more" else len(cause.repairs)
     if repairs and terms.repair_count:
         application += repair_penalty(terms.repair_count) * repairs / terms.repair_count
@@ -390,6 +417,11 @@ def without(inputs: ScoreInputs, causes: Iterable[Cause]) -> ScoreInputs:
             terms,
             zombie_count=max(0, terms.zombie_count - len(cause.lost)),
             integration_count=max(0, terms.integration_count - (cause.entry is not None)),
+            entry_zombies=tuple(
+                item
+                for item in terms.entry_zombies
+                if cause.entry is None or item[0] != cause.entry.entry_id
+            ),
             repair_count=max(0, terms.repair_count - repairs),
             update_count=0 if cause.source == "updates" else terms.update_count,
             core_lag_penalty=0 if cause.source == "core_lag" else terms.core_lag_penalty,

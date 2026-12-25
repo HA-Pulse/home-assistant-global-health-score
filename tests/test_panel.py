@@ -539,6 +539,7 @@ def test_mvp_languages_english_and_german_others_fall_back_to_english() -> None:
     # Owner decision B-20261216-104400: "Updates" is the German page title too.
     # v2.6: words that are the same in German.
     assert {key for key in english if german[key] == english[key]} == {
+        "panel_tab_tour",  # "Check-up" (v2.6.1)
         "panel_tab_updates",
         "panel_updates_title",
         "panel_details_application",

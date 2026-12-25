@@ -94,6 +94,7 @@ export function causeTitle(cause, texts, env = {}) {
 export function causeEffect(cause, texts) {
   const n = list(cause.entity_ids).length;
   if (cause.kind === "leftover") return count(texts, "panel_cause_left", n);
+  if (cause.kind === "restart") return count(texts, "panel_cause_waits", cause.count);
   if (["integration", "network", "device"].includes(cause.kind) && n > 0) return count(texts, "panel_cause_missing", n);
   return null;
 }
@@ -102,6 +103,19 @@ export function causeEffect(cause, texts) {
 export function costText(cause, texts, score = null) {
   if (score === 100) return format(texts, "panel_cause_cost_none");
   return cause.cost > 0 ? format(texts, "panel_cause_cost", { points: cause.cost }) : format(texts, "panel_cause_cost_small");
+}
+
+// What waits for the restart of Home Assistant, by the name its repair gives it, or null when none says one.
+export function restartNames(cause, snapshot, texts, limit = 5) {
+  if (cause.kind !== "restart") return null;
+  const wanted = new Set(list(cause.repairs).map((item) => `${item.domain}/${item.issue_id}`));
+  const names = [...new Set(list(snapshot?.repairs?.items)
+    .filter((item) => wanted.has(`${item.domain}/${item.issue_id}`))
+    .map((item) => item.translation_placeholders?.name).filter((name) => typeof name === "string" && name))];
+  if (!names.length) return null;
+  const shown = names.slice(0, limit);
+  if (names.length > limit) shown.push(format(texts, "panel_cause_list_more", { count: names.length - limit }));
+  return format(texts, "panel_cause_waits_names", { names: shown.join(", ") });
 }
 
 // Why it is one, as sentences.
@@ -127,7 +141,7 @@ export function valueNames(cause, texts, titles = {}, limit = 5) {
   return format(texts, "panel_cause_values", { names: shown.join(", ") });
 }
 
-// The question the walk-through asks, or null when the title says it all (nothing to decide, only to do).
+// The question the check-up asks, or null when the title says it all (nothing to decide, only to do).
 export function tourQuestion(cause, texts, env = {}) {
   const name = causeName(cause, texts, env);
   const key = {
@@ -147,7 +161,7 @@ function on(snapshot, action) {
 }
 
 // The answers to a cause, each with what a tap does (`run`): wait (nothing, HAGHS keeps checking), pause, bulk (the
-// bulk dialog with its preview), delete_device, delete_entity, backup (their own dialogs), link (into Home Assistant
+// bulk dialog with its preview), ignore_restart (Home Assistant's own Ignore for the repairs), delete_device, delete_entity, backup (their own dialogs), link (into Home Assistant
 // or a page of the panel) or more_info. Only what this instance offers right now is listed (`actions_enabled`, `removable`). No answer promises
 // points: a cause has one number, what it costs; what an answer brought is said once it is done (`riseText`).
 // links: {page(id) -> href, settings(section) -> href}.
@@ -217,6 +231,10 @@ export function causeAnswers(cause, snapshot, texts, links) {
         add("delete", "delete_entity", "delete_sub", { type: "delete_entity" });
       }
       break;
+    case "restart":
+      add("fix", "restart", "restart_sub", { type: "link", href: REPAIRS_PATH });
+      if (on(snapshot, "ignore_restart")) add("ignore", "ignore_restart", "ignore_restart_sub", { type: "ignore_restart" });
+      break;
     case "repair":
     case "repairs_more":
       add("fix", "fix", "fix_sub", { type: "link", href: REPAIRS_PATH });
@@ -285,10 +303,21 @@ export function headline(items, missing, texts) {
   return format(texts, "panel_today_many", { count: items.length });
 }
 
-export function tourLabel(items, texts) {
+// Questions per check-up: more would be work, not a check-up.
+export const CHECKUP_LIMIT = 10;
+
+// What the check-up card says, or null: one cause is no round, its own card leads there.
+export function checkupText(items, texts) {
   if (items.length < 2) return null;
-  return items.length === 2 ? format(texts, "panel_today_tour_two")
-    : format(texts, "panel_today_tour_many", { count: items.length });
+  if (items.length === 2) return format(texts, "panel_checkup_two");
+  return items.length <= CHECKUP_LIMIT ? format(texts, "panel_checkup_all", { count: items.length })
+    : format(texts, "panel_checkup_first", { count: CHECKUP_LIMIT, total: items.length });
+}
+
+// The ignored restart repairs on Excluded: [{domain, issue_id}].
+export function ignoredRestarts(snapshot) {
+  return list(snapshot?.exclusions?.items).filter((row) => row.undo?.kind === "count_restart")
+    .flatMap((row) => list(row.undo.repairs));
 }
 
 // The pauses on Excluded: {kind, target, name, entityIds}.

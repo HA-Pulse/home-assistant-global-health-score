@@ -1,6 +1,6 @@
-// HAGHS panel: the look of the start page, one cause, the walk-through, the bill and "All" (v2.6). Colours, text and
-// font come from the Home Assistant theme like everywhere in the panel (styles.js); only the walk-through has a ground
-// of its own, a dark emerald in both themes.
+// HAGHS panel: the look of the start page, one cause, the check-up, the bill and "All" (v2.6). Colours, text and
+// font come from the Home Assistant theme like everywhere in the panel (styles.js); only the check-up and its card
+// have a ground of their own, a dark emerald in both themes.
 export const CAUSE_STYLES = `
 .today { display: grid; gap: 4px; min-width: 0; }
 .today h1, .cause h1, .why h1, .all h1 {
@@ -29,6 +29,13 @@ export const CAUSE_STYLES = `
 .lead .top { display: flex; align-items: baseline; gap: 12px; }
 .lead h2, .cause h2, .all h2, .desk h2 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 500; overflow-wrap: anywhere; }
 .lead h2 { flex: 1; min-width: 0; }
+.checkup { margin-top: 12px; padding: 18px; border-radius: 20px; background: #0f4633; color: #f0f7f3; }
+.checkup h2 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 500; }
+.checkup p { margin: 4px 0 16px; color: #c4ddd2; font-size: 15px; line-height: 1.45; }
+.checkup .big, :host(.dark) .checkup .big { background: #34d399; color: #06281c; }
+.checkup .big:focus-visible { outline-color: #f0f7f3; }
+.desk .checkup h2 { padding: 0; }
+.checkup + .lines { margin-top: 12px; }
 .plus { font-weight: 700; color: var(--hg-accent-fg); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cost { font-weight: 700; color: var(--hg-warn-fg); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lead .cost { font-size: 18px; }
@@ -152,7 +159,7 @@ main:has(.desk) { max-width: 1320px; }
   .desk .col.second { grid-column: 2; grid-row: 1; }
   .desk .col.solution { grid-column: 3; grid-row: 1; position: sticky; top: 16px; }
 }
-/* The walk-through: one question at a time on its own ground, without the toolbar and the tabs (haghs-panel.js). */
+/* The check-up: one question at a time on its own ground, without the toolbar and the tabs (haghs-panel.js). */
 main.tour-main { max-width: none; margin: 0; padding: 0; display: block; }
 .tour {
   --hg-crit: #ff9a8b;

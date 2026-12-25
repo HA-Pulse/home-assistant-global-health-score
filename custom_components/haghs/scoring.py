@@ -59,8 +59,40 @@ def zombie_penalty(count: int, total: int) -> int:
 
 
 def integration_penalty(count: int) -> int:
-    """5 points per unhealthy integration entry, at most 15."""
+    """5 points per unhealthy integration entry, at most 15, before its zombies are set against it
+    (`integration_points`)."""
     return min(INTEGRATION_PENALTY_CAP, count * INTEGRATION_PENALTY_PER_ENTRY)
+
+
+def integration_points(
+    count: int, entry_zombies: Sequence[int], zombies: int, denominator: int
+) -> int:
+    """What the unhealthy integration entries cost on top of the zombie penalty (v2.6.1).
+
+    A device that is off takes its entities and, after a restart, its integration entry with it. Both are one problem,
+    so an entry costs its 5 points only as far as its own zombies (``entry_zombies``, one number per entry that has
+    any) do not cost them already. Without zombies of its own it costs the full 5, and together the entries never cost
+    more than before v2.6.1.
+
+    Zombies and entries together cost ``min(5 * entries + min(20, rest), 15 + min(20, all))``: ``all`` is what every
+    zombie costs, ``rest`` what is left of it after each entry's zombies covered up to 5 points of that entry. Both
+    parts can only fall when a zombie or an entry goes, so fixing, ignoring or pausing something never lowers the
+    score, and a restart that adds a failed entry never raises it. Calculated in whole numbers (points times the
+    denominator) and rounded up once, like the zombie penalty.
+    """
+    if count <= 0:
+        return 0
+    if denominator <= 0 or not zombies:
+        return integration_penalty(count)
+    per_entry = INTEGRATION_PENALTY_PER_ENTRY * denominator
+    zombie_cap = ZOMBIE_PENALTY_CAP * denominator
+    everything = ZOMBIE_PENALTY_FACTOR * 100 * zombies
+    covered = sum(min(per_entry, ZOMBIE_PENALTY_FACTOR * 100 * own) for own in entry_zombies)
+    together = min(
+        count * per_entry + min(zombie_cap, max(0, everything - covered)),
+        INTEGRATION_PENALTY_CAP * denominator + min(zombie_cap, everything),
+    )
+    return max(0, -(-together // denominator) - zombie_penalty(zombies, denominator))
 
 
 def update_penalty(count: int, core_lag_penalty: int) -> int:
@@ -92,6 +124,8 @@ class AppTerms:
     repair_count: int = 0
     stale_watch_count: int = 0
     config_bonus: int = 0
+    # (config entry ID, its zombies) for every counted integration entry that has zombies.
+    entry_zombies: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -119,7 +153,12 @@ def application_totals(penalties: Iterable[int], bonus: int, capped: bool) -> tu
 def application_parts(terms: AppTerms) -> AppScore:
     """The application score from its terms (see `application_totals`)."""
     p_zombie = zombie_penalty(terms.zombie_count, terms.zombie_denominator)
-    p_integration = integration_penalty(terms.integration_count)
+    p_integration = integration_points(
+        terms.integration_count,
+        [own for _entry_id, own in terms.entry_zombies],
+        terms.zombie_count,
+        terms.zombie_denominator,
+    )
     p_updates = update_penalty(terms.update_count, terms.core_lag_penalty)
     p_repairs = repair_penalty(terms.repair_count)
     p_stale = stale_penalty(terms.stale_watch_count)
@@ -202,10 +241,12 @@ class Change:
 
     ``zombies`` removes that many zombies (one zombie, a group); the source ``zombies`` removes all of them. A removed
     zombie stays in the denominator: a repaired or excluded entity is still an entity of a zombie domain.
+    ``entry_zombies`` says how many of them belong to which counted integration entry.
     """
 
     sources: frozenset[str] = frozenset()
     zombies: int = 0
+    entry_zombies: tuple[tuple[str, int], ...] = ()
 
     @classmethod
     def source(cls, name: str) -> Change:
@@ -220,10 +261,18 @@ class Change:
         return cls(sources=sources)
 
     @classmethod
-    def zombie_subset(cls, count: int) -> Change:
+    def zombie_subset(cls, count: int, entry_zombies: Iterable[tuple[str, int]] = ()) -> Change:
         if count < 0:
             raise ValueError("count must not be negative")
-        return cls(zombies=count)
+        return cls(zombies=count, entry_zombies=tuple(entry_zombies))
+
+
+def _entries_without(
+    entry_zombies: Iterable[tuple[str, int]], removed: Iterable[tuple[str, int]]
+) -> tuple[tuple[str, int], ...]:
+    gone = dict(removed)
+    left = ((entry_id, own - gone.get(entry_id, 0)) for entry_id, own in entry_zombies)
+    return tuple((entry_id, own) for entry_id, own in left if own > 0)
 
 
 def apply_change(inputs: ScoreInputs, change: Change) -> ScoreInputs:
@@ -237,6 +286,9 @@ def apply_change(inputs: ScoreInputs, change: Change) -> ScoreInputs:
     app = replace(
         app,
         zombie_count=zombies,
+        entry_zombies=_entries_without(app.entry_zombies, change.entry_zombies)
+        if zombies and "integrations" not in drop
+        else (),
         integration_count=0 if "integrations" in drop else app.integration_count,
         backup_penalty=0 if "backup" in drop else app.backup_penalty,
         update_count=0 if "updates" in drop else app.update_count,

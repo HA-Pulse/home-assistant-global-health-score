@@ -401,7 +401,7 @@ class HaghsPanel extends HTMLElement {
         follow: (event) => this._back(event),
       },
       // v2.6: the state a link to another page of the panel carries, so Back there returns here; leaving this page as
-      // Back does (an answered cause, the end of the walk-through); the snapshot as it is now, for code that waited.
+      // Back does (an answered cause, the end of the check-up); the snapshot as it is now, for code that waited.
       backState: backState(view.page, search),
       leave: () => this._leave(),
       latest: () => this._source.state.snapshot,
@@ -432,7 +432,7 @@ class HaghsPanel extends HTMLElement {
     const nodes = [el("style", null, STYLES), ...(bare ? [] : [this._toolbar(view)]), ...(nav && !bottom ? [nav] : []), main];
     main.className = bare ? "tour-main" : bottom ? "above-bar" : "";
     if (bottom) nodes.push(nav);
-    const flash = bare || !view.entry ? null : flashNode(ctx); // the walk-through says its score at the top itself
+    const flash = bare || !view.entry ? null : flashNode(ctx); // the check-up says its score at the top itself
     if (flash) {
       const box = this.getBoundingClientRect();
       flash.style.setProperty("--hg-left", `${box.left}px`);

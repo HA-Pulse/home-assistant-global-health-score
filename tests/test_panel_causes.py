@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from collections import Counter
 
 import pytest
 
@@ -35,11 +36,17 @@ def lost(entity_id: str, device: str | None = None, entry: str | None = "e", **m
     return Lost(entity_id, **{**fields, **more})
 
 
+def entry_zombies(facts: Facts) -> tuple[tuple[str, int], ...]:
+    counts = Counter(item.entry_id for item in facts.lost)
+    return tuple((e.entry_id, counts[e.entry_id]) for e in facts.failed if counts[e.entry_id])
+
+
 def inputs(facts: Facts, **terms) -> ScoreInputs:
     app = AppTerms(
         zombie_count=len(facts.lost),
         zombie_denominator=200,
         integration_count=len(facts.failed),
+        entry_zombies=entry_zombies(facts),
         repair_count=terms.pop("repair_count", len(facts.repairs)),
         **terms,
     )
@@ -244,6 +251,7 @@ def test_the_bill_always_adds_up() -> None:
                 zombie_count=len(items),
                 zombie_denominator=len(items) + rng.randrange(1, 400),
                 integration_count=len(failed),
+                entry_zombies=entry_zombies(facts),
                 backup_penalty=rng.choice([0, 0, 20, 30]),
                 update_count=rng.randrange(6),
                 core_lag_penalty=rng.choice([0, 0, 5, 10]),

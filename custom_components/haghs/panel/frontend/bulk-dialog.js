@@ -7,8 +7,7 @@ import { idText } from "./id-text.js";
 
 export const BULK_DIALOG_STYLES = `
 dialog { width: min(520px, calc(100vw - 32px)); }
-.list { list-style: none; margin: 0 0 14px; padding: 0 16px; border-radius: 16px; background: var(--hg-bg-2);
-  max-height: 212px; overflow: auto; }
+.list { list-style: none; margin: 0 0 14px; padding: 0 16px; border-radius: 16px; background: var(--hg-bg-2); }
 .list li { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 10px 0;
   border-top: 1px solid var(--hg-line); }
 .list li:first-child { border-top: 0; }

@@ -1,10 +1,10 @@
-// HAGHS panel: one cause on the screen (v2.6), shared by the start page, the cause's own page and the walk-through:
+// HAGHS panel: one cause on the screen (v2.6), shared by the start page, the cause's own page and the check-up:
 // its text, its answers and what a tap on an answer does. Every answer that writes goes through the panel's action
 // layer: a pause directly (one tap, with Undo, because it changes nothing in Home Assistant), everything else through
 // the dialogs with their preview.
 import {
   DIRECT, causeAnswers, causeDomains, causeEffect, causeItems, causeName, causeTitle, causeWhy, costText, decides,
-  entityDomain, findCause, pauses, riseText, sinceDate, valueName, valueNames,
+  entityDomain, findCause, ignoredRestarts, pauses, restartNames, riseText, sinceDate, valueName, valueNames,
 } from "./causes-model.js";
 import { el, icon, svgEl } from "./dom.js";
 import { integrationName, integrationTitles } from "./integration-names.js";
@@ -19,6 +19,8 @@ import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout, toError } from "./ws.j
 
 export const PAUSE = "haghs/action/pause";
 export const RESUME = "haghs/action/resume";
+export const IGNORE_RESTART = "haghs/action/ignore_restart";
+export const COUNT_RESTART = "haghs/action/count_restart";
 // How long the note after an answer stays: longer where it can be undone or says what went wrong. After that a pause
 // ends under Excluded. A note nobody was shown in time (UNSEEN_MS) is dropped.
 export const FLASH_MS = 6_000;
@@ -163,11 +165,37 @@ export async function pauseCause(ctx, cause, name) {
   return done;
 }
 
-export async function resumePauses(ctx, items, name) {
+const repairKey = (item) => `${item.domain}/${item.issue_id}`;
+
+// Ignores the repairs that ask for a restart, the way Home Assistant's repairs page does.
+export async function ignoreRestart(ctx, cause) {
+  const before = new Set(ignoredRestarts(ctx.snapshot).map(repairKey));
+  const score = ctx.snapshot.causes?.score;
+  const done = await write(ctx, cause.id, () => ctx.call(IGNORE_RESTART, { confirm: true }));
+  if (done) {
+    const next = ctx.latest?.() ?? ctx.snapshot;
+    const rise = findCause(next, cause.id) ? null : riseText(cause, score, next.causes?.score, ctx.texts);
+    const text = [ctx.t("panel_flash_restart_ignored"), rise].filter(Boolean).join(" ");
+    session(ctx).flash = { text, before, restart: true, at: Date.now() };
+  }
+  ctx.redraw();
+  return done;
+}
+
+export function countRestart(ctx, items) {
+  const repairs = items.map(({ domain, issue_id }) => ({ domain, issue_id }));
+  return takeBack(ctx, () => ctx.call(COUNT_RESTART, { repairs }), ctx.t("panel_flash_restart_counts"));
+}
+
+export function resumePauses(ctx, items, name) {
   const targets = items.map(({ kind, target }) => ({ kind, target }));
-  const done = await write(ctx, "resume", () => ctx.call(RESUME, { pauses: targets }));
+  return takeBack(ctx, () => ctx.call(RESUME, { pauses: targets }), ctx.t("panel_flash_resumed", { name }));
+}
+
+async function takeBack(ctx, call, text) {
+  const done = await write(ctx, "resume", call);
   const kept = session(ctx);
-  if (done) kept.flash = { text: ctx.t("panel_flash_resumed", { name }), before: null, at: Date.now() };
+  if (done) kept.flash = { text, before: null, at: Date.now() };
   else if (kept.failed?.key === "resume") {
     // The button that failed may be gone (Undo): the note says it on every page.
     kept.flash = { text: kept.failed.text, before: null, failed: true, at: Date.now() };
@@ -189,6 +217,11 @@ export async function runAnswer(ctx, cause, answer, env, after = () => {}) {
   }
   if (type === "pause") {
     if (await pauseCause(ctx, cause, name)) after("decided");
+    else ctx.redraw();
+    return;
+  }
+  if (type === "ignore_restart") {
+    if (await ignoreRestart(ctx, cause)) after("decided");
     else ctx.redraw();
     return;
   }
@@ -237,7 +270,7 @@ export function answerNodes(ctx, cause, env, after) {
       node.addEventListener("click", () => void runAnswer(ctx, cause, answer, env, after));
     }
     node.dataset.focusKey = `answer-${answer.id}`;
-    const working = kept.busy === cause.id && run.type === "pause";
+    const working = kept.busy === cause.id && (run.type === "pause" || run.type === "ignore_restart");
     const text = el("span", "t", answer.title);
     text.append(el("small", null, working ? ctx.t("panel_dialog_working") : answer.sub));
     node.append(text);
@@ -270,11 +303,13 @@ export function causeNodes(ctx, cause, env, state, after) {
 }
 
 // What a person needs to decide: where the thing is, exactly what is missing (a few entries right here, more on
-// request) and whether anything in Home Assistant uses it. The walk-through and the cause's page show the same.
+// request) and whether anything in Home Assistant uses it. The check-up and the cause's page show the same.
 export function factNodes(ctx, cause, env, state) {
   const nodes = [];
   const place = placeOf(ctx.hass, cause, cause.integration ? integrationName(env.titles, cause.integration) : null);
   if (place) nodes.push(el("p", "place", place));
+  const waiting = restartNames(cause, ctx.snapshot, ctx.texts);
+  if (waiting) nodes.push(el("p", "place", waiting));
   nodes.push(...affectedNodes(ctx, cause, env, state), ...usageNodes(ctx, cause));
   if (!nodes.length) return [];
   const box = el("div", "facts");
@@ -356,8 +391,9 @@ export function flashNode(ctx) {
   const kept = session(ctx);
   const { flash } = kept;
   if (!flash) return null;
-  const added = flash.before ? pauses(ctx.snapshot)
-    .filter((item) => !flash.before.has(`${item.kind}|${item.target}`) && isFrom(flash.cause, item)) : [];
+  const added = !flash.before ? []
+    : flash.restart ? ignoredRestarts(ctx.snapshot).filter((item) => !flash.before.has(repairKey(item)))
+      : pauses(ctx.snapshot).filter((item) => !flash.before.has(`${item.kind}|${item.target}`) && isFrom(flash.cause, item));
   const unseen = !flash.node && Date.now() - flash.at > UNSEEN_MS;
   const left = unseen ? 0 : timeLeft(ctx, flash, flash.before || flash.failed ? FLASH_LONG_MS : FLASH_MS);
   if (!left) {
@@ -379,7 +415,7 @@ export function flashNode(ctx) {
     undo.dataset.focusKey = "flash-undo";
     undo.addEventListener("click", () => {
       kept.flash = null;
-      void resumePauses(ctx, added, flash.name);
+      void (flash.restart ? countRestart(ctx, added) : resumePauses(ctx, added, flash.name));
     });
     box.append(undo);
   }

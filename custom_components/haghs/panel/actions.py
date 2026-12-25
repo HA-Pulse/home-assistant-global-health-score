@@ -41,7 +41,7 @@ ACTION_LOG_VERSION = 1
 ACTION_LOG_MAX_ENTRIES = 2000
 ACTION_LOG_MAX_AGE = timedelta(days=365)
 # Actions whose effect stays until it is undone: the exclusion rows they created are "set in HAGHS".
-_LASTING = {"ignore": "unignore", "disable": "enable"}
+_LASTING = {"ignore": "unignore", "disable": "enable", "ignore_restart": "count_restart"}
 
 # `unknown`: an action HA went on with whose outcome nobody could follow and HA did not report (a backup the panel
 # started while Home Assistant restarted, an update whose new version did not show); never written as a refusal or

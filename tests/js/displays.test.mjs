@@ -190,14 +190,15 @@ const settings = (key) => `/haghs/settings?section=${key}`;
 
 test("excluded: filters with the full counts, the sections in their order, every row with its origin", () => {
   const view = excludedView(allKinds, EN, {}, settings);
-  assert.equal(view.total, 11);
+  assert.equal(view.total, 12);
   assert.deepEqual(view.filters.map((filter) => [filter.id, filter.count, filter.on]), [
-    ["all", 11, true], ["label", 4, false], ["pattern", 1, false], ["conditional_label", 1, false],
-    ["disabled", 3, false], ["integrations", 2, false],
+    ["all", 12, true], ["label", 4, false], ["pattern", 1, false], ["conditional_label", 1, false],
+    ["disabled", 3, false], ["integrations", 2, false], ["restart", 1, false],
   ]);
   assert.deepEqual(view.sections.map((section) => [section.id, section.tag, section.rows.length]), [
     ["label", "// ignore label", 4], ["pattern", "// pattern", 1], ["conditional_label", "// conditional label", 1],
     ["disabled", "// disabled", 3], ["integrations", "// integrations and home assistant", 2],
+    ["restart", "// ignored restart", 1],
   ]);
   const rows = Object.fromEntries(view.sections.flatMap((section) => section.rows)
     .map((row) => [`${row.row.kind}:${row.row.via ?? ""}:${row.row.entity_id ?? row.name}`, row]));
@@ -234,6 +235,12 @@ test("excluded: filters with the full counts, the sections in their order, every
   assert.equal(rows["label:entity:update.ignored_firmware"].wouldCount, "counts as a pending update otherwise");
   assert.equal(rows["core_lag_ignored:entity:update.home_assistant_core_update"].wouldCount,
     "counts as a pending update otherwise");
+  const restart = rows["ignored_restart::Old Card"];
+  assert.equal(restart.origin, "Waiting for a restart that you ignore");
+  assert.equal(restart.wouldCount, null);
+  assert.deepEqual(restart.undo, {
+    kind: "count_restart", label: "Count again", repairs: [{ domain: "hacs", issue_id: "restart_required_2_v1" }],
+  });
   assert.equal(view.more, 0);
   assert.equal(view.truncated, null);
 });
@@ -301,7 +308,7 @@ test("excluded: undo kinds and where an option is changed", () => {
   assert.equal(settingsLink("/haghs/settings?entry=abc", "ignore_patterns", false), INTEGRATION_PATH);
   assert.deepEqual(SECTIONS.flatMap((section) => section.kinds).sort(), [
     "conditional_label", "core_lag_ignored", "core_lag_skipped", "disabled_config_entry", "disabled_device",
-    "disabled_entity", "ignored_integration_entry", "label", "pattern", "paused",
+    "disabled_entity", "ignored_integration_entry", "ignored_restart", "label", "pattern", "paused",
   ]);
 });
 

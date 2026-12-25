@@ -1,12 +1,12 @@
-// Start page (/haghs, v2.6): the score, one sentence about it, the most expensive cause and the others below. On a
-// desktop the bill, the causes and the chosen cause stand side by side. Without a complete calculation it shows the
+// Start page (/haghs, v2.6): the score, one sentence about it, the check-up (v2.6.1) as the green card with the next
+// step, and the causes below; a single cause has that card itself. On a desktop the bill, the causes and the chosen cause stand side by side. Without a complete calculation it shows the
 // score alone and says why nothing more is known yet.
 import {
   causeEnv, causeHref, causeNodes, chevron, effectText, minusNode,
   scoreArc, session, sinceText, stateWord,
 } from "../cause-view.js";
 import { CAUSE_STYLES } from "../causes-styles.js";
-import { causeItems, causeTitle, headline, isCalm, pauses, tourLabel } from "../causes-model.js";
+import { causeItems, causeTitle, checkupText, headline, isCalm, pauses } from "../causes-model.js";
 import { relativeTime } from "../displays.js";
 import { el } from "../dom.js";
 import { countsFromDate, language, waitingUpdates } from "../list-pages.js";
@@ -90,7 +90,8 @@ function phone(ctx, items, env) {
     el("h1", null, headline(items, 100 - score, ctx.texts)));
   // On a quiet day nothing asks for attention: the small things are plain rows, then what happened since yesterday.
   const calm = isCalm(items, 100 - score);
-  const [first, ...rest] = calm ? [null, ...items] : items;
+  const checkup = checkupCard(ctx, items);
+  const [first, ...rest] = calm || checkup.length ? [null, ...items] : items;
   if (first) {
     const lead = el("section", "lead");
     const top = el("div", "top");
@@ -99,16 +100,18 @@ function phone(ctx, items, env) {
     const open = ctx.link("big", causeHref(ctx, first.id), ctx.t("panel_today_open"), ctx.backState);
     open.dataset.focusKey = `cause-${first.id}`;
     lead.append(top, facts, open);
-    box.append(lead, ...tourButton(ctx, items));
+    box.append(lead);
   }
+  box.append(...checkup);
   const list = el("ul", "lines");
   for (const cause of rest) {
     list.append(lineItem(ctx.link("line", causeHref(ctx, cause.id), undefined, ctx.backState),
-      `cause-${cause.id}`, causeTitle(cause, ctx.texts, env), calm ? sinceText(ctx, cause) : null, minusNode(ctx, cause)));
+      `cause-${cause.id}`, causeTitle(cause, ctx.texts, env),
+      [sinceText(ctx, cause), effectText(ctx, cause)].filter(Boolean).join(". "), minusNode(ctx, cause)));
   }
   list.append(...otherLines(ctx));
   if (list.children.length) box.append(list);
-  if (calm) box.append(...tourButton(ctx, items), ...recentNodes(ctx));
+  if (calm) box.append(...recentNodes(ctx));
   box.append(checkedNode(ctx));
   return box;
 }
@@ -122,7 +125,7 @@ function desk(ctx, items, env) {
 
   const first = el("div", "col first today");
   first.append(scoreArc(ctx, score), stateLine(ctx, score, false), el("h1", null, headline(items, 100 - score, ctx.texts)),
-    ...tourButton(ctx, items));
+    ...checkupCard(ctx, items));
   const others = otherLines(ctx);
   if (others.length) {
     const more = el("ul", "lines");
@@ -171,12 +174,15 @@ function detailsLink(ctx) {
   return link;
 }
 
-function tourButton(ctx, items) {
-  const label = tourLabel(items, ctx.texts);
-  if (!label) return [];
-  const link = ctx.link("quiet", ctx.href("tour"), label, ctx.backState);
-  link.dataset.focusKey = "tour";
-  return [link];
+// The check-up (/haghs/tour): every cause as one question. The one green card of the page, so it is the next step.
+function checkupCard(ctx, items) {
+  const text = checkupText(items, ctx.texts);
+  if (!text) return [];
+  const card = el("section", "checkup");
+  const start = ctx.link("big", ctx.href("tour"), ctx.t("panel_checkup_start"), ctx.backState);
+  start.dataset.focusKey = "tour";
+  card.append(el("h2", null, ctx.t("panel_tab_tour")), el("p", null, text), start);
+  return [card];
 }
 
 function lineItem(node, key, title, sub, right, arrow = true) {

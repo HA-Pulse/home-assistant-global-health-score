@@ -168,10 +168,11 @@ async def test_exclusions_mark_what_haghs_set_and_cap_the_list(
         "disabled_config_entry",
         "ignored_integration_entry",
         "core_lag_ignored",
+        "ignored_restart",
     )
-    with patch.object(snapshot, "EXCLUSION_ITEMS_CAP", 4):
+    with patch.object(snapshot, "EXCLUSION_ITEMS_CAP", 5):
         capped = snapshot.exclusions(hass, entry, coord, None)
-    assert (len(capped["items"]), capped["truncated"]) == (4, True)
+    assert (len(capped["items"]), capped["truncated"]) == (5, True)
     assert sum(capped["counts"].values()) == total  # counts stay complete
     # The cap cuts single-entity rows only: grouped and special rows come first.
     assert sorted(item["kind"] for item in capped["items"]) == sorted(special)

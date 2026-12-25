@@ -8,7 +8,7 @@ import logging
 import os
 import re
 import shutil
-from collections.abc import Callable, Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -120,7 +120,7 @@ from .scoring import (
     application_totals,
     global_score,
     hardware_score,
-    integration_penalty,
+    integration_points,
     repair_penalty,
     stale_penalty,
     update_penalty,
@@ -1814,7 +1814,16 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
         integration_unhealthy_count = self._count_unhealthy_integrations()
         integration_unhealthy_list = self._list_unhealthy_integrations()
-        p_integration = self._calc_integration_health(integration_unhealthy_count)
+        # One problem, one price: an entry's zombies are set against its own points.
+        entry_zombies = self.zombies_per_failed_entry(
+            self._attempt_zombies, self._attempt_failed_entries
+        )
+        p_integration = integration_points(
+            integration_unhealthy_count,
+            [own for _entry_id, own in entry_zombies],
+            zombie_count,
+            self._zombie_denominator,
+        )
 
         # C. MAINTENANCE — DB size auto-detected (blocking I/O → executor)
         db_mb, p_db, db_limit_mb = await self._async_calc_maintenance()
@@ -1913,6 +1922,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 repair_count=repair_count,
                 stale_watch_count=stale.watch_count,
                 config_bonus=config_bonus,
+                entry_zombies=entry_zombies,
             ),
         )
 
@@ -2414,17 +2424,18 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         return labels[:INTEGRATION_UNHEALTHY_LIST_CAP]
 
-    def _calc_integration_health(self, unhealthy_count: int | None = None) -> int:
-        """Count unhealthy integrations via native ConfigEntry states.
-
-        Checks for integrations stuck in SETUP_ERROR, SETUP_RETRY, or
-        FAILED_UNLOAD (a retry attempt in progress keeps counting, see
-        _unhealthy_entries), excluding individually selected entry IDs.
-        Penalty: 5 pts per unhealthy integration, capped at 15.
-        """
-        if unhealthy_count is None:
-            unhealthy_count = self._count_unhealthy_integrations()
-        return integration_penalty(unhealthy_count)
+    def zombies_per_failed_entry(
+        self, entity_ids: Iterable[str], failed: Iterable[str]
+    ) -> tuple[tuple[str, int], ...]:
+        """How many of these zombies belong to each of the failed integration entries, without entries that have
+        none (`scoring.integration_points`)."""
+        ent_reg = er.async_get(self.hass)
+        counts = dict.fromkeys(failed, 0)
+        for entity_id in entity_ids:
+            entry = ent_reg.async_get(entity_id)
+            if entry is not None and entry.config_entry_id in counts:
+                counts[entry.config_entry_id] += 1
+        return tuple((entry_id, own) for entry_id, own in counts.items() if own)
 
     async def _async_calc_maintenance(self) -> tuple[float, int, float]:
         """Calculate DB penalty with dynamic limit based on entity count."""

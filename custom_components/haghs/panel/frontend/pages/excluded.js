@@ -8,7 +8,7 @@
 // snapshot by name, entity ID, device or integration, together with the chosen filter. "Select" picks several for one
 // go (bulk-page.js); rows that only link get no checkbox.
 import { bulkPage } from "../bulk-page.js";
-import { resumePauses, session } from "../cause-view.js";
+import { countRestart, resumePauses, session } from "../cause-view.js";
 import { el, entityIdItem, icon } from "../dom.js";
 import { PAGE_SIZE, excludedView, foldCountText, settingsLink, shortDate } from "../displays.js";
 import { PAGE_STYLES } from "../displays-styles.js";
@@ -319,14 +319,14 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map(), within
     const link = ctx.link(null, row.undo.href, row.undo.label);
     link.dataset.focusKey = `undo-${row.row.kind}-${row.row.entity_id ?? row.row.target_id ?? row.name}`;
     actions = [link];
-  } else if (row.undo.kind === "resume" && ctx.snapshot?.actions_enabled?.resume === true) {
-    const { pause } = row.undo;
+  } else if (["resume", "count_restart"].includes(row.undo.kind) && ctx.snapshot?.actions_enabled?.[row.undo.kind] === true) {
+    const { pause, repairs } = row.undo;
     const resume = el("button", "btn small", row.undo.label);
     resume.type = "button";
-    resume.dataset.focusKey = `resume-${pause.kind}-${pause.target}`;
+    resume.dataset.focusKey = pause ? `resume-${pause.kind}-${pause.target}` : "count-restart";
     resume.setAttribute("aria-label", `${row.undo.label}: ${row.name}`);
     resume.disabled = session(ctx).busy !== null;
-    resume.addEventListener("click", () => void resumePauses(ctx, [pause], row.name));
+    resume.addEventListener("click", () => void (pause ? resumePauses(ctx, [pause], row.name) : countRestart(ctx, repairs)));
     actions = [resume];
   } else if (row.undo.kind === "more_info") {
     const link = ctx.moreInfo(null, row.undo.entityId, row.undo.label, row.undo.href);
