@@ -2,11 +2,13 @@
 // its text, its answers and what a tap on an answer does. Every answer that writes goes through the panel's action
 // layer: a pause directly (one tap, with Undo, because it changes nothing in Home Assistant), everything else through
 // the dialogs with their preview.
+import { causeAnswers, decides } from "./cause-answers.js";
+import { arcNode, costMark, sinceText } from "./cause-parts.js";
 import {
-  DIRECT, causeAnswers, causeDomains, causeEffect, causeItems, causeName, causeTitle, causeWhy, costText, decides,
-  entityDomain, findCause, ignoredRestarts, pauses, restartNames, riseText, sinceDate, valueName, valueNames,
+  DIRECT, causeDomains, causeItems, causeName, causeTitle, causeWhy, costText,
+  entityDomain, findCause, ignoredRestarts, pauses, restartNames, riseText, valueName, valueNames,
 } from "./causes-model.js";
-import { el, icon, svgEl } from "./dom.js";
+import { el } from "./dom.js";
 import { integrationName, integrationTitles } from "./integration-names.js";
 import { issueTexts } from "./issue-titles.js";
 import { language } from "./list-pages.js";
@@ -14,7 +16,6 @@ import { entityHref } from "./overview-lists.js";
 import { bulkHooks, hookContext, rowHooks } from "./row-hooks.js";
 import { timeLeft } from "./timed.js";
 import { placeOf, usageOf } from "./usage.js";
-import { band, statusWordColor } from "./view-model.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout, toError } from "./ws.js";
 
 export const PAUSE = "haghs/action/pause";
@@ -26,9 +27,6 @@ export const COUNT_RESTART = "haghs/action/count_restart";
 export const FLASH_MS = 6_000;
 export const FLASH_LONG_MS = 10_000;
 const UNSEEN_MS = 120_000;
-export const BAND_COLOR = Object.freeze({
-  healthy: "var(--hg-accent)", attention: "var(--hg-warn)", critical: "var(--hg-crit)",
-});
 
 // What outlives one page: the short note after an answer (with its Undo), the running answer, the last failure and the
 // score the arc moves on from. Per HAGHS entry, in memory only.
@@ -73,41 +71,12 @@ export function causeHref(ctx, id) {
   return withParam(ctx.href("cause"), "cause", id);
 }
 
-export function sinceText(ctx, cause) {
-  const date = sinceDate(cause.since, language(ctx), ctx.hass?.config?.time_zone);
-  return date ? ctx.t("panel_cause_since", { date }) : null;
-}
-
 // The score as an arc. On the first drawing after a change it moves from the last score to the new one.
 export function scoreArc(ctx, score) {
-  const now = band(score);
-  const box = el("div", "arc");
-  box.style.setProperty("--band", BAND_COLOR[now]);
-  const svg = svgEl("svg", { viewBox: "0 0 236 132", role: "img" });
-  svg.setAttribute("aria-label", ctx.t("panel_today_score_label", { score, status: ctx.t(`panel_status_${now}`) }));
-  const d = "M14 122 A104 104 0 0 1 222 122";
   const kept = session(ctx);
-  const from = typeof kept.score === "number" ? kept.score : score;
+  const from = kept.score;
   kept.score = score;
-  const dash = (value) => `${Math.max(0, Math.min(100, value))} 200`;
-  // Score 0 draws nothing: a dash of length 0 would still show its round cap.
-  const value = svgEl("path", { class: "value", d, pathLength: "100", "stroke-dasharray": dash(from) });
-  if (score <= 0) value.setAttribute("visibility", "hidden");
-  svg.append(svgEl("path", { class: "ground", d, pathLength: "100" }), value);
-  if (from !== score) {
-    const frame = globalThis.requestAnimationFrame ?? ((fn) => fn());
-    frame(() => frame(() => value.setAttribute("stroke-dasharray", dash(score))));
-  }
-  const number = el("div", "n", String(score));
-  number.setAttribute("aria-hidden", "true");
-  box.append(svg, number);
-  return box;
-}
-
-export function stateWord(ctx, score) {
-  const word = el("span", "word", ctx.t(`panel_status_${band(score)}`));
-  word.style.setProperty("--band-text", statusWordColor(band(score)));
-  return word;
+  return arcNode(ctx, score, from);
 }
 
 // --- Running an answer --------------------------------------------------------------------------------------------
@@ -422,18 +391,6 @@ export function flashNode(ctx) {
   return box;
 }
 
-function costMark(ctx, cause) {
-  if (cause.cost > 0) return `−${cause.cost}`;
-  return ctx.snapshot.causes?.score === 100 ? "0" : "< 1";
-}
-
-export function minusNode(ctx, cause) {
-  const node = el("span", "cost", costMark(ctx, cause));
-  node.setAttribute("aria-label", costText(cause, ctx.texts, ctx.snapshot.causes?.score));
-  node.setAttribute("role", "img");
-  return node;
-}
-
 // The bill: 100, every cause with its share, the score. The shares always add up (panel/causes.py).
 export function billNode(ctx, env) {
   const { score } = ctx.snapshot.causes;
@@ -449,17 +406,8 @@ export function billNode(ctx, env) {
     const title = causeTitle(cause, ctx.texts, env);
     const label = ctx.link(null, causeHref(ctx, cause.id), title, ctx.backState ?? null);
     label.dataset.focusKey = `bill-${cause.id}`;
-    line(label, costMark(ctx, cause), "minus");
+    line(label, costMark(cause, score), "minus");
   }
   line(ctx.t("panel_why_total"), String(score), null, "sum");
   return list;
 }
-
-export function chevron() {
-  return icon("chevron_right");
-}
-
-export function effectText(ctx, cause) {
-  return causeEffect(cause, ctx.texts);
-}
-

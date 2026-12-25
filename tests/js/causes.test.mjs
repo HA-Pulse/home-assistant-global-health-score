@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { causeAnswers, decides } from "../../custom_components/haghs/panel/frontend/cause-answers.js";
 import {
-  causeAnswers, causeDomains, causeEffect, causeName, causeTitle, causeWhy, costText, decides, headline, pauses, riseText, sinceDate,
+  causeDomains, causeEffect, causeName, causeTitle, causeWhy, costText, headline, pauses, riseText, sinceDate,
   CHECKUP_LIMIT, checkupText, ignoredRestarts, restartNames, tourQuestion, valueName, valueNames,
 } from "../../custom_components/haghs/panel/frontend/causes-model.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";

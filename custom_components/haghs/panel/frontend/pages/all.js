@@ -1,7 +1,7 @@
 // "All" (/haghs/all, v2.6): every list of HAGHS, and the way to the measured values, the settings and the report.
 import { CAUSE_STYLES } from "../causes-styles.js";
 import { el } from "../dom.js";
-import { chevron } from "../cause-view.js";
+import { chevron } from "../cause-parts.js";
 import { tabCounts } from "../router.js";
 
 export const available = true;
