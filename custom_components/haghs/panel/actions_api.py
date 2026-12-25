@@ -175,13 +175,15 @@ def _would_count(
     )
 
 
-def _gain(coord: HaghsDataUpdateCoordinator, count: int = 1) -> dict[str, Any] | None:
-    """What `count` zombies less bring (the score formula itself, as the group chip); None without complete
-    inputs. One for the single dialogs, the eligible count for a bulk preview (Q8): never a sum of single gains."""
+def _gain(coord: HaghsDataUpdateCoordinator, entity_ids: list[str]) -> dict[str, Any] | None:
+    """What these zombies less bring (the score formula itself, as the group chip); None without complete
+    inputs. One for the single dialogs, the eligible ones for a bulk preview (Q8): never a sum of single gains."""
     inputs = coord.score_inputs
     if not inputs.complete:
         return None
-    change = Change.zombie_subset(count)
+    change = Change.zombie_subset(
+        len(entity_ids), coord.zombies_per_failed_entry(entity_ids, coord.cycle_failed_entries)
+    )
     found = gain(inputs, change)
     return {
         "points": found.points,
@@ -403,7 +405,7 @@ class _Ignore(_Action):
             create_label = DEFAULT_IGNORE_LABEL_NAME if label_id is None else None
         return _preview(
             context,
-            gain=_gain(self.coord),
+            gain=_gain(self.coord, [str(context.target)]),
             label=_label_info(self.hass, label_id),
             labels=[_label_info(self.hass, label) for label in configured],
             create_label=create_label,
@@ -536,7 +538,7 @@ class _Disable(_Action):
         context.before = {"disabled_by": None}
 
     def preview(self, context: ActionContext) -> dict[str, Any]:
-        return _preview(context, gain=_gain(self.coord))
+        return _preview(context, gain=_gain(self.coord, [str(context.target)]))
 
     async def execute(self, context: ActionContext) -> None:
         er.async_get(self.hass).async_update_entity(

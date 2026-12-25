@@ -264,6 +264,14 @@ Every entry below belongs to an issue in the milestone of its version; the
 [milestones](https://github.com/HA-Pulse/home-assistant-global-health-score/milestones)
 show the live state between releases.
 
+### v2.6
+
+- **One problem costs once (v2.6.1)**: an integration that cannot load because
+  its device is off no longer costs points on top of its missing entities.
+- **Check-up (v2.6.1)**: the walk-through gets its own card on Today.
+- **Restarts as one line (v2.6.1)**: everything that waits for a restart is one
+  cause with Ignore.
+
 ### v3.0
 
 - **Module framework (#139)**: new health dimensions arrive as removable

@@ -21,33 +21,41 @@ export const DIALOG_STYLES = `
 :host(.dark) { --hg-accent: #10b981; --hg-accent-fg: #34d399; --hg-go: #34d399; --hg-go-fg: #06281c; }
 * { box-sizing: border-box; }
 dialog {
-  width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 24px; border: 0;
-  border-radius: 24px; font-family: var(--paper-font-body1_-_font-family, inherit); font-size: 16px; line-height: 1.5;
+  width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto;
+  padding: 24px; border: 0;
+  border-radius: 24px; font-family: var(--paper-font-body1_-_font-family, inherit); font-size: 14px; line-height: 1.5;
   background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121);
   box-shadow: 0 12px 40px rgba(0, 0, 0, .28);
 }
 dialog::backdrop { background: rgba(0, 0, 0, .5); }
-h2 { margin: 0 0 12px; font-size: 22px; font-weight: 500; line-height: 1.25; letter-spacing: -.2px; text-wrap: balance;
+h2 { margin: 0 0 12px; font-size: 19px; font-weight: 500; line-height: 1.25; letter-spacing: -.2px; text-wrap: balance;
      overflow-wrap: anywhere; }
 p { margin: 0 0 12px; }
 a { color: var(--hg-accent-fg); }
-.sub, .note { color: var(--hg-fg-2); font-size: 15px; }
+.sub, .note { color: var(--hg-fg-2); font-size: 13px; }
 .box { margin: 0 0 14px; padding: 14px 16px; border-radius: 16px; background: var(--hg-bg-2); }
 .box .main { margin: 0; font-weight: 500; }
-.box .mono { margin: 2px 0 0; font-size: 14px; color: var(--hg-fg-2); overflow-wrap: anywhere; }
-.box ul { margin: 6px 0; padding-left: 20px; max-height: 212px; overflow: auto; }
+.box .mono { margin: 2px 0 0; font-size: 13px; color: var(--hg-fg-2); overflow-wrap: anywhere; }
+/* A list has no height of its own: cut off without a hint it hid what a delete takes along. The dialog scrolls. */
+.box ul { margin: 6px 0; padding-left: 20px; }
 .box li { margin: 4px 0; overflow-wrap: anywhere; }
-label { display: grid; gap: 6px; margin: 0 0 14px; font-size: 15px; color: var(--hg-fg-2); }
-label.ack { display: flex; gap: 12px; align-items: center; min-height: 44px; font-size: 16px; line-height: 1.35;
+label { display: grid; gap: 6px; margin: 0 0 14px; font-size: 13px; color: var(--hg-fg-2); }
+label.ack { display: flex; gap: 12px; align-items: center; min-height: 44px; font-size: 14px; line-height: 1.35;
             color: var(--primary-text-color, #212121); cursor: pointer; }
 input[type=checkbox] { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--hg-accent); }
 select {
   width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid var(--hg-line); border-radius: 14px;
   background: transparent; color: var(--primary-text-color, #212121); font: inherit;
 }
-.error { color: var(--error-color, #db4437); font-size: 15px; }
+.error { color: var(--error-color, #db4437); font-size: 13px; }
 .error:empty { display: none; }
-.buttons { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+/* The buttons stay in view while a long dialog scrolls; a line above them shows that it goes on. */
+.buttons { display: flex; gap: 10px; flex-wrap: wrap; position: sticky; bottom: -24px; margin: 6px -24px -24px; padding: 12px 24px 24px;
+           background: var(--card-background-color, #fff); }
+@supports (animation-timeline: scroll()) {
+  .buttons { border-top: 1px solid transparent; animation: more-below linear; animation-timeline: scroll(); }
+  @keyframes more-below { from, 95% { border-top-color: var(--hg-line); } to { border-top-color: transparent; } }
+}
 button {
   min-height: 48px; padding: 8px 18px; border: 0; border-radius: 14px; background: var(--hg-bg-2);
   color: var(--primary-text-color, #212121); font: inherit; font-weight: 500; cursor: pointer;

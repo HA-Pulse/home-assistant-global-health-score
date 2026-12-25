@@ -109,7 +109,7 @@ test("tab counts come from the snapshot: zombies total and every exclusion kind"
   const all = fixture("exclusions-all-kinds");
   const total = Object.values(all.exclusions.counts).reduce((sum, n) => sum + n, 0);
   assert.ok(total > 0);
-  assert.deepEqual(tabCounts(all), { zombies: all.zombies.total, updates: 1, repairs: 0, devices: 0, excluded: total });
+  assert.deepEqual(tabCounts(all), { zombies: all.zombies.total, updates: 1, repairs: 2, devices: 0, excluded: total });
 });
 
 test("tabs lists the available tab pages in order and marks the current one or the one above the current page", () => {

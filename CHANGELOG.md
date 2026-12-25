@@ -5,6 +5,74 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ## Unreleased
 
+### Behavior changes
+
+- **A device that is off costs its points once.** An integration that cannot load because
+  its device is off no longer costs 5 points on top of its missing entities: what these
+  already cost counts towards the 5. Previously both counted, so the same tablet cost more
+  after a restart than before it. Example: a wall tablet with 24 entities among 900 took the
+  score from 100 to 88 while it was off and to 85 after a restart; now it stays at 88. An
+  integration that cannot load and misses no entities still costs 5 points (100 to 97),
+  several still at most 15.
+- The score rises or stays, it never falls through this change: by up to 9 points (three
+  such integrations). Where other missing entities already reach the limit of 20 points,
+  nothing changes.
+- Ignoring or pausing something never lowers the score any more, and restarting Home
+  Assistant while a device stays off does not improve it once the grace period is over. Both
+  are fixed as tests over random systems (`tests/test_one_problem_one_price.py`).
+- `integrations` in `score_deductions` shows the points that are left for the integrations;
+  the entry is missing when nothing is left. `integration_unhealthy_count` is unchanged.
+
+### Panel: the check-up
+
+- The walk-through is now called **Check-up** and has a green card on Today as soon as two
+  things cost points. Previously it was a text link ("Solve all 6, one after the other").
+  Below the card every cause is a row, each with since when and what is missing. With a
+  single cause Today still shows that one as a card, except on a quiet day (at most five
+  points missing). The address `/haghs/tour` stays.
+
+### Panel: one line for everything that waits for a restart
+
+- "Restart required" repairs of HACS and of Home Assistant's Marketplace are one cause,
+  "Home Assistant needs a restart", with the names of what waits. Previously each was a cause
+  of its own. What they cost is unchanged (5 points each, at most 10).
+- The cause has **Ignore**: one tap, with Undo. It uses Home Assistant's own Ignore for all of
+  them and leaves every other repair alone. They are one row under Excluded with
+  **Count again**. After the restart the Ignore ends, so the next change counts again. New commands `haghs/action/ignore_restart` and
+  `haghs/action/count_restart`.
+- The Repairs page says what each repair is about when several have the same title.
+  Previously "Restart required" stood there several times without a difference.
+
+### Panel: easier to read
+
+- What belongs together lies on one card, with its name above it, on every page: Today, all
+  readings, updates, repairs, devices, zombies, excluded and history. Previously headings and
+  rows stood on the bare page and were hard to tell apart.
+- The text is one to two sizes smaller throughout, so more fits on a phone. Buttons and rows
+  keep their size for the thumb, and fields keep their text size, because an iPhone zooms in
+  on smaller ones.
+
+### Panel: smaller corrections
+
+- In a light theme the buttons of the selection (**Ignore** and others) are readable.
+  Previously their text was white on light grey.
+- On a very narrow phone a name such as "Zigbee2MQTT" no longer breaks in the middle.
+
+- The dialog that deletes or disables several entries shows its whole list on a phone and
+  scrolls as one, with the buttons always in view. Previously a list of five showed three.
+- History says "Kitchen tablet failed" once when the integration and its device have the same
+  name.
+- A **⋯** menu stays open while new values arrive. Previously every calculation closed it.
+- A line of details no longer ends with a loose "·" where it breaks on a phone.
+- When the devices behind a history entry cannot be read, the log warns once per start.
+  Previously it warned with every entry.
+
+### Documentation
+
+- New pictures of the panel and the card: one invented house whose score, causes and history fit together.
+  Previously the start page and the history gave different numbers and times for the same
+  tablet.
+
 ### Panel: the History page says correctly when the history starts
 
 - **History** no longer ends with "The history starts with HAGHS v2.6.". On an installation

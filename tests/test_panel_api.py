@@ -70,7 +70,7 @@ async def test_admin_reads_the_snapshot_of_a_loaded_entry(
         **dict.fromkeys(
             ("delete_entity", "delete_device", "install_update", "start_backup"), False
         ),
-        **dict.fromkeys(("bulk", "pause", "resume"), True),
+        **dict.fromkeys(("bulk", "pause", "resume", "ignore_restart", "count_restart"), True),
     }
 
 

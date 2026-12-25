@@ -1,18 +1,17 @@
-// The walk-through (/haghs/tour, v2.6): every cause as one question, one after the other, with the score rising above
+// The check-up (/haghs/tour, v2.6; called walk-through before v2.6.1): every cause as one question, one after the other, with the score rising above
 // it. The order is fixed when it opens; a cause that is gone by its turn is skipped, and one that goes while it shows
 // (answered, or solved by itself) moves on to the next. "Decide later" leaves a cause as it is.
 import { answerNodes, causeEnv, factNodes, sinceText } from "../cause-view.js";
 import { CAUSE_STYLES } from "../causes-styles.js";
-import { causeItems, causeTitle, causeWhy, tourQuestion } from "../causes-model.js";
+import { CHECKUP_LIMIT, causeItems, causeTitle, causeWhy, tourQuestion } from "../causes-model.js";
 import { el, icon } from "../dom.js";
 import { incompleteText } from "../overview-lists.js";
 
 export const available = true;
-const LIMIT = 10; // questions per round: more would be work, not a walk
 
 // Which question shows: {order, index}. `index` equals the length at the end.
 export function advance(state, items) {
-  state.order ??= items.slice(0, LIMIT).map((cause) => cause.id);
+  state.order ??= items.slice(0, CHECKUP_LIMIT).map((cause) => cause.id);
   state.index ??= 0;
   const open = new Set(items.map((cause) => cause.id));
   while (state.index < state.order.length && !open.has(state.order[state.index])) state.index += 1;
@@ -34,7 +33,7 @@ export function render(ctx) {
   const score = ctx.snapshot.causes?.score ?? ctx.snapshot.scores?.global ?? 0;
   const page = el("div", "tour");
   if (ctx.snapshot.causes?.complete !== true) {
-    // Nothing to ask yet is not "all solved": the order waits for the calculation, a running walk stays where it is.
+    // Nothing to ask yet is not "all solved": the order waits for the calculation, a running check-up stays where it is.
     const ask = el("div", "ask");
     ask.append(el("p", "unfinished", incompleteText(ctx.stateObj?.attributes, ctx.texts)));
     page.append(el("style", null, CAUSE_STYLES), bar(ctx, state, score), ask, finishButton(ctx));

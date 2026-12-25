@@ -48,14 +48,24 @@ export function repairDomains(snapshot) {
   return [...new Set(list(snapshot?.repairs?.items).map((item) => item.domain).filter((domain) => typeof domain === "string" && domain))];
 }
 
+// What a repair is about, when its title does not say it ("Restart required" three times): the name Home Assistant
+// gives with it.
+function aboutOf(item) {
+  const name = item?.translation_placeholders?.name;
+  return typeof name === "string" && name.trim() ? name : null;
+}
+
 // The repairs page: per counted repair its title as Home Assistant shows it, the integration's name and the
-// severity; every row links to Home Assistant's repairs page (REPAIRS_PATH). `titles`: integration names by domain;
+// severity; several repairs with one title also say what each is about. Every row links to Home Assistant's repairs
+// page (REPAIRS_PATH). `titles`: integration names by domain;
 // `issueTexts`: HA's issue translations (issue-titles.js).
 export function repairsModel(snapshot, texts, titles = {}, issueTexts = {}) {
   const items = list(snapshot?.repairs?.items);
-  const rows = items.map((item) => ({
+  const titleOf = items.map((item) => repairTitle(issueTexts, item));
+  const rows = items.map((item, index) => ({
     key: `${item.domain}/${item.issue_id}`,
-    title: repairTitle(issueTexts, item),
+    title: titleOf[index],
+    about: titleOf.indexOf(titleOf[index]) === titleOf.lastIndexOf(titleOf[index]) ? null : aboutOf(item),
     integration: integrationName(titles, item.domain),
     severity: SEVERITIES.has(item.severity) ? format(texts, `panel_severity_${item.severity}`) : null,
     href: REPAIRS_PATH,
@@ -221,10 +231,13 @@ export function listRow(ctx, { name, details = [], actions = [], key, open = nul
   if (shown.length) {
     const meta = el("span", "meta");
     shown.forEach((detail, index) => {
-      if (index > 0) meta.append(document.createTextNode(" · "));
       const part = el("span", detail.className ?? null, typeof detail === "string" ? detail : detail.text);
       if (detail.title) part.title = detail.title;
-      meta.append(part);
+      // The dot belongs to the detail after it: where a line breaks before that detail, the styles hide it.
+      const box = el("span");
+      if (index > 0) box.append(el("span", "dot", " · "));
+      box.append(part);
+      meta.append(box);
     });
     text.append(meta);
   }

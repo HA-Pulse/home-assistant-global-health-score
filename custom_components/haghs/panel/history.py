@@ -79,6 +79,8 @@ if TYPE_CHECKING:
 
 # Reading the names of a result failed before in this run (cycle_of): the first failure warns, repeats log at DEBUG.
 _NAMES_FAILED: set[bool] = set()
+# The same for the devices behind a move (`_name_devices`).
+_DEVICES_FAILED: set[bool] = set()
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -122,7 +124,7 @@ NAMES_CAP = 3
 # A source with more items than this at the last point is not kept with the baseline (its next reason has no names).
 BASELINE_ITEMS_CAP = 100
 # Panel actions that exclude something (P4) and the panel's options change (P5), as the action log names them.
-_EXCLUDING_ACTIONS = frozenset({"ignore", "disable", "pause"})
+_EXCLUDING_ACTIONS = frozenset({"ignore", "disable", "pause", "ignore_restart"})
 _SETTING_ACTIONS = frozenset({"options"})
 # What the history list passes on of an action log entry (no user, no before/after lists).
 _ACTION_FIELDS = ("id", "ts", "action", "target", "result")
@@ -316,6 +318,12 @@ def reasons(
         items_after = (after_items or {}).get(source)
         if items_before is not None and items_after is not None:
             _with_names(reason, items_before, items_after)
+            # A source without points has no deduction and so no count, but it can count something all the same: a
+            # failed integration whose zombies cover its points (v2.6.1). Its points came or went, not the failure.
+            if source not in before and items_before:
+                reason["count_before"] = len(items_before)
+            if source not in after and items_after:
+                reason["count_after"] = len(items_after)
         if source in AVERAGED_SOURCES:
             _with_components(reason, measured_before, measured_after)
         found.append(reason)
@@ -786,7 +794,10 @@ class EntryHistory:
                 found, self._baseline_items.get("zombies"), cycle.items.get("zombies"), places
             )
         except Exception:
-            _LOGGER.warning(
+            level = logging.DEBUG if _DEVICES_FAILED else logging.WARNING
+            _DEVICES_FAILED.add(True)
+            _LOGGER.log(
+                level,
                 "HAGHS: The panel history could not read the devices of a move; it is recorded without them",
                 exc_info=True,
             )

@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import {
   causeAnswers, causeDomains, causeEffect, causeName, causeTitle, causeWhy, costText, decides, headline, pauses, riseText, sinceDate,
-  tourLabel, tourQuestion, valueName, valueNames,
+  CHECKUP_LIMIT, checkupText, ignoredRestarts, restartNames, tourQuestion, valueName, valueNames,
 } from "../../custom_components/haghs/panel/frontend/causes-model.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { isExternal } from "../../custom_components/haghs/panel/frontend/view-model.js";
@@ -142,13 +142,38 @@ test("backups, updates and measurements lead to where they are solved", () => {
   assert.equal(decides(cause({ kind: "disk" })), false);
 });
 
-test("the walk-through asks where there is something to decide", () => {
+test("the check-up asks where there is something to decide", () => {
   assert.equal(tourQuestion(cause(), EN), "Is Kitchen tablet off on purpose?");
   assert.equal(tourQuestion(cause({ kind: "integration", entry_state: "setup_error" }), EN), null);
   assert.equal(tourQuestion(cause({ kind: "backup" }), EN), null);
-  assert.equal(tourLabel([1], EN), null);
-  assert.equal(tourLabel([1, 2], EN), "Solve both, one after the other");
-  assert.equal(tourLabel([1, 2, 3], EN), "Solve all 3, one after the other");
+  const text = (count) => checkupText(Array.from({ length: count }), EN);
+  assert.equal(text(1), null, "one cause is no round");
+  assert.ok(text(2).startsWith("Both things"));
+  assert.ok(text(CHECKUP_LIMIT).startsWith("All 10 things"));
+  assert.ok(text(CHECKUP_LIMIT + 3).startsWith("The first 10 of 13 things"), "it never promises more than it asks");
+});
+
+test("a needed restart is one cause: what waits for it, the way to the restart and Home Assistant's own Ignore", () => {
+  const items = ["Browser Mod", "Mushroom"].map((name, index) => ({
+    domain: "hacs", issue_id: `restart_required_${index}`, translation_placeholders: { name },
+  }));
+  const restart = cause({
+    id: "restart", kind: "restart", name: null, integration: null, count: 2, entity_ids: [], names: [], device_ids: [],
+    entry_id: null, repairs: items.map(({ domain, issue_id }) => ({ domain, issue_id })),
+  });
+  const other = { domain: "mqtt", issue_id: "x", translation_placeholders: { name: "Other" } };
+  const snapshot = snap({ ...ALL_ON, ignore_restart: true }, { repairs: { items: [...items, other] } });
+  assert.equal(causeTitle(restart, EN), "Home Assistant needs a restart");
+  assert.equal(causeEffect(restart, EN), "2 changes are waiting for it");
+  assert.equal(restartNames(restart, snapshot, EN), "Waiting for it: Browser Mod, Mushroom");
+  assert.equal(restartNames(restart, snapshot, EN, 1), "Waiting for it: Browser Mod, and 1 more");
+  assert.equal(restartNames(restart, snap(), EN), null);
+  assert.equal(restartNames(cause(), snapshot, EN), null);
+  assert.deepEqual(kinds(restart, snapshot), [["fix", "link"], ["ignore", "ignore_restart"]]);
+  assert.deepEqual(kinds(restart), [["fix", "link"]], "no Ignore where the action is off");
+  const row = { kind: "ignored_restart", undo: { kind: "count_restart", repairs: restart.repairs } };
+  assert.deepEqual(ignoredRestarts({ exclusions: { items: [row, { undo: { kind: "resume" } }] } }), restart.repairs);
+  assert.deepEqual(ignoredRestarts(null), []);
 });
 
 test("one sentence for the whole state", () => {

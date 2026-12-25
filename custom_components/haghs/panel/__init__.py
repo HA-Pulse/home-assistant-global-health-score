@@ -33,6 +33,7 @@ from homeassistant.util.hass_dict import HassKey
 from ..const import CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR, DOMAIN
 from . import api
 from .actions import async_remove_action_log
+from .actions_restart import async_forget_done
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -190,6 +191,7 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     )
     _async_register(hass, state)
     await _async_package_hooks(hass, "async_setup_entry", entry)
+    await async_forget_done(hass, entry.entry_id)
 
     @callback
     def _async_entity_renamed(event: Event[er.EventEntityRegistryUpdatedData]) -> None:

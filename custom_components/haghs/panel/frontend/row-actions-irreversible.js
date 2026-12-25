@@ -221,7 +221,7 @@ export function resultNode(ctx, record) {
 const OWN_STYLES = `
 .bar.indeterminate > div { width: 30%; animation: slide 1.2s infinite linear; }
 @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
-.notes { white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: 14px; }
+.notes { white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: 13px; }
 `;
 
 const MENU_STYLES = `
@@ -235,11 +235,11 @@ const MENU_STYLES = `
   padding: 6px 0; overflow-y: auto; border-radius: 16px; background: var(--card-background-color, #fff);
   color: var(--primary-text-color, #212121); box-shadow: 0 8px 28px rgba(0, 0, 0, .28); }
 .hg-irr-menu button { display: block; width: 100%; min-height: 48px; padding: 12px 18px; border: 0; background: none;
-  color: inherit; font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+  color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .hg-irr-menu button.danger:not(:disabled) { color: var(--error-color, #db4437); }
 .hg-irr-menu button:hover:not(:disabled), .hg-irr-menu button:focus-visible { background: var(--secondary-background-color, #f3f4f5); outline: none; }
 .hg-irr-menu button:disabled { cursor: default; opacity: .6; }
-.hg-irr-menu small, .hg-irr-menu .eid-item .eid { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4;
+.hg-irr-menu small, .hg-irr-menu .eid-item .eid { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4;
   color: var(--secondary-text-color, #5f6368); white-space: normal; overflow-wrap: anywhere; user-select: text; }
 .hg-irr-menu .eid-item.failed .eid-label { color: var(--hg-warn-fg, #9a4507); }
 `;
