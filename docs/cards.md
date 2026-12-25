@@ -9,7 +9,7 @@ HAGHS brings its own dashboard card (since v2.6.1). There is nothing to install 
 ## UI Integration
 
 1. Open your dashboard, choose **Edit dashboard**, then **Add card**.
-2. Search for **HAGHS**. The card shows a preview with your own score. On the tab **By entity** it is also suggested for the HAGHS score sensor.
+2. On the tab **By card** search for **HAGHS**. The card shows a preview with your own score. On the tab **By entity** pick the HAGHS score sensor instead: the card is among the suggestions, under **Community**.
 3. Tap it, choose a display and save.
 
 The card finds your HAGHS by itself, also when you renamed the sensor. HAGHS providing its data as sensor attributes stays as it is, see [Sensor attributes](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/attributes.md).
@@ -20,7 +20,7 @@ The card finds your HAGHS by itself, also when you renamed the sensor. HAGHS pro
 |---|---|
 | **Today** (default) | Score, status, one sentence, the two biggest causes with their points, one line for the rest and the button **Start check-up** |
 | **Arc** | The score as a large arc with its status and one sentence |
-| **Tile** | One line for the grid beside other tiles: score, sentence and the biggest cause, or on half the width how many things are open |
+| **Tile** | One line for the grid beside other tiles: score, how many things are open and the biggest cause, on half the width without the cause |
 
 At 100 points the Today display gets small. With only small things open it lists them without the button. On a wide place the arc and the causes stand side by side. If HAGHS has no value, for example right after a restart of Home Assistant, the card says so and comes back by itself.
 

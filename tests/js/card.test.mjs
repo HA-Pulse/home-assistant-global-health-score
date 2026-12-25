@@ -114,7 +114,9 @@ test("arc and tile", async () => {
     const arc = drawCard(ctxOf(payload(), { view: "arc" }));
     assert.deepEqual([byClass(arc, "muted")[0].textContent, byClass(arc, "row").length], ["4 things cost you points", 0]);
     const tile = drawCard(ctxOf(payload(), { view: "tile" }));
-    assert.equal(byClass(tile, "wide")[0].textContent, "4 things cost you pointsKitchen tablet cannot be reached");
+    const [wide] = byClass(tile, "wide");
+    assert.deepEqual(["long", "short", "muted"].map((name) => byClass(wide, name)[0].textContent),
+      ["4 things cost you points", "4 things open", "Kitchen tablet cannot be reached"]);
     assert.equal(byClass(tile, "narrow")[0].textContent, "HAGHS4 things open");
     const well = drawCard(ctxOf(payload({ score: 100, causes: [] }), { view: "tile" }));
     assert.equal(byClass(well, "narrow")[0].textContent, "HAGHSAll is well");
@@ -333,17 +335,30 @@ test("the card keeps the panel's text sizes: nothing below 12 px", () => {
 let copies = 0;
 async function loadCard({ defined = new Map(), cards } = {}) {
   const saved = { HTMLElement: globalThis.HTMLElement, customElements: globalThis.customElements, window: globalThis.window };
-  globalThis.HTMLElement = class {
+  saved.element = class {
     attachShadow() { this.shadowRoot = { replaceChildren: mock.fn() }; }
   };
-  globalThis.customElements = { get: (name) => defined.get(name), define: (name, cls) => defined.set(name, cls) };
+  globalThis.HTMLElement = class {}; // the one before Home Assistant's
+  const registry = { get: (name) => defined.get(name), define: (name, cls) => defined.set(name, cls) };
+  // Home Assistant's frontend starts after this module, with a list of elements and an HTMLElement of its own.
+  globalThis.customElements = {
+    get: () => undefined,
+    define: () => assert.fail("defined before Home Assistant replaced the list"),
+    whenDefined: async (name) => {
+      assert.equal(name, "home-assistant");
+      globalThis.customElements = registry;
+      globalThis.HTMLElement = class extends saved.element {};
+    },
+  };
   globalThis.window = cards ? { customCards: cards } : {};
   try {
     copies += 1;
     await import(`../../custom_components/haghs/panel/frontend/card.js?copy=${copies}`);
+    await settle();
     return { defined, cards: globalThis.window.customCards };
   } finally {
-    Object.assign(globalThis, saved);
+    const { element, ...before } = saved;
+    Object.assign(globalThis, before);
     if (saved.window === undefined) delete globalThis.window;
   }
 }

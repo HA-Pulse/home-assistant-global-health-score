@@ -202,15 +202,19 @@ function ring(ctx, score) {
   return box;
 }
 
-// One line on a narrow tile (HAGHS and how much is open), the sentence with the biggest cause on a wide one.
+// One line on a narrow tile (HAGHS and how much is open), the biggest cause under how much is open on a wide one. The
+// sentence stands there only where it fits on its line: a cut sentence says nothing.
 function tileNode(ctx, items) {
   const { state, score, admin } = ctx.data;
   const card = linked(ctx, "tile", "head", hrefOf(ctx));
   const wide = el("div", "words wide");
-  wide.append(el("div", "name", line(sentence(ctx, items))));
+  const said = line(sentence(ctx, items));
   if (score < 100 && items.length) {
     const top = items.slice(0, 1);
-    wide.append(el("div", "muted", causeTitle(top[0], ctx.texts, envOf(ctx, top))));
+    wide.append(el("div", "name long", said), el("div", "name short", counted(ctx, "panel_card_open", items.length)),
+      el("div", "muted", causeTitle(top[0], ctx.texts, envOf(ctx, top))));
+  } else {
+    wide.append(el("div", "name", said));
   }
   const narrow = el("div", "words narrow");
   const open = state !== "ok" ? ctx.t("panel_card_incomplete_short")
@@ -472,7 +476,7 @@ svg { display: block; flex: none; }
 .tile .words { flex: 1; min-width: 0; }
 .tile .words > * { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
 .tile .words > :only-child { -webkit-line-clamp: 2; }
-.tile .words.wide { display: none; }
+.tile .words.wide, .tile .words > .long { display: none; }
 .ring { position: relative; flex: none; width: 40px; height: 40px; }
 .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .ring circle { fill: none; stroke-width: 3.5; stroke-linecap: round; }
@@ -498,6 +502,10 @@ svg { display: block; flex: none; }
 }
 @container (max-width: 279px) {
   .tile > svg:last-child { display: none; }
+}
+@container (min-width: 460px) {
+  .tile .words > .long { display: -webkit-box; }
+  .tile .words > .short { display: none; }
 }
 /* A tablet or a wide column: the arc on the left, the causes on the right. */
 @container (min-width: 560px) {

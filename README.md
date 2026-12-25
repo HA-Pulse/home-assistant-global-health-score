@@ -204,7 +204,7 @@ Planned features, declined items, and completed milestones live in [`ROADMAP.md`
 HAGHS brings its own dashboard card, without any YAML:
 
 1. Open your dashboard and choose **Edit dashboard**, then **Add card**.
-2. Search for **HAGHS**; the preview shows your own score.
+2. Under **By card** search for **HAGHS**; the preview shows your own score.
 3. Choose **Today**, **Arc** or **Tile** and save.
 
 <img width="816" height="398" alt="The HAGHS card as Today, Arc and Tile" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-card.png" />
