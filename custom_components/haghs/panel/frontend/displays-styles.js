@@ -99,6 +99,8 @@ a.txt.item:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 
 .dots:hover, .dots:focus-visible { background: var(--hg-bg-2); outline: none; }
 .row-menu-list { position: absolute; right: 0; top: 100%; z-index: 5; min-width: 240px; padding: 6px 0;
                  background: var(--hg-card); border-radius: 16px; box-shadow: 0 8px 28px rgba(0, 0, 0, .28); }
+/* On a card of the same colour: a shadow alone does not show in a dark theme, the edge does. */
+:host(.dark) .row-menu-list, :host(.dark) .view-panel, :host(.dark) .seg.filter-list { border: 1px solid rgba(255, 255, 255, .22); }
 .row-menu-list > * { display: block; width: 100%; min-height: 48px; padding: 12px 18px; border: 0; background: none;
                      color: inherit; font: inherit; font-size: 14px; text-align: left; text-decoration: none; cursor: pointer; }
 .row-menu-list > *:hover, .row-menu-list > *:focus-visible { background: var(--hg-bg-2); outline: none; }
