@@ -1,46 +1,45 @@
 [← Back to the README](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/README.md)
 
-# Dashboard cards
+# Dashboard card
 
-Installation, entity ID and what the card shows; the HAGHS panel, where its links lead, has its own page: [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md). The card configuration is [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml): open the file, copy its content into a manual card (Edit dashboard → Add card → Manual; see the [dashboard docs](https://www.home-assistant.io/dashboards/cards/)).
+HAGHS brings its own dashboard card (since v2.6.1). There is nothing to install and nothing to copy: add it like any other card of Home Assistant.
+
+<img width="816" height="398" alt="The HAGHS card as Today, Arc and Tile" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-card.png" />
 
 ## UI Integration
 
-HAGHS provides all data as sensor attributes. The dashboard card below is a Lovelace configuration: the sensor computes, the card only shows; since v2.6.0 HAGHS also brings its own page, see [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md). It shows the score and, for administrators, holds the HAGHS settings (the gear of a loaded HAGHS entry opens them while the panel is registered, see [Settings](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings)), recalculates on request, pauses what is off on purpose (see [Pauses](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#pauses)) and, after a confirmation, can ignore or disable a zombie entity and undo that (see [Actions](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#actions)), delete a zombie entity or device, install an update or start a backup (see [Delete, install, back up](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#delete-install-back-up)).
+1. Open your dashboard, choose **Edit dashboard**, then **Add card**.
+2. Search for **HAGHS**. The card shows a preview with your own score. On the tab **By entity** it is also suggested for the HAGHS score sensor.
+3. Tap it, choose a display and save.
 
-The card is wired to the entity ID `sensor.system_ha_global_health_score`. If your sensor has a different ID (the ID comes from the sensor name "System: HA - Global Health Score"; it differs when you renamed the entity or another entity already had that ID), replace it everywhere it appears: the `entity:` line of the gauge card and the `{% set e = ... %}` line at the top of the markdown card.
+The card finds your HAGHS by itself, also when you renamed the sensor. HAGHS providing its data as sensor attributes stays as it is, see [Sensor attributes](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/attributes.md).
 
-The card shows little on purpose; its links lead into the HAGHS panel: "Open HAGHS" at the top (always shown) and each status line to the matching page (zombies to `/haghs/zombies`, updates to `/haghs/updates`, repairs to `/haghs/repairs`, dead and empty devices to `/haghs/devices`, integration entries and backup to Today, `/haghs`). The panel is for administrators only: on a dashboard for users who are not administrators, show the card only to administrators with Home Assistant's "User" condition (the card's Visibility tab or a conditional card; the Visibility tab is not offered for cards inside a stack, so set it on the whole card).
+### Displays
 
-The card leaves out the recommendation lines it already shows as a status line; it finds them by the sensor attribute `recommendation_keys` (the v1.5 card needs HAGHS v2.6.0 or newer; with an older HAGHS it shows every line and no "System healthy"). A card copied from HAGHS v2.5 or older shows these lines twice from v2.6.0 on: copy the card again.
-
-### HAGHS Lite v1.5 (Quick Check)
-
-A compact card for a fast overview: score, sub-scores, status lines and links into the HAGHS panel.
-
-<img width="492" height="683" alt="HAGHS Lite v1.5 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-lite.png" />
-
-Configuration: [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml)
-
-### What the card shows
-
-| Shown | How |
+| Display | What it shows |
 |---|---|
-| Gauge with score | Yes |
-| Hardware / Application score | One line |
-| Calculation failure (failed pillar, failed update cycle) | Status line |
-| Advisor recommendations (CPU, RAM, I/O, ...) | Inline |
-| Pending updates | Count + panel link |
-| Stale backup | Status line + panel link |
-| No backup detected, no automatic backup schedule, no successful automatic backup reported, or a silent external backup sensor | Status line + panel link |
-| Zombies | Count by reason + link to the panel's zombie list |
-| Stale reporting (watched) | Advisor line |
-| Repairs & unhealthy integrations | Count + panel link |
-| Dead devices (informational) | Count + panel link |
-| Empty devices (informational) | Count + panel link |
-| Database size + warning | Warning line |
-| Recorder health (purge + filter) | Tips + docs link |
-| Metric source (PSI vs. Classic, CPU/RAM not measured) | Yes (detailed) |
+| **Today** (default) | Score, status, one sentence, the two biggest causes with their points, one line for the rest and the button **Start check-up** |
+| **Arc** | The score as a large arc with its status and one sentence |
+| **Tile** | One line for the grid beside other tiles: score, sentence and the biggest cause, or on half the width how many things are open |
+
+At 100 points the Today display gets small. With only small things open it lists them without the button. On a wide place the arc and the causes stand side by side. If HAGHS has no value, for example right after a restart of Home Assistant, the card says so and comes back by itself.
+
+### Settings
+
+| Setting | Meaning |
+|---|---|
+| **Display** | Today, Arc or Tile |
+| **Check-up button** | On the Today display, shown when at least two things cost points. On by default |
+| **Hide when all is well** | The card only appears once something costs points. While you edit the dashboard it is always visible. Off by default |
+| **Which HAGHS** | Only offered when you have several HAGHS entries; without a choice the card shows the first |
+
+### Who sees what
+
+Everybody who may see the score sensor can read the card. For administrators its rows lead into [the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md): a cause opens that cause, the score opens Today and the button starts the check-up. Other users see the same score, causes and points without links and without the button, because the panel is for administrators only. The card reads and changes nothing.
+
+### Cards copied before v2.6.1
+
+Up to v2.6.0 the documentation offered a card as YAML to copy ("HAGHS Lite"). A copy in your dashboard keeps working, because the sensor attributes it reads are unchanged. It is no longer developed and no longer part of the documentation. To switch, add the new card and delete the old one.
 
 ## The HAGHS panel
 

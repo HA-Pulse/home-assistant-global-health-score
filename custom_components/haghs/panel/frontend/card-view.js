@@ -2,8 +2,8 @@
 // this module with the first card on a page. The card reads one subscription (`haghs/card/subscribe`, card_api.py),
 // which every user may open and which changes nothing; names, sentences and colours are the panel's own. Only an
 // administrator gets links into the panel, because only they can open it.
-import { BAND_COLOR, arcNode, chevron, factsText, minusNode, stateWord } from "./cause-parts.js";
-import { causeDomains, causeTitle, checkupText, headline, isCalm } from "./causes-model.js";
+import { BAND_COLOR, arcNode, chevron, minusNode, sinceText, stateWord } from "./cause-parts.js";
+import { causeDomains, causeEffect, causeTitle, checkupText, headline, isCalm } from "./causes-model.js";
 import { el, icon, svgEl } from "./dom.js";
 import { integrationTitles } from "./integration-names.js";
 import { issueTexts } from "./issue-titles.js";
@@ -119,7 +119,7 @@ function rowNodes(ctx, items) {
   const env = envOf(ctx, shown);
   const nodes = shown.map((cause, index) => row(
     ctx, `cause-${index}`, hrefOf(ctx, "cause", { cause: cause.id ?? "" }), causeTitle(cause, ctx.texts, env),
-    factsText(ctx, cause), cause,
+    sinceText(ctx, cause) ?? causeEffect(cause, ctx.texts), cause, // one short line: the panel says the rest
   ));
   const rest = items.slice(ROWS);
   if (rest.length) {

@@ -23,6 +23,19 @@ Every change per release, newest first. A short summary per release with upgrade
 - `integrations` in `score_deductions` shows the points that are left for the integrations;
   the entry is missing when nothing is left. `integration_unhealthy_count` is unchanged.
 
+### Dashboard card
+
+- **HAGHS has its own dashboard card.** Add card > HAGHS, with a preview of your own score;
+  Home Assistant also suggests it for the HAGHS score under "By entity". Previously a card had
+  to be copied as YAML. Three displays: **Today** (score, one sentence, the two biggest causes,
+  **Start check-up**), **Arc** and **Tile**. Settings: display, check-up button, hide when all
+  is well, and which HAGHS when there are several.
+- Every user who may see the score sensor can read the card. Links into the panel and the
+  check-up button are only there for administrators; the panel and every action stay with them.
+  New read-only command `haghs/card/subscribe`.
+- **A card you copied as YAML keeps working**: the sensor attributes are unchanged. Its YAML is
+  no longer in the documentation.
+
 ### Panel: the check-up
 
 - The walk-through is now called **Check-up** and has a green card on Today as soon as two

@@ -20,8 +20,8 @@ LINES = {
 
 @pytest.fixture
 def cards():
-    """The card configuration (docs/cards/lite.yaml), read outside the event loop."""
-    folder = Path(__file__).resolve().parents[1] / "docs" / "cards"
+    """The card configuration (tests/fixtures/cards/lite.yaml), read outside the event loop."""
+    folder = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "cards"
     return {"Lite": yaml.safe_load((folder / "lite.yaml").read_text())}
 
 

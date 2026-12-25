@@ -51,6 +51,8 @@ test("Today: score, status, one sentence, the two biggest causes, one line for t
     assert.deepEqual(rows.map((node) => byClass(node, "cost")[0].textContent), ["−10", "−6", "−5"]);
     assert.ok(rows[0].textContent.startsWith("Kitchen tablet cannot be reached"), rows[0].textContent);
     assert.ok(rows[0].textContent.includes("24 values are missing"));
+    const since = drawCard(ctxOf(payload({ causes: [row({ since: "2026-01-01T10:00:00+00:00" })] })));
+    assert.match(byTag(since, "small")[0].textContent, /^Since [^.]*$/, "since when is enough where it is known");
     assert.ok(rows[2].textContent.startsWith("2 more"));
     assert.deepEqual(rows.map((node) => node.href), ["/haghs/cause?cause=integration%3Aabc&entry=e1", "/haghs/cause?cause=restart&entry=e1", "/haghs?entry=e1"]);
     const [button] = byClass(card, "big");

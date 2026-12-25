@@ -1,4 +1,4 @@
-"""Dashboard card rendered from docs/cards/lite.yaml with real coordinator results.
+"""Dashboard card rendered from tests/fixtures/cards/lite.yaml with real coordinator results.
 
 Zombies by reason, status lines, the backup line, and older attribute sets without the
 v2.4 keys. Every link the card renders belongs to a fixed set of routes.
@@ -73,8 +73,8 @@ def _reset_states(hass):
 
 @pytest.fixture
 def cards():
-    """The card configuration (docs/cards/lite.yaml), read outside the event loop."""
-    cards = Path(__file__).resolve().parents[1] / "docs" / "cards"
+    """The card configuration (tests/fixtures/cards/lite.yaml), read outside the event loop."""
+    cards = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "cards"
     return {"Lite": yaml.safe_load((cards / "lite.yaml").read_text())}
 
 
