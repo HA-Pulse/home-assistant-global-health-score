@@ -9,6 +9,8 @@ from typing import Any
 
 import pytest
 from homeassistant.auth.const import GROUP_ID_READ_ONLY
+from homeassistant.auth.permissions import PolicyPermissions
+from homeassistant.auth.permissions.models import PermissionLookup
 from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -135,9 +137,37 @@ async def test_a_user_without_the_score_sensor_gets_nothing(
         group for group in hass_read_only_user.groups if group.id != GROUP_ID_READ_ONLY
     ]
     hass_read_only_user.invalidate_cache()
+    user = await _open(await _user_client(hass_ws_client, hass_read_only_access_token, hass))
+    assert (user["state"], user["score"], user["causes"]) == ("no_value", None, [])
+
+
+async def test_the_right_to_read_holds_for_the_entry_the_card_moves_to(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+    hass_ws_client: Any,
+    hass_read_only_access_token: str,
+    hass_read_only_user: Any,
+) -> None:
+    """Somebody who may read one score only gets nothing of the other one when the first entry goes."""
+    first = await _setup(hass)
+    second = await _setup_second(hass)
+    registry = er.async_get(hass)
+    own = registry.async_get_entity_id("sensor", DOMAIN, f"{first.entry_id}_score")
+    hass_read_only_user.groups = []
+    hass_read_only_user.permissions = PolicyPermissions(
+        {"entities": {"entity_ids": {own: {"read": True}}}}, PermissionLookup(registry, None)
+    )
     user = await _user_client(hass_ws_client, hass_read_only_access_token, hass)
-    await user.send_json_auto_id({"type": "haghs/card/subscribe"})
-    assert (await user.receive_json())["error"]["code"] == "unauthorized"
+    assert (await _open(user))["score"] == _score(first)
+    assert await hass.config_entries.async_remove(first.entry_id)
+    await hass.async_block_till_done()
+    assert _score(second) is not None
+    await user.send_json_auto_id({"type": "ping"})
+    events = []
+    while (message := await user.receive_json())["type"] != "pong":
+        events.append(message["event"])
+    assert events
+    assert all(event["score"] is None and event["causes"] == [] for event in events)
 
 
 async def test_a_new_result_a_reload_and_a_removal_reach_the_open_card(
@@ -160,6 +190,11 @@ async def test_a_new_result_a_reload_and_a_removal_reach_the_open_card(
     while back["state"] == "no_value":
         back = (await client.receive_json())["event"]
     assert back["score"] == better["score"]
+
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    states = [(await client.receive_json())["event"]["state"] for _ in range(2)]
+    assert states == ["no_value", "none"], "removed while the card is open: no promise of a value"
 
 
 async def test_the_card_finds_its_entry(hass: HomeAssistant, client: Any) -> None:  # noqa: F811
@@ -186,7 +221,7 @@ async def test_a_disabled_entry_never_shows_another_house(
     await hass.config_entries.async_set_disabled_by(second.entry_id, ConfigEntryDisabler.USER)
     await hass.async_block_till_done()
     card = await _open(client, entry_id=second.entry_id)
-    assert (card["entry_id"], card["state"]) == (second.entry_id, "no_value")
+    assert (card["entry_id"], card["state"]) == (second.entry_id, "disabled")
     assert card_api.card_entry(hass, None).entry_id != second.entry_id
 
 
@@ -237,15 +272,16 @@ async def test_a_repair_and_a_single_missing_value_bring_what_their_title_needs(
 
 
 def test_the_loader_speaks_every_translated_language() -> None:
-    """card.js has its one own text inside: the module with the texts is what did not load."""
+    """card.js has two texts inside: for the picker, and for when the module with the texts did not load."""
     source = (FRONTEND / "card.js").read_text(encoding="utf-8")
-    english = None
-    for name in ("en", "de", "pt-BR", "ja"):
-        path = ROOT / f"custom_components/haghs/translations/{name}.json"
-        text = json.loads(path.read_text(encoding="utf-8"))["common"]["panel_card_reload"]
-        english = english or text
-        if name == "en" or text != english:
-            assert f'{name}: "{text}"' in source, name
+    for key in ("panel_card_reload", "panel_card_description"):
+        english = None
+        for name in ("en", "de", "pt-BR", "ja"):
+            path = ROOT / f"custom_components/haghs/translations/{name}.json"
+            text = json.loads(path.read_text(encoding="utf-8"))["common"][key]
+            english = english or text
+            if name == "en" or text != english:
+                assert f'{name}: "{text}"' in source, (name, key)
 
 
 def test_the_card_never_loads_what_acts() -> None:

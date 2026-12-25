@@ -919,6 +919,8 @@ export const EN = Object.freeze({
   panel_card_no_value_short: "No value right now",
   panel_card_incomplete: "Not everything could be checked just now.",
   panel_card_incomplete_short: "Not everything checked",
+  panel_card_disabled: "HAGHS is disabled",
+  panel_card_description: "The health score of your system and what costs points",
   panel_card_none: "HAGHS is not set up",
   panel_card_reload: "Please reload this page to see HAGHS.",
   panel_card_view: "Display",

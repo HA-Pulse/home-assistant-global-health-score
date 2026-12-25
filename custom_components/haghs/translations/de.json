@@ -961,6 +961,8 @@
     "panel_card_no_value_short": "Gerade kein Wert",
     "panel_card_incomplete": "Gerade konnte nicht alles geprüft werden.",
     "panel_card_incomplete_short": "Nicht alles geprüft",
+    "panel_card_disabled": "HAGHS ist deaktiviert",
+    "panel_card_description": "Wie gesund dein System ist und was Punkte kostet",
     "panel_card_none": "HAGHS ist nicht eingerichtet",
     "panel_card_reload": "Bitte lade die Seite neu, um HAGHS zu sehen.",
     "panel_card_view": "Darstellung",

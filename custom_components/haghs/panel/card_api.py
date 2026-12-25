@@ -23,6 +23,8 @@ from .api import RevWatch
 from .cause_facts import current_causes
 
 if TYPE_CHECKING:
+    from homeassistant.auth.models import User
+
     from ..coordinator import HaghsDataUpdateCoordinator
     from .causes import Cause
 
@@ -86,11 +88,14 @@ def card_payload(
     *,
     admin: bool,
 ) -> dict[str, Any]:
-    """`state`: "none" (no HAGHS set up), "no_value" (no result, e.g. right after a start), "incomplete" (a score
-    without a bill: a check of the last calculation did not finish) or "ok"."""
+    """`state`: "none" (no HAGHS set up), "disabled", "no_value" (no result, e.g. right after a start), "incomplete" (a
+    score without a bill: a check of the last calculation did not finish) or "ok"."""
+    state = "no_value"
+    if entry is None or entry.disabled_by is not None:
+        state = "none" if entry is None else "disabled"
     payload: dict[str, Any] = {
         "format": CARD_FORMAT,
-        "state": "none" if entry is None else "no_value",
+        "state": state,
         "admin": admin,
         "entry_id": entry.entry_id if admin and entry is not None else None,
         "score": None,
@@ -107,17 +112,30 @@ def card_payload(
     return payload | {"state": "ok", "causes": rows + rest}
 
 
+def _readable(hass: HomeAssistant, entry: ConfigEntry, user: User) -> bool:
+    """Whether the user may read the score sensor of the entry."""
+    sensor = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_score")
+    if sensor is None:
+        return bool(user.permissions.access_all_entities(POLICY_READ))
+    return bool(user.permissions.check_entity(sensor, POLICY_READ))
+
+
 class CardWatch(RevWatch):
-    """Sends the card what it draws, at once and after every new result; follows the entry `card_entry` picks."""
+    """Sends the card what it draws, at once and whenever that changes; follows the entry `card_entry` picks.
+
+    The right to read is checked for every event, because the watch can move to another entry. Without it the card gets
+    no value.
+    """
 
     def _followed_entry(self) -> ConfigEntry | None:
         return card_entry(self._hass, self._entry_id)
 
     def _event(self, rev: int | None) -> dict[str, Any]:
-        user = self._connection.user
-        return card_payload(
-            self._hass, self._followed_entry(), self._coordinator, admin=user.is_admin
-        )
+        user, entry = self._connection.user, self._followed_entry()
+        coord = self._coordinator
+        if entry is not None and not _readable(self._hass, entry, user):
+            coord = None
+        return card_payload(self._hass, entry, coord, admin=user.is_admin)
 
 
 @websocket_api.websocket_command(
@@ -128,14 +146,7 @@ def ws_card_subscribe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Events with what the card draws (`haghs-card/1`), the first one at once."""
-    wanted = msg.get("entry_id")
-    entry = card_entry(hass, wanted)
-    if entry is not None:
-        sensor = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_score")
-        if sensor and not connection.user.permissions.check_entity(sensor, POLICY_READ):
-            connection.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "Unauthorized")
-            return
-    watch = CardWatch(hass, connection, msg["id"], wanted or "")
+    watch = CardWatch(hass, connection, msg["id"], msg.get("entry_id") or "")
     connection.subscriptions[msg["id"]] = watch.async_stop
     connection.send_result(msg["id"])
     watch.async_start()

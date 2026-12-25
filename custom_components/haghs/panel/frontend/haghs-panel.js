@@ -101,6 +101,7 @@ class HaghsPanel extends HTMLElement {
     this._resize = null;
     this._wakeTimer = null; // the next redraw a page asked for (ctx.later)
     this._wakeAt = 0;
+    this._redraw = () => this._update(true); // one function: who shares a request is called once
     this._source = new SnapshotSource(() => this._queueUpdate());
     // Development only (the browser harness sets it): also show the pages whose package is not shipped yet.
     this.showAllPages = false;
@@ -433,7 +434,7 @@ class HaghsPanel extends HTMLElement {
       latest: () => this._source.state.snapshot,
       call: (type, params) => this._source.call(type, params),
       refresh: () => this._source.refresh(),
-      redraw: () => this._update(true),
+      redraw: this._redraw,
       later: (ms) => this._later(ms),
     };
   }

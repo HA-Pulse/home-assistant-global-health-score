@@ -34,7 +34,8 @@ Every change per release, newest first. A short summary per release with upgrade
   check-up button are only there for administrators; the panel and every action stay with them.
   New read-only command `haghs/card/subscribe`.
 - **A card you copied as YAML keeps working**: the sensor attributes are unchanged. Its YAML is
-  no longer in the documentation.
+  no longer in the documentation. A copy from v2.5 or older shows some lines twice since
+  v2.6.0: add the new card and delete the old one.
 
 ### Panel: the check-up
 

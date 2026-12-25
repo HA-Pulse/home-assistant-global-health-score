@@ -6,9 +6,13 @@
 const TYPE = "haghs-card";
 const VIEWS = ["today", "arc", "tile"];
 const DEFAULTS = Object.freeze({ view: "today", checkup: true, hide_when_well: false });
-// panel_card_reload of every translated language (a test keeps them equal): the texts come with the module that did not
-// load, which happens on a page opened before HAGHS was updated.
+// Two texts this module needs before or without the others, in every translated language (a test keeps them equal to
+// panel_card_reload and panel_card_description). The first shows on a page opened before HAGHS was updated.
 const RELOAD = { en: "Please reload this page to see HAGHS.", de: "Bitte lade die Seite neu, um HAGHS zu sehen." };
+const DESCRIPTION = {
+  en: "The health score of your system and what costs points",
+  de: "Wie gesund dein System ist und was Punkte kostet",
+};
 
 let module = null; // the promise of card-view.js, shared by every card on the page
 let lastHass = null; // Home Assistant asks for the settings form without one
@@ -95,6 +99,9 @@ class HaghsCard extends HTMLElement {
     box.style.padding = "16px";
     box.textContent = RELOAD[this._hass.language] || RELOAD.en;
     this.shadowRoot.replaceChildren(box);
+    if (!this.hidden) return;
+    this.hidden = false; // a card that hides itself would look like "all is well"
+    this.dispatchEvent(new CustomEvent("card-visibility-changed", { detail: { value: true }, bubbles: true, composed: true }));
   }
 
   getCardSize() {
@@ -134,7 +141,9 @@ if (!customElements.get(TYPE)) {
   window.customCards.push({
     type: TYPE,
     name: "HAGHS",
-    description: "The health score of your system and what costs points",
+    get description() { // read when the picker opens
+      return DESCRIPTION[document.querySelector("home-assistant")?.hass?.language] || DESCRIPTION.en;
+    },
     preview: true,
     documentationURL: "https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md",
     getEntitySuggestion,

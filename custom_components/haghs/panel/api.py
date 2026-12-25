@@ -212,8 +212,7 @@ class RevWatch:
         self._coordinator: HaghsDataUpdateCoordinator | None = None
         self._remove_listener: CALLBACK_TYPE | None = None
         self._stop_signal: CALLBACK_TYPE | None = None
-        self._sent = False
-        self._last: int | None = None
+        self._last: dict[str, Any] | None = None
 
     @callback
     def async_start(self) -> None:
@@ -250,7 +249,7 @@ class RevWatch:
         """Listen to the coordinator the entry has now (None while it is unloaded or removed)."""
         entry = self._followed_entry()
         coordinator = _loaded_coordinator(entry) if entry is not None else None
-        if self._sent and coordinator is self._coordinator:
+        if coordinator is not None and coordinator is self._coordinator:
             return
         self._async_drop_listener()
         self._coordinator = coordinator
@@ -274,11 +273,11 @@ class RevWatch:
 
     @callback
     def _async_send(self, rev: int | None, *, always: bool = False) -> None:
-        if self._sent and not always and rev == self._last:
+        event = self._event(rev)
+        if not always and event == self._last:
             return
-        self._sent = True
-        self._last = rev
-        self._connection.send_message(websocket_api.event_message(self._msg_id, self._event(rev)))
+        self._last = event
+        self._connection.send_message(websocket_api.event_message(self._msg_id, event))
 
 
 @websocket_api.websocket_command(

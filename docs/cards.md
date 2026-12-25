@@ -39,7 +39,7 @@ Everybody who may see the score sensor can read the card. For administrators its
 
 ### Cards copied before v2.6.1
 
-Up to v2.6.0 the documentation offered a card as YAML to copy ("HAGHS Lite"). A copy in your dashboard keeps working, because the sensor attributes it reads are unchanged. It is no longer developed and no longer part of the documentation. To switch, add the new card and delete the old one.
+Up to v2.6.0 the documentation offered a card as YAML to copy ("HAGHS Lite"). A copy in your dashboard keeps working, because the sensor attributes it reads are unchanged. It is no longer developed and no longer part of the documentation. A copy from v2.5 or older (Lite v1.4) shows some lines twice since v2.6.0. To switch, add the new card and delete the old one.
 
 ## The HAGHS panel
 

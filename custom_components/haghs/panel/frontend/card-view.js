@@ -23,9 +23,19 @@ const RETRY_MS = [5_000, 10_000, 20_000, 40_000, 60_000];
 
 const texts = new Map(); // language -> promise of its texts, one request for all cards of a page
 
+// English for want of an answer, not by choice.
+function missing(lang, found) {
+  return lang !== "en" && found === EN;
+}
+
 export function cardTexts(hass) {
   const lang = language({ hass });
-  if (!texts.has(lang)) texts.set(lang, loadTexts((message) => hass.callWS(message), lang, EN));
+  if (!texts.has(lang)) {
+    texts.set(lang, loadTexts((message) => hass.callWS(message), lang, EN).then((found) => {
+      if (missing(lang, found)) texts.delete(lang); // the request failed: the next card or the next value asks again
+      return found;
+    }));
+  }
   return texts.get(lang);
 }
 
@@ -44,21 +54,18 @@ export function toCause(item) {
     entity_ids: Array.from({ length: item.entities ?? 0 }, () => one),
     names: item.value ? [item.value] : [],
     device_ids: Array.from({ length: item.devices ?? 0 }, () => ""),
-    repairs: item.repair ? [{ domain: item.repair.domain, issue_id: item.repair.translation_key }] : [],
+    // A repair solved since the calculation has no text any more: its integration's name stands in for it.
+    repairs: item.kind === "repair" ? [item.repair ?? { domain: item.integration }] : [],
   };
 }
 
 // What the texts of the rows need from Home Assistant (integration names, repair titles), like the panel's causeEnv.
 function envOf(ctx, rows) {
-  const repairs = rows.filter((cause) => cause.repair).map((cause) => ({
-    ...cause.repair, issue_id: cause.repair.translation_key,
-  }));
   const lang = language(ctx);
   const domains = causeDomains(rows.filter((cause) => !cause.name || cause.value));
   return {
-    snapshot: { repairs: { items: repairs } },
     titles: integrationTitles(ctx.hass, lang, domains, ctx.redraw),
-    issueTexts: issueTexts(ctx.hass, lang, repairs.map((repair) => repair.domain), ctx.redraw),
+    issueTexts: issueTexts(ctx.hass, lang, rows.flatMap((cause) => cause.repairs.map(({ domain }) => domain)), ctx.redraw),
   };
 }
 
@@ -220,7 +227,7 @@ function emptyNode(ctx) {
   const tile = ctx.config.view === "tile";
   const card = el("div", tile ? "tile empty" : "empty");
   const words = el("div", tile ? "words wide" : "words");
-  words.append(el("div", "name", ctx.t(state === "none" ? "panel_card_none" : "panel_card_no_value")));
+  words.append(el("div", "name", ctx.t({ none: "panel_card_none", disabled: "panel_card_disabled" }[state] ?? "panel_card_no_value")));
   if (state === "no_value") words.append(el("div", "muted", ctx.t("panel_card_no_value_sub")));
   card.append(icon("alert"), words);
   if (tile) {
@@ -252,6 +259,7 @@ export class CardView {
     this._generation = 0;
     this._tries = 0;
     this._drawn = [];
+    this._redraw = () => this._draw(); // one function, so a shared request calls each card once
     this._card = document.createElement("ha-card");
     host.shadowRoot.replaceChildren(el("style", null, CARD_STYLES), this._card);
   }
@@ -264,15 +272,20 @@ export class CardView {
     const lang = language({ hass });
     if (lang !== this._lang) {
       this._lang = lang;
-      void cardTexts(hass).then((found) => {
-        if (lang !== this._lang) return;
-        this._texts = found;
-        this._draw();
-      });
+      this._loadTexts();
     }
     if (hass.connection !== this._connection || (config.entry ?? null) !== this._entry) this._follow();
     const key = [this._texts, config, preview, this._dark()];
     if (key.some((value, index) => value !== this._drawn[index])) this._draw();
+  }
+
+  _loadTexts() {
+    const lang = this._lang;
+    void cardTexts(this._hass).then((found) => {
+      if (lang !== this._lang || found === this._texts) return;
+      this._texts = found;
+      this._draw();
+    });
   }
 
   close() {
@@ -291,8 +304,12 @@ export class CardView {
     this._connection = this._hass.connection;
     this._entry = this._config.entry ?? null;
     // Home Assistant's connection lost its subscriptions; a restart may have ended this one for good, so the card opens
-    // it anew itself instead of leaving that to the connection.
-    this._ready = () => this._subscribe();
+    // it anew itself instead of leaving that to the connection. The old one is only forgotten: ending it now would end
+    // whatever subscription of the page got its number on the new connection.
+    this._ready = () => {
+      this._unsubscribe = null;
+      this._subscribe();
+    };
     this._connection?.addEventListener?.("ready", this._ready);
     this._tries = 0;
     this._subscribe();
@@ -326,6 +343,7 @@ export class CardView {
 
   _show(data) {
     this._data = data;
+    if (this._texts && missing(this._lang, this._texts)) this._loadTexts();
     this._draw();
   }
 
@@ -345,7 +363,7 @@ export class CardView {
     const focused = host.shadowRoot.activeElement?.dataset?.focusKey;
     const ctx = {
       hass: this._hass, config: this._config, data: this._data, texts: this._texts, from: this._score,
-      t: (key, values) => format(this._texts, key, values), redraw: () => this._draw(),
+      t: (key, values) => format(this._texts, key, values), redraw: this._redraw,
     };
     const box = el("div", "box");
     box.append(this._data.format === FORMAT ? drawCard(ctx) : el("div", "empty", ctx.t("panel_card_reload")));

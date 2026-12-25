@@ -131,11 +131,34 @@ test("the rows read like the panel's own, also in German", () => {
     assert.equal(causeEffect(toCause(row()), texts), causeEffect({ kind: "integration", entity_ids: Array(24).fill("sensor.x") }, texts));
   }
   const repair = toCause(row({ kind: "repair", name: null, integration: "hue", repair: { domain: "hue", translation_key: "bridge", translation_placeholders: { name: "Hall" } } }));
-  const env = {
-    snapshot: { repairs: { items: [{ domain: "hue", issue_id: "bridge", translation_key: "bridge", translation_placeholders: { name: "Hall" } }] } },
-    issueTexts: { "component.hue.issues.bridge.title": "Bridge {name} is old" },
-  };
-  assert.equal(causeTitle(repair, EN, env), format(EN, "panel_cause_repair", { name: "Bridge Hall is old" }));
+  const env = { titles: { hue: "Philips Hue" }, issueTexts: { "component.hue.issues.bridge.title": "Bridge {name} is old" } };
+  const title = (name) => format(EN, "panel_cause_repair", { name });
+  assert.equal(causeTitle(repair, EN, env), title("Bridge Hall is old"));
+  const other = toCause(row({ kind: "repair", name: null, integration: "hue", repair: { domain: "hue", translation_key: "bridge", translation_placeholders: { name: "Attic" } } }));
+  assert.equal(causeTitle(other, EN, env), title("Bridge Attic is old"), "two repairs of one kind keep their own names");
+  const solved = toCause(row({ kind: "repair", name: null, integration: "hue", repair: null }));
+  assert.equal(causeTitle(solved, EN, env), title("Philips Hue"), "solved since the calculation");
+  assert.equal(causeTitle(solved, EN), title("hue"));
+});
+
+test("two cards that need the same texts are both drawn when they come", async () => {
+  await withDom(async () => {
+    const calls = [];
+    const callWS = async (message) => {
+      calls.push(message.category);
+      return { resources: { "component.hue.title": "Philips Hue", "component.hue.issues.bridge.title": "Bridge is old" } };
+    };
+    const repair = row({ kind: "repair", name: null, integration: "hue", repair: { domain: "hue", translation_key: "bridge", translation_placeholders: {} } });
+    const drawn = [];
+    for (const [name, view] of [["first", "today"], ["second", "tile"]]) {
+      const ctx = { ...ctxOf(payload({ causes: [repair] }), { view }), redraw: () => drawn.push(name) };
+      ctx.hass.callWS = callWS;
+      drawCard(ctx);
+    }
+    await settle();
+    assert.deepEqual(calls.sort(), ["issues", "title"]);
+    assert.deepEqual([...new Set(drawn)], ["first", "second"]);
+  });
 });
 
 test("hide when all is well: until something costs points, but never while the dashboard is edited", () => {
@@ -219,6 +242,7 @@ test("after a restart of Home Assistant the card comes back by itself", async ()
     listeners.ready();
     await settle();
     assert.match(shadow.textContent, /has no value right now/);
+    assert.equal(connection.closed, 0, "the old number may belong to another card on the new connection");
     assert.deepEqual(waiting.map(({ ms }) => ms), [5_000]);
     waiting[0].fn();
     await settle();
@@ -227,6 +251,31 @@ test("after a restart of Home Assistant the card comes back by itself", async ()
     await settle();
     connection.push(payload());
     assert.match(shadow.textContent, /4 things cost you points/);
+  });
+});
+
+test("texts that did not come are asked for again with the next value", async () => {
+  await onStage(async ({ shadow, connection, hass, view }) => {
+    const { warn } = console;
+    console.warn = () => {}; // loadTexts says so in the console
+    try {
+      let lost = true;
+      const german = { ...hass, locale: { language: "de" }, callWS: async () => {
+        if (lost) throw new Error("connection lost");
+        return { resources: Object.fromEntries(Object.entries(DE).map(([key, value]) => [`component.haghs.common.${key}`, value])) };
+      } };
+      view.update(german, { view: "arc" }, false);
+      await settle();
+      connection.push(payload());
+      await settle();
+      assert.match(shadow.textContent, /Needs attention/, "English until then");
+      lost = false;
+      connection.push(payload({ score: 80 }));
+      await settle();
+      assert.match(shadow.textContent, new RegExp(DE.panel_status_attention));
+    } finally {
+      console.warn = warn;
+    }
   });
 });
 
@@ -305,6 +354,15 @@ test("card.js registers one card with a preview, next to the cards of others", a
   assert.deepEqual(cards.map(({ type }) => type), ["other-card", "haghs-card"]);
   assert.deepEqual([cards[1].name, cards[1].preview], ["HAGHS", true]);
   assert.deepEqual([...defined.keys()], ["haghs-card"]);
+  const saved = globalThis.document;
+  try {
+    for (const [language, text] of [["de", DE.panel_card_description], ["fr", EN.panel_card_description]]) {
+      globalThis.document = { querySelector: () => ({ hass: { language } }) };
+      assert.equal(cards[1].description, text);
+    }
+  } finally {
+    globalThis.document = saved;
+  }
   const again = await loadCard({ defined, cards });
   assert.equal(again.cards.length, 2, "loaded twice after an update: registered once");
 });
@@ -329,6 +387,22 @@ test("card.js: defaults, a wrong display is refused, sizes for the grid", async 
   assert.equal(card.connectedWhileHidden, true);
   card.setConfig({ type: "custom:haghs-card", hide_when_well: true });
   assert.equal(card.hidden, true, "hidden until it knows whether something costs points");
+  await withDom((doc) => {
+    const events = [];
+    const saved = globalThis.CustomEvent;
+    globalThis.CustomEvent = class { constructor(type, init) { Object.assign(this, { type, detail: init.detail }); } };
+    try {
+      card.shadowRoot = doc.createElement("shadow");
+      card.dispatchEvent = (event) => events.push([event.type, event.detail.value]);
+      card.hass = { language: "de" };
+      card._failed();
+    } finally {
+      globalThis.CustomEvent = saved;
+    }
+    assert.equal(card.hidden, false, "a drawing that did not load says so instead of looking like all is well");
+    assert.equal(card.shadowRoot.textContent, DE.panel_card_reload);
+    assert.deepEqual(events, [["card-visibility-changed", true]]);
+  });
 });
 
 test("card.js suggests itself for the HAGHS score only", async () => {
