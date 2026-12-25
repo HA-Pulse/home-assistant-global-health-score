@@ -35,7 +35,7 @@ The biggest release of HAGHS so far: the new **HAGHS panel** names what costs po
 - **Attributes:** none renamed or removed. New: `score_deductions`, `recommendation_keys`, `backup_missing_since`, `backup_external_last_success`, `backup_external_age_hours`, `backup_external_max_age_hours`, flags `rec_core_lag_ignored` and `rec_core_lag_skipped`; `backup_status` can read `user_confirmed`.
 - **Stores:** each entry gets the action log `haghs.actions.<entry_id>`, the score history `haghs.history.<entry_id>`, the pauses `haghs.pauses.<entry_id>` and the backup watch `haghs.backup_missing.<entry_id>`, all removed with the entry. The history starts with the update.
 - **Coming from a beta:** three tabs instead of eight; the addresses of the lists stay valid, and the history is kept.
-- **Known behaviour:** while an integration cannot load because its device is off (for example a wall tablet after a restart), HAGHS counts the integration (−5) and its entities as zombies. The panel shows both as one cause, and "It is off on purpose" pauses both. A fix for the double counting is planned for v2.6.1.
+- **Known behaviour:** while an integration cannot load because its device is off (for example a wall tablet after a restart), HAGHS counts the integration (−5) and its entities as zombies. The panel shows both as one cause, and "It is off on purpose" pauses both. v2.6.1 counts it once.
 
 ### [v2.6.0b6] - 2026-12-18 (beta)
 

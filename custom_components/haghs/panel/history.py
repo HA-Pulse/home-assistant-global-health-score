@@ -79,6 +79,8 @@ if TYPE_CHECKING:
 
 # Reading the names of a result failed before in this run (cycle_of): the first failure warns, repeats log at DEBUG.
 _NAMES_FAILED: set[bool] = set()
+# The same for the devices behind a move (`_name_devices`).
+_DEVICES_FAILED: set[bool] = set()
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -786,7 +788,10 @@ class EntryHistory:
                 found, self._baseline_items.get("zombies"), cycle.items.get("zombies"), places
             )
         except Exception:
-            _LOGGER.warning(
+            level = logging.DEBUG if _DEVICES_FAILED else logging.WARNING
+            _DEVICES_FAILED.add(True)
+            _LOGGER.log(
+                level,
                 "HAGHS: The panel history could not read the devices of a move; it is recorded without them",
                 exc_info=True,
             )

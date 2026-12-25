@@ -12,9 +12,11 @@ export const DISPLAY_STYLES = `
 .rowlist > .lrow:first-child, .rowlist li:first-child > .xrow { border-top: 0; }
 .txt.item { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .txt.item .nm { font-size: 16px; line-height: 1.35; }
-.txt.item .meta { display: block; margin: 0; font-size: 14px; line-height: 1.4; color: var(--hg-fg-2); }
-/* A detail that does not fit moves to the next line as a whole. */
-.txt.item .meta > span { display: inline-block; max-width: 100%; }
+.txt.item .meta { display: block; margin: 0 0 0 -.9em; clip-path: inset(0 0 0 .9em); font-size: 14px; line-height: 1.4; color: var(--hg-fg-2); }
+/* A detail that does not fit moves to the next line as a whole. The dot between two details stands in the gap before
+   the second one; at the start of a line that gap lies outside the visible part, so no line begins or ends with it. */
+.txt.item .meta > span { display: inline-block; max-width: 100%; padding-left: .9em; position: relative; }
+.txt.item .meta .dot { position: absolute; left: 0; width: .9em; text-align: center; }
 a.txt.item { color: inherit; text-decoration: none; min-height: 44px; align-content: center; }
 a.txt.item:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 2px; border-radius: 6px; }
 .acts { display: flex; gap: 4px; align-items: center; justify-content: flex-end; }

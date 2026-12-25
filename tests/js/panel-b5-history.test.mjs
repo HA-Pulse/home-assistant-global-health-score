@@ -187,6 +187,19 @@ test("a swap of names with the same count (its own field) says both in one line"
   assert.equal(brief[0].detail, "10:00 Tuya failed · 10:04 Tuya back");
 });
 
+test("a failed integration that comes along without points of its own is not said a second time", () => {
+  const entry = (side) => reason("integrations", 0, 0, { count_before: null, count_after: null, ...side(["Kitchen tablet"]) });
+  const tablet = { added_devices: [{ name: "Kitchen tablet", count: 24, whole: true }], added_devices_count: 1 };
+  const gone = { ...move(at("10:00"), 89, 79, [reason("zombies", -3, -20, { ...added(["Battery"]), added_count: 24, ...tablet })]),
+    swaps: [entry(added)] };
+  const [row] = rows([gone]);
+  assert.equal(row.title, "Kitchen tablet failed");
+  assert.equal(row.detail, "");
+  // An integration of another name still is.
+  const hub = reason("integrations", 0, 0, { count_before: null, count_after: null, ...added(["Fully Kiosk hub"]) });
+  assert.equal(rows([{ ...gone, swaps: [hub] }])[0].title, "Kitchen tablet failed · Fully Kiosk hub failed");
+});
+
 test("a fluctuation over 90 minutes counts hours, over 48 hours days", () => {
   const run = (count, gap) => Array.from({ length: count }, (_, i) =>
     move(at("00:00") + i * gap * MINUTE, i % 2 ? 85 : 90, i % 2 ? 90 : 85, [reason("cpu", i % 2 ? -5 : 0, i % 2 ? 0 : -5)]))

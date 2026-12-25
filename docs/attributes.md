@@ -53,7 +53,7 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `recorder_keep_days` | int/null | Days the recorder keeps history (`purge_keep_days`, Home Assistant's default is 10); null without a recorder |
 | `recorder_filter_active` | bool | Whether a user include/exclude entity filter is configured for the recorder |
 | `conditional_ignore_active` | bool | `True` while the conditional ignore labels apply (their helper is `on`); `False` when none are configured or the helper is `off`, unavailable, unknown or missing |
-| `integration_unhealthy_count` | int | Number of config entries in `SETUP_ERROR`, `SETUP_RETRY`, or `FAILED_UNLOAD` (source of the Integration Health penalty); an entry counted in the previous update keeps counting while Home Assistant retries it (`SETUP_IN_PROGRESS`) |
+| `integration_unhealthy_count` | int | Number of config entries in `SETUP_ERROR`, `SETUP_RETRY`, or `FAILED_UNLOAD` (source of the Integration Health penalty, which leaves out what the zombies of these entries already cost); an entry counted in the previous update keeps counting while Home Assistant retries it (`SETUP_IN_PROGRESS`) |
 | `integration_unhealthy_entries` | list | The counted config entries as `domain: title` (bare `domain` when the entry has no title), sorted, capped at 50; entries excluded in the options are not listed; current only, excluded from recorder history (`integration_unhealthy_count` stays in the history) |
 | `config_audit_bonus` | int | Earned Config-Audit bonus points (0–10) |
 | `repair_count` | int | Number of open repair issues counted toward the score (own domain and dismissed issues excluded) |

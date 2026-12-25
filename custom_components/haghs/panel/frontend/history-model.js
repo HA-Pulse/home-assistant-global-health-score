@@ -327,7 +327,7 @@ export function moveTitle(move, texts) {
 function titleParts(move, texts) {
   const reasons = causes(move);
   // A swap of names (its own field) rides along at the end of the line; it never explains the move.
-  const swapped = swapsOf(move).flatMap((reason) => events(reason, texts));
+  const swapped = swapWords([move], texts);
   const named = worded(reasons);
   if (move?.kind === "exclusion") {
     // The move cannot tell which of the zombies or updates that went were excluded and which came back by themselves
@@ -362,11 +362,20 @@ function swapsOf(move) {
   return Array.isArray(move?.swaps) ? move.swaps.filter(isSwap) : [];
 }
 
+// The swaps of moves (oldest first) in their words, each wording once and none that a reason of these moves says: since
+// v2.6.1 an integration whose missing entities already cost the points comes along without points of its own, and
+// "Kitchen tablet failed" once is enough.
+function swapWords(moves, texts) {
+  const said = new Set(moves.flatMap((move) => saidOf(worded(causes(move)), texts)));
+  const swapped = moves.flatMap((move) => swapsOf(move).flatMap((reason) => events(reason, texts)));
+  return [...new Set(swapped)].filter((phrase) => !said.has(phrase));
+}
+
 // What a move says in words (b6): what happened, as a plain move's line does (names where it has them, else which way
 // each source went), then each swap by its names; no points. `line` are the phrases its entry's line already shows:
 // those are left out, so the details never repeat the line.
 function wordsOf(move, texts, line = []) {
-  const said = [...saidOf(worded(causes(move)), texts), ...swapsOf(move).flatMap((reason) => events(reason, texts))];
+  const said = [...saidOf(worded(causes(move)), texts), ...swapWords([move], texts)];
   return said.filter((phrase) => !line.includes(phrase));
 }
 
@@ -673,7 +682,7 @@ function oldestFirst(group) {
 // The swaps the moves of a group carry, in their words, oldest first and each wording once: they ride along at the
 // end of the group's line (b5), as at the end of one move's line (moveTitle); they never explain the group.
 function swappedOf(group, texts) {
-  return [...new Set(oldestFirst(group).flatMap((move) => swapsOf(move).flatMap((reason) => events(reason, texts))))];
+  return swapWords(oldestFirst(group), texts);
 }
 
 // One entry for a short outage (b5): "Tuya briefly failed (4 min)", from the score before the drop to the score after

@@ -111,13 +111,13 @@ The hardware score is the average of the measured components: CPU, RAM, I/O (whe
 
 > **Short version.** Every rule, cap and exception is in [docs/scoring.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md#pillar-2-application-hygiene-60).
 
-Measures maintenance that is waiting to be done. Every missing point prints a recommendation line and sets a matching `rec_*` flag.
+Measures waiting maintenance. Every missing point prints a recommendation line and sets a matching `rec_*` flag.
 
 | Factor | Points | Rule |
 |---|---|---|
 | Zombie entities | up to −20, caps at 99 | Entities `unavailable` (device domains also `unknown`) past the grace period (5 min, battery 60 min), scaled by their share. An availability signal, not a deletion list. |
 | Updates and Core age | −5 per update, −20 Core lag, at most −35 | An update counts after HAGHS has seen that version pending for 7 days, also across restarts. |
-| Integration health | −5 per entry, at most −15 | Config entries stuck in setup error, setup retry or failed unload. |
+| Integration health | up to −5 per entry, at most −15 | Entries stuck in setup error, setup retry or failed unload, less what their zombies cost. |
 | Repairs | −5 each, at most −10, caps at 99 | Open repairs of other integrations; Home Assistant's "Ignore" takes one out. |
 | Watched entities | −5 each, at most −10, caps at 99 | Opt-in: entities labelled directly with a stale watch label that have not reported for longer than the stale threshold (default 24 h). |
 | Database | −10, or −30 | Above `1000 MB + 2.5 MB × entities`, or above 2.5 times that limit. |
