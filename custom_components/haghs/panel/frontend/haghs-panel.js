@@ -38,6 +38,10 @@ const MODULES = Object.freeze({
 });
 
 const SELECT_HOLD_MS = 10_000;
+// An open ⋯ menu belongs to the drawn rows, so a new drawing closes it: new data waits for it, at most this long.
+const OPEN_MENU = '[aria-haspopup="menu"][aria-expanded="true"]';
+const MENU_HOLD_MS = 10_000;
+const MENU_CHECK_MS = 250;
 // How long the page keeps an entry that left the panel's list: a reload (options saved) brings it back within
 // seconds; a deleted entry does not come back, then the page moves on.
 const RELOAD_HOLD_MS = 60_000;
@@ -81,6 +85,8 @@ class HaghsPanel extends HTMLElement {
     this._redrawOnBlur = false;
     this._selectBusyUntil = 0;
     this._holdTimer = null;
+    this._menuTimer = null; // new data waits for an open ⋯ menu (_dataUpdate)
+    this._menuSince = null;
     this._drawn = null;
     this._drawnPage = null; // the page last drawn: another one starts at the top (scrollToTop)
     this._pageStates = new Map();
@@ -107,7 +113,7 @@ class HaghsPanel extends HTMLElement {
       this._language = language;
       void this._loadTexts(hass, language); // errors fall back to English inside
     }
-    this._update();
+    this._dataUpdate();
   }
 
   set narrow(value) {
@@ -144,6 +150,9 @@ class HaghsPanel extends HTMLElement {
     this._resize = null;
     clearTimeout(this._wakeTimer);
     this._wakeTimer = null;
+    clearTimeout(this._menuTimer);
+    this._menuTimer = null;
+    this._menuSince = null;
     this._source.close();
   }
 
@@ -160,8 +169,25 @@ class HaghsPanel extends HTMLElement {
     this._queued = true;
     queueMicrotask(() => {
       this._queued = false;
-      this._update(true);
+      this._dataUpdate(true);
     });
+  }
+
+  // A redraw because of new data, not of something the user did. It never closes a ⋯ menu under the finger: it waits
+  // until the menu is closed, at the latest until MENU_HOLD_MS. What the user does (_update, ctx.redraw) draws at once.
+  _dataUpdate(force = false) {
+    if (this._root.querySelector?.(OPEN_MENU)) {
+      this._menuSince ??= Date.now();
+      if (Date.now() - this._menuSince < MENU_HOLD_MS) {
+        this._menuTimer ??= setTimeout(() => {
+          this._menuTimer = null;
+          this._dataUpdate(true);
+        }, MENU_CHECK_MS);
+        return;
+      }
+    }
+    this._menuSince = null;
+    this._update(force);
   }
 
   // One redraw after `ms`, for what goes with the time (a note, "Just checked"). The earliest wish counts: every drawing

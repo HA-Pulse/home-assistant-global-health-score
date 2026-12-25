@@ -49,6 +49,7 @@ Every change per release, newest first. A short summary per release with upgrade
   scrolls as one, with the buttons always in view. Previously a list of five showed three.
 - History says "Kitchen tablet failed" once when the integration and its device have the same
   name.
+- A **⋯** menu stays open while new values arrive. Previously every calculation closed it.
 - A line of details no longer ends with a loose "·" where it breaks on a phone.
 - When the devices behind a history entry cannot be read, the log warns once per start.
   Previously it warned with every entry.
