@@ -227,20 +227,20 @@ export const BULK_PAGE_STYLES = `
    view while the list scrolls, on every page and every width. */
 .bulk-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center;
   padding: 4px 0; border-bottom: 1px solid var(--hg-line); background: var(--primary-background-color, #fafafa); }
-.bulk-bar .bulk-all-label { font-size: 16px; font-weight: 500; cursor: pointer; }
-.bulk-note { flex-basis: 100%; margin: 0 0 6px; font-size: 14px; color: var(--hg-fg-2); }
+.bulk-bar .bulk-all-label { font-size: 14px; font-weight: 500; cursor: pointer; }
+.bulk-note { flex-basis: 100%; margin: 0 0 6px; font-size: 13px; color: var(--hg-fg-2); }
 .bulk-note:empty { display: none; }
 .bulk-dock { position: sticky; bottom: 12px; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
   margin-top: 12px; padding: 14px 16px; border: 1px solid var(--hg-line); border-radius: 20px; background: var(--hg-card);
   box-shadow: 0 8px 28px rgba(0, 0, 0, .28); }
-.bulk-dock .bulk-count { font-size: 16px; font-weight: 500; }
+.bulk-dock .bulk-count { font-size: 14px; font-weight: 500; }
 .bulk-dock .bulk-count:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 2px; border-radius: 6px; }
-.bulk-dock .bulk-scope { color: var(--hg-fg-2); font-size: 14px; }
+.bulk-dock .bulk-scope { color: var(--hg-fg-2); font-size: 13px; }
 .bulk-acts { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.bulk-acts .btn { background: var(--hg-bg-2); }
+.bulk-acts .btn:not(.go) { background: var(--hg-bg-2); }
 .bulk-acts .btn.danger { color: var(--hg-crit); }
 .bulk-acts .leave { min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--hg-fg-2);
-  font: inherit; font-size: 15px; cursor: pointer; }
+  font: inherit; font-size: 13px; cursor: pointer; }
 .bulk-acts .leave:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 2px; }
 .bulk-check { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; margin: 0 -4px 0 -11px;
   cursor: pointer; }
@@ -256,7 +256,7 @@ export const BULK_PAGE_STYLES = `
 .sel :is(a, button, input, select) { scroll-margin-top: 96px; scroll-margin-bottom: 128px; }
 .ghead-sel { display: flex; align-items: center; gap: 12px; }
 .ghead-sel .ghead { flex: 1; min-width: 0; }
-.ghead-sel .of { font-size: 14px; color: var(--hg-fg-2); white-space: nowrap; }
+.ghead-sel .of { font-size: 13px; color: var(--hg-fg-2); white-space: nowrap; }
 /* Phones: the dock stands above the bottom tab bar. */
 :host(.narrow) .bulk-dock { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 :host(.narrow) .sel :is(a, button, input, select) { scroll-margin-bottom: calc(192px + env(safe-area-inset-bottom, 0px)); }

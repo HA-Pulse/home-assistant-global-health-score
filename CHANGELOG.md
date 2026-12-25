@@ -28,8 +28,8 @@ Every change per release, newest first. A short summary per release with upgrade
 - The walk-through is now called **Check-up** and has a green card on Today as soon as two
   things cost points. Previously it was a text link ("Solve all 6, one after the other").
   Below the card every cause is a row, each with since when and what is missing. With a
-  single cause Today still shows that one as a card, and on a quiet day (at most five
-  points missing) the check-up is a plain link. The address `/haghs/tour` stays.
+  single cause Today still shows that one as a card, except on a quiet day (at most five
+  points missing). The address `/haghs/tour` stays.
 
 ### Panel: one line for everything that waits for a restart
 
@@ -43,7 +43,20 @@ Every change per release, newest first. A short summary per release with upgrade
 - The Repairs page says what each repair is about when several have the same title.
   Previously "Restart required" stood there several times without a difference.
 
+### Panel: easier to read
+
+- What belongs together lies on one card, with its name above it, on every page: Today, all
+  readings, updates, repairs, devices, zombies, excluded and history. Previously headings and
+  rows stood on the bare page and were hard to tell apart.
+- The text is one to two sizes smaller throughout, so more fits on a phone. Buttons and rows
+  keep their size for the thumb, and fields keep their text size, because an iPhone zooms in
+  on smaller ones.
+
 ### Panel: smaller corrections
+
+- In a light theme the buttons of the selection (**Ignore** and others) are readable.
+  Previously their text was white on light grey.
+- On a very narrow phone a name such as "Zigbee2MQTT" no longer breaks in the middle.
 
 - The dialog that deletes or disables several entries shows its whole list on a phone and
   scrolls as one, with the buttons always in view. Previously a list of five showed three.

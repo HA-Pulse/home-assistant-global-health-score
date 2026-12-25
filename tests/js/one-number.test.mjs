@@ -159,7 +159,8 @@ test("a quiet start page offers the check-up for two open things, and none for o
   await withDom(() => {
     const two = quiet([], [{ ...snapshotOf("snapshot-sample").causes.items[2], cost: 0 }]);
     const page = renderToday(two);
-    assert.equal(byClass(page, "checkup").length, 0, "a quiet link, not the card that asks for something");
+    assert.equal(byClass(page, "checkup").length, 1, "the same green card as on every other day");
+    assert.equal(byClass(page, "lead").length, 0, "no single cause asks for attention");
     assert.equal(byFocus(page, "tour").textContent, EN.panel_checkup_start);
     assert.ok(!renderToday(quiet([])).textContent.includes(EN.panel_checkup_start));
   });

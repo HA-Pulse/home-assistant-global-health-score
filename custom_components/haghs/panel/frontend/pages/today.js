@@ -88,9 +88,9 @@ function phone(ctx, items, env) {
   const box = el("div", "today");
   box.append(scoreArc(ctx, score), stateLine(ctx, score, items.length > 0),
     el("h1", null, headline(items, 100 - score, ctx.texts)));
-  // On a quiet day nothing asks for attention: the small things are plain rows, then what happened since yesterday.
+  // On a quiet day no single cause asks for attention: all of them are rows, then what happened since yesterday.
   const calm = isCalm(items, 100 - score);
-  const checkup = calm ? [] : checkupCard(ctx, items);
+  const checkup = checkupCard(ctx, items);
   const [first, ...rest] = calm || checkup.length ? [null, ...items] : items;
   if (first) {
     const lead = el("section", "lead");
@@ -111,7 +111,7 @@ function phone(ctx, items, env) {
   }
   list.append(...otherLines(ctx));
   if (list.children.length) box.append(list);
-  if (calm) box.append(...checkupLink(ctx, items), ...recentNodes(ctx));
+  if (calm) box.append(...recentNodes(ctx));
   box.append(checkedNode(ctx));
   return box;
 }
@@ -126,7 +126,7 @@ function desk(ctx, items, env) {
   const calm = isCalm(items, 100 - score);
   const first = el("div", "col first today");
   first.append(scoreArc(ctx, score), stateLine(ctx, score, false), el("h1", null, headline(items, 100 - score, ctx.texts)),
-    ...(calm ? checkupLink(ctx, items) : checkupCard(ctx, items)));
+    ...checkupCard(ctx, items));
   const others = otherLines(ctx);
   if (others.length) {
     const more = el("ul", "lines");
@@ -184,14 +184,6 @@ function checkupCard(ctx, items) {
   start.dataset.focusKey = "tour";
   card.append(el("h2", null, ctx.t("panel_tab_tour")), el("p", null, text), start);
   return [card];
-}
-
-// The same round on a quiet day: there for who wants it, without asking.
-function checkupLink(ctx, items) {
-  if (!checkupText(items, ctx.texts)) return [];
-  const link = ctx.link("quiet", ctx.href("tour"), ctx.t("panel_checkup_start"), ctx.backState);
-  link.dataset.focusKey = "tour";
-  return [link];
 }
 
 function lineItem(node, key, title, sub, right, arrow = true) {

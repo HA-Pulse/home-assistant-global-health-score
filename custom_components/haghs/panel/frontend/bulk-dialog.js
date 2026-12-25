@@ -12,13 +12,13 @@ dialog { width: min(520px, calc(100vw - 32px)); }
   border-top: 1px solid var(--hg-line); }
 .list li:first-child { border-top: 0; }
 .list .n { overflow-wrap: anywhere; line-height: 1.35; }
-.list .id, .list .why { display: block; font-size: 14px; color: var(--hg-fg-2); overflow-wrap: anywhere; }
-.list .st { font-size: 14px; color: var(--hg-fg-2); white-space: nowrap; }
+.list .id, .list .why { display: block; font-size: 13px; color: var(--hg-fg-2); overflow-wrap: anywhere; }
+.list .st { font-size: 13px; color: var(--hg-fg-2); white-space: nowrap; }
 .list .st.ok { color: var(--hg-accent-fg); }
 details { margin: 0 0 14px; }
 details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 500; }
 .softer { display: flex; align-items: center; gap: 0 8px; flex-wrap: wrap; }
-.counts { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 6px; font-size: 15px; color: var(--hg-fg-2); }
+.counts { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 6px; font-size: 13px; color: var(--hg-fg-2); }
 .score { font-weight: 500; }
 `;
 
