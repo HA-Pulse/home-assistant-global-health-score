@@ -17,7 +17,7 @@ Every change per release, newest first. A short summary per release with upgrade
 - The score rises or stays, it never falls through this change: by up to 9 points (three
   such integrations). Where other missing entities already reach the limit of 20 points,
   nothing changes.
-- Fixing, ignoring or pausing something never lowers the score any more, and restarting Home
+- Ignoring or pausing something never lowers the score any more, and restarting Home
   Assistant while a device stays off does not improve it once the grace period is over. Both
   are fixed as tests over random systems (`tests/test_one_problem_one_price.py`).
 - `integrations` in `score_deductions` shows the points that are left for the integrations;
@@ -28,7 +28,8 @@ Every change per release, newest first. A short summary per release with upgrade
 - The walk-through is now called **Check-up** and has a green card on Today as soon as two
   things cost points. Previously it was a text link ("Solve all 6, one after the other").
   Below the card every cause is a row, each with since when and what is missing. With a
-  single cause Today still shows that one as a card. The address `/haghs/tour` stays.
+  single cause Today still shows that one as a card, and on a quiet day (at most five
+  points missing) the check-up is a plain link. The address `/haghs/tour` stays.
 
 ### Panel: one line for everything that waits for a restart
 
@@ -37,7 +38,7 @@ Every change per release, newest first. A short summary per release with upgrade
   of its own. What they cost is unchanged (5 points each, at most 10).
 - The cause has **Ignore**: one tap, with Undo. It uses Home Assistant's own Ignore for all of
   them and leaves every other repair alone. They are one row under Excluded with
-  **Count again**. New commands `haghs/action/ignore_restart` and
+  **Count again**. After the restart the Ignore ends, so the next change counts again. New commands `haghs/action/ignore_restart` and
   `haghs/action/count_restart`.
 - The Repairs page says what each repair is about when several have the same title.
   Previously "Restart required" stood there several times without a difference.

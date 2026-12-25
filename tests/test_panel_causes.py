@@ -15,6 +15,7 @@ from custom_components.haghs.panel.causes import (
     FailedEntry,
     Lost,
     Repair,
+    _entry_share,
     _shares,
     causes_payload,
     find_causes,
@@ -190,6 +191,20 @@ def test_the_other_deductions_and_repairs_beyond_the_list() -> None:
             stale_watch_count=1,
         ).score
     )
+
+
+def test_each_entry_costs_its_own_points_next_to_many_other_zombies() -> None:
+    """100 zombies of others reach the cap of 20 alone: the tablet pays its 5 again, the second entry never more."""
+
+    def share(entry_id: str, **terms) -> float:
+        return _entry_share(
+            entry_id, AppTerms(integration_count=2, zombie_denominator=900, **terms)
+        )
+
+    many = {"zombie_count": 124, "entry_zombies": (("tablet", 24),)}
+    assert (share("tablet", **many), share("other", **many)) == (5, 5)
+    alone = {"zombie_count": 24, "entry_zombies": (("tablet", 24),)}
+    assert (share("tablet", **alone), share("other", **alone)) == (0, 5)
 
 
 def test_nothing_wrong_has_no_cause_and_an_unfinished_cycle_no_bill() -> None:

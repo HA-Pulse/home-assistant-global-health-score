@@ -731,7 +731,7 @@ export const EN = Object.freeze({
   panel_answer_restart: "Restart Home Assistant",
   panel_answer_restart_sub: "Opens the repairs. Confirm one of them there, that is enough for all.",
   panel_answer_ignore_restart: "Ignore",
-  panel_answer_ignore_restart_sub: "Does not count until something new needs a restart.",
+  panel_answer_ignore_restart_sub: "Does not count until something else needs a restart.",
   panel_answer_backup_now: "Back up now",
   panel_answer_backup_now_sub: "Starts a backup in Home Assistant.",
   panel_answer_backup_settings: "Set up automatic backups",

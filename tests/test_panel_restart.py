@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -102,6 +103,39 @@ async def test_ignore_and_count_again(hass: HomeAssistant, client: Any) -> None:
     ]
     again = await _call(client, "count_restart", entry, repairs=row["undo"]["repairs"])
     assert again["error"]["code"] == "not_excluded"
+
+
+async def test_the_next_change_counts_again_after_the_restart(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+) -> None:
+    """HACS names the repair of a repository without versions after its branch: the same ID every time."""
+    entry = await _setup(hass)
+    here, elsewhere = "restart_required_1_main", "restart_required_2_main"
+    pf.restart_repair(hass, here, "Browser Mod")
+    await entry.runtime_data.async_refresh()
+    await _call(client, "ignore_restart", entry, confirm=True)
+    pf.restart_repair(hass, elsewhere, "Mushroom")
+    ir.async_ignore_issue(hass, "hacs", elsewhere, True)  # in Home Assistant, not in the panel
+    registry = ir.async_get(hass)
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _dismissed(hass) == {here, elsewhere}, "still waiting for the restart: the Ignore stays"
+
+    for key, issue in list(registry.issues.items()):  # what a start of Home Assistant leaves
+        registry.issues[key] = dataclasses.replace(issue, active=False)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _dismissed(hass) == {elsewhere}, "only what the panel ignored"
+
+    pf.restart_repair(hass, here, "Browser Mod")
+    pf.restart_repair(hass, elsewhere, "Mushroom")
+    await entry.runtime_data.async_refresh()
+    snapshot = await _snapshot(client, entry)
+    assert _causes(snapshot)["restart"]["repairs"] == [{"domain": "hacs", "issue_id": here}]
+    (row,) = [row for row in snapshot["exclusions"]["items"] if row["kind"] == "ignored_restart"]
+    assert (row["name"], row["set_by"]) == ("Mushroom", "home_assistant")
 
 
 async def test_ignore_leaves_other_repairs_and_count_again_refuses_them(

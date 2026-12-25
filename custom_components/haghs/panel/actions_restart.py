@@ -2,8 +2,11 @@
 
 `haghs/action/ignore_restart` ignores every open restart repair (`restarts.py`) the way Home Assistant's own repairs
 page does; `haghs/action/count_restart` shows them again. HAGHS keeps no list of its own: an ignored repair is
-Home Assistant's, stays visible on its repairs page and under Excluded, and goes with the next restart. An update that
-comes later raises a new repair and counts again.
+Home Assistant's, stays visible on its repairs page and under Excluded, and goes with the next restart.
+
+Home Assistant remembers an ignored repair by its ID, also after the restart it asked for, and HACS uses the same ID
+again for a repository without versions. `async_forget_done` ends what the panel ignored once Home Assistant has
+restarted, so the next change counts again.
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
-from .actions import ActionContext, ActionError, require_complete_cycle
+from .actions import ActionContext, ActionError, async_get_action_log, require_complete_cycle
 from .actions_pause import async_handle
 from .restarts import is_restart_repair, restart_name, restart_repairs
 
@@ -25,6 +28,25 @@ if TYPE_CHECKING:
 
 ACTIONS: tuple[str, ...] = ("ignore_restart", "count_restart")
 REPAIRS_CAP = 500
+
+
+async def async_forget_done(hass: HomeAssistant, entry_id: str) -> None:
+    """Take back the panel's Ignore of restart repairs that a restart has solved since.
+
+    Such a repair is in the registry without being active: only a start of Home Assistant leaves it so. What somebody
+    ignored in Home Assistant itself stays as it is. The action log is read only when there is such a repair."""
+    registry = ir.async_get(hass)
+    done = {
+        key
+        for key, issue in registry.issues.items()
+        if not issue.active and issue.dismissed_version is not None and is_restart_repair(*key)
+    }
+    if not done:
+        return
+    log = await async_get_action_log(hass, entry_id)
+    for domain, issue_id in done & log.ignored_restarts():
+        if (domain, issue_id) in registry.issues:
+            ir.async_ignore_issue(hass, domain, issue_id, False)
 
 
 def _items(issues: list[ir.IssueEntry]) -> list[dict[str, str]]:

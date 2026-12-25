@@ -118,6 +118,23 @@ def test_a_reason_without_a_change_of_items_has_no_names() -> None:
     )
 
 
+def test_points_that_move_between_zombies_and_their_integration_are_no_new_failure() -> None:
+    """v2.6.1: the zombies of a failed integration cover its points, so it has a count without a deduction."""
+    items = {"integrations": TUYA}
+    (reason,) = history.reasons({}, FAILED, items, items)
+    assert (reason["count_before"], reason["count_after"]) == (1, 1)
+    (reason,) = history.reasons(FAILED, {}, items, items)
+    assert (reason["count_before"], reason["count_after"]) == (1, 1)
+    assert "added" not in reason
+    assert "removed" not in reason
+    (reason,) = history.reasons(FAILED, {}, items, {"integrations": {}})
+    assert (reason["count_after"], reason["removed_count"]) == (None, 1)
+
+
+def test_ignoring_a_restart_is_a_rise_by_excluding() -> None:
+    assert "ignore_restart" in history._EXCLUDING_ACTIONS
+
+
 # --- Recording -----------------------------------------------------------------------------------------------------
 
 
@@ -613,7 +630,7 @@ async def test_the_export_leaves_the_item_keys_out(hass: HomeAssistant) -> None:
     assert (reason["added_keys"], reason["removed_keys"]) == (["light.h"], ["light.k"])
     kept = export._history_fields(window)
     assert kept["moves"][0]["reasons"] == [
-        {"source": "zombies", "before": 0, "after": -10.0, "count_before": None, "count_after": 1}
+        {"source": "zombies", "before": 0, "after": -10.0, "count_before": 1, "count_after": 1}
     ]
     assert "light.h" not in str(kept)
     assert "light.k" not in str(kept)

@@ -90,7 +90,7 @@ function phone(ctx, items, env) {
     el("h1", null, headline(items, 100 - score, ctx.texts)));
   // On a quiet day nothing asks for attention: the small things are plain rows, then what happened since yesterday.
   const calm = isCalm(items, 100 - score);
-  const checkup = checkupCard(ctx, items);
+  const checkup = calm ? [] : checkupCard(ctx, items);
   const [first, ...rest] = calm || checkup.length ? [null, ...items] : items;
   if (first) {
     const lead = el("section", "lead");
@@ -111,7 +111,7 @@ function phone(ctx, items, env) {
   }
   list.append(...otherLines(ctx));
   if (list.children.length) box.append(list);
-  if (calm) box.append(...recentNodes(ctx));
+  if (calm) box.append(...checkupLink(ctx, items), ...recentNodes(ctx));
   box.append(checkedNode(ctx));
   return box;
 }
@@ -123,16 +123,17 @@ function desk(ctx, items, env) {
   const box = el("div", "desk");
   const grid = el("div", "desk-grid");
 
+  const calm = isCalm(items, 100 - score);
   const first = el("div", "col first today");
   first.append(scoreArc(ctx, score), stateLine(ctx, score, false), el("h1", null, headline(items, 100 - score, ctx.texts)),
-    ...checkupCard(ctx, items));
+    ...(calm ? checkupLink(ctx, items) : checkupCard(ctx, items)));
   const others = otherLines(ctx);
   if (others.length) {
     const more = el("ul", "lines");
     more.append(...others);
     first.append(more);
   }
-  if (isCalm(items, 100 - score)) first.append(...recentNodes(ctx));
+  if (calm) first.append(...recentNodes(ctx));
   first.append(checkedNode(ctx));
 
   // The bill is the list to choose from: 100, every cause with its share, the score.
@@ -183,6 +184,14 @@ function checkupCard(ctx, items) {
   start.dataset.focusKey = "tour";
   card.append(el("h2", null, ctx.t("panel_tab_tour")), el("p", null, text), start);
   return [card];
+}
+
+// The same round on a quiet day: there for who wants it, without asking.
+function checkupLink(ctx, items) {
+  if (!checkupText(items, ctx.texts)) return [];
+  const link = ctx.link("quiet", ctx.href("tour"), ctx.t("panel_checkup_start"), ctx.backState);
+  link.dataset.focusKey = "tour";
+  return [link];
 }
 
 function lineItem(node, key, title, sub, right, arrow = true) {

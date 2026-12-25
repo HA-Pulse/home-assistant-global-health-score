@@ -41,7 +41,7 @@ ACTION_LOG_VERSION = 1
 ACTION_LOG_MAX_ENTRIES = 2000
 ACTION_LOG_MAX_AGE = timedelta(days=365)
 # Actions whose effect stays until it is undone: the exclusion rows they created are "set in HAGHS".
-_LASTING = {"ignore": "unignore", "disable": "enable", "ignore_restart": "count_restart"}
+_LASTING = {"ignore": "unignore", "disable": "enable"}
 
 # `unknown`: an action HA went on with whose outcome nobody could follow and HA did not report (a backup the panel
 # started while Home Assistant restarted, an update whose new version did not show); never written as a refusal or
@@ -404,6 +404,28 @@ class ActionLog:
             label = record_label(entry) if lasting == "ignore" else None
             state[(target, lasting, label)] = action in _LASTING
         return {target for (target, _lasting, _label), active in state.items() if active}
+
+    def ignored_restarts(self) -> set[tuple[str, str]]:
+        """The restart repairs (domain, issue_id) ignored in the panel and not counted again there since (v2.6.1)."""
+        found: set[tuple[str, str]] = set()
+        for entry in self._entries:
+            if entry.get("result") != "ok":
+                continue
+            if entry.get("action") == "ignore_restart":
+                found |= _repairs(entry.get("after"))
+            elif entry.get("action") == "count_restart":
+                found -= _repairs(entry.get("before"))
+        return found
+
+
+def _repairs(side: Any) -> set[tuple[str, str]]:
+    """The repairs of a log entry's `before` or `after`."""
+    listed = side.get("repairs") if isinstance(side, dict) else None
+    return {
+        (str(item.get("domain")), str(item.get("issue_id")))
+        for item in (listed if isinstance(listed, list) else [])
+        if isinstance(item, dict)
+    }
 
 
 def record_label(record: Mapping[str, Any]) -> str | None:

@@ -32,6 +32,13 @@ const back = (t, from = 85, to = 90, names = ["Tuya"]) =>
   move(t, from, to, [reason("integrations", -5, 0, removed(names))]);
 const rows = (moves) => moveRows({ moves }, EN, "en", "UTC");
 
+test("points that move to a failed integration do not say that it failed", () => {
+  const same = { count_before: 1, count_after: 1 };
+  const [row] = rows([move(at("10:00"), 90, 88, [reason("integrations", 0, -5, same)])]);
+  assert.ok(!JSON.stringify(row).includes("ntegration failed"));
+  assert.ok(JSON.stringify(row).includes(EN.panel_source_integrations));
+});
+
 // --- Wording ----------------------------------------------------------------------------------------------------------
 
 test("a named move says what happened, per source and direction, the count when more than one", () => {

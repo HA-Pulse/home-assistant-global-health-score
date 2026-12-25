@@ -206,7 +206,7 @@ HAGHS provides all data as sensor attributes; a ready-to-use dashboard card show
 
 **HAGHS Lite v1.5 (Quick Check):** a compact card for a fast overview: score, sub-scores, status lines and links into the HAGHS panel. Configuration: [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml).
 
-<img width="492" height="439" alt="HAGHS Lite v1.5 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-lite.png" />
+<img width="492" height="683" alt="HAGHS Lite v1.5 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-lite.png" />
 
 [All card details →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md)
 

@@ -464,6 +464,10 @@ def exclusions(
         )
     # v2.6.1: the ignored restart repairs, one row for all of them like the one cause they are while they count.
     if ignored := restart_repairs(hass, ignored=True):
+        if log is not None and not log.ignored_restarts().isdisjoint(
+            (issue.domain, issue.issue_id) for issue in ignored
+        ):
+            set_by_haghs.add("restart")
         special.append(
             row(
                 None,

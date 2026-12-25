@@ -342,8 +342,9 @@ def _sources(facts: Facts, inputs: ScoreInputs) -> list[Cause]:
 
 
 def _entry_share(entry_id: str, terms: AppTerms) -> float:
-    """What this failed entry costs on top of its zombies: its part of what all of them cost, by what their own zombies
-    leave of the 5 points of each."""
+    """What this failed entry costs on top of its zombies: what they leave of its 5 points. The zombies of others can
+    hold the zombie penalty at its cap, so that they cover less: what the entries cost more is shared by those whose
+    zombies covered them."""
     own = dict(terms.entry_zombies)
 
     def left(zombies: int) -> float:
@@ -353,11 +354,11 @@ def _entry_share(entry_id: str, terms: AppTerms) -> float:
     points = application_parts(terms).p_integration
     without_zombies = max(0, terms.integration_count - len(own))
     every = without_zombies * left(0) + sum(left(count) for count in own.values())
-    if (
-        not every
-    ):  # the zombies of others hold the penalty at its cap, so every entry costs the same
-        return points / terms.integration_count
-    return points * left(own.get(entry_id, 0)) / every
+    share = left(own.get(entry_id, 0))
+    if points <= every:
+        return points * share / every if every else 0.0
+    covered = INTEGRATION_PENALTY_PER_ENTRY * terms.integration_count - every
+    return share + (points - every) * (INTEGRATION_PENALTY_PER_ENTRY - share) / covered
 
 
 def _weigh(cause: Cause, inputs: ScoreInputs) -> float:

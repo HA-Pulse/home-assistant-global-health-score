@@ -81,7 +81,14 @@ def test_gain_invariant_property() -> None:
         if result.points > 0 or after == inputs:
             assert result.blocked_by is None
         else:
-            assert result.blocked_by in ("cap_99", "cap_100", "floor_0", "penalty_cap", "rounding")
+            assert result.blocked_by in (
+                "cap_99",
+                "cap_100",
+                "floor_0",
+                "penalty_cap",
+                "rounding",
+                "integrations",
+            )
 
 
 def _clean(**app: int) -> ScoreInputs:
@@ -178,6 +185,14 @@ def test_zombie_subset_keeps_the_denominator() -> None:
     tiny = _clean(zombie_count=2, zombie_denominator=10_000)
     result = gain(tiny, Change.zombie_subset(1))
     assert (result.points, result.blocked_by) == (0, "rounding")
+
+
+def test_an_integration_that_takes_over_the_points_of_its_zombies_says_so() -> None:
+    inputs = _clean(
+        zombie_count=6, zombie_denominator=900, integration_count=1, entry_zombies=(("tablet", 6),)
+    )
+    result = gain(inputs, Change.zombie_subset(6, (("tablet", 6),)))
+    assert (result.points, result.blocked_by) == (0, "integrations")
 
 
 def test_core_lag_held_by_the_update_cap_is_a_penalty_cap() -> None:

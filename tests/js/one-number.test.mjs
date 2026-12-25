@@ -15,7 +15,7 @@ import { render as renderToday } from "../../custom_components/haghs/panel/front
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { settle } from "./actions-support.mjs";
 import { withPageDom as withDom } from "./panel-q4c-fixtures.mjs";
-import { byClass, byTag, pageCtx, snapshotOf } from "./panel-q8-fixtures.mjs";
+import { byClass, byFocus, byTag, pageCtx, snapshotOf } from "./panel-q8-fixtures.mjs";
 
 const entry = (id) => ({ entity_id: id });
 
@@ -158,7 +158,9 @@ test("a quiet start page: no card that asks for something, and what happened sin
 test("a quiet start page offers the check-up for two open things, and none for one", async () => {
   await withDom(() => {
     const two = quiet([], [{ ...snapshotOf("snapshot-sample").causes.items[2], cost: 0 }]);
-    assert.ok(renderToday(two).textContent.includes(EN.panel_checkup_two));
+    const page = renderToday(two);
+    assert.equal(byClass(page, "checkup").length, 0, "a quiet link, not the card that asks for something");
+    assert.equal(byFocus(page, "tour").textContent, EN.panel_checkup_start);
     assert.ok(!renderToday(quiet([])).textContent.includes(EN.panel_checkup_start));
   });
 });

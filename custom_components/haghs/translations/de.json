@@ -773,7 +773,7 @@
     "panel_answer_restart": "Home Assistant neu starten",
     "panel_answer_restart_sub": "Öffnet die Reparaturen. Bestätige dort eine davon, das reicht für alle.",
     "panel_answer_ignore_restart": "Ignorieren",
-    "panel_answer_ignore_restart_sub": "Zählt nicht, bis etwas Neues einen Neustart braucht.",
+    "panel_answer_ignore_restart_sub": "Zählt nicht, bis etwas anderes einen Neustart braucht.",
     "panel_answer_backup_now": "Jetzt sichern",
     "panel_answer_backup_now_sub": "Startet eine Sicherung in Home Assistant.",
     "panel_answer_backup_settings": "Automatische Sicherung einrichten",

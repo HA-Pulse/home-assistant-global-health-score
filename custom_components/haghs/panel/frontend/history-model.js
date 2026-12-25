@@ -52,6 +52,8 @@ const ACTION_LABELS = {
   start_backup: "panel_action_backup",
   pause: "panel_action_pause",
   resume: "panel_action_resume",
+  ignore_restart: "panel_action_ignore",
+  count_restart: "panel_action_resume",
   options: "panel_tab_settings",
 };
 
