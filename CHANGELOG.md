@@ -15,8 +15,8 @@ Every change per release, newest first. A short summary per release with upgrade
   88. An integration that cannot load and misses no entities still costs 5 points (100 to 97),
   several still at most 15.
 - The score rises or stays, it never falls through this change: by up to 9 points (three
-  such integrations). Where the missing entities of other devices already reach the limit of
-  20 points, nothing changes.
+  such integrations). Where the missing entities of other devices, whose integration still
+  loads, already reach the limit of 20 points, nothing changes.
 - Ignoring or pausing something never lowers the score any more, and restarting Home
   Assistant while a device stays off does not improve it. Both are fixed as tests over random
   systems (`tests/test_one_problem_one_price.py`).

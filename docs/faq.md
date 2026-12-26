@@ -10,7 +10,7 @@ Since v2.6.0 HAGHS has its own page at `/haghs` for administrators, with an opti
 
 ## Why do I still see zombies or Repairs after excluding an integration entry?
 
-The integration-entry exclusion only changes Integration Health. It does not suppress entity or device detection, update checks or Repairs. Review those findings separately and use their existing exclusion or ignore mechanisms where appropriate. Since v2.6.1 an entry whose missing entities already cost 5 points or more costs nothing on top, so excluding only the entry often does not change the score. To take a device that is off on purpose out of the score as a whole, use **It is off on purpose** in the panel.
+The integration-entry exclusion only changes Integration Health. It does not suppress entity or device detection, update checks or Repairs. Review those findings separately and use their existing exclusion or ignore mechanisms where appropriate. Since v2.6.1 an entry whose missing entities already cost 5 points or more costs nothing on top (unless the missing entities of other devices already cost the full 20), so excluding only the entry often does not change the score. To take a device that is off on purpose out of the score as a whole, use **It is off on purpose** in the panel.
 
 ## How do I hide entities during a vacation?
 
