@@ -136,10 +136,11 @@ function rowNodes(ctx, items) {
   return nodes;
 }
 
+// As on the panel's Today: from two causes on, also on a quiet day with only small things open.
 function checkupButton(ctx, items) {
   const { data, config } = ctx;
   if (!data.admin || config.checkup === false || data.state !== "ok" || data.score >= 100) return null;
-  if (isCalm(items, 100 - data.score) || !checkupText(items, ctx.texts)) return null;
+  if (!checkupText(items, ctx.texts)) return null;
   return () => {
     const button = linked(ctx, "big", "tour", hrefOf(ctx, "tour"));
     button.append(ctx.t("panel_checkup_start"));

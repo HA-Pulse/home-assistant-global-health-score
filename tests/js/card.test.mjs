@@ -90,7 +90,7 @@ test("the button only stands where a round makes sense and the settings want it"
     const buttons = (data, config) => byClass(drawCard(ctxOf(payload(data), config)), "big").length > 0;
     assert.equal(buttons({}), true);
     assert.equal(buttons({}, { checkup: false }), false);
-    assert.equal(buttons({ score: 97, causes: [UPDATE, { ...RESTART, cost: 0 }] }), false, "only small things");
+    assert.equal(buttons({ score: 97, causes: [UPDATE, { ...RESTART, cost: 0 }] }), true, "only small things, as on the panel's Today");
     assert.equal(buttons({ score: 88, causes: [row({ cost: 12 })] }), false, "one cause is no round");
     assert.equal(buttons({ state: "incomplete", causes: [] }), false);
   });
