@@ -23,8 +23,8 @@ import * as updates from "./pages/updates.js";
 import * as why from "./pages/why.js";
 import * as zombies from "./pages/zombies.js";
 import {
-  PAGES, availablePages, backState, backTarget, entryOptions, entryParam, pageHref, pageOf, resolveRoute, sameEntryUrl,
-  tabs, unlistedEntry, withoutBackState,
+  PAGES, availablePages, backState, backTarget, entryOptions, entryParam, oneStep, pageHref, pageOf, resolveRoute,
+  sameEntryUrl, tabs, unlistedEntry, withoutBackState,
 } from "./router.js";
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
@@ -102,6 +102,7 @@ class HaghsPanel extends HTMLElement {
     this._wakeTimer = null; // the next redraw a page asked for (ctx.later)
     this._wakeAt = 0;
     this._redraw = () => this._update(true); // one function: who shares a request is called once
+    this._step = oneStep(globalThis); // a double tap on Back or Close is one step (router.js)
     this._source = new SnapshotSource(() => this._queueUpdate());
     // Development only (the browser harness sets it): also show the pages whose package is not shipped yet.
     this.showAllPages = false;
@@ -381,15 +382,23 @@ class HaghsPanel extends HTMLElement {
   }
 
   _leave() {
+    if (this._step.busy()) return;
     const target = backTarget(
       window.history.state, this._route?.prefix, window.location.search, this._available(), this._drawnPage,
     );
     if (target.pop) {
-      window.history.back();
+      this._step.back();
       return;
     }
+    this._step.replaced();
     window.history.replaceState(withoutBackState(window.history.state), "", target.href);
     window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } }));
+  }
+
+  // Leaving as an answer does, which may take seconds (the write, then the recalculation): only while the page it was
+  // given on still shows. Who went on to a dashboard or another page meanwhile stays there.
+  _leaveFrom(page, search) {
+    if (this.isConnected && this._drawnPage === page && window.location.search === search) this._leave();
   }
 
   // One state object per page (bounded by the routes); the page itself resets what belongs to an entry when
@@ -430,7 +439,7 @@ class HaghsPanel extends HTMLElement {
       // v2.6: the state a link to another page of the panel carries, so Back there returns here; leaving this page as
       // Back does (an answered cause, the end of the check-up); the snapshot as it is now, for code that waited.
       backState: backState(view.page, search),
-      leave: () => this._leave(),
+      leave: () => this._leaveFrom(view.page, search),
       latest: () => this._source.state.snapshot,
       call: (type, params) => this._source.call(type, params),
       refresh: () => this._source.refresh(),

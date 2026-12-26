@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import random
 from datetime import timedelta
+from fractions import Fraction
+from itertools import combinations
+from math import ceil
 from typing import Any
 
 import pytest
@@ -46,6 +49,26 @@ def test_the_wall_tablet() -> None:
     assert score(off, set(), 900) == 88  # before the restart: the entry is still loaded
     assert score(off, {"tablet"}, 900) == 88  # after it, 85 before v2.6.1
     assert score({}, {"tablet"}, 900) == 97  # an entry that failed and has no entities
+
+
+@pytest.mark.parametrize("total", [25, 100, 300, 500, 700, 900, 2000, 10_000])
+def test_one_device_costs_the_same_whether_its_entry_failed_or_not(total: int) -> None:
+    """However large its share is: entities that cost 5 points or more leave nothing for the entry."""
+    off = {"tablet": 24}
+    points = zombie_penalty(24, total)
+    alone = integration_points(1, [24], 24, total)
+    assert points + alone == max(5, points)
+    if points >= 5:
+        assert score(off, {"tablet"}, total) == score(off, set(), total)
+
+
+def test_each_failed_entry_costs_the_larger_of_the_two() -> None:
+    """Devices that all failed, among 1000 entities: 2 cost 1.4 points, 10 cost 7, 30 cost the limit of 20."""
+    for own, points in (([2], 5), ([10], 7), ([30], 20), ([2, 10], 12), ([10, 10], 14)):
+        count, total = len(own), sum(own)
+        assert zombie_penalty(total, 1000) + integration_points(count, own, total, 1000) == points
+    # The limit of 20 is for missing entities only: a second problem still costs its 5 points.
+    assert zombie_penalty(32, 1000) + integration_points(2, [2, 30], 32, 1000) == 25
 
 
 @pytest.mark.parametrize(
@@ -119,6 +142,21 @@ def test_the_rule_never_costs_more_than_before() -> None:
             assert parts.p_integration == min(15, 5 * len(failed))
 
 
+def test_every_way_to_count_each_problem_once() -> None:
+    """The documented rule spelled out: any choice of failed entries at 5 points, everything else as zombies."""
+    rng = random.Random(20261228)
+    for _ in range(5_000):
+        zombies, failed, total = _system(rng)
+        own, everything = [zombies[entry] for entry in failed], sum(zombies.values())
+        dearest = max(
+            5 * size + min(20, Fraction(700 * (everything - sum(chosen)), total))
+            for size in range(min(3, len(own)) + 1)
+            for chosen in combinations(own, size)
+        )
+        points = integration_points(len(own), [n for n in own if n], everything, total)
+        assert zombie_penalty(everything, total) + points == ceil(dearest), (zombies, failed, total)
+
+
 async def _cycle(hass: HomeAssistant, **options: Any) -> dict[str, Any]:
     coord = make_coordinator(hass, options=options)
     app = await coord._async_calc_application()
@@ -130,7 +168,11 @@ async def _cycle(hass: HomeAssistant, **options: Any) -> dict[str, Any]:
     }
 
 
-async def test_restart_and_ignore_in_a_real_cycle(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize(("fine", "points"), [(294, -14), (94, -20)])
+async def test_restart_and_ignore_in_a_real_cycle(
+    hass: HomeAssistant, fine: int, points: int
+) -> None:
+    """The tablet's share of the system is 2 percent, and 6 percent: there it reaches the limit of 20 alone."""
     hass.set_state(CoreState.running)
     tablet = MockConfigEntry(domain="fully_kiosk", title="Wall tablet", data={})
     tablet.add_to_hass(hass)
@@ -142,12 +184,12 @@ async def test_restart_and_ignore_in_a_real_cycle(hass: HomeAssistant) -> None:
         )
         hass.states.async_set(entity.entity_id, "unavailable")
         hass.states.get(entity.entity_id).last_changed = past
-    for index in range(294):
+    for index in range(fine):
         hass.states.async_set(f"sensor.fine_{index}", "1")
 
     object.__setattr__(tablet, "state", ConfigEntryState.LOADED)
     before = await _cycle(hass)
-    assert before["points"] == {"zombies": -14}
+    assert before["points"] == {"zombies": points}
 
     object.__setattr__(tablet, "state", ConfigEntryState.SETUP_RETRY)
     restarted = await _cycle(hass)
@@ -162,5 +204,5 @@ async def test_restart_and_ignore_in_a_real_cycle(hass: HomeAssistant) -> None:
     # Entities of another integration do not pay for the tablet.
     for entity in er.async_entries_for_config_entry(registry, tablet.entry_id):
         registry.async_update_entity(entity.entity_id, config_entry_id=None)
-    assert (await _cycle(hass))["points"] == {"zombies": -14, "integrations": -5}
+    assert (await _cycle(hass))["points"] == {"zombies": points, "integrations": -5}
     object.__setattr__(tablet, "state", ConfigEntryState.NOT_LOADED)

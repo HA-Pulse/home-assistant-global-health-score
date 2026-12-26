@@ -10,7 +10,7 @@ Since v2.6.0 HAGHS has its own page at `/haghs` for administrators, with an opti
 
 ## Why do I still see zombies or Repairs after excluding an integration entry?
 
-The integration-entry exclusion only changes Integration Health. It does not suppress entity or device detection, update checks or Repairs. Review those findings separately and use their existing exclusion or ignore mechanisms where appropriate. Since v2.6.1 an entry whose missing entities already cost 5 points or more costs nothing on top, so excluding only the entry often does not change the score. To take a device that is off on purpose out of the score as a whole, use **It is off on purpose** in the panel.
+The integration-entry exclusion only changes Integration Health. It does not suppress entity or device detection, update checks or Repairs. Review those findings separately and use their existing exclusion or ignore mechanisms where appropriate. Since v2.6.1 an entry whose missing entities already cost 5 points or more costs nothing on top (unless the missing entities of other devices already cost the full 20), so excluding only the entry often does not change the score. To take a device that is off on purpose out of the score as a whole, use **It is off on purpose** in the panel.
 
 ## How do I hide entities during a vacation?
 
@@ -22,7 +22,7 @@ No, not without checking them. A zombie only means that the entity has been `una
 
 ## Can HAGHS delete something in my Home Assistant?
 
-Only when an administrator asks for it in the HAGHS panel, after a preview and a confirmation; HAGHS never deletes an entity or device on its own. The panel offers **Delete entity…** only where Home Assistant itself would allow it (the entity has no state, or its state was restored because its integration no longer provides it). **Delete device…** needs every enabled entity of the device to be a zombie that still does not work right now (an `unknown` sensor or button is no zombie and keeps the device), the device to belong to one integration and that integration to support removing devices. The dialog lists everything that goes, disabled entities marked "disabled, deleted too", offers **Disable instead** and needs a tick on "I understand that this cannot be undone". If the list changed since the dialog opened, nothing is deleted and the dialog shows the new list. Each delete is one call to Home Assistant's own API and lands in the panel's action log. Details in [Delete, install, back up](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#delete-install-back-up).
+Only when an administrator asks for it in the HAGHS panel, after a preview and a confirmation; HAGHS never deletes an entity or device on its own. The panel offers **Delete entry** only where Home Assistant itself would allow it (the entity has no state, or its state was restored because its integration no longer provides it). **Delete device** needs every enabled entity of the device to be a zombie that still does not work right now (an `unknown` sensor or button is no zombie and keeps the device), the device to belong to one integration and that integration to support removing devices. The dialog lists everything that goes, disabled entities marked "(disabled)", offers **Disable instead** and needs a tick on "I understand that this cannot be undone". If the list changed since the dialog opened, nothing is deleted and the dialog shows the new list. Each delete is one call to Home Assistant's own API and lands in the panel's action log. Details in [Delete, install, back up](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#delete-install-back-up).
 
 ## How do I find and remove empty devices?
 
@@ -75,7 +75,7 @@ A cap at 99 means a zombie, an open repair or an overdue watched entity is repor
 No. Config entries of every older version (1.x, 2.x, 3.0–3.4) are migrated to the current layout automatically on the next restart, also for users who saw the *"Migration handler not found"* warning on v2.2.x (#75).
 
 ## Why did my score change after an update?
-The [release summaries](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md) list the behavior changes per release; v2.3.0, v2.4.0, v2.5.0 and v2.6.0 include upgrade notes. The recommendations and `rec_*` flags show which factors cost points right now.
+The [release summaries](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md) list the behavior changes per release; v2.3.0, v2.4.0, v2.5.0, v2.6.0 and v2.6.1 include upgrade notes. The recommendations and `rec_*` flags show which factors cost points right now.
 
 ## A pending update from yesterday is in the list but doesn't change my score yet. Why?
 Because of the 7-day update grace period. The list is informational and shows every pending update that is not ignored or disabled; the **score** only deducts after HAGHS has seen that version pending for at least 7 days, also across restarts. If HAGHS cannot read its stored times, pending updates count from that moment and a HAGHS repair names the copy it kept of the unreadable file (if no copy could be kept, the repair says so and HAGHS does not overwrite the file).

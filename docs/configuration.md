@@ -29,7 +29,7 @@ After adding it, navigate to its entity list and **manually enable** the process
     * Select your **CPU** and **RAM** sensors (smart PSI fallback - only used if PSI data is not available on your host).
     * Choose your **Storage Type** (SD-Card / SSD / eMMC, default: SD-Card).
     * Select one or more **Ignore labels** (multi-select). The `haghs_ignore` label is created automatically and pre-selected.
-    * Optionally fill the **Ignore entity-id patterns** field with glob patterns.
+    * Optionally fill the **Ignore entity-id patterns** field (in the panel **Ignore by pattern**) with glob patterns.
     * Optionally select a **Database Size Sensor** for external databases (see the collapsible block below).
 
 #### Updates and beta versions
@@ -67,7 +67,7 @@ Changes apply immediately, no restart required. The conditional ignore labels an
 
 ### Excluding individual integration entries
 
-If an integration entry is expected to fail while a device is powered off, select that specific entry in **Exclude integration entries from Integration Health**. For example, excluding one ADB entry does not exclude another ADB entry. Entries remain selectable even if setup failed before any devices or entities were created. The entry ID distinguishes entries with the same name.
+If an integration entry is expected to fail while a device is powered off, select that specific entry in **Exclude integration entries from Integration Health** (in the panel **Leave out integrations**). For example, excluding one ADB entry does not exclude another ADB entry. Entries remain selectable even if setup failed before any devices or entities were created. The entry ID distinguishes entries with the same name.
 
 Excluded entries no longer contribute to Integration Health's unhealthy count, penalty, recommendation or rec_integration_health flag. Other entries still cost up to 5 points each, capped at 15 (less what their own zombie entities already cost, see [Scoring](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md)). Clear the entire selection to include all entries again; the empty selection persists after restart. Removed entries do not cause errors.
 
@@ -117,7 +117,7 @@ Credit: [@cryptomilk](https://github.com/cryptomilk) in [#82](https://github.com
 
 **2. Select the sensor in HAGHS:**
 
-Open the HAGHS settings (the gear of the HAGHS entry, see [Options Flow](#3-options-flow-runtime-settings); in the panel the section Measurement) and select your new sensor in the **"Database size sensor (optional)"** field.
+Open the HAGHS settings (the gear of the HAGHS entry, see [Options Flow](#3-options-flow-runtime-settings); in the panel the section Measurement) and select your new sensor in the **"Database size sensor (optional)"** field (in the panel **Size of an external database**).
 
 > **Note:** If left empty, HAGHS uses the built-in SQLite auto-detection. Without a sensor HAGHS measures `home-assistant_v2.db` in the config folder; only when that file does not exist is the database part neutral. A leftover SQLite file from before the switch to an external database is still measured. The sensor must report the value in **MB**, not bytes, not GB.
 
@@ -200,7 +200,7 @@ HAGHS picks up the change automatically on its next refresh; no reload needed.
 
 Some integrations create entities without a unique ID. These exist only in the state machine, have no entity-registry entry, and therefore cannot carry a label. When such an entity is in a zombie state past the grace period (the zombie rule in [Scoring](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md)), it is reported as *unregistered* (informational only, no score impact, see [Sensor Attributes](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/attributes.md)) and never counted as zombies.
 
-Open the HAGHS settings (the gear of the HAGHS entry, see [Options Flow](#3-options-flow-runtime-settings); in the panel the section Ignore) and fill the **Ignore entity-id patterns** field with one glob pattern per line. Matching entities are excluded from zombie detection, the unregistered listing, update penalties (Core 3 or more months behind the latest release included: it is then shown without points), stale reporting and Backup Health (an ignore pattern is the only way to switch off the add-on's `binary_sensor.backups_stale`), and a dead device is hidden once all of its monitored entities are ignored.
+Open the HAGHS settings (the gear of the HAGHS entry, see [Options Flow](#3-options-flow-runtime-settings); in the panel the section Ignore) and fill the **Ignore entity-id patterns** field (in the panel **Ignore by pattern**) with one glob pattern per line. Matching entities are excluded from zombie detection, the unregistered listing, update penalties (Core 3 or more months behind the latest release included: it is then shown without points), stale reporting and Backup Health (an ignore pattern is the only way to switch off the add-on's `binary_sensor.backups_stale`), and a dead device is hidden once all of its monitored entities are ignored.
 
 Examples:
 - `sensor.docker_*` - every Docker monitor sensor

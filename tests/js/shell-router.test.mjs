@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  KEPT_PARAMS, PAGES, availablePages, entryParam, keptQuery, pageForPath, pageHref, resolveRoute, tabCounts, tabs,
-  unlistedEntry,
+  KEPT_PARAMS, PAGES, availablePages, entryParam, keptQuery, oneStep, pageForPath, pageHref, resolveRoute, tabCounts,
+  tabs, unlistedEntry,
 } from "../../custom_components/haghs/panel/frontend/router.js";
 import * as router from "../../custom_components/haghs/panel/frontend/router.js";
 
@@ -189,4 +189,51 @@ test("while an entry is held through its reload, the selector shows it as the se
   assert.equal(options.length, 3);
   const shell = readFileSync(new URL("../../custom_components/haghs/panel/frontend/haghs-panel.js", import.meta.url), "utf8");
   assert.match(shell, /const options = entryOptions\(entries, entry\);\n\s*if \(options\.length > 1\) \{\n\s*right\.append\(this\._entrySelect\(options\)\);/);
+});
+
+// A window whose history steps back later, like a browser's: `arrive` is the moment the step has happened.
+function slowWindow() {
+  const listeners = new Set();
+  const timers = [];
+  return {
+    steps: 0,
+    get history() {
+      return { back: () => { this.steps += 1; } };
+    },
+    addEventListener: (type, listener) => type === "popstate" && listeners.add(listener),
+    removeEventListener: (type, listener) => type === "popstate" && listeners.delete(listener),
+    setTimeout: (run) => timers.push({ run, on: true }),
+    clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].on = false; },
+    arrive: () => [...listeners].forEach((listener) => listener()),
+    expire: () => timers.filter((timer) => timer.on).forEach((timer) => { timer.on = false; timer.run(); }),
+    listeners,
+  };
+}
+
+test("a step back holds until it has happened and a double tap is over, then Back counts again", () => {
+  const target = slowWindow();
+  const step = oneStep(target);
+  assert.equal(step.busy(), false);
+  step.back();
+  assert.equal(target.steps, 1);
+  assert.equal(step.busy(), true);
+  target.arrive();
+  assert.equal(target.listeners.size, 0);
+  assert.equal(step.busy(), true, "the second tap of a double tap comes after the step");
+  target.expire();
+  assert.equal(step.busy(), false);
+  step.replaced();
+  assert.equal(step.busy(), true, "the same where the page before took the place without a step");
+  target.expire();
+  assert.equal(step.busy(), false);
+  assert.equal(target.steps, 1);
+});
+
+test("a step back that never arrives holds for a while only and leaves no listener", () => {
+  const target = slowWindow();
+  const step = oneStep(target);
+  step.back();
+  target.expire();
+  assert.equal(step.busy(), false);
+  assert.equal(target.listeners.size, 0);
 });
