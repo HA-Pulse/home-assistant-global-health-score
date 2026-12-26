@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { sameEntryUrl } from "../../custom_components/haghs/panel/frontend/router.js";
+import { backState, sameEntryUrl } from "../../custom_components/haghs/panel/frontend/router.js";
 import {
   hookContext, hookNodes, optionalModule, resetRowHooks, rowHooks,
 } from "../../custom_components/haghs/panel/frontend/row-hooks.js";
@@ -130,7 +130,9 @@ test("URLs that name the same entry are the same for the hold", () => {
 });
 
 // The shell with just enough of a browser to construct it (no drawing).
+let shell = null;
 async function shellClass() {
+  if (shell) return shell; // the module defines its element once
   let defined = null;
   globalThis.HTMLElement ??= class {
     attachShadow() {
@@ -147,6 +149,7 @@ async function shellClass() {
   } finally {
     globalThis.customElements.define = define;
   }
+  shell = defined;
   return defined;
 }
 
@@ -166,6 +169,70 @@ test("a tab click that rewrites the query keeps the held entry; another named en
   } finally {
     clearTimeout(panel._vanishTimer);
     panel._source.close();
+  }
+});
+
+// A panel on `page`, opened from Today, in a window that counts what happens to its history.
+async function panelOn(page, search) {
+  const panel = new (await shellClass())();
+  const log = { back: 0, replaced: [] };
+  const window = {
+    location: { search },
+    history: {
+      state: backState("overview", search),
+      back: () => { log.back += 1; },
+      replaceState: (state, title, href) => log.replaced.push(href),
+    },
+    dispatchEvent: () => {},
+  };
+  Object.assign(panel, { isConnected: true, _drawnPage: page, _available: () => ["overview", "cause", "updates"] });
+  panel._route = { prefix: "/haghs" };
+  let busy = false;
+  panel._step = { busy: () => busy, back: () => { busy = true; window.history.back(); }, replaced: () => { busy = true; } };
+  return { panel, log, window };
+}
+
+test("a double tap on Back is one step, with a page to go back to and without one", async () => {
+  const before = globalThis.window;
+  try {
+    for (const origin of [true, false]) {
+      const { panel, log, window } = await panelOn("cause", "?cause=a");
+      if (!origin) window.history.state = null;
+      globalThis.window = window;
+      panel._leave();
+      panel._leave();
+      assert.equal(log.back + log.replaced.length, 1);
+      assert.equal(log.back, origin ? 1 : 0);
+      panel._source.close();
+    }
+  } finally {
+    globalThis.window = before;
+  }
+});
+
+test("an answer that took a while leaves its own page only, never a dashboard or another page", async () => {
+  const before = globalThis.window;
+  try {
+    const cases = [
+      ["the same page", () => {}, 1],
+      ["a dashboard: the panel is gone", ({ panel, window }) => {
+        panel.isConnected = false;
+        Object.assign(window, { location: { search: "" } });
+        window.history.state = null;
+      }, 0],
+      ["another cause", ({ window }) => { window.location.search = "?cause=b"; }, 0],
+      ["another page", ({ panel }) => { panel._drawnPage = "updates"; }, 0],
+    ];
+    for (const [name, meanwhile, steps] of cases) {
+      const shown = await panelOn("cause", "?cause=a");
+      globalThis.window = shown.window;
+      meanwhile(shown);
+      shown.panel._leaveFrom("cause", "?cause=a");
+      assert.equal(shown.log.back + shown.log.replaced.length, steps, name);
+      shown.panel._source.close();
+    }
+  } finally {
+    globalThis.window = before;
   }
 });
 

@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  KEPT_PARAMS, PAGES, availablePages, backOnce, entryParam, keptQuery, pageForPath, pageHref, resolveRoute, tabCounts, tabs,
-  unlistedEntry,
+  KEPT_PARAMS, PAGES, availablePages, entryParam, keptQuery, oneStep, pageForPath, pageHref, resolveRoute, tabCounts,
+  tabs, unlistedEntry,
 } from "../../custom_components/haghs/panel/frontend/router.js";
 import * as router from "../../custom_components/haghs/panel/frontend/router.js";
 
@@ -210,25 +210,30 @@ function slowWindow() {
   };
 }
 
-test("Back or Close tapped three times at once goes back one step; the next page's Back counts again", () => {
+test("a step back holds until it has happened and a double tap is over, then Back counts again", () => {
   const target = slowWindow();
-  const back = backOnce(target);
-  back();
-  back();
-  back();
+  const step = oneStep(target);
+  assert.equal(step.busy(), false);
+  step.back();
   assert.equal(target.steps, 1);
+  assert.equal(step.busy(), true);
   target.arrive();
   assert.equal(target.listeners.size, 0);
-  back();
-  assert.equal(target.steps, 2);
+  assert.equal(step.busy(), true, "the second tap of a double tap comes after the step");
+  target.expire();
+  assert.equal(step.busy(), false);
+  step.replaced();
+  assert.equal(step.busy(), true, "the same where the page before took the place without a step");
+  target.expire();
+  assert.equal(step.busy(), false);
+  assert.equal(target.steps, 1);
 });
 
-test("a step back that never arrives blocks Back for a second only", () => {
+test("a step back that never arrives holds for a while only and leaves no listener", () => {
   const target = slowWindow();
-  const back = backOnce(target);
-  back();
+  const step = oneStep(target);
+  step.back();
   target.expire();
+  assert.equal(step.busy(), false);
   assert.equal(target.listeners.size, 0);
-  back();
-  assert.equal(target.steps, 2);
 });
