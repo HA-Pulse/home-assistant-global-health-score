@@ -217,9 +217,12 @@ function tileNode(ctx, items) {
     wide.append(el("div", "name", said));
   }
   const narrow = el("div", "words narrow");
-  const open = state !== "ok" ? ctx.t("panel_card_incomplete_short")
-    : items.length ? counted(ctx, "panel_card_open", items.length) : ctx.t("panel_card_well");
-  narrow.append(el("div", "name", "HAGHS"), el("div", "muted", open));
+  if (state !== "ok") {
+    narrow.append(el("div", "name", ctx.t("panel_card_incomplete_short"))); // too long for one line: alone, on two
+  } else {
+    narrow.append(el("div", "name", "HAGHS"),
+      el("div", "muted", items.length ? counted(ctx, "panel_card_open", items.length) : ctx.t("panel_card_well")));
+  }
   card.append(ring(ctx, score), wide, narrow);
   if (admin) card.append(chevron());
   return card;
@@ -496,11 +499,11 @@ svg { display: block; flex: none; }
   .arc-view .arc path { stroke-width: 16; }
   .arc-view .arc .n { font-size: 40px; letter-spacing: -1px; }
 }
-@container (min-width: 280px) {
+@container (min-width: 320px) {
   .tile .words.wide { display: block; }
   .tile .words.narrow { display: none; }
 }
-@container (max-width: 279px) {
+@container (max-width: 319px) {
   .tile > svg:last-child { display: none; }
 }
 @container (min-width: 460px) {

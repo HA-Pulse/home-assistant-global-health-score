@@ -109,6 +109,14 @@ test("an unfinished calculation never reads as all well, and no value says when 
   });
 });
 
+test("half a phone's width: the unfinished sentence stands alone, so it has two lines", async () => {
+  await withDom(() => {
+    const narrow = (data) => byClass(drawCard(ctxOf(payload(data), { view: "tile" })), "narrow")[0].children.map((node) => node.textContent);
+    assert.deepEqual(narrow({ state: "incomplete", causes: [] }), ["Not everything checked"]);
+    assert.deepEqual(narrow({ score: 100, causes: [] }), ["HAGHS", "All is well"]);
+  });
+});
+
 test("arc and tile", async () => {
   await withDom(() => {
     const arc = drawCard(ctxOf(payload(), { view: "arc" }));
