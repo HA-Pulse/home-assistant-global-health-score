@@ -22,14 +22,14 @@ The card finds your HAGHS by itself, also when you renamed the sensor. HAGHS pro
 | **Arc** | The score as a large arc with its status and one sentence |
 | **Tile** | One line for the grid beside other tiles: score, how many things are open and the biggest cause, on half the width without the cause |
 
-At 100 points the Today display gets small. With only small things open it lists them without the button. On a wide place the arc and the causes stand side by side. If HAGHS has no value, for example right after a restart of Home Assistant, the card says so and comes back by itself.
+At 100 points the Today display gets small. With only small things open it lists them without the button. On a wide place the arc and the causes stand side by side. If HAGHS has no value, for example right after a restart of Home Assistant, the card says so and comes back by itself; with **Hide when all is well** it stays hidden until then.
 
 ### Settings
 
 | Setting | Meaning |
 |---|---|
 | **Display** | Today, Arc or Tile |
-| **Check-up button** | On the Today display, shown when at least two things cost points. On by default |
+| **Check-up button** | On the Today display, for administrators, shown when at least two things cost points and not only small things are open. On by default |
 | **Hide when all is well** | The card only appears once something costs points. While you edit the dashboard it is always visible. Off by default |
 | **Which HAGHS** | Only offered when you have several HAGHS entries; without a choice the card shows the first |
 

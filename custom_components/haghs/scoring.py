@@ -70,27 +70,30 @@ def integration_points(
     """What the unhealthy integration entries cost on top of the zombie penalty (v2.6.1).
 
     A device that is off takes its entities and, after a restart, its integration entry with it. Both are one problem,
-    so an entry costs its 5 points only as far as its own zombies (``entry_zombies``, one number per entry that has
-    any) do not cost them already. Without zombies of its own it costs the full 5, and together the entries never cost
-    more than before v2.6.1.
+    so an entry costs 5 points or what its own zombies (``entry_zombies``, one number per entry that has any) cost,
+    whichever is more. Without zombies of its own it costs the full 5, and together the entries never cost more than
+    before v2.6.1.
 
-    Zombies and entries together cost ``min(5 * entries + min(20, rest), 15 + min(20, all))``: ``all`` is what every
-    zombie costs, ``rest`` what is left of it after each entry's zombies covered up to 5 points of that entry. Both
-    parts can only fall when a zombie or an entry goes, so fixing, ignoring or pausing something never lowers the
-    score, and a restart that adds a failed entry never raises it. Calculated in whole numbers (points times the
-    denominator) and rounded up once, like the zombie penalty.
+    Zombies and entries together cost the dearest way to look at the problems, each of them once: some entries (at
+    most three, the cap of 15) at 5 points each and without their zombies, all other zombies at their usual price (at
+    most 20). The entries with the fewest zombies are the ones that can make it dearer. Every such sum can only fall
+    when a zombie or an entry goes, so fixing, ignoring or pausing something never lowers the score, and a restart that
+    adds a failed entry never raises it. Calculated in whole numbers (points times the denominator) and rounded up
+    once, like the zombie penalty.
     """
     if count <= 0:
         return 0
     if denominator <= 0 or not zombies:
         return integration_penalty(count)
-    per_entry = INTEGRATION_PENALTY_PER_ENTRY * denominator
-    zombie_cap = ZOMBIE_PENALTY_CAP * denominator
-    everything = ZOMBIE_PENALTY_FACTOR * 100 * zombies
-    covered = sum(min(per_entry, ZOMBIE_PENALTY_FACTOR * 100 * own) for own in entry_zombies)
-    together = min(
-        count * per_entry + min(zombie_cap, max(0, everything - covered)),
-        INTEGRATION_PENALTY_CAP * denominator + min(zombie_cap, everything),
+    own = sorted([0] * (count - len(entry_zombies)) + list(entry_zombies))
+    most = min(count, INTEGRATION_PENALTY_CAP // INTEGRATION_PENALTY_PER_ENTRY)
+    together = max(
+        INTEGRATION_PENALTY_PER_ENTRY * entries * denominator
+        + min(
+            ZOMBIE_PENALTY_CAP * denominator,
+            ZOMBIE_PENALTY_FACTOR * 100 * max(0, zombies - sum(own[:entries])),
+        )
+        for entries in range(most + 1)
     )
     return max(0, -(-together // denominator) - zombie_penalty(zombies, denominator))
 

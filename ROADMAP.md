@@ -8,11 +8,20 @@ refreshed whenever a release lands.
 
 ## Completed in v2.6
 
-All work below is released in v2.6.0 and described in detail in
+All work below is released in v2.6.0 or v2.6.1 and described in detail in
 [`CHANGELOG.md`](./CHANGELOG.md).
 
 ### Features
 
+- **Own dashboard card (v2.6.1)**: added from Home Assistant's card picker with
+  a preview and settings, no YAML; every user can read it.
+- **One problem costs once (v2.6.1)**: an integration that cannot load because
+  its device is off no longer costs points on top of its missing entities.
+- **Outages over a restart (v2.6.1)**: what was missing before a restart of Home
+  Assistant counts again as soon as it has started, with the real "since".
+- **Check-up (v2.6.1)**: the walk-through has its own card on Today.
+- **Restarts as one line (v2.6.1)**: everything that waits for a restart is one
+  cause with Ignore.
 - **HAGHS panel (#267)**: HAGHS's own page in Home Assistant for
   administrators, with three tabs. Today groups what costs points into causes
   and asks what applies, History says what moved the score, All has every
@@ -32,8 +41,8 @@ All work below is released in v2.6.0 and described in detail in
   moved each pillar away from 100, with the points of every source.
 - **Zombies by state**: `unavailable` counts in every domain outside the
   excluded ones, `unknown` only in device domains that always report a state.
-- **One dashboard card**: the Lite card v1.5 links into the panel; the Pro
-  card is no longer offered.
+- **One dashboard card (v2.6.0)**: the Lite card v1.5 links into the panel; the
+  Pro card is no longer offered.
 
 ### Bug fixes
 
@@ -263,16 +272,6 @@ All work below is released in v2.3.0 and described in detail in
 Every entry below belongs to an issue in the milestone of its version; the
 [milestones](https://github.com/HA-Pulse/home-assistant-global-health-score/milestones)
 show the live state between releases.
-
-### v2.6
-
-- **One problem costs once (v2.6.1)**: an integration that cannot load because
-  its device is off no longer costs points on top of its missing entities.
-- **Check-up (v2.6.1)**: the walk-through gets its own card on Today.
-- **Restarts as one line (v2.6.1)**: everything that waits for a restart is one
-  cause with Ignore.
-- **Own dashboard card (v2.6.1)**: added from Home Assistant's card picker with a
-  preview and settings, no YAML; every user can read it.
 
 ### v3.0
 

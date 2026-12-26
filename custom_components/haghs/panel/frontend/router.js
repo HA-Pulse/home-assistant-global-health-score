@@ -142,6 +142,36 @@ export function backTarget(state, prefix, search, available, current = null) {
   return { href: pageHref(prefix, page, search), pop: known && sameEntryUrl(origin.search, search) };
 }
 
+// How long the second tap of a double tap may take: it lands on the page before, whose Back is in the same place.
+const DOUBLE_TAP_MS = 400;
+
+// One step back at a time, so a double tap on Back or Close is one step. `history.back()` only takes effect a moment
+// later (popstate): until then the page and its history state are the old ones, and a second step would lead out of
+// HAGHS. `busy` from the tap until a double tap is over; should no popstate come, for a second.
+export function oneStep(target) {
+  let timer = null;
+  const hold = (ms) => {
+    target.clearTimeout(timer);
+    timer = target.setTimeout(() => {
+      timer = null;
+      target.removeEventListener("popstate", arrived);
+    }, ms);
+  };
+  const arrived = () => {
+    target.removeEventListener("popstate", arrived);
+    hold(DOUBLE_TAP_MS);
+  };
+  return {
+    busy: () => timer !== null,
+    back: () => {
+      hold(1000);
+      target.addEventListener("popstate", arrived);
+      target.history.back();
+    },
+    replaced: () => hold(DOUBLE_TAP_MS), // the page before took this one's place, without a step
+  };
+}
+
 // The history state without the Back origin (what an entry keeps when Back replaces it), null when nothing is left.
 export function withoutBackState(state) {
   if (!state || typeof state !== "object") return null;
