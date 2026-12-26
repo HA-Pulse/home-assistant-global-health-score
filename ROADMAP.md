@@ -273,6 +273,13 @@ Every entry below belongs to an issue in the milestone of its version; the
 [milestones](https://github.com/HA-Pulse/home-assistant-global-health-score/milestones)
 show the live state between releases.
 
+### v2.7
+
+- **Which device a "Port 1" belongs to (#360)**: next to such a name HAGHS shows
+  the device it belongs to, so you can tell the ports of several switches apart.
+- **Devices that only report when used (#361)**: a new answer for remotes and
+  buttons that sleep in between, so they stop costing points for good.
+
 ### v3.0
 
 - **Module framework (#139)**: new health dimensions arrive as removable
