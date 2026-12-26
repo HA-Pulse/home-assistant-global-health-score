@@ -296,6 +296,8 @@ async def test_zombies_detected_after_started_event(hass: HomeAssistant) -> None
     _zombie_list, p_zombie, zombie_count, _per_domain, *_ = coordinator._calc_zombies()
     assert zombie_count == 1
     assert p_zombie > 0
+    assert coordinator.data["zombie_count"] == 1, "calculated at the start, not one interval later"
+    await coordinator.async_shutdown()
 
 
 async def test_registries_ready_immediately_when_already_running(

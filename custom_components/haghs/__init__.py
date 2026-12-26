@@ -27,6 +27,7 @@ from .const import (
     DATA_BACKUP_MISSING_SINCE,
     DATA_BACKUP_MISSING_STORE,
     DATA_BACKUP_MISSING_UNREADABLE,
+    DATA_OUTAGES,
     DATA_UPDATE_FIRST_SEEN_STORE,
     DOMAIN,
     UPDATE_FIRST_SEEN_LEGACY_STORE_KEY,
@@ -42,6 +43,7 @@ from .coordinator import (
     HaghsDataUpdateCoordinator,
     async_report_unreadable_first_seen_store,
 )
+from .outages import Outages
 from .pauses import PAUSES_STORE_VERSION, pauses_store_key
 
 _LOGGER = logging.getLogger(__name__)
@@ -140,6 +142,11 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             await leftover.async_remove()
         except OSError:  # a leftover file must never block the removal
             _LOGGER.warning("HAGHS: Could not remove %s", leftover.path, exc_info=True)
+    outages = hass.data.get(DOMAIN, {}).get(DATA_OUTAGES, {}).pop(entry.entry_id, None)
+    try:
+        await (outages or Outages(hass, entry.entry_id)).async_remove()
+    except OSError:
+        _LOGGER.warning("HAGHS: Could not remove the outages of a deleted entry", exc_info=True)
     # The "no backup detected" time of the deleted entry (#254); a later entry starts its own.
     stores = hass.data.get(DOMAIN, {}).get(DATA_BACKUP_MISSING_STORE, {})
     store = stores.pop(entry.entry_id, None) or Store(

@@ -18,8 +18,18 @@ Every change per release, newest first. A short summary per release with upgrade
   such integrations). Where other missing entities already reach the limit of 20 points,
   nothing changes.
 - Ignoring or pausing something never lowers the score any more, and restarting Home
-  Assistant while a device stays off does not improve it once the grace period is over. Both
-  are fixed as tests over random systems (`tests/test_one_problem_one_price.py`).
+  Assistant while a device stays off does not improve it. Both are fixed as tests over random
+  systems (`tests/test_one_problem_one_price.py`).
+- **A restart no longer hides what is missing.** What already counted before a restart of Home
+  Assistant and is still missing counts again as soon as Home Assistant has started.
+  Previously everything got a new grace period (5 minutes, batteries 60), so the score rose
+  after every restart and fell again some minutes later. Example: a system at 88 because of a
+  wall tablet that is off showed 97 for five minutes after a restart; now it stays at 88.
+- "Since" in the panel, on the card and in `zombie_since` is the real time for these
+  entities. Previously it was the time of the last restart.
+- What is missing only since the restart gets the full grace period as before, and what has a
+  value again is forgotten. The first start after the update has nothing to remember yet and
+  works as before. The times are kept in `.storage/haghs.outages.<entry id>`.
 - `integrations` in `score_deductions` shows the points that are left for the integrations;
   the entry is missing when nothing is left. `integration_unhealthy_count` is unchanged.
 
