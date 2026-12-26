@@ -30,14 +30,16 @@ async def test_the_sidebar_shows_the_logo_of_the_own_icon_set(hass: HomeAssistan
     changed = _module_list(hass)
     await _setup(hass, _entry(hass))
 
-    url = f"/api/haghs/static/{panel._files_hash(FRONTEND)}/iconset.js"
+    base = f"/api/haghs/static/{panel._files_hash(FRONTEND)}"
+    urls = [f"{base}/iconset.js", f"{base}/card.js"]  # the icon set and the dashboard card's loader
     registered = _panel(hass)
     assert registered is not None
     assert registered["icon"] == "haghs:logo"
-    assert hass.data[frontend.DATA_EXTRA_MODULE_URL].urls == frozenset([url])
-    changed.assert_called_once_with("added", url)
+    assert hass.data[frontend.DATA_EXTRA_MODULE_URL].urls == frozenset(urls)
+    assert [call.args for call in changed.call_args_list] == [("added", url) for url in urls]
     # served by the panel's static path (the whole frontend folder)
     assert (FRONTEND / "iconset.js").is_file()
+    assert (FRONTEND / "card.js").is_file()
 
 
 async def test_the_icon_set_is_added_once_per_process(hass: HomeAssistant) -> None:
@@ -49,8 +51,8 @@ async def test_the_icon_set_is_added_once_per_process(hass: HomeAssistant) -> No
     assert await hass.config_entries.async_reload(first.entry_id)
     await hass.async_block_till_done()
 
-    assert changed.call_count == 1
-    assert len(hass.data[frontend.DATA_EXTRA_MODULE_URL].urls) == 1
+    assert changed.call_count == 2
+    assert len(hass.data[frontend.DATA_EXTRA_MODULE_URL].urls) == 2
     registered = _panel(hass)
     assert registered is not None
     assert registered["icon"] == "haghs:logo"
@@ -66,8 +68,8 @@ async def test_the_icon_set_stays_when_the_panel_goes(hass: HomeAssistant) -> No
     await hass.async_block_till_done()
 
     assert _panel(hass) is None
-    assert len(hass.data[frontend.DATA_EXTRA_MODULE_URL].urls) == 1
-    assert [call.args[0] for call in changed.call_args_list] == ["added"]
+    assert len(hass.data[frontend.DATA_EXTRA_MODULE_URL].urls) == 2
+    assert [call.args[0] for call in changed.call_args_list] == ["added", "added"]
 
 
 async def test_without_the_frontend_module_list_the_sidebar_keeps_the_material_icon(

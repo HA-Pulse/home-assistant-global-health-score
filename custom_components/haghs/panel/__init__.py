@@ -47,6 +47,8 @@ PANEL_ICON_FALLBACK = "mdi:heart-pulse"
 STATIC_URL = "/api/haghs/static"
 PANEL_MODULE = "haghs-panel.js"
 ICONSET_MODULE = "iconset.js"
+# The dashboard card's small loader, also on every page, so Home Assistant offers the card like its own.
+CARD_MODULE = "card.js"
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 # The history's store key (`history.history_key`), here so a deleted entry's history goes without importing the
 # package module in the event loop.
@@ -129,15 +131,16 @@ def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
 
 
 @callback
-def _async_add_iconset(hass: HomeAssistant, version: str) -> str:
-    """Load the HAGHS icon set on every frontend page; the sidebar icon to use.
+def _async_add_modules(hass: HomeAssistant, version: str) -> str:
+    """Load the HAGHS icon set and the dashboard card on every frontend page; the sidebar icon to use.
 
     Once per process, like the static path it is served from (the files hash in the path keeps browsers from
-    mixing versions). It stays loaded when the panel goes: it only registers icons. A frontend without its module
-    list (a stripped setup) keeps the Material Design icon.
+    mixing versions). They stay loaded when the panel goes: they only register icons and a card. A frontend without
+    its module list (a stripped setup) keeps the Material Design icon and has no card.
     """
     try:
-        frontend.add_extra_js_url(hass, f"{STATIC_URL}/{version}/{ICONSET_MODULE}")
+        for module in (ICONSET_MODULE, CARD_MODULE):
+            frontend.add_extra_js_url(hass, f"{STATIC_URL}/{version}/{module}")
     except KeyError:  # no frontend module list: nothing would load the icon set
         return PANEL_ICON_FALLBACK
     return PANEL_ICON
@@ -177,7 +180,7 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 ]
             )
             state.static_registered = True
-            state.icon = _async_add_iconset(hass, state.version)
+            state.icon = _async_add_modules(hass, state.version)
         if not state.watching_entries:
             # Disabling sets disabled_by and announces it before the unload. Listening here, and not in the unload,
             # also covers an entry whose last reload failed before it reached the panel.

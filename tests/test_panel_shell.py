@@ -27,6 +27,7 @@ from custom_components.haghs.panel import (
     actions_pause,
     actions_restart,
     api,
+    card_api,
     export,
     history,
     options_api,
@@ -54,7 +55,7 @@ async def _event(client: Any, sub_id: int) -> dict[str, Any]:
 def _watches(coord: HaghsDataUpdateCoordinator) -> int:
     """The panel subscriptions listening to this coordinator."""
     return sum(
-        isinstance(getattr(update, "__self__", None), api._RevWatch)
+        isinstance(getattr(update, "__self__", None), api.RevWatch)
         for update, _context in coord._listeners.values()
     )
 
@@ -265,6 +266,7 @@ def test_the_package_list_is_the_one_of_the_conventions() -> None:
         "actions_bulk",
         "actions_pause",
         "actions_restart",
+        "card_api",
     )
 
 
@@ -401,6 +403,7 @@ async def test_register_runs_the_real_imports_in_the_executor(hass: HomeAssistan
         (hass, actions_pause.ws_resume),
         (hass, actions_restart.ws_ignore_restart),
         (hass, actions_restart.ws_count_restart),
+        (hass, card_api.ws_card_subscribe),
     ]
 
 
@@ -554,6 +557,7 @@ def test_no_package_module_ships_yet() -> None:
         actions_pause.ws_resume,
         actions_restart.ws_ignore_restart,
         actions_restart.ws_count_restart,
+        card_api.ws_card_subscribe,
     ]
 
 

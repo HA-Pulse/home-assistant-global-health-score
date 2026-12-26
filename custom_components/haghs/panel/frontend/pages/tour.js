@@ -1,7 +1,8 @@
 // The check-up (/haghs/tour, v2.6; called walk-through before v2.6.1): every cause as one question, one after the other, with the score rising above
 // it. The order is fixed when it opens; a cause that is gone by its turn is skipped, and one that goes while it shows
 // (answered, or solved by itself) moves on to the next. "Decide later" leaves a cause as it is.
-import { answerNodes, causeEnv, factNodes, sinceText } from "../cause-view.js";
+import { sinceText } from "../cause-parts.js";
+import { answerNodes, causeEnv, factNodes } from "../cause-view.js";
 import { CAUSE_STYLES } from "../causes-styles.js";
 import { CHECKUP_LIMIT, causeItems, causeTitle, causeWhy, tourQuestion } from "../causes-model.js";
 import { el, icon } from "../dom.js";

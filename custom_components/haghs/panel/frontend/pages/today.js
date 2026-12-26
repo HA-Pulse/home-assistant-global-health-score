@@ -1,10 +1,8 @@
 // Start page (/haghs, v2.6): the score, one sentence about it, the check-up (v2.6.1) as the green card with the next
 // step, and the causes below; a single cause has that card itself. On a desktop the bill, the causes and the chosen cause stand side by side. Without a complete calculation it shows the
 // score alone and says why nothing more is known yet.
-import {
-  causeEnv, causeHref, causeNodes, chevron, effectText, minusNode,
-  scoreArc, session, sinceText, stateWord,
-} from "../cause-view.js";
+import { chevron, factsText, minusNode, stateWord } from "../cause-parts.js";
+import { causeEnv, causeHref, causeNodes, scoreArc, session } from "../cause-view.js";
 import { CAUSE_STYLES } from "../causes-styles.js";
 import { causeItems, causeTitle, checkupText, headline, isCalm, pauses } from "../causes-model.js";
 import { relativeTime } from "../displays.js";
@@ -95,8 +93,8 @@ function phone(ctx, items, env) {
   if (first) {
     const lead = el("section", "lead");
     const top = el("div", "top");
-    top.append(el("h2", null, causeTitle(first, ctx.texts, env)), minusNode(ctx, first));
-    const facts = el("p", null, [sinceText(ctx, first), effectText(ctx, first)].filter(Boolean).join(". "));
+    top.append(el("h2", null, causeTitle(first, ctx.texts, env)), minusNode(ctx, first, score));
+    const facts = el("p", null, factsText(ctx, first));
     const open = ctx.link("big", causeHref(ctx, first.id), ctx.t("panel_today_open"), ctx.backState);
     open.dataset.focusKey = `cause-${first.id}`;
     lead.append(top, facts, open);
@@ -107,7 +105,7 @@ function phone(ctx, items, env) {
   for (const cause of rest) {
     list.append(lineItem(ctx.link("line", causeHref(ctx, cause.id), undefined, ctx.backState),
       `cause-${cause.id}`, causeTitle(cause, ctx.texts, env),
-      [sinceText(ctx, cause), effectText(ctx, cause)].filter(Boolean).join(". "), minusNode(ctx, cause)));
+      factsText(ctx, cause), minusNode(ctx, cause, score)));
   }
   list.append(...otherLines(ctx));
   if (list.children.length) box.append(list);
@@ -151,7 +149,7 @@ function desk(ctx, items, env) {
       ctx.redraw();
     });
     list.append(lineItem(button, `cause-${cause.id}`, causeTitle(cause, ctx.texts, env),
-      [sinceText(ctx, cause), effectText(ctx, cause)].filter(Boolean).join(". "), minusNode(ctx, cause), false));
+      factsText(ctx, cause), minusNode(ctx, cause, score), false));
   }
   list.append(sumItem(ctx.t("panel_why_total"), String(score), "total"));
   second.append(list, el("p", "note", `${ctx.t("panel_why_share")} ${ctx.t("panel_why_note")}`), detailsLink(ctx));

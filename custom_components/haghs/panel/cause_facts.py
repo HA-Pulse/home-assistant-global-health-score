@@ -132,11 +132,16 @@ def causes(
     return causes_payload(collect(hass, coord), inputs)
 
 
+def current_causes(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[Cause] | None:
+    """The causes as they are now, the most expensive first; None while no complete result has them."""
+    if not coord.score_inputs.complete:
+        return None
+    return find_causes(collect(hass, coord), coord.score_inputs)
+
+
 def current_cause(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, cause_id: str
 ) -> Cause | None:
     """The cause with this ID as it is now, for an action on it."""
-    if not coord.score_inputs.complete:
-        return None
-    found = find_causes(collect(hass, coord), coord.score_inputs)
+    found = current_causes(hass, coord) or []
     return next((cause for cause in found if cause.id == cause_id), None)

@@ -74,8 +74,7 @@ HAGHS's own page at `/haghs`, no card needed: one wall tablet that is off is one
 - [Scoring](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md): every component, threshold, penalty and cap of both pillars
 - [Sensor attributes](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/attributes.md): every attribute with type and meaning
 - [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md): every page, action and setting
-- [Dashboard card](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md): installation, entity ID, what it shows
-  - [Lite card YAML](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml)
+- [Dashboard card](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md): displays, settings, who sees what
 - [FAQ](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/faq.md): every question with its full answer
 - [Release summaries](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md): one summary per release
 
@@ -200,13 +199,15 @@ Planned features, declined items, and completed milestones live in [`ROADMAP.md`
 
 ## UI Integration
 
-> **Short version.** Installation, entity ID and what the card shows are in [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
+> **Short version.** Displays, settings and who sees what are in [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
 
-HAGHS provides all data as sensor attributes; a ready-to-use dashboard card shows them, wired to `sensor.system_ha_global_health_score`.
+HAGHS brings its own dashboard card, without any YAML:
 
-**HAGHS Lite v1.5 (Quick Check):** a compact card for a fast overview: score, sub-scores, status lines and links into the HAGHS panel. Configuration: [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml).
+1. Open your dashboard and choose **Edit dashboard**, then **Add card**.
+2. Under **By card** search for **HAGHS**; the preview shows your own score.
+3. Choose **Today**, **Arc** or **Tile** and save.
 
-<img width="492" height="683" alt="HAGHS Lite v1.5 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-lite.png" />
+<img width="816" height="398" alt="The HAGHS card as Today, Arc and Tile" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-card.png" />
 
 [All card details →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md)
 

@@ -5,7 +5,7 @@ import { beforeEach, mock, test } from "node:test";
 import {
   FLASH_LONG_MS, FLASH_MS, flashNode, forgetFailure, resetSessions, resumePauses, session,
 } from "../../custom_components/haghs/panel/frontend/cause-view.js";
-import { causeAnswers } from "../../custom_components/haghs/panel/frontend/causes-model.js";
+import { causeAnswers } from "../../custom_components/haghs/panel/frontend/cause-answers.js";
 import { trend } from "../../custom_components/haghs/panel/frontend/history-model.js";
 import { render as renderAll } from "../../custom_components/haghs/panel/frontend/pages/all.js";
 import { causeParam, render as renderCause } from "../../custom_components/haghs/panel/frontend/pages/cause.js";

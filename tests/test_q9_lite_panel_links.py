@@ -1,8 +1,8 @@
-"""Q9 addendum (v2.6.0b3): the Lite card is the only dashboard card and links into the HAGHS panel.
+"""Q9 addendum (v2.6.0b3): the Lite card, copied into dashboards up to v2.6.0, links into the HAGHS panel.
 
 Every status line links its panel page (zombies, updates, repairs, dead and empty devices their list pages,
-integration entries and backup the overview `/haghs`), "Open HAGHS" is always there, no link leads to Home Assistant's settings any more, the Pro card is gone from
-the repository and its documentation, and docs/cards.md says the panel is for administrators only.
+integration entries and backup the overview `/haghs`), "Open HAGHS" is always there, no link leads to Home Assistant's settings any more, the YAML
+cards are gone from the documentation (HAGHS brings its own card), and docs/cards.md says who sees what.
 """
 
 from __future__ import annotations
@@ -67,7 +67,8 @@ async def test_every_link_goes_into_the_panel_or_the_recorder_docs(
         "/haghs/zombies",
         RECORDER_DOCS,
     ]
-    assert "/config" not in (ROOT / "docs" / "cards" / "lite.yaml").read_text(encoding="utf-8")
+    lite = ROOT / "tests" / "fixtures" / "cards" / "lite.yaml"
+    assert "/config" not in lite.read_text(encoding="utf-8")
 
 
 async def test_each_status_line_links_its_panel_page(
@@ -113,9 +114,11 @@ async def test_open_haghs_is_always_shown_once(
     assert rendered.strip().startswith(OPEN)
 
 
-def test_the_pro_card_is_gone_from_the_repository_and_its_documentation() -> None:
-    assert sorted(path.name for path in (ROOT / "docs" / "cards").iterdir()) == ["lite.yaml"]
-    assert not (ROOT / "docs" / "images" / "dashboard-pro.png").exists()
+def test_the_yaml_cards_are_gone_from_the_documentation() -> None:
+    """v2.6.1: HAGHS brings its own card; the Lite card's YAML stays as a fixture, because copies must keep working."""
+    assert not (ROOT / "docs" / "cards").exists()
+    for name in ("dashboard-pro.png", "dashboard-lite.png"):
+        assert not (ROOT / "docs" / "images" / name).exists()
     files = [ROOT / "README.md", ROOT / "CONTRIBUTING.md", *sorted((ROOT / "docs").rglob("*.md"))]
     mentions = {}
     for path in files:
@@ -128,8 +131,9 @@ def test_the_pro_card_is_gone_from_the_repository_and_its_documentation() -> Non
     assert mentions == {}
 
 
-def test_the_card_docs_say_the_panel_is_for_administrators_only() -> None:
+def test_the_card_docs_say_who_sees_what_and_that_copies_keep_working() -> None:
     text = " ".join((ROOT / "docs" / "cards.md").read_text(encoding="utf-8").split())
-    assert "The panel is for administrators only" in text
-    assert 'Home Assistant\'s "User" condition' in text
-    assert "`/haghs/zombies`" in text
+    assert "the panel is for administrators only" in text
+    assert "Everybody who may see the score sensor can read the card" in text
+    assert "keeps working, because the sensor attributes it reads are unchanged" in text
+    assert "```yaml" not in text

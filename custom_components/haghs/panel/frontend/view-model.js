@@ -323,3 +323,8 @@ export function isDarkColor(value) {
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.2;
 }
+
+// The language of the user's profile, for texts and dates.
+export function language(ctx) {
+  return ctx.hass?.locale?.language ?? ctx.hass?.language ?? "en";
+}

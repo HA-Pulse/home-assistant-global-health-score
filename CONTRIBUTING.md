@@ -73,8 +73,9 @@ to every pull request (feature, fix or docs) and are checked by
   (`https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/…`),
   never relative links in the README. The test checks that every repository
   link names a file (and heading) of the checkout.
-- The dashboard card lives in `docs/cards/lite.yaml`; its first line carries the
-  card version.
+- The dashboard card is part of the panel (`panel/card_api.py`, `frontend/card.js`,
+  `frontend/card-view.js`). The YAML card of earlier versions is a fixture
+  (`tests/fixtures/cards/lite.yaml`): copies in dashboards must keep working.
 - **Behaviour follows into the docs:** a change to the score, a penalty, a
   threshold, a default, an option, an attribute, a recommendation, a repair,
   the setup or a migration updates the README/docs places that describe it in

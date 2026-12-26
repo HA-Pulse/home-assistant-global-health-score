@@ -28,7 +28,7 @@ FAILED = REC_TEMPLATES["rec_update_failed"]
 STATUS_FALLBACK = "Calculation incomplete: Hardware"
 STATUS_FAILED = "The last update cycle failed"
 TRANSLATIONS = Path(__file__).resolve().parents[1] / "custom_components" / "haghs" / "translations"
-LITE_YAML = Path(__file__).resolve().parents[1] / "docs" / "cards" / "lite.yaml"
+LITE_YAML = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "cards" / "lite.yaml"
 
 
 def _all_texts() -> dict[tuple[str, str], str]:

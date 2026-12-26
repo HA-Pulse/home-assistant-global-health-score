@@ -7,7 +7,7 @@ import { shortDate } from "./displays.js";
 import { el, icon } from "./dom.js";
 import { integrationName } from "./integration-names.js";
 import { repairTitle } from "./issue-titles.js";
-import { format } from "./view-model.js";
+import { format, language } from "./view-model.js";
 
 // Home Assistant opens one repair only on a click on its repairs page (no URL names an issue: the page reads no
 // parameter but `dialog=system-health`, HA frontend src/panels/config/repairs/ha-config-repairs-dashboard.ts), so
@@ -279,6 +279,4 @@ export function listBody(ctx, model, noneKey, row, box = el("ul", "lines")) {
   return model.more > 0 ? [box, el("p", "note", ctx.t("panel_list_more", { count: model.more }))] : [box];
 }
 
-export function language(ctx) {
-  return ctx.hass?.locale?.language ?? ctx.hass?.language ?? "en";
-}
+export { language };

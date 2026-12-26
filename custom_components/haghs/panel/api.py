@@ -1,4 +1,5 @@
-"""The panel's WebSocket commands (SPEC D.1): admin only, each with the `entry_id` of a HAGHS entry.
+"""The panel's WebSocket commands (SPEC D.1): admin only, each with the `entry_id` of a HAGHS entry. The one exception
+is the dashboard card's read-only subscription (`card_api.py`), which every user of the score sensor may open.
 
 This module holds the read commands of the shell (`haghs/panel/snapshot`, `haghs/panel/subscribe`), the entry
 lookup every command uses (`async_entry_context`) and the registration list: each later package keeps its commands
@@ -40,7 +41,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 # The modules of the later packages, in merge order (P3 history, P4 reversible actions, P5 settings, P6 export,
-# P7 irreversible actions, Q8 bulk actions, v2.6 pauses). Each exposes `COMMANDS: tuple[Callable, ...]`.
+# P7 irreversible actions, Q8 bulk actions, v2.6 pauses, v2.6.1 restarts and the dashboard card). Each exposes `COMMANDS: tuple[Callable, ...]`.
 PACKAGE_MODULES: tuple[str, ...] = (
     "history",
     "actions_api",
@@ -50,6 +51,7 @@ PACKAGE_MODULES: tuple[str, ...] = (
     "actions_bulk",
     "actions_pause",
     "actions_restart",
+    "card_api",
 )
 
 
@@ -189,7 +191,7 @@ def actions_enabled(hass: HomeAssistant, context: EntryContext) -> Callable[[str
     return enabled.__contains__
 
 
-class _RevWatch:
+class RevWatch:
     """Sends `{"rev": n}` after every new result of one entry, `{"rev": None}` while the entry is not loaded.
 
     Follows the entry across reloads: a reload replaces the coordinator, so the watch listens for the entry's state
@@ -210,8 +212,7 @@ class _RevWatch:
         self._coordinator: HaghsDataUpdateCoordinator | None = None
         self._remove_listener: CALLBACK_TYPE | None = None
         self._stop_signal: CALLBACK_TYPE | None = None
-        self._sent = False
-        self._last: int | None = None
+        self._last: dict[str, Any] | None = None
 
     @callback
     def async_start(self) -> None:
@@ -229,6 +230,15 @@ class _RevWatch:
         self._async_drop_listener()
 
     @callback
+    def _followed_entry(self) -> ConfigEntry | None:
+        return self._hass.config_entries.async_get_entry(self._entry_id)
+
+    @callback
+    def _event(self, rev: int | None) -> dict[str, Any]:
+        """What a subscriber gets for the result `rev` (None: the entry is not loaded)."""
+        return {"rev": rev}
+
+    @callback
     def _async_drop_listener(self) -> None:
         if self._remove_listener is not None:
             self._remove_listener()
@@ -237,9 +247,9 @@ class _RevWatch:
     @callback
     def _async_follow(self) -> None:
         """Listen to the coordinator the entry has now (None while it is unloaded or removed)."""
-        entry = self._hass.config_entries.async_get_entry(self._entry_id)
+        entry = self._followed_entry()
         coordinator = _loaded_coordinator(entry) if entry is not None else None
-        if self._sent and coordinator is self._coordinator:
+        if coordinator is not None and coordinator is self._coordinator:
             return
         self._async_drop_listener()
         self._coordinator = coordinator
@@ -256,16 +266,18 @@ class _RevWatch:
 
     @callback
     def _async_entry_changed(self, _change: ConfigEntryChange, entry: ConfigEntry) -> None:
-        if entry.entry_id == self._entry_id:
+        if (
+            entry.domain == DOMAIN
+        ):  # another entry changes nothing here, unless the watch may move to it
             self._async_follow()
 
     @callback
     def _async_send(self, rev: int | None, *, always: bool = False) -> None:
-        if self._sent and not always and rev == self._last:
+        event = self._event(rev)
+        if not always and event == self._last:
             return
-        self._sent = True
-        self._last = rev
-        self._connection.send_message(websocket_api.event_message(self._msg_id, {"rev": rev}))
+        self._last = event
+        self._connection.send_message(websocket_api.event_message(self._msg_id, event))
 
 
 @websocket_api.websocket_command(
@@ -288,7 +300,7 @@ def ws_subscribe(
     entry = _haghs_entry(hass, connection, msg)
     if entry is None:
         return
-    watch = _RevWatch(hass, connection, msg["id"], entry.entry_id)
+    watch = RevWatch(hass, connection, msg["id"], entry.entry_id)
     connection.subscriptions[msg["id"]] = watch.async_stop
     connection.send_result(msg["id"])
     watch.async_start()

@@ -271,6 +271,8 @@ show the live state between releases.
 - **Check-up (v2.6.1)**: the walk-through gets its own card on Today.
 - **Restarts as one line (v2.6.1)**: everything that waits for a restart is one
   cause with Ignore.
+- **Own dashboard card (v2.6.1)**: added from Home Assistant's card picker with a
+  preview and settings, no YAML; every user can read it.
 
 ### v3.0
 
