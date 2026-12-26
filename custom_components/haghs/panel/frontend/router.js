@@ -142,6 +142,24 @@ export function backTarget(state, prefix, search, available, current = null) {
   return { href: pageHref(prefix, page, search), pop: known && sameEntryUrl(origin.search, search) };
 }
 
+// One step back in the browser history, and no second one before it has happened: `history.back()` only takes effect a
+// moment later (popstate), until then the page and its history state are the old ones, and a second tap on Back or
+// Close would lead out of HAGHS. Should no popstate come, the next tap counts again after a second.
+export function backOnce(target) {
+  let timer = null;
+  const done = () => {
+    target.clearTimeout(timer);
+    timer = null;
+    target.removeEventListener("popstate", done);
+  };
+  return () => {
+    if (timer !== null) return;
+    timer = target.setTimeout(done, 1000);
+    target.addEventListener("popstate", done);
+    target.history.back();
+  };
+}
+
 // The history state without the Back origin (what an entry keeps when Back replaces it), null when nothing is left.
 export function withoutBackState(state) {
   if (!state || typeof state !== "object") return null;

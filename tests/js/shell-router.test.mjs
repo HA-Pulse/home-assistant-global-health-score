@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  KEPT_PARAMS, PAGES, availablePages, entryParam, keptQuery, pageForPath, pageHref, resolveRoute, tabCounts, tabs,
+  KEPT_PARAMS, PAGES, availablePages, backOnce, entryParam, keptQuery, pageForPath, pageHref, resolveRoute, tabCounts, tabs,
   unlistedEntry,
 } from "../../custom_components/haghs/panel/frontend/router.js";
 import * as router from "../../custom_components/haghs/panel/frontend/router.js";
@@ -189,4 +189,46 @@ test("while an entry is held through its reload, the selector shows it as the se
   assert.equal(options.length, 3);
   const shell = readFileSync(new URL("../../custom_components/haghs/panel/frontend/haghs-panel.js", import.meta.url), "utf8");
   assert.match(shell, /const options = entryOptions\(entries, entry\);\n\s*if \(options\.length > 1\) \{\n\s*right\.append\(this\._entrySelect\(options\)\);/);
+});
+
+// A window whose history steps back later, like a browser's: `arrive` is the moment the step has happened.
+function slowWindow() {
+  const listeners = new Set();
+  const timers = [];
+  return {
+    steps: 0,
+    get history() {
+      return { back: () => { this.steps += 1; } };
+    },
+    addEventListener: (type, listener) => type === "popstate" && listeners.add(listener),
+    removeEventListener: (type, listener) => type === "popstate" && listeners.delete(listener),
+    setTimeout: (run) => timers.push({ run, on: true }),
+    clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].on = false; },
+    arrive: () => [...listeners].forEach((listener) => listener()),
+    expire: () => timers.filter((timer) => timer.on).forEach((timer) => { timer.on = false; timer.run(); }),
+    listeners,
+  };
+}
+
+test("Back or Close tapped three times at once goes back one step; the next page's Back counts again", () => {
+  const target = slowWindow();
+  const back = backOnce(target);
+  back();
+  back();
+  back();
+  assert.equal(target.steps, 1);
+  target.arrive();
+  assert.equal(target.listeners.size, 0);
+  back();
+  assert.equal(target.steps, 2);
+});
+
+test("a step back that never arrives blocks Back for a second only", () => {
+  const target = slowWindow();
+  const back = backOnce(target);
+  back();
+  target.expire();
+  assert.equal(target.listeners.size, 0);
+  back();
+  assert.equal(target.steps, 2);
 });

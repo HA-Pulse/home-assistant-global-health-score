@@ -80,6 +80,8 @@ Every change per release, newest first. A short summary per release with upgrade
 
 - In a light theme the buttons of the selection (**Ignore** and others) are readable.
   Previously their text was white on light grey.
+- Tapping **Back** or **Close** twice in quick succession goes back once. Previously the second
+  tap could lead out of HAGHS to the page before it.
 - On a very narrow phone a name such as "Zigbee2MQTT" no longer breaks in the middle.
 - The dialog that deletes or disables several entries shows its whole list on a phone and
   scrolls as one, with the buttons always in view. Previously a list of five showed three.
