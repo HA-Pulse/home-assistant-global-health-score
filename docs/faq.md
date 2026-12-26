@@ -66,8 +66,10 @@ Each update whose offered version HAGHS has seen pending for at least 7 days (al
 ## How does the zombie grace period work?
 Entities that just entered a zombie state (`unavailable`, in device domains also `unknown`) are ignored for **5 minutes by default**, configurable in the Options Flow from 1 to 240 minutes. This prevents your score from dropping during brief network hiccups or device reboots. Battery-class entities (`device_class: battery`) get a separate, longer window (default 60 minutes).
 
+What already counted before a restart of Home Assistant and is still missing counts again as soon as Home Assistant has started, with its real "since" (since v2.6.1). What is missing only since the restart gets the full grace period.
+
 ## Why is my score capped at 99 right after a restart?
-A cap at 99 means a zombie, an open repair or an overdue watched entity is reported; the Config-Audit bonus can never lift it to 100. A restart itself does not create zombies: HAGHS uses `max(last_changed, boot_time)` as the floor for the grace window, so states restored from the recorder still get the full grace window, and zombie detection waits for `EVENT_HOMEASSISTANT_STARTED` before its first run.
+A cap at 99 means a zombie, an open repair or an overdue watched entity is reported; the Config-Audit bonus can never lift it to 100. A restart itself does not create zombies: zombie detection waits for `EVENT_HOMEASSISTANT_STARTED` before its first run, and an entity that did not count before the restart gets the full grace window from there (`max(last_changed, boot_time)`).
 
 ## Do I need to remove and re-add HAGHS after an update?
 No. Config entries of every older version (1.x, 2.x, 3.0–3.4) are migrated to the current layout automatically on the next restart, also for users who saw the *"Migration handler not found"* warning on v2.2.x (#75).
