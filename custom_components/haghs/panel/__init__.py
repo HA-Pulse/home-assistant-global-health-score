@@ -68,6 +68,7 @@ class _PanelState:
     icon: str = PANEL_ICON_FALLBACK  # the sidebar icon: the logo once the icon set is loaded
     # entry_id -> show the sidebar item, in setup order
     entries: dict[str, bool] = field(default_factory=dict)
+    in_sidebar: bool = False  # what the last loaded entry wanted
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -92,6 +93,8 @@ def _score_entity_id(hass: HomeAssistant, entry_id: str) -> str | None:
 @callback
 def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
     """(Re-)register the panel with the current entries; the sidebar shows it if any entry wants it."""
+    if state.entries:  # none: the only entry reloads, and its item must not blink
+        state.in_sidebar = any(state.entries.values())
     entries = []
     # In the order of the integration page, so a reload of one entry never changes which entry opens first.
     rank = {entry.entry_id: n for n, entry in enumerate(hass.config_entries.async_entries(DOMAIN))}
@@ -126,7 +129,7 @@ def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
         config_panel_domain=DOMAIN,
         # The first registration never takes over a panel someone else put at /haghs (it raises instead).
         update=state.registered,
-        show_in_sidebar=any(state.entries.values()),
+        show_in_sidebar=state.in_sidebar,
     )
     state.registered = True
 
@@ -232,7 +235,7 @@ def async_unload_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if not state.registered:  # the registration failed: nothing of HAGHS's at /haghs to update
         return
     # The last entry leaving keeps the page: saving options reloads the entry, and an open /haghs page must not
-    # be sent away meanwhile. Without entries the sidebar item hides and the page points to the integration.
+    # be sent away meanwhile. Without entries the page points to the integration.
     _async_register(hass, state)
 
 

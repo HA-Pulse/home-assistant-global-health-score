@@ -133,10 +133,10 @@ async def test_sidebar_option_off_keeps_the_panel_out_of_the_sidebar(hass: HomeA
     assert registered["require_admin"] is True
 
 
-async def test_unloading_the_last_entry_keeps_the_page_without_sidebar_item(
+async def test_unloading_the_last_entry_keeps_the_page_and_its_sidebar_item(
     hass: HomeAssistant,
 ) -> None:
-    """Saving options reloads the entry: an open /haghs page is not sent away meanwhile."""
+    """Saving options reloads the entry: an open /haghs page is not sent away meanwhile, and the item does not blink."""
     _web(hass)
     entry = _entry(hass)
     await _setup(hass, entry)
@@ -146,7 +146,7 @@ async def test_unloading_the_last_entry_keeps_the_page_without_sidebar_item(
     registered = _panel(hass)
     assert registered is not None
     assert registered["config"]["entries"] == []
-    assert registered["show_in_sidebar"] is False
+    assert registered["show_in_sidebar"] is True
     assert hass.data[panel.DATA_PANEL].entries == {}
 
 

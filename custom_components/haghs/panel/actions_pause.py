@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 
 from ..checks import sources
 from ..pauses import KINDS, Pause, covering
+from ..scoring import Change, apply_change
 from .actions import ActionContext, ActionError, async_run_action, require_complete_cycle
 from .api import async_entry_context
 from .cause_facts import current_cause
@@ -57,10 +58,19 @@ def score_after(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, cause: Cause, pauses: list[Pause]
 ) -> int:
     """The score once the cause is paused. A repair in the cause keeps counting (only Home Assistant can take it back),
-    a pending update or a watched sensor of what is paused no longer does."""
-    after = without(coord.score_inputs, [replace(cause, repairs=[])])
+    a pending update, a watched sensor or an entity of another cause that belongs to what is paused no longer does."""
     ent_reg = er.async_get(hass)
     keyed = {pause.key: pause for pause in pauses}
+    own = {item.entity_id for item in cause.lost}
+    others = [
+        entity_id
+        for entity_id in coord.cycle.zombies
+        if entity_id not in own and covering(keyed, ent_reg.async_get(entity_id)) is not None
+    ]
+    after = apply_change(
+        without(coord.score_inputs, [replace(cause, repairs=[])]),
+        Change.zombie_subset(len(others), coord.cycle.zombies_per_failed_entry(others)),
+    )
     app = after.app
     for source in sources().values():
         if not source.grouped:  # the cause itself holds what the panel groups

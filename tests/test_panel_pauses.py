@@ -549,6 +549,29 @@ async def test_the_preview_says_the_score_the_pause_brings(
     assert preview["score_after"] == _score(entry) < preview["score_before"] + cause["gain"]
 
 
+async def test_the_preview_counts_what_other_causes_lose_with_the_pause(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+) -> None:
+    """A battery note on the tablet belongs to another integration, which failed: a cause of its own, but it stops
+    counting with the tablet's pause."""
+    entry, device_id = await _tablet(hass)
+    notes = MockConfigEntry(domain="battery_notes", entry_id="notes", title="Battery notes")
+    notes.add_to_hass(hass)
+    notes.mock_state(hass, ConfigEntryState.SETUP_RETRY, "timeout")
+    ent_reg = er.async_get(hass)
+    for index in range(3):
+        note = ent_reg.async_get_or_create(
+            "sensor", "battery_notes", f"note{index}", config_entry=notes, device_id=device_id
+        )
+        pf.zombie(hass, note.entity_id, device_id)
+    await _refresh(entry)
+    snapshot = await _snapshot(client, entry)
+    assert _cause(snapshot, "integration")["entity_ids"]
+    preview = await _pause(client, entry, _cause(snapshot, "device")["id"])
+    assert preview["score_after"] == _score(entry) > preview["score_before"]
+
+
 async def test_a_paused_entity_that_is_also_ignored_keeps_its_name_in_the_report(
     hass: HomeAssistant,
     client: Any,  # noqa: F811
