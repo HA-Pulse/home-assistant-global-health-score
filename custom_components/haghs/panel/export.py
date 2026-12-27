@@ -734,7 +734,7 @@ def build_zombies_csv(
         raise ActionError("incomplete", "No complete HAGHS cycle yet")
     snapshot_zombies = zombies(hass, coord)
     # The coordinator's own HAGHS entry ID: the same salt as the report's, so both number alike.
-    names = Names(anonymize, salt=coord._entry_id)
+    names = Names(anonymize, salt=coord.entry_id)
     items = names.prime(snapshot_zombies["items"])
     gains = _device_gains(snapshot_zombies)
     buffer = io.StringIO(newline="")

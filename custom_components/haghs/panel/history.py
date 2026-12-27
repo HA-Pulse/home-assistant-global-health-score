@@ -53,7 +53,7 @@ import asyncio
 import hashlib
 import json
 import logging
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -68,7 +68,9 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
-from ..const import BACKUP_STARTUP_GRACE_MINUTES, DEFAULT_BATTERY_GRACE_MINUTES, DOMAIN
+from ..checks import sources
+from ..const import DOMAIN
+from ..scoring import FORMULA_SOURCES
 from . import HISTORY_STORE_KEY
 from .actions import DATA_ACTION_LOGS, ActionLog
 from .api import async_entry_context
@@ -95,26 +97,10 @@ MAX_POINTS = 1000
 MAX_AGE = timedelta(days=365)
 KEEP_ALIVE = timedelta(days=1)
 SAVE_DELAY = 10
-BACKUP_SETTLE = timedelta(minutes=BACKUP_STARTUP_GRACE_MINUTES)
-# The stale part of the settling window is capped at the longest default grace (the battery grace, 60 min): the
-# stale threshold can be up to a year, and the history must resume in bounded time after every restart.
-STALE_SETTLE_MAX = timedelta(minutes=DEFAULT_BATTERY_GRACE_MINUTES)
 MOVE_KINDS = ("move", "exclusion", "setting", "restart")
-# The volatile hardware sources (load).
-VOLATILE_SOURCES = frozenset({"cpu", "ram", "io"})
-# The sources whose moves wait (b4): load and integrations, which often fail for a moment and come back. A move caused
-# only by them is recorded once it held for longer than DEBOUNCE.
-DEBOUNCED_SOURCES = VOLATILE_SOURCES | {"integrations"}
-# The formula's own sources follow the others: they neither make a move volatile nor immediate.
-FORMULA_SOURCES = frozenset({"cap_100", "cap_99", "floor_0"})
 DEBOUNCE = timedelta(minutes=10)
 # A load-only score that keeps changing without any value holding is recorded once it stayed away this long.
 DEBOUNCE_MAX = timedelta(hours=1)
-# The sources whose result lists what they count (b5): their reasons can name what changed.
-NAMED_SOURCES = ("zombies", "integrations", "updates", "repairs", "stale")
-# The hardware sources whose points are their gap to 100 divided by the number of measured components: when that set
-# changes, their points move without any load changing (b5: such a reason says so, `components_changed`).
-AVERAGED_SOURCES = frozenset({"cpu", "ram", "io", "disk"})
 # A component's own gap to 100 (its points times the number averaged) that moved by at least this much moved by load
 # too, not only by the new average. `score_deductions` rounds points to 1 decimal (error at most 0.05), so a gap is off
 # by at most 0.05 x 4 = 0.2 per side, 0.4 between both: below 0.5, rounding alone never reads as load.
@@ -133,6 +119,13 @@ _ACTION_FIELDS = ("id", "ts", "action", "target", "result")
 _BULK_FIELD = "bulk_id"
 
 DATA_HISTORY: HassKey[dict[str, EntryHistory]] = HassKey(f"{DOMAIN}_panel_history")
+
+
+def sources_with(*flags: str) -> set[str]:
+    """The sources that have at least one of these marks (`checks.base.Source`)."""
+    return {
+        name for name, source in sources().items() if any(getattr(source, flag) for flag in flags)
+    }
 
 
 def history_key(entry_id: str) -> str:
@@ -270,7 +263,7 @@ def swaps(
     another came): names only, points and count on both sides as they are. Never part of how a move is classified."""
     found = []
     skipped = set(skip)
-    for source in NAMED_SOURCES:
+    for source in (name for name, known in sources().items() if known.named):
         items_before = before_items.get(source)
         items_after = after_items.get(source)
         if source in skipped or items_before is None or items_after is None:
@@ -302,6 +295,7 @@ def reasons(
     whose items are known on both sides also names what came and went (b5). An averaged hardware reason says how the
     measured components compare (`_with_components`)."""
     found = []
+    averaged = sources_with("averaged")
     for source in set(before) | set(after):
         points_before, count_before = before.get(source, (0, None))
         points_after, count_after = after.get(source, (0, None))
@@ -324,7 +318,7 @@ def reasons(
                 reason["count_before"] = len(items_before)
             if source not in after and items_after:
                 reason["count_after"] = len(items_after)
-        if source in AVERAGED_SOURCES:
+        if source in averaged:
             _with_components(reason, measured_before, measured_after)
         found.append(reason)
     found.sort(key=lambda reason: (-abs(reason["after"] - reason["before"]), reason["source"]))
@@ -332,12 +326,17 @@ def reasons(
 
 
 def volatile_only(
-    found: Iterable[Mapping[str, Any]], waiting: frozenset[str] = DEBOUNCED_SOURCES
+    found: Iterable[Mapping[str, Any]], waiting: Sequence[str] = ("volatile", "settles")
 ) -> bool:
-    """Whether the reasons of a move are only sources that wait (`DEBOUNCED_SOURCES`: CPU, RAM, I/O, integrations;
-    ``waiting`` narrows it); a cap or floor of the formula may come along."""
-    sources = {reason["source"] for reason in found} - FORMULA_SOURCES
-    return bool(sources) and sources <= waiting
+    """Whether the reasons of a move are only sources that wait (load, and integrations, which often fail for a moment
+    and come back; ``waiting`` narrows it); a cap or floor of the formula may come along."""
+    names = _without_formula(found)
+    return bool(names) and names <= sources_with(*waiting)
+
+
+def _without_formula(found: Iterable[Mapping[str, Any]]) -> set[str]:
+    """The sources of these reasons. The formula's own follow the others: they make a move neither wait nor count."""
+    return {reason["source"] for reason in found} - set(FORMULA_SOURCES)
 
 
 def _hardware_flicker(
@@ -346,9 +345,8 @@ def _hardware_flicker(
     """A move no source explains (each shows the points it showed before) while the application pillar stayed:
     the hardware pillar's load moved below the shown rounding across an integer of the global score. It waits like
     a load move, so a flicker around a boundary never fills the history."""
-    sources = {reason["source"] for reason in found} - FORMULA_SOURCES
     return (
-        not sources
+        not _without_formula(found)
         and cycle.application == last["application"]
         and cycle.hardware != last["hardware"]
     )
@@ -400,7 +398,7 @@ def is_swap(reason: Any) -> bool:
     or ``removed`` list. The panel's ``isSwap`` uses the same rule."""
     return (
         isinstance(reason, dict)
-        and reason.get("source") in NAMED_SOURCES
+        and reason.get("source") in sources_with("named")
         and isinstance(reason.get("before"), (int, float))
         and reason.get("before") == reason.get("after")
         and reason.get("count_before") == reason.get("count_after")
@@ -459,10 +457,11 @@ def _valid_items(stored: Any) -> dict[str, dict[str, str]]:
     """The stored ``baseline_items``: per named source a {key: name} map; anything else is left out."""
     if not isinstance(stored, dict):
         return {}
+    named = sources_with("named")
     return {
         source: dict(items)
         for source, items in stored.items()
-        if source in NAMED_SOURCES
+        if source in named
         and isinstance(items, dict)
         and len(items) <= BASELINE_ITEMS_CAP
         and all(isinstance(key, str) and isinstance(name, str) for key, name in items.items())
@@ -681,7 +680,7 @@ class EntryHistory:
                 return False  # still settling after the start: nothing is recorded meanwhile
             runtime.restart_pending = False
             # After a restart only load counts as no difference, as before b4: a difference of integrations is a move.
-            load = kind == "move" and (volatile_only(found, VOLATILE_SOURCES) or flicker)
+            load = kind == "move" and (volatile_only(found, ("volatile",)) or flicker)
             if cycle.score == last["global"] or load:
                 self._append_move(
                     {
@@ -896,16 +895,9 @@ async def async_get_history(hass: HomeAssistant, entry_id: str) -> EntryHistory:
 
 
 def settling_of(coord: HaghsDataUpdateCoordinator) -> Settling:
-    """The settling windows after Home Assistant's start: zombie and battery grace, the stale threshold while watch
-    labels are set (without them stale costs nothing; capped at `STALE_SETTLE_MAX`), and the backup start grace."""
-    windows = [
-        timedelta(seconds=coord._zombie_grace_seconds),
-        timedelta(seconds=coord._battery_grace_seconds),
-        BACKUP_SETTLE,
-    ]
-    if coord.stale_watch_labels:
-        windows.append(min(timedelta(hours=coord.stale_threshold_hours), STALE_SETTLE_MAX))
-    return Settling(boot=coord._boot_time, window=max(windows))
+    """The settling window after Home Assistant's start: the longest any check names (`Check.settling`)."""
+    window = max((check.settling(coord.settings) for check in coord.checks), default=timedelta(0))
+    return Settling(boot=coord.boot_time, window=window)
 
 
 def cycle_of(coord: HaghsDataUpdateCoordinator) -> Cycle | None:
@@ -914,8 +906,10 @@ def cycle_of(coord: HaghsDataUpdateCoordinator) -> Cycle | None:
     inputs = coord.score_inputs
     if not (inputs.complete and data and not data.get("update_cycle_failed")):
         return None
-    counted = set(coord.cycle_zombies) | {
-        entity_id for entity_id, counts in coord.cycle_updates.items() if counts
+    counted = {
+        entity_id
+        for source in sources_with("excludable")
+        for entity_id in coord.cycle.counted.get(source, ())
     }
     try:
         items = items_of(coord)
@@ -938,11 +932,9 @@ def cycle_of(coord: HaghsDataUpdateCoordinator) -> Cycle | None:
         application=int(data.get("application_score", 100)),
         deductions=deductions_of(data.get("score_deductions") or []),
         counted=frozenset(counted),
-        started=started if isinstance(started := coord.result_started_at, datetime) else None,
+        started=coord.result_started_at,
         items=items,
-        measured=frozenset(name for name, used in measured.items() if used)
-        if isinstance(measured := getattr(coord, "cycle_measured", None), dict) and measured
-        else None,
+        measured=frozenset(part.name for part in inputs.components if part.measured) or None,
     )
 
 
@@ -954,80 +946,22 @@ def _entity_name(hass: HomeAssistant, entity_id: str) -> str:
     return friendly if isinstance(friendly, str) and friendly else entity_id
 
 
-def _update_name(hass: HomeAssistant, entity_id: str) -> str:
-    """An update's name with the version it offers ("Home Assistant Core Update 2026.12.3")."""
-    name = _entity_name(hass, entity_id)
-    state = hass.states.get(entity_id)
-    version = state.attributes.get("latest_version") if state is not None else None
-    return f"{name} {version}" if isinstance(version, str) and version else name
-
-
-def _complete(found: dict[str, str], count: Any) -> dict[str, str] | None:
-    """The items of a source when its list holds all it counts (a capped list is unknown, never partial)."""
-    return found if isinstance(count, int) and len(found) == count else None
-
-
-def _counted_updates(
-    coord: HaghsDataUpdateCoordinator, data: Mapping[str, Any]
-) -> dict[str, str] | None:
-    """The counted updates from the facts (the counted ones marked), checked against the count of the `updates`
-    deduction. Without that entry none are counted (the Core lag never fills the updates cap on its own, so an entry
-    of counted updates is never left out). A result without its update list is unknown."""
-    if not isinstance(data.get("pending_updates"), list):
-        return None
-    counted = {
-        entity_id: _update_name(coord.hass, entity_id)
-        for entity_id, counts in coord.cycle_updates.items()
-        if counts
-    }
-    deductions = deductions_of(data.get("score_deductions") or [])
-    expected = deductions["updates"][1] if "updates" in deductions else 0
-    return _complete(counted, expected)
-
-
 def items_of(coord: HaghsDataUpdateCoordinator) -> dict[str, dict[str, str]]:
-    """What the result counts per named source, as {item key: display name} (b5). Which items: the result and the facts
-    the coordinator keeps with it (read with the counts), never selected again; only display names come from the
-    states: zombies and counted
-    updates by entity ID (the friendly name, else the ID; an update with the version it offers), failed integrations
-    by entry ID (the entry's title, else the domain, as the coordinator read them with the count), repairs by
-    "domain/issue_id" (raw: the panel shows it as "domain: issue_id"), watched stale entities by entity ID. A source
-    whose list does not match its count in the result (the attributes cap their lists) is left out."""
-    hass = coord.hass
-    data = coord.data or {}
-    found: dict[str, dict[str, str] | None] = {
-        "zombies": _complete(
-            {entity_id: _entity_name(hass, entity_id) for entity_id in coord.cycle_zombies},
-            data.get("zombie_count"),
-        ),
-        "updates": _counted_updates(coord, data),
+    """What the result counts per named source, as {item key: display name} (b5), as the checks reported it with the
+    count (`Report.counted`). An item without a name of its own gets the entity's name."""
+    named = sources_with("named")
+    return {
+        source: {key: name or _entity_name(coord.hass, key) for key, name in items.items()}
+        for source, items in coord.cycle.counted.items()
+        if source in named
     }
-    failed = getattr(coord, "cycle_failed_entries", None)
-    found["integrations"] = _complete(
-        {key: name for key, name in failed.items() if isinstance(name, str)}
-        if isinstance(failed, dict)
-        else {},
-        data.get("integration_unhealthy_count"),
-    )
-    repairs = [issue for issue in data.get("repairs") or [] if isinstance(issue, str)]
-    found["repairs"] = _complete({issue: issue for issue in repairs}, data.get("repair_count"))
-    watched = [
-        entity_id
-        for entity_id in data.get("stale_watch_entities") or []
-        if isinstance(entity_id, str)
-    ]
-    found["stale"] = _complete(
-        {entity_id: _entity_name(hass, entity_id) for entity_id in watched},
-        data.get("stale_watch_count"),
-    )
-    return {source: items for source, items in found.items() if items is not None}
 
 
 def _excluded_now(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entity_id: str) -> bool:
     """Whether an entity is excluded now by a label, a pattern or the user (not by Home Assistant or an integration:
     the entity, its device or its config entry must be disabled by the user)."""
     entity_entry = er.async_get(hass).async_get(entity_id)
-    found = coord.exclusion_for(entity_id, entity_entry)
+    found = coord.exclusions.find(entity_id, entity_entry)
     if found is None:
         return False
     if found.kind == "disabled_entity":
@@ -1136,7 +1070,7 @@ async def async_follow(
     the callback that stops following."""
     history = await async_get_history(hass, entry.entry_id)
     history.detach()
-    history.start(boot=coord._boot_time, options=options_hash(entry))
+    history.start(boot=coord.boot_time, options=options_hash(entry))
     remove = coord.async_add_listener(lambda: _async_observe(hass, history, coord))
     history.runtime.detach = remove
 

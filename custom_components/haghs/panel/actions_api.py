@@ -17,20 +17,18 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 import attr
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import RELOAD_AFTER_UPDATE_DELAY, ConfigEntry
-from homeassistant.core import HomeAssistant, State
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
-from homeassistant.util import dt as dt_util
 
 from ..config_flow import _ensure_default_label
 from ..const import (
@@ -41,13 +39,7 @@ from ..const import (
     DEFAULT_IGNORE_LABEL_NAME,
     DOMAIN,
 )
-from ..coordinator import (
-    DeviceEntry,
-    available_devices_once,
-    context_entity,
-    zombie_domain,
-    zombie_state,
-)
+from ..missing import MissingRule, zombie_domain
 from ..scoring import Change, apply_change, gain
 from . import actions
 from .actions import (
@@ -128,51 +120,21 @@ def _where(hass: HomeAssistant, reg_entry: er.RegistryEntry) -> dict[str, Any]:
     }
 
 
-def available_devices_now(
-    hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, now: datetime
-) -> Callable[[], set[DeviceEntry]]:
-    """The devices with a sibling that vouches (#316) as the zombie check sees them at `now` (its regular grace):
-    computed on the first call only, so one preview builds them at most once and only when an unavailable button or
-    an `unknown` configuration entity (b6) needs them."""
-
-    def recently_changed(sibling: State) -> bool:
-        return coord._within_regular_grace(sibling, now)
-
-    return available_devices_once(hass, er.async_get(hass), recently_changed)
-
-
 def _would_count(
     hass: HomeAssistant,
     coord: HaghsDataUpdateCoordinator,
     entity_id: str,
-    available_devices: Callable[[], set[DeviceEntry]] | None = None,
-    now: datetime | None = None,
+    missing: MissingRule | None = None,
 ) -> bool | None:
     """Whether the entity would count as a zombie without its exclusion (as the Excluded row's chip says).
 
-    A bulk preview passes one `now` and one `available_devices_now` for all its rows; a single preview gets its
-    own. The target's grace and its siblings' use the same `now`."""
+    A bulk preview passes one ``missing`` for all its rows; a single preview gets its own."""
     if not zombie_domain(entity_id.split(".", 1)[0]):
         return False  # a pending update (the Core lag row) is never a zombie
     state = hass.states.get(entity_id)
     if state is None:
         return None  # a disabled entity has no state: unknown until it runs again
-    now = now or dt_util.utcnow()
-    reg_entry = er.async_get(hass).async_get(entity_id)
-    return (
-        zombie_state(state.domain, state.state)  # the zombie check's own state rule
-        and coord._past_grace(state, now)
-        and "integration_health" not in entity_id
-        # A context button (#316) or configuration entity (b6) of a working device; the device pass runs only for an
-        # unavailable button or an `unknown` configuration entity.
-        and not context_entity(
-            state,
-            reg_entry,
-            available_devices
-            if available_devices is not None
-            else available_devices_now(hass, coord, now),
-        )
-    )
+    return (missing or coord.missing_now())(state, er.async_get(hass).async_get(entity_id))
 
 
 def _gain(coord: HaghsDataUpdateCoordinator, entity_ids: list[str]) -> dict[str, Any] | None:
@@ -181,9 +143,7 @@ def _gain(coord: HaghsDataUpdateCoordinator, entity_ids: list[str]) -> dict[str,
     inputs = coord.score_inputs
     if not inputs.complete:
         return None
-    change = Change.zombie_subset(
-        len(entity_ids), coord.zombies_per_failed_entry(entity_ids, coord.cycle_failed_entries)
-    )
+    change = Change.zombie_subset(len(entity_ids), coord.cycle.zombies_per_failed_entry(entity_ids))
     found = gain(inputs, change)
     return {
         "points": found.points,
@@ -224,13 +184,13 @@ def _current_zombie(
 ) -> er.RegistryEntry:
     """The registry entry of a zombie of the current cycle that is still counted, else a refusal."""
     require_complete_cycle(coord)  # Ignore and Disable need a complete zombie list
-    if entity_id not in coord.cycle_zombies:
+    if entity_id not in coord.cycle.zombies:
         raise _refused("not_a_zombie")
     reg_entry = er.async_get(hass).async_get(entity_id)
     if reg_entry is None:
         # Without a registry entry Home Assistant keeps no labels or settings for the entity.
         raise _refused("ha_refused")
-    if coord.exclusion_for(entity_id, reg_entry) is not None:
+    if coord.exclusions.find(entity_id, reg_entry) is not None:
         raise _refused("not_a_zombie")  # excluded since the cycle (ignored or disabled meanwhile)
     return reg_entry
 
@@ -247,7 +207,7 @@ def _excluded_entity(
     listed = zombie_domain(reg_entry.domain) or (
         reg_entry.domain == "update" and state is not None and state.state == "on"
     )
-    found = coord.exclusion_for(entity_id, reg_entry) if listed else None
+    found = coord.exclusions.find(entity_id, reg_entry) if listed else None
     if found is None:
         raise _refused("not_excluded")
     return reg_entry, found
@@ -502,7 +462,7 @@ class _Unignore(_Action):
         context.extra.update(
             where=_where(self.hass, reg_entry),
             label_id=label_id,
-            remaining=self.coord.exclusion_for(entity_id, without),
+            remaining=self.coord.exclusions.find(entity_id, without),
         )
         context.before = {"labels": sorted(reg_entry.labels)}
 

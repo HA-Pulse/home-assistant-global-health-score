@@ -40,7 +40,9 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
+from ..checks.updates import core_update_entity
 from ..const import DOMAIN
+from ..system import System
 from . import api
 from .actions import (
     ActionContext,
@@ -105,7 +107,7 @@ def _removed_with_device(device: Any, config_entry_id: str, entity: er.RegistryE
 def _entity_row(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entry: er.RegistryEntry
 ) -> dict[str, Any]:
-    facts = coord.cycle_zombies.get(entry.entity_id) or {}
+    zombie = coord.cycle.zombies.get(entry.entity_id)
     return {
         "kind": "entity",
         "entity_id": entry.entity_id,
@@ -114,9 +116,9 @@ def _entity_row(
         "platform": entry.platform,
         "device_id": entry.device_id,
         "disabled": entry.disabled_by is not None,
-        "zombie": entry.entity_id in coord.cycle_zombies,
-        "reason": facts.get("reason"),
-        "since": facts.get("since"),
+        "zombie": zombie is not None,
+        "reason": zombie.reason if zombie is not None else None,
+        "since": zombie.since.isoformat() if zombie is not None else None,
     }
 
 
@@ -163,7 +165,7 @@ def _ignored_since_cycle(
 ) -> bool:
     """A zombie of the cycle that an ignore label or pattern excludes now (live registries): it was ignored since
     the cycle the user saw. Being disabled is no ignore here (a disabled entity of a device goes with it)."""
-    found = coord.exclusion_for(entity_id, attr.evolve(entry, disabled_by=None))
+    found = coord.exclusions.find(entity_id, attr.evolve(entry, disabled_by=None))
     return found is not None
 
 
@@ -172,7 +174,7 @@ def entity_plan(
 ) -> DeletePlan:
     """One zombie entity HA would let its UI delete; raises the refusal otherwise."""
     require_complete_cycle(coord)  # the rule of Ignore and Disable
-    if entity_id not in coord.cycle_zombies:
+    if entity_id not in coord.cycle.zombies:
         raise ActionError("not_a_zombie")
     entry = er.async_get(hass).async_get(entity_id)
     if entry is None:
@@ -192,11 +194,11 @@ def device_plan(
 ) -> DeletePlan:
     """A device whose every enabled entity is a zombie and whose integration lets HA remove it."""
     require_complete_cycle(coord)  # the rule of Ignore and Disable
-    removal = device_removal(hass, device_id, coord.cycle_zombies)
+    removal = device_removal(hass, device_id, coord.cycle.zombies)
     if any(
         _ignored_since_cycle(coord, entry.entity_id, entry)
         for entry in removal.entities
-        if entry.entity_id in coord.cycle_zombies
+        if entry.entity_id in coord.cycle.zombies
     ):
         # One of its zombies (or the device, its parent or area) was ignored since the cycle.
         raise ActionError("not_a_zombie")
@@ -254,14 +256,14 @@ def update_plan(
     """A pending update HAGHS lists in this cycle (not ignored); `changed` when it is no longer there."""
     _require_result(coord)
     state = hass.states.get(entity_id)
-    if entity_id not in coord.cycle_updates or state is None or state.state != "on":
+    if entity_id not in coord.cycle.updates or state is None or state.state != "on":
         raise ActionError("changed")
     return UpdatePlan(
         entity_id=entity_id,
         title=state.attributes.get("title") or state.attributes.get("friendly_name"),
         installed=state.attributes.get("installed_version"),
         latest=state.attributes.get("latest_version"),
-        core=entity_id == coord._detect_core_update_entity(),
+        core=entity_id == core_update_entity(System.of(hass)),
         features=int(state.attributes.get("supported_features") or 0),
     )
 
@@ -279,17 +281,17 @@ def enabled_actions(hass: HomeAssistant, context: api.EntryContext) -> set[str]:
     coord = context.coordinator
     if coord is None or not coord.data:
         return found
-    if any(_offers(entity_plan, hass, coord, entity_id) for entity_id in coord.cycle_zombies):
+    if any(_offers(entity_plan, hass, coord, entity_id) for entity_id in coord.cycle.zombies):
         found.add("delete_entity")
     ent_reg = er.async_get(hass)
     devices = {
         entry.device_id
-        for entity_id in coord.cycle_zombies
+        for entity_id in coord.cycle.zombies
         if (entry := ent_reg.async_get(entity_id)) is not None and entry.device_id
     }
     if any(_offers(device_plan, hass, coord, device_id) for device_id in devices):
         found.add("delete_device")
-    for entity_id in coord.cycle_updates:
+    for entity_id in coord.cycle.updates:
         if _offers(update_plan, hass, coord, entity_id) and update_plan(
             hass, coord, entity_id
         ).supports(UpdateEntityFeature.INSTALL):
@@ -858,7 +860,7 @@ async def ws_install_update(
             # Asked before `check` (the write layer decides first whether this call is an attempt), so Core is
             # recognised here directly, the same way `update_plan` does.
             confirm = ctx.params.get("confirm")
-            core = entity_id == coord._detect_core_update_entity()
+            core = entity_id == core_update_entity(System.of(hass))
             return confirm == CONFIRM_CORE if core else confirm is True
 
         def preview(ctx: ActionContext) -> dict[str, Any]:

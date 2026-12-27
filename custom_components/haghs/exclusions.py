@@ -1,21 +1,76 @@
-"""Why an entity is not counted: the exclusion model behind `_is_ignored` and the panel's "Excluded" list.
+"""Why an entity is not counted: the exclusion model behind every check and the panel's "Excluded" list.
 
-`exclusion_for` runs the same checks in the same order as `_is_ignored` always did (disabled, pattern, entity label,
-device label, parent device label, area label) and returns the first that applies, with what it found. The coordinator
-asks only whether there is one; the panel shows what it is.
+`exclusion_for` looks in this order: disabled, pattern, entity label, device label, parent device label, area label. It
+returns the first that applies, with what it found. A check asks only whether there is one (`Exclusions.ignored`); the
+panel shows what it is.
 """
 
 from __future__ import annotations
 
+import fnmatch
+import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from homeassistant.const import STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import selector
+
+from .const import (
+    CONDITIONAL_IGNORE_DOMAINS,
+    CONF_CONDITIONAL_IGNORE_ENTITY,
+    CONF_CONDITIONAL_IGNORE_LABELS,
+    CONF_IGNORE_LABELS,
+    CONF_IGNORE_PATTERNS,
+    CONF_IGNORED_INTEGRATION_ENTRIES,
+)
+from .missing import zombie_domain
+from .options import OPTIONS_FLOW, OptionSpec, Settings, labels, patterns
+from .pauses import Pauses
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _helper() -> Any:
+    return selector.EntitySelector(
+        selector.EntitySelectorConfig(filter={"domain": list(CONDITIONAL_IGNORE_DOMAINS)})
+    )
+
+
+OPTIONS = (
+    LABELS := OptionSpec(
+        CONF_IGNORE_LABELS, "ignore", labels, order=40, nullable=True, is_list=True
+    ),
+    PATTERNS := OptionSpec(
+        CONF_IGNORE_PATTERNS, "ignore", patterns, order=50, nullable=True, is_list=True
+    ),
+    CONDITIONAL_LABELS := OptionSpec(
+        CONF_CONDITIONAL_IGNORE_LABELS,
+        "ignore",
+        labels,
+        order=90,
+        is_list=True,
+        flows=OPTIONS_FLOW,
+    ),
+    CONDITIONAL_ENTITY := OptionSpec(
+        CONF_CONDITIONAL_IGNORE_ENTITY, "ignore", _helper, order=100, flows=OPTIONS_FLOW
+    ),
+    # The choices are the integration entries of this Home Assistant, built per form.
+    IGNORED_ENTRIES := OptionSpec(
+        CONF_IGNORED_INTEGRATION_ENTRIES,
+        "integrations",
+        None,
+        order=180,
+        nullable=True,
+        is_list=True,
+        flows=OPTIONS_FLOW,
+    ),
+)
 
 ExclusionKind = Literal[
     "label",
@@ -24,7 +79,7 @@ ExclusionKind = Literal[
     "disabled_entity",
     "disabled_device",
     "disabled_config_entry",
-    # v2.6: paused in the panel until it is back (pauses.py); checked last, by the coordinator.
+    # v2.6: paused in the panel until it is back (pauses.py); checked last (`Exclusions.find`).
     "paused",
 ]
 ExclusionVia = Literal["entity", "device", "parent_device", "area"]
@@ -91,7 +146,7 @@ def exclusion_for(
 ) -> Exclusion | None:
     """The first exclusion that applies to the entity, or None when it is counted.
 
-    Order (cheapest first, unchanged from `_is_ignored`): disabled in the entity registry, ignore pattern on the
+    Order (cheapest first): disabled in the entity registry, ignore pattern on the
     entity id, ignore label on the entity, on its device, on that device's parent (child devices, #219), on the
     effective area. Hidden entities are not excluded (hidden is a dashboard choice, not "do not count").
     """
@@ -148,3 +203,111 @@ def parent_of(dev_reg: dr.DeviceRegistry, device: Any) -> Any:
     """The parent device of a child device (#219), ``None`` for a main device or older HA versions."""
     parent_id = getattr(device, "parent_device_id", None)
     return dev_reg.async_get(parent_id) if parent_id else None
+
+
+def compile_patterns(raw: Sequence[str] | None) -> list[IgnorePattern]:
+    """The valid ignore patterns, each with the glob the user wrote (the panel shows it).
+
+    Invalid patterns are dropped with a warning rather than raising: a single typo must not break zombie or update
+    detection for the whole instance.
+    """
+    compiled = []
+    for glob in raw or []:
+        if not glob:
+            continue
+        try:
+            compiled.append(IgnorePattern(glob, re.compile(fnmatch.translate(glob))))
+        except re.error as err:
+            # Defense-in-depth: fnmatch.translate escapes most malformed glob input (e.g. unclosed character classes),
+            # so re.compile rarely raises in practice.
+            _LOGGER.warning("HAGHS: Invalid ignore pattern %r (%s) — skipping", glob, err)
+    return compiled
+
+
+class Exclusions:
+    """What the user excluded, for one HAGHS entry: ignore labels, patterns, the labels that count only while a helper
+    is on, and the pauses."""
+
+    def __init__(self, hass: HomeAssistant, settings: Settings, pauses: Pauses) -> None:
+        self.hass = hass
+        self.pauses = pauses
+        self.base_labels: list[str] = list(LABELS.of(settings) or [])
+        # The active ones of this cycle: the configured labels, and the conditional ones while the helper is "on".
+        self.labels: list[str] = list(self.base_labels)
+        self.conditional_labels: list[str] = list(CONDITIONAL_LABELS.of(settings) or [])
+        self.conditional_entity: str | None = CONDITIONAL_ENTITY.of(settings) or None
+        self.conditional_active = False
+        self.patterns = compile_patterns(PATTERNS.of(settings))
+        # The integration entries whose failure never counts.
+        self.ignored_entries: set[str] = set(IGNORED_ENTRIES.of(settings) or [])
+
+    def update_conditional(self) -> None:
+        """Set the active ignore labels for this cycle.
+
+        The conditional labels join the configured ones only while the helper entity is exactly "on". "off",
+        "unavailable", "unknown" or a missing entity (deleted or renamed helper) leave them out, so nothing is hidden
+        by an unknown state.
+        """
+        state = self.hass.states.get(self.conditional_entity) if self.conditional_entity else None
+        self.conditional_active = bool(
+            self.conditional_labels and state is not None and state.state == STATE_ON
+        )
+        extra = [label for label in self.conditional_labels if label not in self.base_labels]
+        self.labels = self.base_labels + (extra if self.conditional_active else [])
+
+    def find(
+        self,
+        entity_id: str,
+        entity_entry: er.RegistryEntry | None,
+        *,
+        for_good: bool = False,
+        pauses: bool = True,
+    ) -> Exclusion | None:
+        """Why the entity is not counted (`exclusion_for`), or None when it is.
+
+        ``for_good`` asks what the user configured for good: without the conditional labels and the pauses.
+        ``pauses=False`` leaves only the pauses out: Backup Health reads a paused backup sensor as before and the Core
+        lag counts, so a pause never hides that backups are missing or that Home Assistant itself is outdated.
+
+        Hidden entities count: they still work, the user only hid them from dashboards. Home Assistant has no service
+        to set labels at runtime; the Spook custom integration brings ``homeassistant.add_label_to_entity``.
+        """
+        if for_good:
+            context = ExclusionContext(labels=self.base_labels, patterns=self.patterns)
+        else:
+            context = ExclusionContext(
+                labels=self.labels,
+                patterns=self.patterns,
+                conditional=frozenset(set(self.conditional_labels) - set(self.base_labels))
+                if self.conditional_active
+                else frozenset(),
+                helper=self.conditional_entity,
+            )
+        found = exclusion_for(self.hass, entity_id, entity_entry, context)
+        if found is None and pauses and not for_good:
+            pause = self.pauses.covering(entity_entry)
+            if pause is not None:
+                return Exclusion("paused", target_id=pause.target, extra={"pause": pause.kind})
+        return found
+
+    def ignored(
+        self,
+        entity_id: str,
+        entity_entry: er.RegistryEntry | None,
+        *,
+        for_good: bool = False,
+        pauses: bool = True,
+    ) -> bool:
+        """Whether something excludes the entity (see `find`)."""
+        return self.find(entity_id, entity_entry, for_good=for_good, pauses=pauses) is not None
+
+    def counts_without_pause(self, entity_entry: er.RegistryEntry) -> bool | None:
+        """Whether the entity would count without the pauses, so its reading can end one. An update entity says nothing
+        about its device, and one the user ignores can have a value while the device is off, for example the time it was
+        last seen. None: never; False: only a conditional label hides it now."""
+        if not zombie_domain(entity_entry.domain):
+            return None
+        entity_id = entity_entry.entity_id
+        if not self.ignored(entity_id, entity_entry, pauses=False):
+            return True
+        return None if self.ignored(entity_id, entity_entry, for_good=True) else False

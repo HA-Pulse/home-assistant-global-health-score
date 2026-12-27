@@ -37,6 +37,15 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .missing import (
+    Grace,
+    available_devices_once,
+    context_entity,
+    reports_a_reading,
+    zombie_domain,
+    zombie_state,
+)
+from .system import System
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,7 +113,7 @@ class Outages:
         self._watched: frozenset[str] = frozenset()  # what came from the run before, until settled
         self._stop_watching: Callable[[], None] | None = None
 
-    async def async_load(self, has_reading: Callable[[State], bool]) -> None:
+    async def async_load(self) -> None:
         """Read the store once per run. Without a readable one every outage starts with the restart, as before v2.6.1."""
         if self._loaded:
             return
@@ -122,9 +131,9 @@ class Outages:
         self._saved = _written(found)
         if self._from_start and found:
             self._known = found
-            self._watch(has_reading)
+            self._watch()
 
-    def _watch(self, has_reading: Callable[[State], bool]) -> None:
+    def _watch(self) -> None:
         """Until the start has settled: a reading ends an outage, another state without one goes on with it."""
         registry = er.async_get(self._hass)
         ids = {
@@ -138,7 +147,7 @@ class Outages:
             key, state = ids[event.data["entity_id"]], event.data["new_state"]
             if state is None or key not in self._known:
                 return
-            if has_reading(state):
+            if reports_a_reading(state):
                 del self._known[key]
             elif self._resumed:
                 self._known[key] = replace(self._known[key], changed=state.last_changed)
@@ -200,3 +209,38 @@ class Outages:
         """The HAGHS entry was deleted: its file goes too, and so does a write that still waits."""
         self._unwatch()
         await self._store.async_remove()
+
+
+def follow(outages: Outages, system: System, grace: Grace) -> None:
+    """Bring the outages that outlive a restart up to date with this moment.
+
+    Registered entities only. An excluded one counts here as well: a device is dead only when all its entities are. A
+    context button or setting (`context_entity`) does not: it gets the full grace period should it count one day.
+    """
+    now = system.now
+    silent = {
+        entry.id: (state, entry)
+        for state in system.states
+        if zombie_domain(state.domain)
+        and not reports_a_reading(state)
+        and (entry := system.entity(state.entity_id)) is not None
+    }
+    outages.resume({key: state for key, (state, _entry) in silent.items()})
+    available_devices = available_devices_once(
+        system, lambda state: grace.within_regular(state, now)
+    )
+    found: dict[str, Outage] = {}
+    for key, (state, entry) in silent.items():
+        if (
+            zombie_state(state.domain, state.state)
+            and grace.past(state, now)
+            and not context_entity(state, entry, available_devices)
+        ):
+            found[key] = Outage(grace.missing_since(state), True, state.last_changed)
+        elif (
+            state.domain != "button"
+            and entry.device_id is not None
+            and not grace.within_regular(state, now)
+        ):
+            found[key] = Outage(grace.silent_since(state), False, state.last_changed)
+    outages.keep(found)

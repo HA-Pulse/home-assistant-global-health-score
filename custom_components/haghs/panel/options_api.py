@@ -22,11 +22,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from ..options_schema import (
-    OPTIONS,
     OPTIONS_FORMAT,
     OptionSpec,
     build_schema,
     option,
+    options,
     options_payload,
     panel_values,
     sorted_entries,
@@ -40,8 +40,11 @@ ACTION = "options"
 INVALID = "invalid_format"
 # How long a command waits for a running setup or reload of the entry (saving options reloads it).
 RELOAD_WAIT_S = 30
-# The fields of the options form (the panel edits the same ones).
-OPTION_KEYS = frozenset(spec.key for spec in OPTIONS if "options" in spec.flows)
+
+
+def option_keys() -> frozenset[str]:
+    """The fields of the options form (the panel edits the same ones)."""
+    return frozenset(spec.key for spec in options() if "options" in spec.flows)
 
 
 def _clearable(spec: OptionSpec) -> bool:
@@ -101,7 +104,7 @@ def check_changes(
     A key that is not a field of the options form is ``base`` before anything else, whatever its value (an empty one
     would otherwise be dropped with the other empty fields and the change would pass unnoticed).
     """
-    if any(key not in OPTION_KEYS for key in changes):
+    if any(key not in option_keys() for key in changes):
         return None, {"base": INVALID}
     entry_ids = [other.entry_id for other in entries]
     schema = build_schema("options", entries)
@@ -109,7 +112,7 @@ def check_changes(
         key: INVALID
         for key, value in changes.items()
         if value is None or value == ""
-        if key in OPTION_KEYS and not _clearable(option(key))
+        if key in option_keys() and not _clearable(option(key))
     }
     if errors:
         return None, errors

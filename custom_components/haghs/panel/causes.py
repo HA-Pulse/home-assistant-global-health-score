@@ -19,20 +19,20 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from .. import checks
 from ..scoring import (
     INTEGRATION_PENALTY_PER_ENTRY,
     AppTerms,
     ScoreInputs,
     application_parts,
-    repair_penalty,
-    stale_penalty,
-    update_penalty,
+    term_points,
     zombie_penalty,
 )
 
 CAUSES_FORMAT = "haghs-causes/1"
-# Every kind, in the order used where two causes cost the same.
-KINDS: tuple[str, ...] = (
+# What belongs together because of what happened, in the order used where two causes cost the same. Every other source
+# of points is a cause by itself, with its own name as kind.
+GROUPED_KINDS: tuple[str, ...] = (
     "integration",  # a counted integration entry that failed, with everything that hangs on it
     "network",  # several devices of one running entry are gone at once (a stick, a bridge, a hub)
     "device",  # one device does not answer
@@ -42,18 +42,8 @@ KINDS: tuple[str, ...] = (
     "restart",  # every repair that only says Home Assistant needs a restart
     "repair",
     "repairs_more",  # counted repairs beyond the listed ones
-    "backup",
-    "backup_missing",
-    "updates",
-    "core_lag",
-    "database",
-    "stale",
-    "cpu",
-    "ram",
-    "io",
-    "disk",
-    "power",
 )
+REPAIRS = "repairs"
 _LEFTOVER_REASONS = frozenset({"config_entry_missing", "not_provided"})
 # "network": at least this many devices of one entry gone, and at least this share of the devices it has.
 NETWORK_MIN_DEVICES = 3
@@ -113,7 +103,6 @@ class Facts:
     repairs: Sequence[Repair] = ()
     entry_devices: Mapping[str, int] = field(default_factory=dict)
     domain_entries: Mapping[str, int] = field(default_factory=dict)
-    backup_missing: bool = False
 
 
 @dataclass
@@ -289,7 +278,7 @@ def _repairs(facts: Facts, terms: AppTerms, causes: list[Cause]) -> list[Cause]:
         if cause.kind == "integration" and cause.integration:
             failed.setdefault(cause.integration, []).append(cause)
     result = []
-    listed = facts.repairs[: terms.repair_count]
+    listed = facts.repairs[: terms.count(REPAIRS)]
     if restarts := [repair for repair in listed if repair.restart]:
         result.append(Cause("restart", "", repairs=restarts, count=len(restarts)))
     for repair in listed:
@@ -308,34 +297,37 @@ def _repairs(facts: Facts, terms: AppTerms, causes: list[Cause]) -> list[Cause]:
                 count=1,
             )
         )
-    if (more := terms.repair_count - len(listed)) > 0:
+    if (more := terms.count(REPAIRS) - len(listed)) > 0:
         result.append(Cause("repairs_more", "", source="repairs_more", count=more))
     return result
 
 
-def _sources(facts: Facts, inputs: ScoreInputs) -> list[Cause]:
-    """The deductions that are a cause by themselves."""
-    terms = inputs.app
-    causes = []
-    if terms.update_count:
-        causes.append(Cause("updates", "", source="updates", count=terms.update_count))
-    if terms.core_lag_penalty:
-        causes.append(Cause("core_lag", "", source="core_lag"))
-    if terms.backup_penalty:
-        kind = "backup_missing" if facts.backup_missing else "backup"
-        causes.append(Cause(kind, "", source="backup"))
-    if terms.database_penalty:
-        causes.append(Cause("database", "", source="database"))
-    if terms.stale_watch_count:
-        causes.append(Cause("stale", "", source="stale", count=terms.stale_watch_count))
-    causes.extend(
+def _sources(inputs: ScoreInputs) -> list[Cause]:
+    """The deductions that are a cause by themselves: what the checks charge, then the parts of the hardware."""
+    known = checks.sources()
+    terms = [
+        term
+        for term in inputs.app.terms
+        if term.uncapped > 0 and not ((source := known.get(term.source)) and source.grouped)
+    ]
+    terms.sort(key=lambda term: not (term.source in known and known[term.source].rounds_first))
+    causes = [Cause(term.source, "", source=term.source, count=term.count or 0) for term in terms]
+    causes += [
         Cause(component.name, "", source=component.name)
         for component in inputs.components
         if component.measured and component.score < 100
-    )
-    if inputs.power_penalty:
-        causes.append(Cause("power", "", source="power"))
-    return causes
+    ]
+    return causes + [Cause(term.source, "", source=term.source) for term in inputs.flat]
+
+
+def kinds() -> list[str]:
+    """Every kind of cause; the application's sources come before the hardware's."""
+    pillars = {"application": 0, "hardware": 1}
+    ordered = sorted(checks.CHECKS, key=lambda check: pillars[check.pillar])
+    return [
+        *GROUPED_KINDS,
+        *(source.name for check in ordered for source in check.sources if not source.grouped),
+    ]
 
 
 # --- Points -----------------------------------------------------------------------------------------------------
@@ -370,28 +362,23 @@ def _weigh(cause: Cause, inputs: ScoreInputs) -> float:
         application += whole * len(cause.lost) / terms.zombie_count
     if cause.entry is not None and terms.integration_count:
         application += _entry_share(cause.entry.entry_id, terms)
-    repairs = cause.count if cause.kind == "repairs_more" else len(cause.repairs)
-    if repairs and terms.repair_count:
-        application += repair_penalty(terms.repair_count) * repairs / terms.repair_count
-    if cause.source == "updates":
-        application += update_penalty(terms.update_count, terms.core_lag_penalty) - min(
-            terms.core_lag_penalty, update_penalty(terms.update_count, terms.core_lag_penalty)
-        )
-    elif cause.source == "core_lag":
-        application += terms.core_lag_penalty
-    elif cause.source == "backup":
-        application += terms.backup_penalty
-    elif cause.source == "database":
-        application += terms.database_penalty
-    elif cause.source == "stale":
-        application += stale_penalty(terms.stale_watch_count)
-    elif cause.source == "power":
-        return inputs.power_penalty * 0.4
-    measured = [component for component in inputs.components if component.measured]
-    for component in measured:
-        if component.name == cause.source:
-            return (100 - component.score) / len(measured) * 0.4
+    points = term_points(terms.terms)
+    if (repairs := _repair_count(cause)) and terms.count(REPAIRS):
+        application += points[REPAIRS] * repairs / terms.count(REPAIRS)
+    if cause.source is not None:
+        application += points.get(cause.source, 0)
+        measured = [component for component in inputs.components if component.measured]
+        for component in measured:
+            if component.name == cause.source:
+                return (100 - component.score) / len(measured) * 0.4
+        flat = term_points(inputs.flat)
+        if cause.source in flat:
+            return flat[cause.source] * 0.4
     return application * 0.6
+
+
+def _repair_count(cause: Cause) -> int:
+    return cause.count if cause.kind == "repairs_more" else len(cause.repairs)
 
 
 def _shares(weights: Sequence[float], total: int) -> list[int]:
@@ -409,33 +396,28 @@ def _shares(weights: Sequence[float], total: int) -> list[int]:
 
 def without(inputs: ScoreInputs, causes: Iterable[Cause]) -> ScoreInputs:
     """The inputs of the cycle as they would be without these causes."""
-    terms = inputs.app
-    components = inputs.components
-    power = inputs.power_penalty
     for cause in causes:
-        repairs = cause.count if cause.kind == "repairs_more" else len(cause.repairs)
-        terms = replace(
-            terms,
-            zombie_count=max(0, terms.zombie_count - len(cause.lost)),
-            integration_count=max(0, terms.integration_count - (cause.entry is not None)),
-            entry_zombies=tuple(
-                item
-                for item in terms.entry_zombies
-                if cause.entry is None or item[0] != cause.entry.entry_id
+        source = {cause.source} if cause.source is not None else set()
+        app = inputs.app
+        inputs = replace(
+            inputs,
+            app=replace(
+                app.fewer(REPAIRS, _repair_count(cause)).without_terms(source),
+                zombie_count=max(0, app.zombie_count - len(cause.lost)),
+                integration_count=max(0, app.integration_count - (cause.entry is not None)),
+                entry_zombies=tuple(
+                    item
+                    for item in app.entry_zombies
+                    if cause.entry is None or item[0] != cause.entry.entry_id
+                ),
             ),
-            repair_count=max(0, terms.repair_count - repairs),
-            update_count=0 if cause.source == "updates" else terms.update_count,
-            core_lag_penalty=0 if cause.source == "core_lag" else terms.core_lag_penalty,
-            backup_penalty=0 if cause.source == "backup" else terms.backup_penalty,
-            database_penalty=0 if cause.source == "database" else terms.database_penalty,
-            stale_watch_count=0 if cause.source == "stale" else terms.stale_watch_count,
+            components=tuple(
+                replace(component, score=100.0) if component.name in source else component
+                for component in inputs.components
+            ),
+            flat=tuple(term for term in inputs.flat if term.source not in source),
         )
-        components = tuple(
-            replace(component, score=100.0) if component.name == cause.source else component
-            for component in components
-        )
-        power = 0 if cause.source == "power" else power
-    return replace(inputs, app=terms, components=components, power_penalty=power)
+    return inputs
 
 
 def find_causes(facts: Facts, inputs: ScoreInputs) -> list[Cause]:
@@ -445,14 +427,15 @@ def find_causes(facts: Facts, inputs: ScoreInputs) -> list[Cause]:
     network, lost = _by_network(facts, lost)
     causes = failed + network + _by_device(facts, lost)
     causes += _repairs(facts, inputs.app, causes)
-    causes += _sources(facts, inputs)
+    causes += _sources(inputs)
     score = inputs.score
     shares = _shares([_weigh(cause, inputs) for cause in causes], 100 - score)
     for cause, share in zip(causes, shares, strict=True):
         cause.cost = share
         cause.gain = without(inputs, [cause]).score - score
+    order = kinds()
     causes.sort(
-        key=lambda c: (-c.cost, -c.gain, KINDS.index(c.kind), str(c.name or "").lower(), c.key)
+        key=lambda c: (-c.cost, -c.gain, order.index(c.kind), str(c.name or "").lower(), c.key)
     )
     return causes
 

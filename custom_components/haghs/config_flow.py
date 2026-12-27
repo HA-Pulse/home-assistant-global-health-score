@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
+from .checks.hardware.psi import async_read_psi
 from .const import (
     _CONFIG_VERSION,
     CONF_IGNORE_LABELS,
@@ -17,7 +18,6 @@ from .const import (
     DOMAIN,
     SYSTEM_MONITOR_UNIQUE_IDS,
 )
-from .coordinator import HaghsDataUpdateCoordinator
 from .options_schema import (
     build_schema,
     current_values,
@@ -82,7 +82,7 @@ class HaghsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 title="Global Health Score",
                 data=normalize_optional(user_input),
             )
-        psi = await self.hass.async_add_executor_job(HaghsDataUpdateCoordinator._read_psi_sync)
+        psi = await async_read_psi(self.hass)
         schema = build_schema("setup")
 
         ignore_label_id = _ensure_default_label(self.hass)
@@ -125,7 +125,7 @@ class HaghsOptionsFlowHandler(config_entries.OptionsFlow):
             for entry_id in current.get(CONF_IGNORED_INTEGRATION_ENTRIES) or []
             if entry_id in entry_ids
         ]
-        psi = await self.hass.async_add_executor_job(HaghsDataUpdateCoordinator._read_psi_sync)
+        psi = await async_read_psi(self.hass)
         schema = build_schema("options", entries)
 
         if not psi.available:

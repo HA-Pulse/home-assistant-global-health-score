@@ -28,6 +28,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
+from ..checks.zombies import ZombiesCheck
 from ..const import DOMAIN
 
 if TYPE_CHECKING:
@@ -441,8 +442,8 @@ def require_complete_cycle(coord: HaghsDataUpdateCoordinator) -> None:
     if (
         not data
         or data.get("update_cycle_failed")
-        or coord.cycle_zombies_deferred
-        or "application" in coord.cycle_fallbacks
+        or coord.cycle.found(ZombiesCheck).deferred
+        or "application" in coord.cycle.fallbacks
     ):
         raise ActionError("incomplete")
 

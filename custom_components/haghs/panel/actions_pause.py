@@ -19,6 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from ..checks import sources
 from ..pauses import KINDS, Pause, covering
 from .actions import ActionContext, ActionError, async_run_action, require_complete_cycle
 from .api import async_entry_context
@@ -60,21 +61,12 @@ def score_after(
     after = without(coord.score_inputs, [replace(cause, repairs=[])])
     ent_reg = er.async_get(hass)
     keyed = {pause.key: pause for pause in pauses}
-    updates = sum(
-        1
-        for entity_id, counts in coord.cycle_updates.items()
-        if counts and covering(keyed, ent_reg.async_get(entity_id)) is not None
-    )
-    watched = sum(
-        1
-        for entity_id in (coord.data or {}).get("stale_watch_entities") or []
-        if covering(keyed, ent_reg.async_get(entity_id)) is not None
-    )
-    app = replace(
-        after.app,
-        update_count=max(0, after.app.update_count - updates),
-        stale_watch_count=max(0, after.app.stale_watch_count - watched),
-    )
+    app = after.app
+    for source in sources().values():
+        if not source.grouped:  # the cause itself holds what the panel groups
+            counted = coord.cycle.counted.get(source.name, ())
+            paused = sum(covering(keyed, ent_reg.async_get(item)) is not None for item in counted)
+            app = app.fewer(source.name, paused) if paused else app
     return replace(after, app=app).score
 
 
