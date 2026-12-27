@@ -13,11 +13,12 @@ Every change per release, newest first. A short summary per release with upgrade
 - **A radio blind nobody has moved yet is not missing.** Covers, valves, switches and other devices that tell Home
   Assistant they only assume their state (`assumed_state`) no longer count while they read `unknown`: they never report
   back, so that is no failure. `unavailable` still counts. Previously they counted after every restart until somebody
-  used them. Example: 6 radio blinds among 200 entities, none moved since the restart, cost 9 points; now none.
+  used them. Example: 6 radio blinds among 200
+  entities, none moved since the restart, took the score from 100 to 88; now it stays at 100.
 - **A group does not count next to its members.** A group of lights, switches, covers, sensors and so on is unavailable
   only because its members are, and those count themselves. That holds for groups made in Home Assistant and for those of
   integrations that name their members (Zigbee, Hue, MQTT, WLED). Previously only the old `group.*` entities were left
-  out. Example: 4 lamps and their group among 100 entities cost 15 points while the lamps had no power; now 12.
+  out. Example: 2 lamps without power and their group among 300 entities took the score from 100 to 95; now to 97.
 
 ## v2.6.1 - 2026-12-27 (beta v2.6.1b1 2026-12-27)
 
