@@ -1,0 +1,17 @@
+{
+  "panel_source_probe": "Batteries",
+  "panel_row_probe_one": "1 battery low",
+  "panel_row_probe_other": "{count} batteries low",
+  "panel_sub_probe": "Settings › Entities",
+  "panel_cause_probe_one": "1 battery is running low",
+  "panel_cause_probe_other": "{count} batteries are running low",
+  "panel_cause_why_probe": "A device without power stops reporting.",
+  "panel_event_probe_added_one": "Battery low: {names}",
+  "panel_event_probe_added_other": "{count} batteries low: {names}",
+  "panel_event_probe_removed_one": "Battery fine again: {names}",
+  "panel_event_probe_removed_other": "{count} batteries fine again: {names}",
+  "panel_event_probe_more_one": "Battery low",
+  "panel_event_probe_more_other": "{count} batteries low",
+  "panel_event_probe_fewer_one": "Battery fine again",
+  "panel_event_probe_fewer_other": "{count} batteries fine again"
+}

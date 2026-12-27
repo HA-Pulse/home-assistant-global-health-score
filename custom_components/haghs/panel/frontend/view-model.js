@@ -1,11 +1,17 @@
 // HAGHS panel: what to draw, from the score sensor's state. Pure functions, no DOM, so `node --test` covers them.
 // Every number comes from the sensor; nothing here computes or changes a score.
 
-export const HARDWARE_SOURCES = ["cpu", "ram", "io", "disk", "power", "floor_0"];
-export const APPLICATION_SOURCES = [
-  "zombies", "integrations", "backup", "backup_missing", "updates", "core_lag", "database", "repairs", "stale",
-  "config_bonus", "cap_100", "cap_99", "floor_0",
-];
+import { SOURCES } from "./sources.js";
+
+const namesOf = (found) => new Set(found.map((source) => source.name));
+
+// The sources of points a check marks with a flag (`Source` in checks/base.py), and those of one part of the score.
+export const sourcesWith = (flag) => namesOf(SOURCES.filter((source) => source[flag]));
+export const sourcesOfPart = (pillar) => namesOf(SOURCES.filter((source) => source.pillar === pillar));
+
+// What the formula itself adds or takes away (scoring.py), after the sources.
+export const FORMULA = new Set(["cap_100", "cap_99", "floor_0"]);
+const ORDER = [...SOURCES.map((source) => source.name), ...FORMULA];
 export const TILE_ROWS = 4;
 const DOCS = "https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md";
 
@@ -23,8 +29,10 @@ export const LINKS = {
   config_bonus: DOCS,
 };
 
-// Sources whose row text depends on `count` (keys panel_row_<source>_one / _other).
-const COUNTED = new Set(["zombies", "integrations", "updates", "repairs", "stale"]);
+// Sources that count something: their row text depends on `count` (keys panel_row_<source>_one / _other).
+const COUNTED = sourcesWith("named");
+const AVERAGED = sourcesWith("averaged");
+const BONUS = sourcesWith("bonus");
 
 export function band(score) {
   if (typeof score !== "number" || Number.isNaN(score)) return null;
@@ -62,9 +70,8 @@ function validEntries(value) {
 }
 
 function sourceOrder(entry) {
-  const list = entry.pillar === "hardware" ? HARDWARE_SOURCES : APPLICATION_SOURCES;
-  const index = list.indexOf(entry.source);
-  return index < 0 ? list.length : index;
+  const index = ORDER.indexOf(entry.source);
+  return index < 0 ? ORDER.length : index;
 }
 
 export function tileRows(entries, pillar, texts) {
@@ -75,7 +82,7 @@ export function tileRows(entries, pillar, texts) {
       source: entry.source,
       label: format(texts, `panel_source_${entry.source}`),
       points: entry.points,
-      bonus: entry.source === "config_bonus", // a positive floor adjustment is no bonus
+      bonus: BONUS.has(entry.source), // a positive floor adjustment is no bonus
     }));
 }
 
@@ -93,9 +100,7 @@ export function advisorRows(entries, texts, values = {}) {
     const text = counted
       ? format(texts, countKey(`panel_row_${entry.source}`, entry.count), { count: entry.count })
       : format(texts, `panel_row_${entry.source}`, values[entry.source] ?? {});
-    const subtitleKey = entry.pillar === "hardware" && entry.source !== "power" && entry.source !== "floor_0"
-      ? "panel_sub_hardware"
-      : `panel_sub_${entry.source}`;
+    const subtitleKey = AVERAGED.has(entry.source) ? "panel_sub_hardware" : `panel_sub_${entry.source}`;
     return {
       source: entry.source,
       pillar: entry.pillar,
@@ -104,7 +109,7 @@ export function advisorRows(entries, texts, values = {}) {
       subtitle: format(texts, subtitleKey),
       points: entry.points,
       chip: format(texts, "panel_points", { points: pointsLabel(entry.points) }),
-      bonus: entry.source === "config_bonus", // a positive floor adjustment is no bonus
+      bonus: BONUS.has(entry.source), // a positive floor adjustment is no bonus
       href: LINKS[entry.source] ?? null,
     };
   });

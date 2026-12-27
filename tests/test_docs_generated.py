@@ -49,7 +49,7 @@ def test_check_mode_exits_zero_on_the_repository() -> None:
 
 
 def test_check_mode_reports_a_stale_file(tmp_path, monkeypatch, capsys) -> None:
-    for name in {name for name, _ in gen_docs.BLOCKS}:
+    for name in {name for name, _ in gen_docs.BLOCKS} | gen_docs.FILES.keys():
         target = tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text((ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")

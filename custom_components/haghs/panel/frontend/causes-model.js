@@ -5,7 +5,7 @@
 // covers them.
 import { integrationName } from "./integration-names.js";
 import { repairTitle } from "./issue-titles.js";
-import { format } from "./view-model.js";
+import { format, sourcesWith } from "./view-model.js";
 
 // From this share of the missing points on, one cause is "almost all" or "most" of them.
 const ALMOST_ALL = 0.75;
@@ -79,12 +79,9 @@ export function causeTitle(cause, texts, env = {}) {
       return format(texts, "panel_cause_network", { name, count: cause.device_ids.length });
     case "partial":
       return count(texts, "panel_cause_partial", cause.count, { name, value: valueName(cause, 0, env.titles) });
-    case "repairs_more":
-    case "updates":
-    case "stale":
-      return count(texts, `panel_cause_${cause.kind}`, cause.count);
     default:
-      return format(texts, `panel_cause_${cause.kind}`, { name });
+      return cause.kind === "repairs_more" || COUNTED.has(cause.kind)
+        ? count(texts, `panel_cause_${cause.kind}`, cause.count) : format(texts, `panel_cause_${cause.kind}`, { name });
   }
 }
 
@@ -156,7 +153,8 @@ export function tourQuestion(cause, texts, env = {}) {
 
 // What must not pass as a small thing, however little it costs right now: without a backup, disk space or stable power
 // everything else can be lost.
-const SERIOUS = new Set(["backup", "backup_missing", "disk", "power"]);
+const COUNTED = sourcesWith("named");
+const SERIOUS = sourcesWith("serious");
 
 // The start page is quiet: hardly any points missing, and nothing serious among them.
 export function isCalm(items, missing) {

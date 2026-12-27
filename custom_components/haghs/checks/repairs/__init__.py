@@ -27,7 +27,7 @@ class Repairs:
 
 class RepairsCheck(Check[Repairs]):
     name = "repairs"
-    sources = (Source("repairs", fix="/config/repairs", named=True, grouped=True),)
+    sources = (Source("repairs", fix="/config/repairs", named=True, grouped=True, immediate=True),)
     attributes = (Attribute("repair_count"), Attribute("repairs", recorded=False))
     flags = ("rec_repairs",)
     tiles = ("repairs",)

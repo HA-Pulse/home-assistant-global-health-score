@@ -7,7 +7,8 @@
 // what the line does not say (a note, the times of a short outage or a fluctuation, the words of a settings change),
 // and what counted how much sits behind its own button (`shares`): inside Details, or on the line itself when
 // there are no such words.
-import { format } from "./view-model.js";
+import { SOURCES } from "./sources.js";
+import { FORMULA, format, sourcesOfPart, sourcesWith } from "./view-model.js";
 import { shortDate } from "./displays.js";
 import { ERROR_CODES } from "./ws.js";
 
@@ -28,7 +29,6 @@ export function readDays(days) {
   return VIEWS.find((view) => view.days === days)?.read ?? 30;
 }
 const DAY = 86_400_000;
-const FORMULA = new Set(["cap_100", "cap_99", "floor_0"]);
 // A fluctuation (b4): at least this many plain moves in a row with the same sources, each this close to the next.
 const FLUCTUATION_MIN = 3;
 const FLUCTUATION_GAP = 15 * 60_000;
@@ -36,7 +36,7 @@ const FLUCTUATION_GAP = 15 * 60_000;
 // entry ("Tuya briefly failed (4 min)").
 const BRIEF_GAP = 15 * 60_000;
 // The sources whose reasons can carry names, each with its own words (`panel_event_<source>_…`).
-const NAMED = new Set(["zombies", "integrations", "updates", "repairs", "stale"]);
+const NAMED = sourcesWith("named");
 // How many names a line shows before "+N more" (Python stores at most three per reason and direction).
 const NAMES_SHOWN = 3;
 // The panel's own words for the actions of the log (markers on the chart).
@@ -222,9 +222,7 @@ function events(reason, texts) {
 
 // The sources whose points say which way they went (b5): `panel_event_<source>_start` (from 0), `_worse`, `_better`,
 // `_clear` (back to 0). For the bonus the same steps mean earned, lower, higher, lost.
-const DIRECTED = new Set([
-  "cpu", "ram", "io", "disk", "power", "backup", "backup_missing", "core_lag", "database", "config_bonus",
-]);
+const DIRECTED = new Set(SOURCES.filter((source) => !source.named).map((source) => source.name));
 
 // Which way a reason's points went: from 0, back to 0, or worse or better in between (lower points cost more; a
 // higher bonus is better).
@@ -278,7 +276,7 @@ function countPhrase(reason, texts) {
 // way ("CPU load higher"). One marked `components_unknown` (the set is known on one side only: on the first move after
 // the update to b5, or when a result carries no measured components after a point that knew them, or the other way
 // round) cannot tell load from the average: it says its source label only.
-const AVERAGED = new Set(["cpu", "ram", "io", "disk"]);
+const AVERAGED = sourcesWith("averaged");
 const LOADS = new Set(["worse", "better"]);
 
 // The words of a move's reasons in order; the components phrase stands where the first marked reason stood.
@@ -382,7 +380,7 @@ function wordsOf(move, texts, line = []) {
 }
 
 // The part of the score a source belongs to, as its share in the global score (scoring.py: 40 and 60 percent).
-const HARDWARE = new Set(["cpu", "ram", "io", "disk", "power"]);
+const HARDWARE = sourcesOfPart("hardware");
 
 // So far apart the sources and the change can be by rounding alone (both parts and the score are whole numbers).
 const ROUNDING = 1.5;
@@ -467,7 +465,7 @@ function sameChanges(a, b) {
 // back (a failed integration entry, an open repair), so the minutes between the two moves are how long it lasted. A
 // zombie counts only after its grace, a stale entity after its threshold and an update after its grace days, but each
 // stops counting at once: the minutes between their moves would say less than the outage took.
-const BRIEF_SOURCES = new Set(["integrations", "repairs"]);
+const BRIEF_SOURCES = sourcesWith("immediate");
 
 // A short outage (b5): the older move only adds names, the newer one only removes the same names (same sources and
 // counts) within BRIEF_GAP, every source one of BRIEF_SOURCES.

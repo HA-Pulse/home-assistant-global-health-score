@@ -307,6 +307,7 @@ def test_the_card_never_loads_what_acts() -> None:
         "integration-names.js",
         "issue-titles.js",
         "pages/export-model.js",
+        "sources.js",
         "texts.js",
         "theme.js",
         "view-model.js",

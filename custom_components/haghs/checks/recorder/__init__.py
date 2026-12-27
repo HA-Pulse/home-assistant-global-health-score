@@ -41,7 +41,7 @@ class Recorder:
 
 class RecorderCheck(Check[Recorder]):
     name = "recorder"
-    sources = (Source("config_bonus"),)
+    sources = (Source("config_bonus", bonus=True),)
     attributes = (
         Attribute("recorder_keep_days"),
         Attribute("recorder_filter_active"),

@@ -46,6 +46,7 @@ class IntegrationsCheck(Check[Integrations]):
             INTEGRATIONS,
             fix="/config/integrations/dashboard",
             settles=True,
+            immediate=True,
             named=True,
             grouped=True,
         ),

@@ -100,8 +100,8 @@ class Backup:
 class BackupCheck(Check[Backup]):
     name = "backup"
     sources = (
-        Source("backup", fix="/config/backup"),
-        Source("backup_missing", fix="/config/backup"),
+        Source("backup", fix="/config/backup", serious=True),
+        Source("backup_missing", fix="/config/backup", serious=True, row="backup"),
     )
     options = (SENSOR, MAX_AGE, OUTSIDE)
     attributes = (

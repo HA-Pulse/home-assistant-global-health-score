@@ -1,10 +1,10 @@
-"""Generate the documentation blocks that must match the code.
+"""Generate what must match the code: blocks of the documentation and the panel's list of sources.
 
     python script/gen_docs.py          # rewrite the generated blocks
     python script/gen_docs.py --check  # exit 1 when a block differs from the code
 
 Only the text between `<!-- BEGIN GENERATED: <name> (script/gen_docs.py) -->` and
-`<!-- END GENERATED: <name> -->` is written; everything around it stays hand-written.
+`<!-- END GENERATED: <name> -->` is written; everything around it stays hand-written. FILES are generated as a whole.
 Run it with the test environment (`requirements_test.txt`): it imports the integration.
 """
 
@@ -213,6 +213,40 @@ BLOCKS: dict[tuple[str, str], Callable[[Sources], str]] = {
 }
 
 
+def render_panel_sources(_src: Sources | None = None) -> str:
+    """What the panel must know about the sources of points, from the checks."""
+    from custom_components.haghs.checks import CHECKS
+
+    lines = [
+        json.dumps(
+            {
+                "name": source.name,
+                "pillar": check.pillar,
+                **{name: getattr(source, name) for name in PANEL_FLAGS if getattr(source, name)},
+            }
+        )
+        for check in CHECKS
+        for source in check.sources
+    ]
+    return "\n".join(
+        [
+            "// Generated from the checks (custom_components/haghs/checks) by script/gen_docs.py; do not edit.",
+            "// What each flag means: `Source` in checks/base.py.",
+            "export const SOURCES = [",
+            *(f"  {line}," for line in lines),
+            "];",
+            "",
+        ]
+    )
+
+
+# The flags of a source the panel's JavaScript asks for.
+PANEL_FLAGS = ("averaged", "named", "serious", "immediate", "bonus", "row")
+FILES: dict[str, Callable[[Sources], str]] = {
+    "custom_components/haghs/panel/frontend/sources.js": render_panel_sources,
+}
+
+
 def replace_block(text: str, name: str, content: str) -> str:
     """Put `content` between the markers of block `name`; the markers must exist exactly once."""
     begin = f"<!-- BEGIN GENERATED: {name} (script/gen_docs.py) -->"
@@ -232,7 +266,12 @@ def generate(root: Path = ROOT, src: Sources | None = None) -> dict[Path, str]:
         path = root / name
         text = result.get(path, path.read_text(encoding="utf-8"))
         result[path] = replace_block(text, block, render(src))
+    result.update((root / name, render(src)) for name, render in FILES.items())
     return result
+
+
+def _read(path: Path) -> str | None:
+    return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -245,7 +284,7 @@ def main(argv: list[str] | None = None) -> int:
     except GenDocsError as err:
         print(f"gen_docs: {err}", file=sys.stderr)
         return 1
-    stale = [path for path, text in expected.items() if path.read_text(encoding="utf-8") != text]
+    stale = [path for path, text in expected.items() if _read(path) != text]
     if args.check:
         for path in stale:
             print(f"{path.relative_to(ROOT)} is out of date; run: {REGENERATE}", file=sys.stderr)

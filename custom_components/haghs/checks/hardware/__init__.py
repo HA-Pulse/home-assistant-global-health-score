@@ -102,8 +102,8 @@ class HardwareCheck(Check[Hardware]):
         Source("cpu", fix="/config/hardware", volatile=True, averaged=True),
         Source("ram", fix="/config/hardware", volatile=True, averaged=True),
         Source("io", fix="/config/hardware", volatile=True, averaged=True),
-        Source("disk", fix="/config/storage", averaged=True),
-        Source("power", fix="/config/hardware"),
+        Source("disk", fix="/config/storage", averaged=True, serious=True),
+        Source("power", fix="/config/hardware", serious=True),
     )
     options = (CPU_SENSOR, RAM_SENSOR, STORAGE)
     attributes = (Attribute("psi_available"), Attribute("cpu_ram_source"))

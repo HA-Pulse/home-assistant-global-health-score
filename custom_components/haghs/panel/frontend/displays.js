@@ -4,13 +4,13 @@
 // module only picks words, orders as sent and pages long lists.
 import { integrationName } from "./integration-names.js";
 import { filterRows, normalizeQuery } from "./list-filter.js";
-import { format } from "./view-model.js";
+import { format, sourcesWith } from "./view-model.js";
 import {
   GROUP_ORDERS, SORT_ORDERS, groupOrderLabelKey, orderGroups, sortLabelKey, sortZombies, validGroupOrder, validSort,
 } from "./zombie-sort.js";
 
 export const PAGE_SIZE = 100;
-const HARDWARE_CHECKS = ["cpu", "ram", "io", "disk"];
+const AVERAGED = sourcesWith("averaged");
 
 // The integration groups in the order the page shows them: Python's count (largest first), then the name shown
 // (HA's title, else the domain; Python sorts ties by domain, which no longer matches the headings), the group
@@ -103,9 +103,11 @@ export function coverageModel(snapshot, texts) {
   if (missing.length) {
     const meaning = [];
     const off = new Set(list.filter((t) => t.status === "not_measured" || t.status === "off").map((t) => t.check));
-    if (HARDWARE_CHECKS.some((check) => off.has(check))) meaning.push(format(texts, "panel_coverage_hardware_average"));
-    if (off.has("power")) meaning.push(format(texts, "panel_coverage_meaning_power"));
-    if (off.has("stale")) meaning.push(format(texts, "panel_coverage_meaning_stale"));
+    if ([...off].some((check) => AVERAGED.has(check))) meaning.push(format(texts, "panel_coverage_hardware_average"));
+    for (const check of off) {
+      const own = `panel_coverage_meaning_${check}`;
+      if (Object.hasOwn(texts, own)) meaning.push(texts[own]);
+    }
     lines.push([format(texts, "panel_coverage_not_measured_line", { checks: missing.join(", ") }), ...meaning].join(" "));
   }
   const waiting = named(["deferred"], true);

@@ -56,6 +56,14 @@ class Source:
     excludable: bool = False
     # Of causes that cost exactly the same, these get the rounding point first.
     rounds_first: bool = False
+    # Without it everything else can be lost: Today never calls it a small thing.
+    serious: bool = False
+    # It counts from the moment something fails until it is back, so the history can say how long that took.
+    immediate: bool = False
+    # Brings points instead of costing some.
+    bonus: bool = False
+    # The page Why adds its points to the row of this source instead of giving it one of its own.
+    row: str | None = None
 
 
 @dataclass(frozen=True)
