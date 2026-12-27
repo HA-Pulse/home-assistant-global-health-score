@@ -21,7 +21,7 @@ SENSOR = OptionSpec(CONF_DB_SENSOR, "measurement", sensor, order=60, nullable=Tr
 DB_NAME = "home-assistant_v2.db"
 LIMIT_BASE_MB = 1000
 LIMIT_PER_ENTITY_MB = 2.5
-# From this many times the limit on it costs the full price.
+# Above this many times the limit it costs the full price.
 FAR_OVER = 2.5
 
 
@@ -32,9 +32,9 @@ class Database:
 
     @property
     def points(self) -> int:
-        if self.size_mb < self.limit_mb:
+        if self.size_mb <= self.limit_mb:
             return 0
-        return 10 if self.size_mb < self.limit_mb * FAR_OVER else 30
+        return 10 if self.size_mb <= self.limit_mb * FAR_OVER else 30
 
 
 class DatabaseCheck(Check[Database]):

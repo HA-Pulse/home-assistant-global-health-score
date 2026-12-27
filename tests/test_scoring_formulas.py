@@ -12,6 +12,7 @@ import math
 import pytest
 
 from custom_components.haghs import scoring
+from custom_components.haghs.checks.database import Database
 from custom_components.haghs.scoring import ScoreInputs
 from tests.one_check import app_terms
 
@@ -54,6 +55,14 @@ def test_zombie_penalty_matches_the_inline_formula() -> None:
     for total in (*range(0, 60), 99, 100, 101, 997, 1000, 2000, 5003):
         for count in range(0, min(total, 400) + 1):
             assert scoring.zombie_penalty(count, total) == _old_zombie(count, total), (count, total)
+    # As a fraction the share came out just above a whole number of points and cost one more.
+    assert [scoring.zombie_penalty(11, 700), scoring.zombie_penalty(22, 1400)] == [11, 11]
+    assert [_old_zombie(11, 700), _old_zombie(22, 1400)] == [12, 12]
+
+
+def test_a_database_exactly_at_its_limit_costs_nothing() -> None:
+    sizes = (1500.0, 1500.1, 3750.0, 3750.1)
+    assert [Database(size, 1500.0).points for size in sizes] == [0, 10, 10, 30]
 
 
 @pytest.mark.parametrize("count", range(0, 12))

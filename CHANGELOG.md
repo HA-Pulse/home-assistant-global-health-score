@@ -72,6 +72,8 @@ Every change per release, newest first. A short summary per release with upgrade
 ### Fixed
 
 - The HAGHS item in the sidebar no longer blinks while HAGHS reloads, for example after you saved a setting.
+- Two rounding errors in the score: with 11 zombies among exactly 700 entities the share cost 12 points instead of 11, and
+  a database exactly at its limit already cost 10 points, without a recommendation.
 - A double tap on Ignore or Disable no longer opens two dialogs over a slow connection.
 - The settings page names the storage types like the setup ("SSD or hard disk"). Previously it said `ssd` in every
   language.

@@ -11,7 +11,6 @@ and the rounding to whole points are part of it by construction.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -41,8 +40,8 @@ def zombie_penalty(count: int, total: int) -> int:
     """Share of zombies among the entities in the zombie domains in percent, times 7, rounded up, at most 20."""
     if total <= 0:
         return 0
-    ratio_pct = (count / total) * 100
-    return min(ZOMBIE_PENALTY_CAP, math.ceil(ratio_pct * ZOMBIE_PENALTY_FACTOR))
+    # In whole numbers: as a fraction, 11 of 700 comes out just above 11 points and would cost 12.
+    return min(ZOMBIE_PENALTY_CAP, -(-count * 100 * ZOMBIE_PENALTY_FACTOR // total))
 
 
 def integration_penalty(count: int) -> int:
