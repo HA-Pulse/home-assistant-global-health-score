@@ -752,6 +752,8 @@
     "panel_answer_pause_many_sub": "Zählen nicht, bis sie wieder da sind.",
     "panel_answer_pause_fine": "Das stört mich nicht",
     "panel_answer_pause_fine_sub": "Zählt nicht, bis wieder ein Wert kommt.",
+    "panel_answer_used": "Es meldet sich nur, wenn ich es benutze",
+    "panel_answer_used_sub": "Zählt nicht mehr, bis du es unter Ausgenommen änderst.",
     "panel_answer_delete_device": "Das Gerät gibt es nicht mehr",
     "panel_answer_delete_sub": "Löschen, mit Vorschau.",
     "panel_answer_gone_integration": "Ich brauche es nicht mehr",

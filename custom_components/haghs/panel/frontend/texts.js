@@ -710,6 +710,8 @@ export const EN = Object.freeze({
   panel_answer_pause_many_sub: "Do not count until they are back.",
   panel_answer_pause_fine: "That does not bother me",
   panel_answer_pause_fine_sub: "Does not count until a value comes in again.",
+  panel_answer_used: "It only reports when I use it",
+  panel_answer_used_sub: "Never counts again, until you change that under Excluded.",
   panel_answer_delete_device: "The device no longer exists",
   panel_answer_delete_sub: "Delete it, with a preview.",
   panel_answer_gone_integration: "I no longer use it",

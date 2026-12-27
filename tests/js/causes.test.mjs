@@ -99,10 +99,12 @@ test("a full score: nothing costs a point, and the sentence says so", () => {
   assert.equal(costText(cause({ cost: 0 }), EN, 100), "costs nothing right now");
 });
 
-test("answers to a device that is gone: wait, pause, delete where Home Assistant allows it", () => {
-  assert.deepEqual(kinds(cause()), [["wait", "wait"], ["pause", "pause"], ["gone", "link"]]);
+test("answers to a device that is gone: wait, pause, only when used, delete where Home Assistant allows it", () => {
+  assert.deepEqual(kinds(cause()), [["wait", "wait"], ["pause", "pause"], ["used", "bulk"], ["gone", "link"]]);
   assert.deepEqual(kinds(cause({ device_removable: true })),
-    [["wait", "wait"], ["pause", "pause"], ["delete", "delete_device"]]);
+    [["wait", "wait"], ["pause", "pause"], ["used", "bulk"], ["delete", "delete_device"]]);
+  const used = answers(cause()).find((answer) => answer.id === "used");
+  assert.deepEqual([used.run.action, used.run.targets], ["ignore", cause().entity_ids], "ignored for good, all of it");
   assert.deepEqual(kinds(cause(), snap({})), [["wait", "wait"], ["gone", "link"]], "nothing the server does not offer");
   assert.ok(answers(cause()).every((answer) => !("gain" in answer)), "no answer promises points");
 });

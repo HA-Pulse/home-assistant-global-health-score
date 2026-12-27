@@ -22,6 +22,9 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ### New
 
+- **A new answer: "It only reports when I use it" (#361).** For remotes, printers, televisions and everything else that is
+  unavailable until somebody uses it. HAGHS then ignores it for good (with a preview; you can count it again under
+  Excluded). Previously only "It is off on purpose" was offered, and that ended with every use.
 - The score sensor says how much is paused: `paused_count` (devices, integrations and entities you paused) and
   `paused_entity_count` (entities that do not count because of it), for cards and automations.
 
