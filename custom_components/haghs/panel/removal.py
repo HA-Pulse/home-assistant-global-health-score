@@ -17,6 +17,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from ..missing import mirrors_members
+from ..system import System
 from .actions import ActionError
 
 
@@ -63,6 +65,12 @@ def not_working_now(hass: HomeAssistant, entity_id: str) -> bool:
     return state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
 
 
+def _only_mirrors(hass: HomeAssistant, entry: er.RegistryEntry) -> bool:
+    """A group on the device: it is no zombie of its own, and it works no more than its members do."""
+    state = hass.states.get(entry.entity_id)
+    return state is not None and mirrors_members(state, entry, System.of(hass))
+
+
 def device_removal(
     hass: HomeAssistant, device_id: str, zombie_ids: Collection[str]
 ) -> DeviceRemoval:
@@ -85,7 +93,8 @@ def device_removal(
     if not any(entry.entity_id in zombie_ids for entry in enabled):
         raise ActionError("not_a_zombie")
     if not all(
-        entry.entity_id in zombie_ids and not_working_now(hass, entry.entity_id)
+        not_working_now(hass, entry.entity_id)
+        and (entry.entity_id in zombie_ids or _only_mirrors(hass, entry))
         for entry in enabled
     ):
         raise ActionError("not_removable", "working_entities")

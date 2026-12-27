@@ -65,7 +65,7 @@ def places_of(coord: HaghsDataUpdateCoordinator, entity_ids: Iterable[str]) -> d
             looked_at = [
                 item.entity_id
                 for item in er.async_entries_for_device(ent_reg, device.id)
-                if counted_entity(coord, item)
+                if counted_entity(coord, system, item)
             ]
             devices[device.id] = (
                 device_label(system, device),

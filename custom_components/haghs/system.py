@@ -145,6 +145,14 @@ class System:
     def entity(self, entity_id: str) -> er.RegistryEntry | None:
         return self._entities.get(entity_id)
 
+    @cached_property
+    def _current_ids(self) -> Mapping[str, str]:
+        return {entry.id: entry.entity_id for entry in self.entities}
+
+    def current_id(self, stored: str) -> str:
+        """The entity ID behind what a setting stored: an entity ID, or the entry's own ID, which survives a rename."""
+        return stored if "." in stored else self._current_ids.get(stored, stored)
+
     def entity_id(self, domain: str, platform: str, unique_id: str) -> str | None:
         """The entity an integration registered under this unique ID, whatever the user renamed it to."""
         return next(

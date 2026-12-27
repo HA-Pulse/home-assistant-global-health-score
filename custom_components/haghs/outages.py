@@ -234,7 +234,7 @@ def follow(outages: Outages, system: System, grace: Grace) -> None:
         if (
             zombie_state(state)
             and grace.past(state, now)
-            and not context_entity(state, entry, available_devices)
+            and not context_entity(state, entry, system, available_devices)
         ):
             found[key] = Outage(grace.missing_since(state), True, state.last_changed)
         elif (

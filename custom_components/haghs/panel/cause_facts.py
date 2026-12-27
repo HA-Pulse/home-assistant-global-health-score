@@ -54,13 +54,15 @@ def _lost(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[Lost]:
     return result
 
 
-def counted_entity(coord: HaghsDataUpdateCoordinator, entry: er.RegistryEntry) -> bool:
+def counted_entity(
+    coord: HaghsDataUpdateCoordinator, system: System, entry: er.RegistryEntry
+) -> bool:
     """An entity HAGHS looks at: enabled, in a zombie domain, no group and not excluded."""
     state = coord.hass.states.get(entry.entity_id)
     return (
         entry.disabled_by is None
         and zombie_domain(entry.domain)
-        and not (state is not None and mirrors_members(state, entry))
+        and not (state is not None and mirrors_members(state, entry, system))
         and not coord.exclusions.ignored(entry.entity_id, entry)
     )
 
@@ -70,12 +72,13 @@ def _devices(
 ) -> tuple[dict[str, DeviceFacts], dict[str, int]]:
     """The devices with a zombie, and how many devices HAGHS looks at each of their integration entries has."""
     ent_reg = er.async_get(hass)
+    system = System.of(hass)
     zombie_ids = set(coord.cycle.zombies)
     devices = {}
     for device_id in {item.device_id for item in lost if item.device_id}:
         entries = er.async_entries_for_device(ent_reg, device_id)
         devices[device_id] = DeviceFacts(
-            monitored=sum(1 for entry in entries if counted_entity(coord, entry)),
+            monitored=sum(1 for entry in entries if counted_entity(coord, system, entry)),
             removable=device_removable(hass, device_id, zombie_ids),
         )
     entry_devices = {}
@@ -84,7 +87,7 @@ def _devices(
             {
                 entry.device_id
                 for entry in er.async_entries_for_config_entry(ent_reg, entry_id)
-                if entry.device_id and counted_entity(coord, entry)
+                if entry.device_id and counted_entity(coord, system, entry)
             }
         )
     return devices, entry_devices

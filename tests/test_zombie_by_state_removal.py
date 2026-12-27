@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from homeassistant.const import STATE_UNKNOWN
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -214,3 +214,24 @@ def _dead_plug_with(hass: HomeAssistant, name: str, entity_id: str) -> dr.Device
         platform="removable_platform",
     )
     return dead
+
+
+async def test_a_group_on_a_dead_device_does_not_keep_it(
+    hass: HomeAssistant,
+    hass_ws_client,
+    measured,  # noqa: F811
+) -> None:
+    """The group is no zombie next to its members, and it works no more than they do."""
+    _client, entry = await setup(hass, hass_ws_client)
+    removable_integration(hass)
+    plug = _dead_plug(hass)
+    _entity(hass, "switch.old_group", STATE_UNAVAILABLE, plug.id)
+    hass.states.async_set(
+        "switch.old_group", STATE_UNAVAILABLE, {"group_entities": ["switch.old_plug"]}
+    )
+    await cycle(entry)
+    zombies = entry.runtime_data.cycle.zombies
+    assert "switch.old_group" not in zombies
+    assert removal.device_removable(hass, plug.id, zombies) is True
+    hass.states.async_set("switch.old_group", "on", {"group_entities": ["switch.old_plug"]})
+    assert removal.device_removable(hass, plug.id, zombies) is False

@@ -13,6 +13,8 @@ from typing import Protocol
 from homeassistant.const import (
     ATTR_ASSUMED_STATE,
     ATTR_GROUP_ENTITIES,
+    ATTR_RESTORED,
+    CONF_ENTITIES,
     STATE_OFF,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
@@ -273,20 +275,31 @@ def context_config_entity(
     return (device_id, config_entry_id) in devices
 
 
-def mirrors_members(state: State, entity_entry: er.RegistryEntry | None) -> bool:
+def mirrors_members(state: State, entity_entry: er.RegistryEntry | None, system: System) -> bool:
     """A group: it is unavailable only because its members are, and those count themselves.
 
-    Groups made in Home Assistant belong to the `group` integration, whatever domain they have. A group of another
-    integration (Zigbee, Hue, MQTT, WLED) names its members, also while it is unavailable; one that names none counts.
+    Groups made in Home Assistant belong to the `group` integration, whatever domain they have; their settings name the
+    members. A group of another integration (Zigbee, Hue, MQTT, WLED) names them itself, also while it is unavailable.
+    A group counts when nobody counts for it: it names no member, none of them has a state any more (replaced lamps), or
+    nobody provides the group itself any more.
     """
-    if entity_entry is not None and entity_entry.platform == GROUP_PLATFORM:
-        return True
-    return bool(state.attributes.get(ATTR_GROUP_ENTITIES))
+    if state.attributes.get(ATTR_RESTORED) is True:
+        return False
+    members = state.attributes.get(ATTR_GROUP_ENTITIES)
+    if not members and entity_entry is not None and entity_entry.platform == GROUP_PLATFORM:
+        helper = system.config_entry(entity_entry.config_entry_id)
+        if helper is None:
+            return (
+                True  # from the YAML configuration: Home Assistant does not say who its members are
+            )
+        members = helper.options.get(CONF_ENTITIES)
+    return any(system.state(system.current_id(member)) is not None for member in members or ())
 
 
 def context_entity(
     state: State,
     entity_entry: er.RegistryEntry | None,
+    system: System,
     available_devices: Collection[DeviceEntry] | Callable[[], Collection[DeviceEntry]],
 ) -> bool:
     """A zombie state that something else explains: a group (`mirrors_members`), or context of a working device, an
@@ -296,7 +309,7 @@ def context_entity(
     if entity_entry is None:
         return False
     return (
-        mirrors_members(state, entity_entry)
+        mirrors_members(state, entity_entry, system)
         or context_button(
             state, entity_entry.device_id, entity_entry.config_entry_id, available_devices
         )
@@ -378,6 +391,7 @@ class MissingRule:
     list and the previews of its actions ask the same rule."""
 
     def __init__(self, system: System, grace: Grace) -> None:
+        self._system = system
         self._now = system.now
         self._grace = grace
         self._available_devices = available_devices_once(
@@ -389,5 +403,5 @@ class MissingRule:
             state is not None
             and zombie_state(state)
             and self._grace.past(state, self._now)
-            and not context_entity(state, entity_entry, self._available_devices)
+            and not context_entity(state, entity_entry, self._system, self._available_devices)
         )
