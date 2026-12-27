@@ -3,6 +3,14 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
+## v2.7.0 - unreleased
+
+### Behavior changes
+
+- **An entity counts whatever its name is.** Previously an entity with `integration_health` in its entity ID never
+  counted as missing, a leftover from a sensor HAGHS no longer has. Example: `sensor.fronius_integration_health` of
+  another integration that stays unavailable now counts like every other sensor.
+
 ## v2.6.1 - 2026-12-27 (beta v2.6.1b1 2026-12-27)
 
 ### Behavior changes

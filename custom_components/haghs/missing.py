@@ -361,6 +361,5 @@ class MissingRule:
             state is not None
             and zombie_state(state.domain, state.state)
             and self._grace.past(state, self._now)
-            and "integration_health" not in state.entity_id
             and not context_entity(state, entity_entry, self._available_devices)
         )
