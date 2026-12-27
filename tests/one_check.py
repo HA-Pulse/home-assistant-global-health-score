@@ -311,7 +311,7 @@ class HaghsDataUpdateCoordinator(real.HaghsDataUpdateCoordinator):
         return self.exclusions.ignored(entity_id, entity_entry, for_good=True)
 
     def _apply_conditional_labels(self) -> None:
-        self.exclusions.update_conditional()
+        self.exclusions.start_cycle()
 
     # --- One check ------------------------------------------------------------------------------------------------
 

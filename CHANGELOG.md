@@ -24,10 +24,14 @@ Every change per release, newest first. A short summary per release with upgrade
 
 - **"Port 1" says which device it belongs to (#360).** When a device has only a number for a name or shares its name with
   another device, HAGHS shows the device it is part of next to it ("Port 1 · Core switch"), else its area or its
-  integration: in the causes, the lists, the history and on the dashboard card. Previously it was only "Port 1".
+  integration: in the causes, the lists, the history and on the dashboard card, also in the attributes `dead_devices` and
+  `empty_devices` (their IDs stay). Previously it was only "Port 1".
 - **A new answer: "It only reports when I use it" (#361).** For remotes, printers, televisions and everything else that is
   unavailable until somebody uses it. HAGHS then ignores it for good (with a preview; you can count it again under
   Excluded). Previously only "It is off on purpose" was offered, and that ended with every use.
+- **Exclusions you no longer need.** Under Excluded HAGHS says how many of your exclusions did nothing for 30 days in a
+  row, because the device works again or that kind of entity no longer counts, and lists them for tidying up. It never
+  removes one by itself, and the score stays the same. The first ones can appear 30 days after the update.
 - The score sensor says how much is paused: `paused_count` (devices, integrations and entities you paused) and
   `paused_entity_count` (entities that do not count because of it), for cards and automations.
 

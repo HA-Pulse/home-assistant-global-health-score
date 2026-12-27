@@ -21,6 +21,7 @@ from tests.factories import (
     BACKUP_V26_UNSET,
     CORE_LAG_V26_UNSET,
     GB,
+    NO_PAUSES,
     make_coordinator,
     patch_disk,
     patch_psi,
@@ -143,6 +144,7 @@ async def test_everything_but_the_new_key_equals_dev(
     assert {key: result.pop(key) for key in BACKUP_V26_UNSET} == BACKUP_V26_UNSET
     # rec_core_lag_ignored added later (#256): no Core update entity, so False.
     assert {key: result.pop(key) for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
+    assert {key: result.pop(key) for key in NO_PAUSES} == NO_PAUSES
     # recommendation_keys added later (Q9): one key per pinned recommendation line.
     assert result.pop("recommendation_keys") == RECOMMENDATION_KEYS[name]
     assert result == PINS[name]

@@ -27,6 +27,7 @@ a.txt.item:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 
 .empty-list { margin: 0; padding: 10px 0; color: var(--hg-fg-2); line-height: 1.5; }
 .otherwise { color: var(--hg-warn-fg); }
 .note { margin: 0; padding: 0; color: var(--hg-fg-2); font-size: 13px; line-height: 1.5; }
+.note.tidy { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 12px; }
 .notes { display: grid; gap: 6px; margin-top: 12px; }
 .btn.more { justify-self: start; margin: 8px 0 12px; }
 .end-link { justify-content: flex-start; padding: 0; }

@@ -215,6 +215,7 @@
   "items": [
    {
     "device_name": "Old Hub",
+    "device_place": null,
     "entity_id": null,
     "entity_ids": [
      "sensor.old_hub_one",
@@ -234,11 +235,13 @@
      "kind": "link",
      "path": "/config/devices/device/device_old_hub"
     },
+    "unneeded": false,
     "via": null,
     "would_count": true
    },
    {
     "device_name": null,
+    "device_place": null,
     "entity_id": "sensor.on_disabled_entry",
     "entity_ids": [
      "sensor.on_disabled_entry"
@@ -257,11 +260,13 @@
      "kind": "link",
      "path": "/config/integrations/integration/test_platform"
     },
+    "unneeded": false,
     "via": null,
     "would_count": true
    },
    {
     "device_name": null,
+    "device_place": null,
     "entity_id": null,
     "entity_ids": [],
     "helper": null,
@@ -278,11 +283,13 @@
      "key": "ignored_integration_entries",
      "kind": "options"
     },
+    "unneeded": false,
     "via": null,
     "would_count": false
    },
    {
     "device_name": null,
+    "device_place": null,
     "entity_id": null,
     "entity_ids": [],
     "helper": null,
@@ -304,11 +311,13 @@
       }
      ]
     },
+    "unneeded": false,
     "via": null,
     "would_count": false
    },
    {
     "device_name": null,
+    "device_place": null,
     "entity_id": "update.home_assistant_core_update",
     "entity_ids": [
      "update.home_assistant_core_update"
@@ -327,11 +336,13 @@
      "kind": "remove_label",
      "label_id": "ignore"
     },
+    "unneeded": false,
     "via": "entity",
     "would_count": true
    },
    {
     "device_name": null,
+    "device_place": null,
     "entity_id": "sensor.away_sensor",
     "entity_ids": [
      "sensor.away_sensor"
@@ -350,11 +361,13 @@
      "kind": "remove_label",
      "label_id": "away"
     },
+    "unneeded": false,
     "via": "entity",
     "would_count": true
    },
    {
     "device_name": null,
+    "device_place": null,
     "entity_id": "sensor.in_garage",
     "entity_ids": [
      "sensor.in_garage"
@@ -373,11 +386,13 @@
      "kind": "link",
      "path": "/config/areas/area/garage"
     },
+    "unneeded": false,
     "via": "area",
     "would_count": true
    },
    {
     "device_name": null,
+    "device_place": null,
     "entity_id": "sensor.labelled_entity",
     "entity_ids": [
      "sensor.labelled_entity"
@@ -396,11 +411,13 @@
      "kind": "remove_label",
      "label_id": "ignore"
     },
+    "unneeded": false,
     "via": "entity",
     "would_count": true
    },
    {
     "device_name": "Labelled Device",
+    "device_place": null,
     "entity_id": "sensor.on_labelled_device",
     "entity_ids": [
      "sensor.on_labelled_device"
@@ -419,11 +436,13 @@
      "kind": "link",
      "path": "/config/devices/device/device_labelled_device"
     },
+    "unneeded": false,
     "via": "device",
     "would_count": true
    },
    {
     "device_name": null,
+    "device_place": null,
     "entity_id": "sensor.temp_kitchen",
     "entity_ids": [
      "sensor.temp_kitchen"
@@ -442,11 +461,13 @@
      "key": "ignore_patterns",
      "kind": "options"
     },
+    "unneeded": false,
     "via": null,
     "would_count": true
    },
    {
     "device_name": null,
+    "device_place": null,
     "entity_id": "sensor.user_disabled",
     "entity_ids": [
      "sensor.user_disabled"
@@ -464,11 +485,13 @@
     "undo": {
      "kind": "enable_entity"
     },
+    "unneeded": false,
     "via": null,
     "would_count": true
    },
    {
     "device_name": null,
+    "device_place": null,
     "entity_id": "update.ignored_firmware",
     "entity_ids": [
      "update.ignored_firmware"
@@ -487,11 +510,16 @@
      "kind": "remove_label",
      "label_id": "ignore"
     },
+    "unneeded": false,
     "via": "entity",
     "would_count": true
    }
   ],
-  "truncated": false
+  "truncated": false,
+  "unneeded": {
+   "count": 0,
+   "days": 30
+  }
  },
  "format": "haghs-snapshot/1",
  "formula": "(97.5 × 0.4) + (85 × 0.6) → 90",

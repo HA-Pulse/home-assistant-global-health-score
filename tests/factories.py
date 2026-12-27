@@ -51,6 +51,8 @@ BACKUP_CONFIRMED_ELSEWHERE: dict[str, Any] = {
 # #256 (v2.6): the Core lag an ignore label or pattern switched off; C-2: the Core lag of a version skipped in Home
 # Assistant. False on every pinned instance (no Core update entity); tests that pin the full attribute set add
 # exactly these keys. tests/test_core_lag_ignore_pins.py and tests/test_core_lag_skipped.py test them.
+# The two counts of the pauses (v2.7), without one.
+NO_PAUSES: dict[str, Any] = {"paused_count": 0, "paused_entity_count": 0}
 CORE_LAG_V26_UNSET: dict[str, Any] = {"rec_core_lag_ignored": False, "rec_core_lag_skipped": False}
 # The #254 keys alone, unset: for pin tests that replace the backup calculation with a plain _BackupResult.
 BACKUP_V26_UNSET: dict[str, Any] = {

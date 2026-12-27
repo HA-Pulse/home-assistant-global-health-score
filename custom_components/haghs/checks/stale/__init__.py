@@ -100,11 +100,12 @@ class StaleCheck(Check[Stale]):
             entry = system.entity(state.entity_id)
             if entry is not None and entry.platform == DOMAIN:
                 continue
-            if context.ignored(state.entity_id, entry):
+            on_watch = entry is not None and bool(watch.intersection(entry.labels))
+            if context.ignored(state.entity_id, entry, costs=on_watch):
                 continue
             if state.domain in ("sensor", "binary_sensor"):
                 candidates.append(state.entity_id)
-            if entry is not None and watch.intersection(entry.labels):
+            if on_watch:
                 watched.append(state.entity_id)
         return Stale(sorted(candidates), sorted(watched))
 

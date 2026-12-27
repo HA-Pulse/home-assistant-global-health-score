@@ -119,6 +119,31 @@ class Exclusion:
     extra: dict[str, Any] = field(default_factory=dict, compare=False)
 
 
+def label_key(where: str, target_id: str, label_id: str) -> str:
+    """One ignore label on one entity (its registry ID), device or area."""
+    return f"label|{where}|{target_id}|{label_id}"
+
+
+def pattern_key(glob: str) -> str:
+    return f"pattern|{glob}"
+
+
+def entry_key(entry_id: str) -> str:
+    return f"entry|{entry_id}"
+
+
+def exclusion_key(found: Exclusion, entity_entry: er.RegistryEntry | None) -> str | None:
+    """What the user would take away to undo it (`exclusion_days.py`); None for what ends by itself or is disabled."""
+    if found.kind == "pattern" and found.pattern is not None:
+        return pattern_key(found.pattern)
+    if found.kind != "label" or found.label_id is None:
+        return None
+    if found.via == "entity":
+        return label_key("entity", entity_entry.id, found.label_id) if entity_entry else None
+    where = "area" if found.via == "area" else "device"
+    return label_key(where, str(found.target_id), found.label_id)
+
+
 _DISABLED_KIND: dict[str, ExclusionKind] = {
     er.RegistryEntryDisabler.DEVICE.value: "disabled_device",
     er.RegistryEntryDisabler.CONFIG_ENTRY.value: "disabled_config_entry",
@@ -238,9 +263,11 @@ class Exclusions:
         self.patterns = compile_patterns(PATTERNS.of(settings))
         # The integration entries whose failure never counts.
         self.ignored_entries: set[str] = set(IGNORED_ENTRIES.of(settings) or [])
+        # The exclusions without which something would have counted in this cycle (`exclusion_key`).
+        self.needed: set[str] = set()
 
-    def update_conditional(self) -> None:
-        """Set the active ignore labels for this cycle.
+    def start_cycle(self) -> None:
+        """Set the active ignore labels for this cycle; nothing was needed in it yet.
 
         The conditional labels join the configured ones only while the helper entity is exactly "on". "off",
         "unavailable", "unknown" or a missing entity (deleted or renamed helper) leave them out, so nothing is hidden
@@ -252,6 +279,7 @@ class Exclusions:
         )
         extra = [label for label in self.conditional_labels if label not in self.base_labels]
         self.labels = self.base_labels + (extra if self.conditional_active else [])
+        self.needed = set()
 
     def find(
         self,
@@ -298,6 +326,27 @@ class Exclusions:
     ) -> bool:
         """Whether something excludes the entity (see `find`)."""
         return self.find(entity_id, entity_entry, for_good=for_good, pauses=pauses) is not None
+
+    def asked(
+        self,
+        entity_id: str,
+        entity_entry: er.RegistryEntry | None,
+        *,
+        for_good: bool = False,
+        pauses: bool = True,
+        costs: bool = True,
+    ) -> bool:
+        """`ignored`, asked by a check about something that would count otherwise: the exclusion is needed.
+        ``costs=False``: it would only be listed."""
+        found = self.find(entity_id, entity_entry, for_good=for_good, pauses=pauses)
+        if found is None:
+            return False
+        if costs:
+            if found.kind == "conditional_label":  # what else excludes it is needed as well
+                found = self.find(entity_id, entity_entry, for_good=True) or found
+            if key := exclusion_key(found, entity_entry):
+                self.needed.add(key)
+        return True
 
     def paused(self) -> tuple[int, int]:
         """How many pauses there are, and how many entities do not count because of them: the ones the panel lists there.

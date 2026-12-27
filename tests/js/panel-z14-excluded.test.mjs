@@ -269,3 +269,42 @@ test("every ignore label has its own filter by name, also one of your own; a sin
   assert.deepEqual(view(own.slice(0, 2)).filters.at(-1), { id: "label", label: "Label “Ignore”", count: 2, on: false });
   assert.equal(view(own.slice(0, 2), "label:holiday").filter, "all", "gone with its last entry");
 });
+
+test("no longer needed (v2.7): a line leads to the exclusions that can go, one row each, a pattern too", async () => {
+  await loadHooks();
+  const quiet = { unneeded: true, would_count: false };
+  const pattern = (id, glob, fields = {}) => label(id, {
+    kind: "pattern", via: null, label_id: null, label_name: null, pattern: glob, undo: { kind: "options", key: "ignore_patterns" }, ...fields,
+  });
+  const pi = { via: "device", target_id: "pi", device_name: "My Pi", undo: { kind: "link", path: "/config/devices/device/pi" } };
+  const items = [
+    pattern("sensor.none", "sensor.gone_*", { ...quiet, entity_id: null, entity_ids: [], name: "sensor.gone_*", device_name: null, integration: null }),
+    pattern("sensor.old_1", "sensor.old_*", quiet), pattern("sensor.old_2", "sensor.old_*", quiet),
+    pattern("sensor.still", "sensor.still*"),
+    label("sensor.lamp", { ...quiet, name: "Lamp" }), label("sensor.needed"),
+    label("sensor.pi_a", { ...quiet, ...pi }),
+    label("sensor.pi_b", { ...quiet, ...pi }),
+  ];
+  const data = snapshot(items);
+  data.exclusions.unneeded = { count: 4, days: 30 };
+  await withDom(async () => {
+    const ctx = pageCtx(data, {});
+    let page = renderExcluded(ctx);
+    assert.equal(textOf(page, "tidy"), "You no longer need 4 of these exclusions. Show them");
+    byTag(byClass(page, "tidy")[0], "button")[0].dispatch("click");
+    page = renderExcluded(ctx);
+    assert.match(textOf(page, "tidy"), /^For 30 days nothing here would have counted without its exclusion\./);
+    assert.deepEqual(byClass(page, "filter-toggle").map((node) => byTag(node, "span")[0].textContent), ["No longer needed"]);
+    const view = excludedView(data, EN, { filter: "unneeded" }, () => "/haghs/settings", () => null, () => "My Pi");
+    assert.deepEqual(view.sections.flatMap((part) => part.groups.map((group) => [
+      group.origin, group.rows.map((row) => [row.name, row.detail, row.undo.kind]),
+    ])), [
+      ["Label “Ignore”", [["My Pi", "Whole device, 2 entries", "link"], ["Lamp", null, "button"]]],
+      ["Pattern", [["sensor.gone_*", "Pattern, matches nothing any more", "link"], ["sensor.old_*", "Pattern, 2 entries", "link"]]],
+    ]);
+  });
+  const every = excludedView(data, EN, {}, () => null);
+  assert.deepEqual(every.filters.slice(0, 2).map((item) => [item.id, item.count]), [["all", 8], ["unneeded", 4]]);
+  assert.equal(excludedView(snapshot(items), EN, { filter: "unneeded" }, () => null).filter, "all", "gone with the last one");
+  resetRowHooks();
+});

@@ -39,9 +39,11 @@ SKIPPED_ROW = {
     "undo": {"kind": "more_info", "entity_id": CORE},
     # The two search fields every exclusion row carries since #290 (none set for this row).
     "device_name": None,
+    "device_place": None,
     "integration": None,
     # Only a pause (v2.6) has a date.
     "since": None,
+    "unneeded": False,
 }
 
 
@@ -83,7 +85,12 @@ async def test_a_skipped_core_version_is_a_special_exclusion_row(
     coord = await _instance(hass)
     assert coord.data["rec_core_lag_skipped"] is True
     found = _exclusions(hass, coord)
-    assert found == {"counts": {"core_lag_skipped": 1}, "items": [SKIPPED_ROW], "truncated": False}
+    assert found == {
+        "counts": {"core_lag_skipped": 1},
+        "items": [SKIPPED_ROW],
+        "truncated": False,
+        "unneeded": {"count": 0, "days": 30},
+    }
     payload = pf.normalise(
         export.build_snapshot(
             hass, hass.config_entries.async_get_entry(pf.HAGHS_ENTRY), coord, None

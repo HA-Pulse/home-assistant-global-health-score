@@ -94,6 +94,10 @@ class System:
         return self._read("child_devices")
 
     @cached_property
+    def areas(self) -> list[ar.AreaEntry]:
+        return self._read("areas")
+
+    @cached_property
     def integration_entries(self) -> list[ConfigEntry]:
         return self._read("config_entries")
 
@@ -127,7 +131,7 @@ class System:
 
     @cached_property
     def _areas(self) -> Mapping[str, ar.AreaEntry]:
-        return {area.id: area for area in self._read("areas")}
+        return {area.id: area for area in self.areas}
 
     @cached_property
     def _config_entries(self) -> Mapping[str, ConfigEntry]:

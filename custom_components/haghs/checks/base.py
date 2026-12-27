@@ -141,7 +141,8 @@ class Seen(Protocol):
 
 
 class Ignored(Protocol):
-    """Whether the user excluded an entity (`exclusions.Exclusions.ignored`)."""
+    """Whether the user excluded an entity (`exclusions.Exclusions.asked`). Ask it last, about what counts otherwise:
+    HAGHS notes that the exclusion is still needed. ``costs=False``: it would only be listed."""
 
     def __call__(
         self,
@@ -150,6 +151,7 @@ class Ignored(Protocol):
         *,
         for_good: bool = False,
         pauses: bool = True,
+        costs: bool = True,
     ) -> bool: ...
 
 
@@ -159,6 +161,7 @@ def _nothing_ignored(
     *,
     for_good: bool = False,
     pauses: bool = True,
+    costs: bool = True,
 ) -> bool:
     return False
 

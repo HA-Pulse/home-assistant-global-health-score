@@ -27,7 +27,7 @@ def device_place(system: System, device: Any) -> str | None:
     name = device_name(device)
     if not name or not (_NUMBERED.fullmatch(name.strip()) or system.device_name_count(name) > 1):
         return None
-    places = (_above(system, device), _area(system, device), _integration(system, device))
+    places = (find(system, device) for find in (_above, _area, _integration))
     return next(
         (place for place in places if place and place.casefold() not in name.casefold()), None
     )

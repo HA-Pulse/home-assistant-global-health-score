@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any
@@ -13,9 +14,10 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
 from ..checks.updates import core_update_entity
-from ..const import CONF_IGNORED_INTEGRATION_ENTRIES
+from ..const import CONF_IGNORE_PATTERNS, CONF_IGNORED_INTEGRATION_ENTRIES
 from ..device_names import device_label, device_name, device_place
-from ..exclusions import Exclusion
+from ..exclusion_days import UNNEEDED_AFTER_DAYS
+from ..exclusions import Exclusion, entry_key, exclusion_key, pattern_key
 from ..missing import zombie_domain
 from ..system import System
 from .labels import shown_name
@@ -70,6 +72,9 @@ class _Rows:
         self.devices = dr.async_get(hass)
         self.labels = lr.async_get(hass)
         self.missing = coord.missing_now()
+        self.days = coord.memory.exclusion_days
+        # The exclusions nothing needed for a month, by their key: what the page offers for tidying up.
+        self.unneeded: set[str] = set()
         self.set_by_haghs = log.active_targets() if log is not None else set()
         data = coord.data or {}
         self.system = System.of(hass)
@@ -94,10 +99,15 @@ class _Rows:
         device_place: str | None = None,
         integration: str | None = None,
         since: str | None = None,
+        key: str | None = None,
     ) -> dict[str, Any]:
         """``set_by``: the target in the action log. ``device_name`` and ``integration`` (the domain) only feed the
         page's search (#290), like the zombie rows' fields of that name; a disabled device's row names every integration
-        of its entities, sorted and separated by spaces. ``since``: only a pause knows it."""
+        of its entities, sorted and separated by spaces. ``since``: only a pause knows it. ``key``: the
+        exclusion behind the row (`exclusion_key`), for `unneeded`."""
+        unneeded = key is not None and self.days.unneeded(key)
+        if unneeded:
+            self.unneeded.add(str(key))
         entity_ids = entity_ids or []
         label_id = found.label_id if found is not None else None
         label = self.labels.async_get_label(label_id) if label_id else None
@@ -119,6 +129,7 @@ class _Rows:
             "device_place": device_place,
             "integration": integration,
             "since": since,
+            "unneeded": unneeded,
         }
 
     def would_count(self, entity_id: str) -> bool:
@@ -168,6 +179,7 @@ class _Rows:
             *grouped.values(),
             *self._pauses(paused),
             *self._integration_entries(),
+            *self._idle_patterns(),
             *self._restarts(),
             *self._core_lag(),
             *single,
@@ -225,6 +237,7 @@ class _Rows:
             would_count=entity_id.startswith("update.")
             or (reg_entry is not None and self.would_count(entity_id)),
             set_by=entity_id,
+            key=exclusion_key(found, reg_entry),
             **self._place(reg_entry),
         )
 
@@ -267,7 +280,26 @@ class _Rows:
                     target_id=entry_id,
                     set_by=entry_id,
                     integration=entry.domain,
+                    key=entry_key(entry_id),
                 )
+
+    def _idle_patterns(self) -> Iterator[dict[str, Any]]:
+        """Patterns that match nothing at all any more: only listed once they can go, they have no entry to show."""
+        for pattern in self.coord.exclusions.patterns:
+            key = pattern_key(pattern.glob)
+            if not self.days.unneeded(key) or self._matches(pattern.regex):
+                continue
+            yield self.row(
+                "pattern",
+                pattern.glob,
+                {"kind": "options", "key": CONF_IGNORE_PATTERNS},
+                found=Exclusion("pattern", pattern=pattern.glob),
+                key=key,
+            )
+
+    def _matches(self, regex: re.Pattern[str]) -> bool:
+        ids = (*self.entities.entities, *self.hass.states.async_entity_ids())
+        return any(regex.match(entity_id) for entity_id in ids)
 
     def _restarts(self) -> Iterator[dict[str, Any]]:
         """The ignored restart repairs (v2.6.1): one row for all of them, like the one cause they are while they
@@ -326,9 +358,12 @@ def exclusions(
     """What is not counted and why (SPEC B): entities of the zombie domains and pending updates that ignore labels
     or patterns exclude, what the user disabled, ignored integration entries, ignored restart repairs and an ignored
     Core lag. Disabled by an integration and hidden entities are not listed."""
-    items = _Rows(hass, entry, coord, log).all()
+    rows = _Rows(hass, entry, coord, log)
+    items = rows.all()
     return {
         "counts": dict(Counter(item["kind"] for item in items)),
         "items": items[:EXCLUSION_ITEMS_CAP],
         "truncated": len(items) > EXCLUSION_ITEMS_CAP,
+        # Exclusions, not rows: a label on a device is one, however many entries it covers.
+        "unneeded": {"count": len(rows.unneeded), "days": UNNEEDED_AFTER_DAYS},
     }

@@ -31,7 +31,7 @@ function originText(row, texts) {
     case "conditional_label":
       return format(texts, "panel_origin_conditional_label", { label, helper: row.helper ?? "" });
     case "pattern":
-      return format(texts, "panel_origin_pattern", { pattern: row.pattern ?? "" });
+      return row.whole ? format(texts, "panel_kind_pattern") : format(texts, "panel_origin_pattern", { pattern: row.pattern ?? "" });
     default:
       return format(texts, `panel_origin_${row.kind}`);
   }
@@ -86,6 +86,7 @@ export function undoOf(row, texts, settingsHref) {
 // "0 entities").
 function rowId(row, texts) {
   const ids = Array.isArray(row.entity_ids) ? row.entity_ids : [];
+  if (row.whole && ids.length === 0) return format(texts, "panel_excluded_whole_pattern_none");
   if (row.whole) return plural(texts, `panel_excluded_whole_${row.whole}`, ids.length);
   if (row.kind === "paused" && ids.length !== 1) return ids.length ? plural(texts, "panel_entities", ids.length) : null;
   if (row.kind === "ignored_integration_entry") return format(texts, "panel_excluded_integration_entry");
@@ -109,24 +110,36 @@ export function originGroups(rows) {
   return [...groups.values()];
 }
 
-const isWhole = (row) => ["label", "conditional_label"].includes(row.kind) && Boolean(row.via) && row.via !== "entity";
+// What a row belongs to when that is more than its entry: the device or area with the label; with `patterns` the pattern
+// too. A pattern that matches nothing has no entry and is always a row of its own.
+function wholeOf(row, patterns) {
+  if (row.kind === "pattern") return patterns || row.entity_ids?.length === 0 ? "pattern" : null;
+  if (!["label", "conditional_label"].includes(row.kind) || !row.via || row.via === "entity") return null;
+  return row.via === "area" ? "area" : "device";
+}
+
+function wholeName(row, whole, targetName) {
+  if (whole === "pattern") return row.pattern;
+  return targetName(row) ?? (whole === "area" ? row.name : deviceLabel(row) ?? row.name);
+}
 
 // A label on a device or an area excludes everything in it: one row for the whole, not one per entry. The snapshot
 // lists the entries; `names` keeps theirs for the search. `targetName(row)`: the device's or area's name.
-export function wholeRows(items, targetName = () => null) {
+// `patterns`: a pattern is one row as well, where the page is about the exclusions and not about what they cover.
+export function wholeRows(items, targetName = () => null, patterns = false) {
   const wholes = new Map();
   const rows = [];
   for (const row of items) {
-    if (!isWhole(row)) {
+    const kind = wholeOf(row, patterns);
+    if (kind === null) {
       rows.push(row);
       continue;
     }
-    const area = row.via === "area";
-    const key = [row.kind, row.label_id, row.helper, area ? "area" : "device", row.target_id ?? deviceLabel(row)].join("|");
+    const key = [row.kind, row.label_id, row.helper, kind, row.pattern ?? row.target_id ?? deviceLabel(row)].join("|");
     let whole = wholes.get(key);
     if (!whole) {
       whole = {
-        ...row, whole: area ? "area" : "device", name: targetName(row) ?? (area ? row.name : deviceLabel(row) ?? row.name),
+        ...row, whole: kind, name: wholeName(row, kind, targetName),
         entity_id: null, entity_ids: [], names: [], domains: new Set(), would_count: false, counting: 0,
       };
       wholes.set(key, whole);
@@ -221,19 +234,23 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
   targetName = () => null) {
   const exclusions = snapshot?.exclusions ?? {};
   const counts = exclusions.counts && typeof exclusions.counts === "object" ? exclusions.counts : {};
-  const items = Array.isArray(exclusions.items) ? exclusions.items : [];
+  const all = Array.isArray(exclusions.items) ? exclusions.items : [];
+  const unneeded = exclusions.unneeded?.count ?? 0;
   const total = Object.values(counts).reduce((sum, n) => sum + (typeof n === "number" ? n : 0), 0);
   const filters = [{ id: "all", label: format(texts, "panel_filter_all"), count: total }];
+  if (unneeded > 0) filters.push({ id: "unneeded", label: format(texts, "panel_filter_unneeded"), count: unneeded });
   for (const section of SECTIONS) {
     const count = section.kinds.reduce((sum, kind) => sum + (counts[kind] ?? 0), 0);
     if (count <= 0) continue;
-    if (section.id === "label") filters.push(...labelFilters(items, count, texts, exclusions.truncated === true));
+    if (section.id === "label") filters.push(...labelFilters(all, count, texts, exclusions.truncated === true));
     else filters.push({ id: section.id, label: format(texts, section.label), count });
   }
   const filter = filters.some((item) => item.id === view.filter) ? view.filter : "all";
   for (const item of filters) item.on = item.id === filter;
+  const tidying = filter === "unneeded";
+  const items = tidying ? all.filter((row) => row.unneeded === true) : all;
   const searching = normalizeQuery(view.query) !== "";
-  const hits = filterRows(wholeRows(items, targetName), view.query, integrationName);
+  const hits = filterRows(wholeRows(items, targetName, tidying), view.query, integrationName);
   const limit = view.shown ?? PAGE_SIZE;
   let left = limit;
   let rest = 0;
@@ -243,21 +260,21 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
   const sections = [];
   for (const section of SECTIONS) {
     const label = section.id === "label" && filter.startsWith("label:") ? filter.slice("label:".length) : null;
-    if (filter !== "all" && filter !== section.id && label === null) continue;
+    if (!tidying && filter !== "all" && filter !== section.id && label === null) continue;
     const wanted = (row) => section.kinds.includes(row.kind) && (label === null || row.label_id === label);
     listed += items.filter(wanted).length;
     // b5: the rows of one reason together (in the order the first of each comes), so the page, the paging and the
     // selection's display order (Shift+click ranges) all follow the reason headings.
     const lists = originGroups(hits.filter(wanted).map((row) => ({ origin: originText(row, texts), row })))
       .map(({ origin, rows }) => ({ origin, blocks: listBlocks(rows.map((item) => item.row), origin) }));
-    const all = lists.flatMap((list) => list.blocks.flatMap((block) => block.rows));
-    found += all.length;
-    matching.push(...all);
-    if (all.length === 0) continue;
+    const listedRows = lists.flatMap((list) => list.blocks.flatMap((block) => block.rows));
+    found += listedRows.length;
+    matching.push(...listedRows);
+    if (listedRows.length === 0) continue;
     // Two entries of one name and type are told apart by their entity ID.
     const twin = (row) => [row.name, String(row.entity_id).split(".", 1)[0]].join("|");
     const twins = new Map();
-    for (const row of all) if (row.entity_id) twins.set(twin(row), (twins.get(twin(row)) ?? new Set()).add(row.entity_id));
+    for (const row of listedRows) if (row.entity_id) twins.set(twin(row), (twins.get(twin(row)) ?? new Set()).add(row.entity_id));
     const shown = (row) => {
       const id = rowId(row, texts);
       const entityId = typeof id === "string" && id !== "" && id === (row.entity_id ?? row.entity_ids?.[0]) ? id : null;
@@ -301,10 +318,14 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
   // A filter (or "All") with a count whose rows all lie beyond the snapshot's limit: say so instead of an empty card.
   const chosen = filters.find((item) => item.on);
   const beyond = listed === 0 && chosen.count > 0
-    ? format(texts, "panel_excluded_filter_beyond", { count: chosen.count, shown: items.length })
+    ? format(texts, "panel_excluded_filter_beyond", { count: chosen.count, shown: all.length })
     : null;
   return {
     total,
+    // What can go: a line that leads there, and there what it means.
+    unneeded: unneeded === 0 ? null : tidying
+      ? { about: format(texts, "panel_unneeded_about", { days: exclusions.unneeded.days }) }
+      : { hint: plural(texts, "panel_unneeded_hint", unneeded) },
     filters,
     filter,
     sections,
@@ -313,15 +334,15 @@ export function excludedView(snapshot, texts, view = {}, settingsHref = () => nu
     noMatch: searching && listed > 0 && found === 0,
     // With a capped list the search covers only the rows the snapshot sent: an empty result says so.
     noMatchText: exclusions.truncated === true
-      ? format(texts, "panel_no_match_truncated", { shown: items.length })
+      ? format(texts, "panel_no_match_truncated", { shown: all.length })
       : format(texts, "panel_no_match"),
     found,
     matching,
     more: Math.min(PAGE_SIZE, rest),
     // "Nothing is excluded" only when the counts say so too (items can be capped while counts are not).
-    empty: total === 0 && items.length === 0,
+    empty: total === 0 && all.length === 0,
     truncated: exclusions.truncated === true
-      ? format(texts, "panel_excluded_truncated", { shown: items.length, total })
+      ? format(texts, "panel_excluded_truncated", { shown: all.length, total })
       : null,
   };
 }

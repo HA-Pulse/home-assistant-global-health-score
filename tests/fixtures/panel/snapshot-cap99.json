@@ -160,7 +160,11 @@
  "exclusions": {
   "counts": {},
   "items": [],
-  "truncated": false
+  "truncated": false,
+  "unneeded": {
+   "count": 0,
+   "days": 30
+  }
  },
  "format": "haghs-snapshot/1",
  "formula": "(100 × 0.4) + (99 × 0.6) → 99",
@@ -245,6 +249,7 @@
     "area_name": null,
     "device_id": null,
     "device_name": null,
+    "device_place": null,
     "device_removable": false,
     "domain": "sensor",
     "entity_id": "sensor.lonely_sensor",

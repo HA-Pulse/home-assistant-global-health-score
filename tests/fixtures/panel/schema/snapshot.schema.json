@@ -260,6 +260,12 @@
          "null"
         ]
        },
+       "device_place": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
        "area_id": {
         "type": [
          "string",
@@ -306,6 +312,7 @@
        "area_name",
        "device_id",
        "device_name",
+       "device_place",
        "device_removable",
        "domain",
        "entity_id",
@@ -698,6 +705,12 @@
          "null"
         ]
        },
+       "device_place": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
        "integration": {
         "type": [
          "string",
@@ -709,10 +722,14 @@
          "string",
          "null"
         ]
+       },
+       "unneeded": {
+        "type": "boolean"
        }
       },
       "required": [
        "device_name",
+       "device_place",
        "entity_id",
        "entity_ids",
        "helper",
@@ -726,6 +743,7 @@
        "since",
        "target_id",
        "undo",
+       "unneeded",
        "via",
        "would_count"
       ],
@@ -734,12 +752,29 @@
     },
     "truncated": {
      "type": "boolean"
+    },
+    "unneeded": {
+     "type": "object",
+     "properties": {
+      "count": {
+       "type": "integer"
+      },
+      "days": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "count",
+      "days"
+     ],
+     "additionalProperties": false
     }
    },
    "required": [
     "counts",
     "items",
-    "truncated"
+    "truncated",
+    "unneeded"
    ],
    "additionalProperties": false
   },

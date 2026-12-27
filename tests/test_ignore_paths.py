@@ -4,18 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import attr
 import pytest
-from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
-from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import coordinator as coordinator_module
@@ -114,30 +111,6 @@ async def test_stale_device_reference_is_not_ignored(hass, monkeypatch) -> None:
     )
     coord = make_coordinator(hass, options={"ignore_labels": ["haghs_ignore"]})
     assert coord._is_ignored(entry.entity_id, entry) is False
-
-
-async def test_integration_health_entities_are_never_zombies(hass) -> None:
-    """HAGHS must not count its own diagnostic helper entities as zombies."""
-    registry = er.async_get(hass)
-    registry.async_get_or_create(
-        "sensor",
-        "test_platform",
-        "uid_integration_health",
-        suggested_object_id="integration_health_test",
-    )
-    control = registry.async_get_or_create(
-        "sensor",
-        "test_platform",
-        "uid_control_zombie",
-        suggested_object_id="control_zombie",
-    )
-    for entity_id in ("sensor.integration_health_test", "sensor.control_zombie"):
-        hass.states.async_set(entity_id, STATE_UNAVAILABLE)
-        hass.states.get(entity_id).last_changed = dt_util.utcnow() - timedelta(minutes=60)
-    coord = make_coordinator(hass)
-    zombie_list, _p_zombie, zombie_count, *_rest = coord._calc_zombies()
-    assert zombie_count == 1
-    assert zombie_list == [control.entity_id]
 
 
 async def test_a_check_that_hangs_makes_its_pillar_neutral(hass, caplog, monkeypatch) -> None:

@@ -189,7 +189,7 @@ ZOMBIE_EN = (
     "Check before deleting: unavailable is not the same as unused."
 )
 ZOMBIE_PT_BR = (
-    "Higiene: {count} zumbis detectados. "
+    "Entidades: {count} entidades não respondem. "
     "Verifique antes de excluir: indisponível não significa sem uso."
 )
 

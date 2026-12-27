@@ -4,7 +4,8 @@ One HAGHS entry has one `Memory`. It keeps
 
 * since when something is missing (`outages.Outages`),
 * when each pending update was seen first (`UpdatesSeen`, the 7 days before an update counts, #26),
-* since when no backup was detected (`BackupSilence`, the 14 days before that costs points, #254).
+* since when no backup was detected (`BackupSilence`, the 14 days before that costs points, #254),
+* for how many days each exclusion was not needed (`exclusion_days.ExclusionDays`, v2.7).
 
 Checks only read it. What a check wants to be remembered it returns as ``Report.remember``, and the coordinator hands
 that to `Memory.remember` right after the check, so a failure later in the cycle does not lose it.
@@ -14,10 +15,8 @@ A new kind of memory is one more `KeptFile` with its own file and its line in `M
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import shutil
-from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -41,59 +40,12 @@ from .const import (
     entry_issue_id,
     entry_store_key,
 )
+from .exclusion_days import ExclusionDays
+from .kept_file import KeptFile
 from .outages import Outages
 from .pauses import PAUSES_STORE_VERSION, pauses_store_key
 
 _LOGGER = logging.getLogger(__name__)
-
-SAVE_DELAY = 10  # seconds; one write for a burst of changes
-
-
-class KeptFile(ABC):
-    """One value of a HAGHS entry in its own file. It lives as long as Home Assistant runs: a reload of the entry changes
-    nothing, and the file is read once per run."""
-
-    def __init__(self, hass: HomeAssistant, entry_id: str, key: str, version: int) -> None:
-        self.hass = hass
-        self.entry_id = entry_id
-        self.store: Store[Any] = Store(hass, version, key)
-        # The file could not be read (and not copied): it is not written over in this run.
-        self.blocked = False
-        self._loading: asyncio.Task[None] | None = None
-
-    async def async_load(self) -> None:
-        """Read the file once; everybody who comes later waits for the same reading."""
-        if self._loading is None:
-            self._loading = self.hass.async_create_task(
-                self._async_read(), f"load {self.store.key}"
-            )
-        await asyncio.shield(self._loading)
-
-    async def _async_read(self) -> None:
-        try:
-            stored = await self.store.async_load()
-        except Exception as err:  # a read error must not break the update cycle (#103)
-            await self.async_unreadable(err)
-            return
-        if stored is not None:
-            self.take(stored)
-
-    def save_soon(self) -> None:
-        if not self.blocked:
-            self.store.async_delay_save(self.data, SAVE_DELAY)
-
-    @abstractmethod
-    async def async_unreadable(self, err: Exception) -> None:
-        """Say that the file could not be read, and set ``blocked`` when it must not be written over."""
-
-    @abstractmethod
-    def take(self, stored: Any) -> None:
-        """Take over what the file held; what this run knows already wins."""
-
-    @abstractmethod
-    def data(self) -> Any:
-        """What the file is to hold."""
-
 
 # --- Updates ----------------------------------------------------------------------------------------------------
 
@@ -333,12 +285,15 @@ class Memory:
         self.backup: BackupSince = kept.get("backup") or kept.setdefault(
             "backup", BackupSince(hass, entry_id)
         )
+        self.exclusion_days: ExclusionDays = kept.get("exclusion_days") or kept.setdefault(
+            "exclusion_days", ExclusionDays(hass, entry_id)
+        )
         self._silence = BackupSilence()
-        self.backup.report_again()
 
     async def async_load(self) -> None:
         await self.updates.async_load()
         await self.backup.async_load()
+        await self.exclusion_days.async_load()
 
     @property
     def updates_seen(self) -> Mapping[str, SeenUpdate]:
@@ -367,7 +322,13 @@ async def async_forget_entry(hass: HomeAssistant, entry_id: str) -> None:
     memory = Memory(hass, entry_id)
     hass.data[DOMAIN][DATA_KEPT].pop(entry_id, None)
     pauses: Store[dict[str, Any]] = Store(hass, PAUSES_STORE_VERSION, pauses_store_key(entry_id))
-    for store in (pauses, memory.updates.store, memory.outages, memory.backup.store):
+    for store in (
+        pauses,
+        memory.updates.store,
+        memory.outages,
+        memory.backup.store,
+        memory.exclusion_days.store,
+    ):
         try:
             await store.async_remove()
         except OSError:

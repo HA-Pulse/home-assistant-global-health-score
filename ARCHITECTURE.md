@@ -20,7 +20,7 @@ The parts several checks share:
 
 - `missing.py`: when an entity counts as missing, and the grace periods.
 - `exclusions.py` and `pauses.py`: what the user does not want counted, for good or for a while.
-- `memory.py`: what outlasts a restart. Checks read it; what they want remembered is in their report.
+- `memory.py`: what outlasts a restart. Checks read it; what they want remembered is in their report. `kept_file.py` is one value in a file of its own, `exclusion_days.py` one that counts how long each exclusion was not needed.
 - `options.py` and `options_schema.py`: how an option is written, and the forms built from all of them.
 - `recommendations.py` and `own_repairs.py`: the sentences and repairs, from what the checks advise.
 

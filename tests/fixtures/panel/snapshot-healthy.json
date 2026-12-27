@@ -136,7 +136,11 @@
  "exclusions": {
   "counts": {},
   "items": [],
-  "truncated": false
+  "truncated": false,
+  "unneeded": {
+   "count": 0,
+   "days": 30
+  }
  },
  "format": "haghs-snapshot/1",
  "formula": "(100 × 0.4) + (100 × 0.6) → 100",

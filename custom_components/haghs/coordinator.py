@@ -22,9 +22,11 @@ from homeassistant.util import dt as dt_util
 
 from . import checks
 from .checks.base import Check, Context, Pillar
+from .checks.integrations import FAILED_STATES
 from .const import CONF_UPDATE_INTERVAL, DATA_BOOT_TIME, DEFAULT_UPDATE_INTERVAL, DOMAIN
 from .cycle import PILLARS, Cycle, Look, failure_attributes, nothing_of
-from .exclusions import Exclusions
+from .exclusion_days import configured
+from .exclusions import Exclusions, entry_key
 from .memory import Memory
 from .missing import Grace, MissingRule, grace_seconds, reports_a_reading, zombie_state
 from .outages import follow
@@ -62,6 +64,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.pauses = Pauses(hass, entry.entry_id)
         self.exclusions = Exclusions(hass, self.settings, self.pauses)
         self.memory = Memory(hass, entry.entry_id)
+        self.memory.backup.report_again()
         self._own_repairs = OwnRepairs(hass, entry.entry_id)
         # When Home Assistant started, not when this entry was loaded: a reload is no restart.
         self.boot_time: datetime = hass.data[DOMAIN].setdefault(DATA_BOOT_TIME, dt_util.utcnow())
@@ -122,7 +125,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         started = dt_util.utcnow()
         fallbacks: set[Pillar] = set()
         try:
-            self.exclusions.update_conditional()
+            self.exclusions.start_cycle()
             await self._async_load()
             await asyncio.gather(*(self._async_measure(pillar, fallbacks) for pillar in PILLARS))
             cycle = self._look(fallbacks)
@@ -200,7 +203,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             memory=self.memory,
             grace=self.grace(system.entity),
             ready=self.ready,
-            ignored=self.exclusions.ignored,
+            ignored=self.exclusions.asked,
             ignore_labels=self.exclusions.labels,
             paused=lambda kind, target: self.pauses.get(kind, target) is not None,
             counted_before=self.cycle.counted,
@@ -231,7 +234,27 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
             else:
                 self._sync_repairs(looks[check.name] for check in self._of_pillar(pillar))
+        if self.ready and not fallbacks:
+            self._guarded(
+                "exclusion days",
+                lambda: self._follow_exclusions(context.system),
+                None,
+                "HAGHS: Could not note which exclusions are still needed; the score is not affected",
+            )
         return Cycle([looks[check.name] for check in self.checks], frozenset(fallbacks))
+
+    def _follow_exclusions(self, system: System) -> None:
+        """Every check has looked: the exclusions it met, and the integrations left out that have failed, are needed."""
+        failed = {
+            entry_key(entry.entry_id)
+            for entry in system.integration_entries
+            if entry.state in FAILED_STATES and entry.entry_id in self.exclusions.ignored_entries
+        }
+        self.memory.exclusion_days.follow(
+            dt_util.now().date(),
+            configured(system, self.exclusions),
+            self.exclusions.needed | failed,
+        )
 
     def _look_at(self, pillar: Pillar, context: Context) -> dict[str, Look]:
         looks = {}

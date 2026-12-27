@@ -237,7 +237,13 @@ async def test_score_and_existing_attributes_are_unchanged(
     _, result = await _scenario_result(hass, monkeypatch, extra)
     assert set(result) == set(DEV_RESULTS[extra]) | NEW_KEYS | ADDED_LATER
     added = NEW_KEYS | ADDED_LATER
-    assert {key: value for key, value in result.items() if key not in added} == _expected(extra)
+    expected = _expected(extra)
+    # A numbered device says where it belongs since v2.7 (#360).
+    expected["dead_devices"] = [
+        f"{name} · liveint" if name.startswith("segment_") else name
+        for name in expected["dead_devices"]
+    ]
+    assert {key: value for key, value in result.items() if key not in added} == expected
     assert {key: result[key] for key in BACKUP_CONFIRMED_ELSEWHERE} == BACKUP_CONFIRMED_ELSEWHERE
     assert {key: result[key] for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
     # recommendation_keys (Q9): one key per pinned recommendation line, in order.
@@ -254,7 +260,9 @@ async def test_score_and_existing_attributes_are_unchanged(
     assert result["conditional_ignore_active"] is False
     assert (result["cpu_ram_source"], result["rec_cpu_ram_unmeasured"]) == ("psi", False)
     by_name = {device.name: device.id for device in device_entries(dr.async_get(hass))}
-    assert result["dead_device_ids"] == [by_name[name] for name in result["dead_devices"]]
+    assert result["dead_device_ids"] == [
+        by_name[name.removesuffix(" · liveint")] for name in result["dead_devices"]
+    ]
     assert result["empty_device_ids"] == []
     assert list(result["zombie_since"]) == result["zombie_entities"]
     # 100 - 20 (zombie cap) - 10 (two unhealthy entries) = the pinned application score of 70.

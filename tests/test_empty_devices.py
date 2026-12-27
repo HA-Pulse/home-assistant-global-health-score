@@ -171,7 +171,9 @@ async def test_list_is_capped_sorted_and_uses_the_display_name(hass) -> None:
 
     names, count = device_check(_coordinator(hass)._calc_empty_devices())
     assert count == CAP + 21
-    assert names == ["aaa renamed"] + [f"dev {index:03d}" for index in range(CAP - 1)]
+    assert names == ["aaa renamed"] + [
+        f"dev {index:03d} · {owner.title}" for index in range(CAP - 1)
+    ]
 
 
 async def test_device_without_any_name_is_listed_by_its_id(hass) -> None:
@@ -202,7 +204,7 @@ async def test_result_flag_and_recommendation_without_score_change(hass, empty: 
     app = await coord._async_calc_application()
     result = coord._build_result(_HardwareResult(), app)
     assert result["empty_device_count"] == empty
-    assert result["empty_devices"] == [f"leftover {index}" for index in range(empty)]
+    assert result["empty_devices"] == [f"leftover {index} · Mock Title" for index in range(empty)]
     assert result["rec_empty_devices"] is (empty > 0)
     line = f"Devices: {empty} devices without any entity."
     assert (line in coord._build_recommendations(_HardwareResult(), app)) is (empty > 0)

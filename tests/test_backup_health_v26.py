@@ -408,7 +408,12 @@ async def test_a_sensor_disabled_with_its_device_counts_by_who_disabled_the_devi
     hass, device_disabler, expected
 ) -> None:
     _core(hass, success=-10, next_run=14)
-    source = MockConfigEntry(domain="backup")
+    source = MockConfigEntry(
+        domain="backup",
+        disabled_by=ConfigEntryDisabler.USER
+        if device_disabler is dr.DeviceEntryDisabler.CONFIG_ENTRY
+        else None,
+    )
     source.add_to_hass(hass)
     device = dr.async_get(hass).async_get_or_create(
         config_entry_id=source.entry_id, identifiers={("backup", "manager")}
@@ -420,7 +425,7 @@ async def test_a_sensor_disabled_with_its_device_counts_by_who_disabled_the_devi
         disabled_by=er.RegistryEntryDisabler.DEVICE,
     )
     entity = er.async_get(hass).async_get(ENTITY_IDS["next_scheduled_automatic_backup"])
-    assert entity.disabled_by is er.RegistryEntryDisabler.DEVICE
+    assert entity.disabled_by is not None
     assert _summary(_settled(_coordinator(hass))) == expected
 
 

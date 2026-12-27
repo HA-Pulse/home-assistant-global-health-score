@@ -222,6 +222,7 @@ async def test_exclusions_skip_what_is_gone(hass: HomeAssistant, freezer) -> Non
         "counts": {},
         "items": [],
         "truncated": False,
+        "unneeded": {"count": 0, "days": 30},
     }
 
 
@@ -349,8 +350,10 @@ async def test_coverage_follows_the_result_shown(hass: HomeAssistant, freezer) -
     assert tiles["zombies"]["status"] == "measured"
 
 
-async def test_integration_health_entities_never_would_count(hass: HomeAssistant, freezer) -> None:
-    """The zombie check skips integration health sensors, so removing their exclusion costs no points."""
+async def test_an_integration_health_entity_would_count_like_any_other(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Its name no longer decides (v2.7), here neither."""
     freezer.move_to(pf.FROZEN)
     coord = await pf._instance(hass, healthy=5, options={"ignore_patterns": ["sensor.excluded_*"]})
     pf.zombie(hass, "sensor.excluded_plug")
@@ -361,7 +364,7 @@ async def test_integration_health_entities_never_would_count(hass: HomeAssistant
         row["name"]: row["would_count"]
         for row in excluded.exclusions(hass, entry, coord, None)["items"]
     }
-    assert rows == {"sensor.excluded_plug": True, "sensor.excluded_integration_health": False}
+    assert rows == {"sensor.excluded_plug": True, "sensor.excluded_integration_health": True}
 
 
 async def test_updates_and_backup(hass: HomeAssistant, freezer) -> None:

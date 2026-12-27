@@ -6,7 +6,8 @@
 // it counts again: a button for one entry's own setting (row-actions.js, exclusionActions) or a pause, else the link
 // to the place where it is changed (device, area, integration, the settings). The search covers every row of the
 // snapshot by name, entity ID, device or integration, together with the chosen filter. "Select" picks several for one
-// go (bulk-page.js); rows that only link get no checkbox.
+// go (bulk-page.js); rows that only link get no checkbox. The filter "No longer needed" (v2.7) lists the exclusions
+// nothing needed for a month (exclusion_days.py), one row each, a pattern too.
 import { bulkPage } from "../bulk-page.js";
 import { countRestart, resumePauses, session } from "../cause-view.js";
 import { el, entityIdItem, icon } from "../dom.js";
@@ -114,6 +115,7 @@ export function render(ctx) {
   filters = listToolbar(searchBox(search), filterMenu(ctx, model, state, raise), bulk ? bulk.selectButton() : null);
   raise(state.filterOpen === true);
   page.append(filters); // above the lists (their cards follow below)
+  if (model.unneeded) page.append(unneededNote(ctx, model.unneeded, state));
   const selecting = bulk?.on ? bulk : null;
   let bar = null;
   if (selecting) {
@@ -130,6 +132,22 @@ export function render(ctx) {
   page.append(body);
   if (model.truncated) page.append(el("p", "note", model.truncated));
   return page;
+}
+
+// v2.7: how many exclusions can go, with the way there; in that list what "no longer needed" means.
+function unneededNote(ctx, { hint, about }, state) {
+  if (about) return el("p", "note tidy", about);
+  const note = el("p", "note tidy", `${hint} `);
+  const show = el("button", "btn small", ctx.t("panel_unneeded_show"));
+  show.type = "button";
+  show.dataset.focusKey = "unneeded-show";
+  show.addEventListener("click", () => {
+    state.filter = "unneeded";
+    state.shown = PAGE_SIZE;
+    ctx.redraw();
+  });
+  note.append(show);
+  return note;
 }
 
 // The filter as a menu pill (owner design 2026-12-14): "All reasons ⌄" (or the chosen filter's name) opens the list
