@@ -30,7 +30,7 @@ from custom_components.haghs.const import (
     REC_DEAD_DEVICES_ONE,
 )
 from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
-from tests.factories import device_check, make_coordinator
+from tests.factories import device_check, make_coordinator, make_labels
 
 
 def _make_device(hass: HomeAssistant, name: str):
@@ -168,7 +168,7 @@ async def test_device_ignore_label_suppresses(hass: HomeAssistant) -> None:
     """An ignore label on the device mutes it."""
     device = _make_device(hass, "ignored_device")
     _make_entity(hass, device.id, "ignored_device_a")
-    dr.async_get(hass).async_update_device(device.id, labels={"haghs_ignore"})
+    dr.async_get(hass).async_update_device(device.id, labels=make_labels(hass, "haghs_ignore"))
 
     coord = make_coordinator(hass, options={"ignore_labels": ["haghs_ignore"]})
 
@@ -193,7 +193,7 @@ async def test_live_ignored_entity_prevents_flag(hass: HomeAssistant) -> None:
     device = _make_device(hass, "mixed")
     _make_entity(hass, device.id, "mixed_dead")
     live_id = _make_entity(hass, device.id, "mixed_live", unavailable_age_minutes=None)
-    er.async_get(hass).async_update_entity(live_id, labels={"haghs_ignore"})
+    er.async_get(hass).async_update_entity(live_id, labels=make_labels(hass, "haghs_ignore"))
 
     coord = make_coordinator(hass, options={"ignore_labels": ["haghs_ignore"]})
 

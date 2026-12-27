@@ -31,10 +31,10 @@ def test_every_schema_is_a_valid_draft_2020_12_schema() -> None:
         jsonschema.Draft202012Validator.check_schema(json.loads(path.read_text("utf-8")))
 
 
-def test_fixtures_are_written_with_the_pinned_home_assistant() -> None:
-    """Bumping the test pin means rewriting the fixtures (python tests/panel_fixtures.py --write)."""
+def test_the_test_package_and_the_constraints_name_the_same_home_assistant() -> None:
+    """Both lines of requirements_test.txt rise together; the fixtures follow that version."""
     pins = (pf.FIXTURES.parents[2] / "requirements_test.txt").read_text("utf-8")
-    assert f"pytest-homeassistant=={pf.FIXTURE_HA_VERSION}\n" in pins
+    assert f"/core/{pf.FIXTURE_HA_VERSION}/homeassistant/package_constraints.txt\n" in pins
 
 
 def test_every_fixture_has_a_writer_and_a_schema() -> None:

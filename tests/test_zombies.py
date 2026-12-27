@@ -23,6 +23,7 @@ from custom_components.haghs.coordinator import (
     HaghsDataUpdateCoordinator,
     _compile_patterns,
 )
+from tests.factories import make_labels
 
 
 def _set_unavailable(
@@ -570,7 +571,9 @@ async def test_label_and_pattern_combined(hass: HomeAssistant) -> None:
     label_entry = entity_registry.async_get_or_create(
         "sensor", "p", "labelled", suggested_object_id="labelled"
     )
-    entity_registry.async_update_entity(label_entry.entity_id, labels={"haghs_ignore"})
+    entity_registry.async_update_entity(
+        label_entry.entity_id, labels=make_labels(hass, "haghs_ignore")
+    )
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -740,11 +743,13 @@ async def test_multiple_ignore_labels_match_any(hass: HomeAssistant) -> None:
     labelled_a = entity_registry.async_get_or_create(
         "sensor", "p", "ml_a", suggested_object_id="ml_a"
     )
-    entity_registry.async_update_entity(labelled_a.entity_id, labels={"haghs_ignore"})
+    entity_registry.async_update_entity(
+        labelled_a.entity_id, labels=make_labels(hass, "haghs_ignore")
+    )
     labelled_b = entity_registry.async_get_or_create(
         "sensor", "p", "ml_b", suggested_object_id="ml_b"
     )
-    entity_registry.async_update_entity(labelled_b.entity_id, labels={"vacation"})
+    entity_registry.async_update_entity(labelled_b.entity_id, labels=make_labels(hass, "vacation"))
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -771,7 +776,9 @@ async def test_empty_ignore_labels_list_acts_as_no_label(
     labelled = entity_registry.async_get_or_create(
         "sensor", "p", "ml_empty", suggested_object_id="labelled"
     )
-    entity_registry.async_update_entity(labelled.entity_id, labels={"haghs_ignore"})
+    entity_registry.async_update_entity(
+        labelled.entity_id, labels=make_labels(hass, "haghs_ignore")
+    )
 
     entry = MockConfigEntry(domain=DOMAIN, data={CONF_IGNORE_LABELS: []})
     entry.add_to_hass(hass)

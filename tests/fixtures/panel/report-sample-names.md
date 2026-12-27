@@ -10,7 +10,7 @@
 - zombies: 4 of 64 entities
 - pending updates: 1
 - backup: user_confirmed
-- versions: HAGHS 0.0.0-fixture, Home Assistant 2026.11.0
+- versions: HAGHS 0.0.0-fixture, Home Assistant 2026.12.3
 - names anonymized: no
 
 ## What moves the score
@@ -88,7 +88,7 @@
  "anonymized": false,
  "versions": {
   "haghs": "0.0.0-fixture",
-  "home_assistant": "2026.11.0"
+  "home_assistant": "2026.12.3"
  },
  "computed_at": "2026-12-09T04:00:00-08:00",
  "scores": {

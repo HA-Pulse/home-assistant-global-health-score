@@ -25,7 +25,7 @@ from custom_components.haghs.coordinator import (
     _RecorderInfo,
     _StaleResult,
 )
-from tests.factories import make_coordinator, patch_disk, patch_psi
+from tests.factories import make_coordinator, make_labels, patch_disk, patch_psi
 
 
 @pytest.mark.parametrize(
@@ -200,11 +200,13 @@ async def test_entity_and_device_ignore_labels_do_not_exclude_config_entries(has
         config_entry_id=entry.entry_id,
         identifiers={("androidtv", "label_probe")},
     )
-    dr.async_get(hass).async_update_device(device.id, labels={"custom_ignore_id"})
+    dr.async_get(hass).async_update_device(device.id, labels=make_labels(hass, "custom_ignore_id"))
     entity = er.async_get(hass).async_get_or_create(
         "media_player", "androidtv", "label_probe", config_entry=entry, device_id=device.id
     )
-    er.async_get(hass).async_update_entity(entity.entity_id, labels={"custom_ignore_id"})
+    er.async_get(hass).async_update_entity(
+        entity.entity_id, labels=make_labels(hass, "custom_ignore_id")
+    )
     coord = make_coordinator(hass, options={"ignore_labels": ["custom_ignore_id"]})
     assert (
         coord._is_ignored(entity.entity_id, er.async_get(hass).async_get(entity.entity_id)) is True

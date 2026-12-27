@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -162,3 +163,19 @@ def via(parent: dr.DeviceEntry) -> dict[str, Any]:
 def device_check(result: Any) -> tuple[list[str], int]:
     """``(names, count)`` of a dead or empty device check result (``_DeviceList``), compared exactly."""
     return (result.names, result.count)
+
+
+def make_labels(hass: HomeAssistant, *label_ids: str) -> set[str]:
+    """The label ids as a set, each one registered: since Home Assistant 2026.12 the registries refuse a label that
+    does not exist. The ids are slugs, so the label gets exactly the id asked for."""
+    registry = lr.async_get(hass)
+    for label_id in label_ids:
+        if registry.async_get_label(label_id) is None:
+            assert registry.async_create(label_id).label_id == label_id
+    return set(label_ids)
+
+
+def repairs_flow_manager(hass: HomeAssistant) -> Any:
+    """The manager of Home Assistant's repair dialogs: a dict entry before 2026.12, an attribute since."""
+    data = hass.data["repairs"]
+    return data["flow_manager"] if isinstance(data, dict) else data.flow_manager

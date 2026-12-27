@@ -25,7 +25,7 @@ from custom_components.haghs import coordinator as coordinator_module
 from custom_components.haghs import repairs as repairs_module
 from custom_components.haghs.const import DOMAIN, IssueIds, entry_issue_id, entry_store_key
 from custom_components.haghs.repairs import async_create_fix_flow
-from tests.factories import make_coordinator
+from tests.factories import make_coordinator, repairs_flow_manager
 
 # One HAGHS entry with its own store and repair (#217); the translation key stays the shared one.
 ENTRY = "haghs_unreadable_entry"
@@ -230,7 +230,7 @@ async def test_confirming_the_repair_removes_it(hass, monkeypatch) -> None:
     monkeypatch.setattr(repairs_module, "async_create_fix_flow", spy)
     assert isinstance(await async_create_fix_flow(hass, ISSUE, None), ConfirmRepairFlow)
 
-    manager = hass.data["repairs"]["flow_manager"]
+    manager = repairs_flow_manager(hass)
     form = await manager.async_init(DOMAIN, context={"issue_id": ISSUE}, data={"issue_id": ISSUE})
     assert form["type"] == FlowResultType.FORM
     assert form["step_id"] == "confirm"

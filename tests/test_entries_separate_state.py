@@ -37,7 +37,7 @@ from custom_components.haghs.const import (
 )
 from custom_components.haghs.coordinator import _PsiData
 from custom_components.haghs.repairs import async_create_fix_flow
-from tests.factories import make_coordinator, patch_disk, patch_psi
+from tests.factories import make_coordinator, patch_disk, patch_psi, repairs_flow_manager
 
 _PSI_SYNC_PATH = "custom_components.haghs.coordinator.HaghsDataUpdateCoordinator._read_psi_sync"
 _PSI_ASYNC_PATH = "custom_components.haghs.coordinator.HaghsDataUpdateCoordinator._async_read_psi"
@@ -108,7 +108,7 @@ async def test_the_sensor_dialog_opens_through_the_new_repair_id(hass) -> None:
         translation_key=IssueIds.FALLBACK_MISSING,
     )
 
-    manager = hass.data["repairs"]["flow_manager"]
+    manager = repairs_flow_manager(hass)
     form = await manager.async_init(
         DOMAIN, context={"issue_id": issue_id}, data={"issue_id": issue_id}
     )

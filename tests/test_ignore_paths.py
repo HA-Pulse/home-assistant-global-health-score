@@ -19,7 +19,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import coordinator as coordinator_module
-from tests.factories import make_coordinator
+from tests.factories import make_coordinator, make_labels
 
 
 async def test_device_label_ignores_entity(hass) -> None:
@@ -29,7 +29,7 @@ async def test_device_label_ignores_entity(hass) -> None:
         config_entry_id=owner.entry_id,
         identifiers={("test", "device_1")},
     )
-    dr.async_get(hass).async_update_device(device.id, labels={"haghs_ignore"})
+    dr.async_get(hass).async_update_device(device.id, labels=make_labels(hass, "haghs_ignore"))
     entry = er.async_get(hass).async_get_or_create(
         "sensor",
         "test_platform",
@@ -48,7 +48,9 @@ async def test_entity_label_ignores_entity(hass) -> None:
         "uid_entity_label",
         suggested_object_id="entity_label",
     )
-    er.async_get(hass).async_update_entity(entry.entity_id, labels={"haghs_ignore"})
+    er.async_get(hass).async_update_entity(
+        entry.entity_id, labels=make_labels(hass, "haghs_ignore")
+    )
     coord = make_coordinator(hass, options={"ignore_labels": ["haghs_ignore"]})
     assert coord._is_ignored(entry.entity_id, er.async_get(hass).async_get(entry.entity_id)) is True
 
@@ -75,7 +77,7 @@ async def test_device_without_matching_label_is_not_ignored(hass) -> None:
         config_entry_id=owner.entry_id,
         identifiers={("test", "device_2")},
     )
-    dr.async_get(hass).async_update_device(device.id, labels={"other_label"})
+    dr.async_get(hass).async_update_device(device.id, labels=make_labels(hass, "other_label"))
     entry = er.async_get(hass).async_get_or_create(
         "sensor",
         "test_platform",
@@ -235,7 +237,8 @@ async def test_area_ignore_matrix(hass, scenario: str, expected: bool) -> None:
     elif scenario == "missing_device_with_own_area":
         registry.async_update_entity(entry.entity_id, area_id=ignored_area.id)
     elif scenario == "missing_area":
-        registry.async_update_entity(entry.entity_id, area_id="missing_area")
+        # Home Assistant itself no longer writes an area that does not exist; an old registry file can hold one.
+        registry.entities[entry.entity_id] = attr.evolve(entry, area_id="missing_area")
     elif scenario == "no_device_or_area":
         registry.async_update_entity(entry.entity_id, device_id=None)
     elif scenario == "entity_label":

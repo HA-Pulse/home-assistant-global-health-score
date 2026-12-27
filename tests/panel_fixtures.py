@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable
@@ -24,7 +25,8 @@ WRITE_ENV = "HAGHS_WRITE_PANEL_FIXTURES"
 # The Home Assistant version the fixtures are written with (requirements_test.txt). Serialized selectors and
 # registry details differ between versions, so other versions (the minimum-version CI job) only validate the
 # payloads against the schemas.
-FIXTURE_HA_VERSION = "2026.11.0"
+_PINS = (Path(__file__).parents[1] / "requirements_test.txt").read_text("utf-8")
+FIXTURE_HA_VERSION = re.findall(r"^pytest-homeassistant==(\S+)$", _PINS, re.M)[0]
 HAGHS_ENTRY = "haghs_entry"
 SOURCE_ENTRY = "source_entry"
 
@@ -472,9 +474,10 @@ def _complete_cycles(
 ) -> Callable[[Any, Any], Awaitable[Any]]:
     """The history records complete cycles only: a pillar that hits its 10 s timeout on a busy test machine (many
     workers) would leave a cycle out and change the fixture, so the history scenarios wait as long as it takes."""
-    from custom_components.haghs import coordinator as coordinator_module
 
     async def run(hass: Any, freezer: Any) -> Any:
+        from custom_components.haghs import coordinator as coordinator_module
+
         with patch.object(coordinator_module, "PILLAR_TIMEOUT", 3600.0):
             return await scenario(hass, freezer)
 

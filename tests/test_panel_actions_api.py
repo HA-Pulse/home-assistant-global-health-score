@@ -42,6 +42,7 @@ from custom_components.haghs.panel import (
     snapshot,
 )
 from tests import panel_fixtures as pf
+from tests.factories import make_labels
 from tests.test_panel import _patches
 from tests.test_panel_api import _client
 
@@ -408,7 +409,7 @@ async def test_excluded_undo_manual_disable(hass: HomeAssistant, client: Any) ->
 
 async def test_excluded_undo_manual_label(hass: HomeAssistant, client: Any) -> None:
     entry = await _setup(hass, zombies=())
-    pf.zombie(hass, ZOMBIE, labels={"haghs_ignore", "unrelated"})
+    pf.zombie(hass, ZOMBIE, labels=make_labels(hass, "haghs_ignore", "unrelated"))
     await entry.runtime_data.async_refresh()
     preview = (await _call(client, "unignore", entry, entity_id=ZOMBIE, label_id="haghs_ignore"))[
         "result"
@@ -426,7 +427,9 @@ async def test_unignore_of_the_core_lag_row(hass: HomeAssistant, client: Any) ->
     reg_entry = er.async_get(hass).async_get_or_create(
         "update", "test_platform", "core", suggested_object_id="home_assistant_core_update"
     )
-    er.async_get(hass).async_update_entity(reg_entry.entity_id, labels={"haghs_ignore"})
+    er.async_get(hass).async_update_entity(
+        reg_entry.entity_id, labels=make_labels(hass, "haghs_ignore")
+    )
     hass.states.async_set(
         reg_entry.entity_id, "on", {"installed_version": "1", "latest_version": "2"}
     )
@@ -498,7 +501,7 @@ async def test_not_a_zombie_refused(hass: HomeAssistant, client: Any, command: s
         response = await _call(client, command, entry, entity_id=target, confirm=True)
         assert response["error"]["code"] == "not_a_zombie", target
     # Ignored since the last cycle (still in its zombie list): refused, nothing written twice.
-    er.async_get(hass).async_update_entity(ZOMBIE, labels={"haghs_ignore"})
+    er.async_get(hass).async_update_entity(ZOMBIE, labels=make_labels(hass, "haghs_ignore"))
     response = await _call(client, command, entry, entity_id=ZOMBIE, confirm=True)
     assert response["error"]["code"] == "not_a_zombie"
     assert er.async_get(hass).async_get(HEALTHY).disabled_by is None
@@ -509,8 +512,8 @@ async def test_not_excluded_refused(hass: HomeAssistant, client: Any) -> None:
     entry = await _setup(hass, zombies=(ZOMBIE, "sensor.plug"))
     device = pf._device(hass, "hub")
     pf.zombie(hass, "sensor.hub_status", device.id)
-    dr.async_get(hass).async_update_device(device.id, labels={"haghs_ignore"})
-    er.async_get(hass).async_update_entity("sensor.plug", labels={"other"})
+    dr.async_get(hass).async_update_device(device.id, labels=make_labels(hass, "haghs_ignore"))
+    er.async_get(hass).async_update_entity("sensor.plug", labels=make_labels(hass, "other"))
     cases = [
         ("unignore", ZOMBIE, {"label_id": "haghs_ignore"}),  # no label at all
         (
@@ -787,8 +790,8 @@ async def test_unignore_names_what_still_excludes_the_entity(
         False,
         {"kind": "label", "via": "entity", "label": away},
     )
-    er.async_get(hass).async_update_entity(ZOMBIE, labels={"haghs_ignore"})
-    dr.async_get(hass).async_update_device(device.id, labels={"away"})
+    er.async_get(hass).async_update_entity(ZOMBIE, labels=make_labels(hass, "haghs_ignore"))
+    dr.async_get(hass).async_update_device(device.id, labels=make_labels(hass, "away"))
     found = await preview()
     assert (found["would_count"], found["still_excluded"]) == (
         False,
@@ -799,7 +802,7 @@ async def test_unignore_names_what_still_excludes_the_entity(
     found = await preview()
     assert (found["would_count"], found["still_excluded"]) == (True, None)
     # The write itself is unchanged: exactly the row's label goes.
-    er.async_get(hass).async_update_entity(ZOMBIE, labels={"haghs_ignore", "away"})
+    er.async_get(hass).async_update_entity(ZOMBIE, labels=make_labels(hass, "haghs_ignore", "away"))
     await _do(client, "unignore", entry, entity_id=ZOMBIE, label_id="haghs_ignore")
     assert _labels(hass) == {"away"}
 
