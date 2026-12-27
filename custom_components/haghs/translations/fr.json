@@ -1049,9 +1049,9 @@
           "storage_type": "Type de stockage"
         },
         "data_description": {
-          "cpu_sensor": "Ce système n’indique pas à quel point il est occupé, HAGHS a donc besoin d’un capteur pour le savoir. Sans capteur, il laisse le processeur de côté. L’intégration System Monitor propose le capteur « Utilisation du processeur ».",
+          "cpu_sensor": "Ce système n’indique pas à quel point il est occupé, HAGHS a donc besoin d’un capteur pour le savoir. Sans capteur, il laisse le processeur de côté. L’intégration System Monitor propose le capteur « Utilisation du processeur », qu’il faut d’abord y activer.",
           "ram_sensor": "De même pour la mémoire : « Utilisation de la mémoire » de System Monitor. Vous pouvez aussi choisir les deux plus tard.",
-          "storage_type": "Là où Home Assistant enregistre ses données. Cela détermine à partir de quand l’espace libre est jugé faible. HAGHS propose ce qu’il a reconnu."
+          "storage_type": "Là où Home Assistant enregistre ses données. Cela détermine à partir de quand l’espace libre est jugé faible. HAGHS présélectionne ce qu’il reconnaît, sinon la carte SD. Vérifiez ce choix."
         }
       }
     },

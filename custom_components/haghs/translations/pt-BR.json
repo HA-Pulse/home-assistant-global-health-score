@@ -1049,9 +1049,9 @@
           "storage_type": "Tipo de armazenamento"
         },
         "data_description": {
-          "cpu_sensor": "Este sistema não informa o quanto está ocupado, por isso o HAGHS precisa de um sensor. Sem ele, o processador fica de fora. A integração System Monitor tem o sensor \"Uso do processador\".",
+          "cpu_sensor": "Este sistema não informa o quanto está ocupado, por isso o HAGHS precisa de um sensor. Sem ele, o processador fica de fora. A integração System Monitor tem o sensor \"Uso do processador\", que precisa ser ativado lá primeiro.",
           "ram_sensor": "O mesmo para a memória: \"Uso de memória\" do System Monitor. Você também pode escolher os dois mais tarde.",
-          "storage_type": "Onde o Home Assistant guarda os dados. Isso define a partir de quando o espaço livre é considerado baixo. O HAGHS sugere o que reconheceu."
+          "storage_type": "Onde o Home Assistant guarda os dados. Isso define a partir de quando o espaço livre é considerado baixo. O HAGHS já deixa selecionado o que reconhece; caso contrário, o cartão SD. Confira se está certo."
         }
       }
     },

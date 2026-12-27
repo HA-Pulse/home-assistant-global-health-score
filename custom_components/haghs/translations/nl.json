@@ -1049,9 +1049,9 @@
           "storage_type": "Type opslag"
         },
         "data_description": {
-          "cpu_sensor": "Dit systeem laat niet zien hoe druk het is, daarom heeft HAGHS er een sensor voor nodig. Zonder sensor telt de processor niet mee. De integratie Systeemmonitor heeft hiervoor de sensor “Processorgebruik”.",
+          "cpu_sensor": "Dit systeem laat niet zien hoe druk het is, daarom heeft HAGHS er een sensor voor nodig. Zonder sensor telt de processor niet mee. De integratie Systeemmonitor heeft hiervoor de sensor “Processorgebruik”, die je daar eerst moet inschakelen.",
           "ram_sensor": "Hetzelfde voor het geheugen: “Geheugengebruik” van Systeemmonitor. Je kunt beide ook later kiezen.",
-          "storage_type": "Waar Home Assistant zijn gegevens opslaat. Dit bepaalt wanneer de vrije ruimte als krap geldt. HAGHS stelt voor wat het heeft herkend."
+          "storage_type": "Waar Home Assistant zijn gegevens opslaat. Dit bepaalt wanneer de vrije ruimte als krap geldt. HAGHS kiest vooraf wat het herkent, anders de SD-kaart. Controleer het even."
         }
       }
     },

@@ -26,7 +26,7 @@ After adding it, navigate to its entity list and **manually enable** the process
 > **Note on manual installation:** Each release attaches a pre-built `haghs.zip` asset (see the GitHub Releases page) that can be downloaded manually and extracted into `<config>/custom_components/` (it contains the `haghs` folder). The Marketplace and HACS install straight from the repository content.
 2.  Go to **Settings > Devices & Services > Integrations > Add Integration** and search for **HAGHS**.
 3.  Check the one question HAGHS asks (since v2.7.0; everything else has a default and is in the settings):
-    * **Storage type** (SD card / SSD or hard disk / eMMC): preselected with what Linux says about the device Home Assistant stores its data on. Where that is not to be found out (a network share, some containers), SD card is preselected.
+    * **Storage type** (SD card / SSD or hard disk / eMMC): preselected with what Linux says about the device Home Assistant stores its data on. A volume (LVM), an encrypted disk or a RAID is what lies below it. Where that is not to be found out (a network share, some containers), SD card is preselected, so please check it.
     * **CPU** and **RAM** sensors only appear when your host has no PSI data; the sensors of System Monitor are preselected if they are there.
 4.  Open **HAGHS** in the sidebar. The first score is there within a minute, and the check-up goes through what costs points. For five minutes after a start of Home Assistant, missing entities do not count yet.
 

@@ -475,6 +475,22 @@ test("the click areas have the height of the chart and never overlap (168 hourly
   }
 });
 
+test("the mouse still reads the marks for restarts and actions, which lie below the click areas", async () => {
+  const { payload } = fixedPayload();
+  payload.moves.push(move(at("11:05"), 90, 90, { kind: "restart" }));
+  for (const days of [1, 7, 30]) {
+    const chart = chartView(payload, days, NOW, EN, { timeZone: "UTC" });
+    const root = await atNow(() => renderPage(days, payload));
+    const titles = all(root, (node) => /^pt/.test(node.getAttribute?.("class") ?? ""))
+      .map((node) => all(node, (child) => child.tagName === "TITLE")[0].textContent).join("\n");
+    const covered = [...chart.restarts, ...chart.actions].filter((mark) =>
+      chart.points.some(({ x, hit }) => mark.x >= x - hit.left && mark.x <= x + hit.right));
+    assert.equal(chart.restarts.length, 1);
+    assert.equal(covered.length, 1, String(days));
+    for (const mark of covered) assert.ok(titles.includes(mark.label), `${days}: ${mark.label}`);
+  }
+});
+
 test("a finger between two points finds the nearer one: no gap between the areas of a full week", () => {
   const week = chartView(history([point(NOW - 10 * DAY, 90)]), 7, NOW, EN, { timeZone: "UTC" });
   assert.equal(week.points.length, 168);

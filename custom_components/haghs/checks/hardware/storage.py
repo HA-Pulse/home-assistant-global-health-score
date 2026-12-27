@@ -21,11 +21,18 @@ def storage_type(path: str) -> str | None:
     Blocks: run it in the executor."""
     try:
         number = os.stat(path).st_dev
-        device = (DEVICES / f"{os.major(number)}:{os.minor(number)}").resolve(strict=True)
-        for folder in (device, *device.parents):
-            if folder.name.startswith("mmcblk") and (kind := folder / "device" / "type").exists():
-                return _CARDS.get(kind.read_text(encoding="ascii").strip())
+        return _kind((DEVICES / f"{os.major(number)}:{os.minor(number)}").resolve(strict=True))
     except (AttributeError, OSError, ValueError):
         return None
+
+
+def _kind(device: Path) -> str | None:
+    if device.name.startswith(("dm-", "md")):
+        # A volume (LVM), an encrypted disk or a RAID: what lies below it, if that is one kind.
+        below = {_kind(part.resolve(strict=True)) for part in (device / "slaves").iterdir()}
+        return below.pop() if len(below) == 1 else None
+    for folder in (device, *device.parents):
+        if folder.name.startswith("mmcblk") and (kind := folder / "device" / "type").exists():
+            return _CARDS.get(kind.read_text(encoding="ascii").strip())
     # Everything else with a device: SSD, NVMe, a hard disk or the disk of a virtual machine.
     return "ssd" if device.name.startswith(("nvme", "sd", "vd", "xvd")) else None

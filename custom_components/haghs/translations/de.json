@@ -1049,9 +1049,9 @@
           "storage_type": "Speichertyp"
         },
         "data_description": {
-          "cpu_sensor": "Dieses System sagt nicht, wie ausgelastet es ist, darum braucht HAGHS einen Sensor dafür. Ohne ihn lässt es den Prozessor weg. Die Integration System Monitor hat dafür den Sensor „Prozessor-Auslastung“.",
+          "cpu_sensor": "Dieses System sagt nicht, wie ausgelastet es ist, darum braucht HAGHS einen Sensor dafür. Ohne ihn lässt es den Prozessor weg. Die Integration System Monitor hat dafür den Sensor „Prozessor-Auslastung“, er muss dort zuerst aktiviert werden.",
           "ram_sensor": "Dasselbe für den Arbeitsspeicher: „Arbeitsspeicher-Auslastung“ von System Monitor. Beides kannst du auch später wählen.",
-          "storage_type": "Worauf Home Assistant seine Daten speichert. Davon hängt ab, ab wann der freie Platz als knapp gilt. Vorgeschlagen ist, was HAGHS erkannt hat."
+          "storage_type": "Worauf Home Assistant seine Daten speichert. Davon hängt ab, ab wann der freie Platz als knapp gilt. Ausgewählt ist, was HAGHS erkennt, sonst die SD-Karte. Bitte prüf es."
         }
       }
     },

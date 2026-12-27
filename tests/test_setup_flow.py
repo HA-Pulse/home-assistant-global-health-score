@@ -45,11 +45,32 @@ def _device(root: Path, monkeypatch: pytest.MonkeyPatch, name: str, kind: str | 
         ("nvme0n1", None, "ssd"),
         ("sda", None, "ssd"),
         ("vda", None, "ssd"),
-        ("dm-0", None, None),
+        ("zram0", None, None),
     ],
 )
 def test_the_storage_linux_names(tmp_path, monkeypatch, name, kind, expected) -> None:
     assert storage.storage_type(_device(tmp_path, monkeypatch, name, kind)) == expected
+
+
+@pytest.mark.parametrize(
+    ("below", "expected"),
+    [(("sda", "nvme0n1"), "ssd"), (("mmcblk0", "sda"), None), (("zram0",), None), ((), None)],
+)
+def test_a_volume_or_raid_is_what_lies_below_it(tmp_path, monkeypatch, below, expected) -> None:
+    config = _device(tmp_path, monkeypatch, "dm-0", None)
+    [volume] = [folder for folder in tmp_path.rglob("dm-0") if folder.is_dir()]
+    monkeypatch.setattr(storage, "DEVICES", tmp_path / "volume")
+    (tmp_path / "volume").mkdir()
+    (tmp_path / "volume" / "179:2").symlink_to(volume)
+    (volume / "slaves").mkdir()
+    for name in below:
+        disk = tmp_path / "disks" / name
+        disk.mkdir(parents=True)
+        if name.startswith("mmcblk"):
+            (disk / "device").mkdir()
+            (disk / "device" / "type").write_text("SD\n", encoding="ascii")
+        (volume / "slaves" / name).symlink_to(disk)
+    assert storage.storage_type(config) == expected
 
 
 def test_no_device_of_its_own_is_no_answer(tmp_path, monkeypatch) -> None:

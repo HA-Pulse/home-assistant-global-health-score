@@ -1049,9 +1049,9 @@
           "storage_type": "Storage type"
         },
         "data_description": {
-          "cpu_sensor": "This system does not say how busy it is, so HAGHS needs a sensor for it. Without one it leaves the processor out. The System Monitor integration has the sensor \"Processor use\".",
+          "cpu_sensor": "This system does not say how busy it is, so HAGHS needs a sensor for it. Without one it leaves the processor out. The System Monitor integration has the sensor \"Processor use\"; it has to be enabled there first.",
           "ram_sensor": "The same for the memory: \"Memory usage\" of System Monitor. You can choose both later as well.",
-          "storage_type": "Where Home Assistant stores its data. It decides when the free space counts as low. HAGHS suggests what it recognised."
+          "storage_type": "Where Home Assistant stores its data. It decides when the free space counts as low. HAGHS preselects what it recognises, otherwise the SD card. Please check it."
         }
       }
     },
