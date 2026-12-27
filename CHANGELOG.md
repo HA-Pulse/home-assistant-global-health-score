@@ -40,6 +40,12 @@ Every change per release, newest first. A short summary per release with upgrade
   (one that names this version means "better wait"), custom integrations with an update of their own, and the changes in
   the new version that are about your integrations. HAGHS ships that list, checked since 2026.7, and says "not checked"
   for a version that is not in it. Nothing is fetched from the internet, and the score stays the same.
+- **The setup asks one question.** Only the storage type, and that is preselected with what your system says about its
+  disk or card. Everything else has a default and is in the settings: labels, patterns, an external database. The
+  sensors for processor and memory only appear where they are needed. Existing setups stay as they are.
+- **HAGHS in your language.** The panel, the card and all other texts are now in Japanese and Portuguese as a whole
+  (previously the panel was English there), and new in French, Dutch, Spanish and Italian. If a word sounds wrong in
+  your language, please open an issue.
 - **"Port 1" says which device it belongs to (#360).** When a device has only a number for a name or shares its name with
   another device, HAGHS shows the device it is part of next to it ("Port 1 · Core switch"), else its area or its
   integration: in the causes, the lists, the history and on the dashboard card, also in the attributes `dead_devices` and
@@ -57,12 +63,18 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ### Changed
 
+- The history is easier to use on a phone: tapping anywhere above or below a point finds the nearest one. Previously
+  only a small circle around it did. The title bar is marked for screen readers.
 - The word "zombie" is left for the list of zombie entities itself. Everywhere else the texts say what is going on:
   "3 entities are missing", in the history "Missing: Kitchen tablet". The recommendation reads "Entities: 3 entities do
   not answer. ..." instead of "Hygiene: 3 zombies detected. ..."; its key `rec_zombies` and all attribute names stay.
 
 ### Fixed
 
+- The preview of a pause counts everything that stops costing points with it, also entities of another integration on the
+  same device. Previously it could promise less than the pause brought.
+- The HAGHS item in the sidebar no longer blinks while HAGHS reloads, for example after you saved a setting.
+- A double tap on Ignore or Disable no longer opens two dialogs over a slow connection.
 - Long installs and backups are followed to their end. Previously HAGHS stopped after one hour (a backup: two hours),
   and a restart in the middle of an update could leave the entry in the action log pending or without a result.
 - If a newer version comes out while the dialog of an update is open, the dialog starts over with that one. Previously
