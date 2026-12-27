@@ -360,6 +360,10 @@ def exclusions(
     Core lag. Disabled by an integration and hidden entities are not listed."""
     rows = _Rows(hass, entry, coord, log)
     items = rows.all()
+    if len(items) > EXCLUSION_ITEMS_CAP:
+        items.sort(
+            key=lambda item: not item["unneeded"]
+        )  # the page offers them for tidying up, so they are sent
     return {
         "counts": dict(Counter(item["kind"] for item in items)),
         "items": items[:EXCLUSION_ITEMS_CAP],

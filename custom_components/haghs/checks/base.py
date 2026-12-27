@@ -16,7 +16,7 @@ ARCHITECTURE.md explains how to add one.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, ClassVar, Literal, Protocol
@@ -183,6 +183,8 @@ class Context:
     ignored: Ignored = _nothing_ignored
     # The active ignore labels, for what has no entity.
     ignore_labels: Collection[str] = ()
+    # Says that these exclusions (by key, `exclusions.py`) keep something out, for a check that reads the labels itself.
+    needs: Callable[[Iterable[str]], None] = lambda _keys: None
     # Whether something is paused, by kind ("entry", "device", "entity") and ID.
     paused: Callable[[str, str], bool] = lambda _kind, _target: False
     # What the last result counted, by source.

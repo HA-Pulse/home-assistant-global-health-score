@@ -102,6 +102,13 @@ async def test_the_sensor_says_how_much_is_paused(hass: HomeAssistant, client: A
         return data["paused_count"], data["paused_entity_count"]
 
     assert paused() == (1, 4)
+    update = er.async_get(hass).async_get_or_create(
+        "update", "tablet", "firmware", device_id=_device_id
+    )
+    hass.states.async_set(update.entity_id, "on", {"latest_version": "2"})
+    await _refresh(entry)
+    assert paused() == (1, 5), "its pending update waits as well, as the panel lists it"
+    hass.states.async_set(update.entity_id, "off")
     er.async_get(hass).async_update_entity(TABLET[0], labels={"haghs_ignore"})
     await _refresh(entry)
     assert paused() == (1, 3), "the label excludes it, with or without the pause"

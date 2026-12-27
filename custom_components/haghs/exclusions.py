@@ -355,12 +355,16 @@ class Exclusions:
         hidden = sum(
             1
             for entry in entities
-            if zombie_domain(entry.domain)
+            if (zombie_domain(entry.domain) or self._pending_update(entry))
             and self.pauses.covering(entry) is not None
             and (found := self.find(entry.entity_id, entry)) is not None
             and found.kind == "paused"
         )
         return len(self.pauses.all()), hidden
+
+    def _pending_update(self, entry: er.RegistryEntry) -> bool:
+        state = self.hass.states.get(entry.entity_id) if entry.domain == "update" else None
+        return state is not None and state.state == STATE_ON
 
     def counts_without_pause(self, entity_entry: er.RegistryEntry) -> bool | None:
         """Whether the entity would count without the pauses, so its reading can end one. An update entity says nothing

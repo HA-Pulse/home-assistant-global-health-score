@@ -12,8 +12,10 @@ from homeassistant.const import STATE_UNAVAILABLE
 
 from ...const import DEAD_DEVICE_LIST_CAP, EMPTY_DEVICE_LIST_CAP
 from ...device_names import device_label
+from ...exclusions import label_key
+from ...missing import mirrors_members
 from ...options import Settings
-from ...system import System, device_config_entry_ids, is_composite, parent_device_ids
+from ...system import device_config_entry_ids, is_composite, parent_device_ids
 from ..base import Advice, Attribute, Check, Context, Report, Tile
 
 # Any domain whose entities represent a physical device or integration channel. Helpers (input_*, counter, timer),
@@ -139,7 +141,7 @@ def _named(context: Context, devices: Iterable[Any]) -> Named:
 def dead_devices(context: Context) -> list[Any]:
     """Devices with every monitored entity unavailable past its grace period.
 
-    Monitored: registered, enabled, with a state, in DEAD_DEVICE_DOMAINS. Unknown is no outage. Ignored entities still
+    Monitored: registered, enabled, with a state, in DEAD_DEVICE_DOMAINS, no group next to its members. Unknown is no outage. Ignored entities still
     count for "every", so the text cannot lie; a device where all of them are ignored stays silent.
     """
     if not context.ready:
@@ -166,6 +168,7 @@ def dead_devices(context: Context) -> list[Any]:
             if entry.disabled_by is None
             and (state := system.state(entry.entity_id)) is not None
             and state.domain in DEAD_DEVICE_DOMAINS
+            and not mirrors_members(state, entry, system)
         ]
         if (
             monitored
@@ -191,7 +194,6 @@ def empty_devices(context: Context) -> list[Any]:
     if (context.now - context.grace.boot).total_seconds() < context.grace.seconds:
         return []
     system = context.system
-    ignore = set(context.ignore_labels)
     parents = parent_device_ids(system.devices, system.child_devices)
     found = [
         device
@@ -200,23 +202,22 @@ def empty_devices(context: Context) -> list[Any]:
         and device.entry_type is None
         and device.id not in parents
         and not is_composite(device)
-        and _empty(system, device, ignore, set(device.labels or ()), device.area_id)
+        and _empty(context, device, (device,), device.area_id)
     ]
     # A child has no entry type, via device or composite marker; reading them logs a warning (#214).
     for child in system.child_devices:
         parent = system.device(getattr(child, "parent_device_id", None))
         if child.disabled_by is not None or (parent is not None and parent.disabled_by is not None):
             continue
-        labels = set(child.labels or ()) | set(parent.labels if parent is not None else ())
         area_id = child.area_id or (parent.area_id if parent is not None else None)
-        if _empty(system, child, ignore, labels, area_id):
+        if _empty(context, child, (child, parent) if parent is not None else (child,), area_id):
             found.append(child)
     return found
 
 
-def _empty(
-    system: System, device: Any, ignore: set[str], labels: set[str], area_id: str | None
-) -> bool:
+def _empty(context: Context, device: Any, carriers: tuple[Any, ...], area_id: str | None) -> bool:
+    """``carriers``: the devices whose labels leave it out, the device itself and its parent."""
+    system = context.system
     entries = [system.config_entry(entry_id) for entry_id in device_config_entry_ids(device)]
     if not entries or any(
         entry is None or entry.state is not ConfigEntryState.LOADED for entry in entries
@@ -225,4 +226,14 @@ def _empty(
     if system.entities_of(device.id):
         return False
     area = system.area(area_id)
-    return not ignore & (labels | set(area.labels or () if area is not None else ()))
+    labelled = [("device", carrier) for carrier in carriers]
+    if area is not None:
+        labelled.append(("area", area))
+    ignore = set(context.ignore_labels)
+    found = [
+        label_key(where, item.id, label)
+        for where, item in labelled
+        for label in ignore.intersection(item.labels or ())
+    ]
+    context.needs(found)
+    return not found

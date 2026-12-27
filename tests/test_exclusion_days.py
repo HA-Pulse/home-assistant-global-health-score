@@ -195,6 +195,40 @@ async def test_a_label_hidden_behind_a_conditional_one_is_needed_too(
     assert days.coord.memory.exclusion_days.days[label_key("device", device.id, IGNORE)] == 0
 
 
+async def test_a_label_that_keeps_a_device_without_entities_quiet_is_needed(
+    hass: HomeAssistant, freezer
+) -> None:
+    """The label of an area is the only reason why the empty device in it is not listed."""
+    source = MockConfigEntry(domain="shelly")
+    source.add_to_hass(hass)
+    _state(source, ConfigEntryState.LOADED)
+    areas = ar.async_get(hass)
+    devices = dr.async_get(hass)
+    empty_area, quiet_area = areas.async_create("cellar"), areas.async_create("attic")
+    for area in (empty_area, quiet_area):
+        areas.async_update(area.id, labels={IGNORE})
+        _entity(hass, f"in_{area.id}", "21")
+        er.async_get(hass).async_update_entity(f"sensor.in_{area.id}", area_id=area.id)
+    device = devices.async_get_or_create(
+        config_entry_id=source.entry_id, identifiers={("shelly", "empty")}
+    )
+    devices.async_update_device(device.id, area_id=empty_area.id)
+    days = await _days(hass, freezer)
+    await days.go(30)
+    assert days.page() == (1, ["sensor.in_attic"])
+
+
+async def test_what_can_go_is_sent_even_behind_a_long_list(
+    hass: HomeAssistant, freezer, monkeypatch
+) -> None:
+    monkeypatch.setattr(excluded, "EXCLUSION_ITEMS_CAP", 2)
+    for name in ("a_off", "b_off", "z_works"):
+        _entity(hass, name, "21" if name == "z_works" else "unavailable", labels=[IGNORE])
+    days = await _days(hass, freezer)
+    await days.go(30)
+    assert days.page() == (1, ["sensor.z_works"])
+
+
 async def test_a_failed_cycle_proves_nothing(hass: HomeAssistant, freezer, monkeypatch) -> None:
     _entity(hass, "works", "21", labels=[IGNORE])
     days = await _days(hass, freezer)

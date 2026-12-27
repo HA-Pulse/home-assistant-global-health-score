@@ -510,3 +510,15 @@ async def test_area_ignore_dead_device_results_preserve_full_outage_rule(
         areas.async_update(ignored.id, labels=labels)
         actual = device_check(coord._calc_dead_devices())
         assert actual == expected, f"actual={actual}, expected={expected}"
+
+
+async def test_a_group_with_a_device_of_its_own_is_no_dead_device(hass: HomeAssistant) -> None:
+    """A Zigbee group whose lamps have no power: the lamps are listed, their group is none."""
+    lamp = _make_device(hass, "lamp")
+    member = _make_entity(hass, lamp.id, "lamp_light")
+    group = _make_device(hass, "group")
+    entity_id = _make_entity(hass, group.id, "group_light")
+    hass.states.async_set(entity_id, STATE_UNAVAILABLE, {"group_entities": [member]})
+    hass.states.get(entity_id).last_changed = dt_util.utcnow() - timedelta(minutes=30)
+    coord = make_coordinator(hass)
+    assert device_check(coord._calc_dead_devices()) == (["lamp"], 1)

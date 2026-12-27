@@ -205,6 +205,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ready=self.ready,
             ignored=self.exclusions.asked,
             ignore_labels=self.exclusions.labels,
+            needs=self.exclusions.needed.update,
             paused=lambda kind, target: self.pauses.get(kind, target) is not None,
             counted_before=self.cycle.counted,
             guarded=self._guarded,
