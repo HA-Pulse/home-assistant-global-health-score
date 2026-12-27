@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -274,11 +274,15 @@ async def ws_delete_device(
     await _command(hass, connection, msg, "delete_device", device_id, parts)
 
 
-async def _started(
-    hass: HomeAssistant, task: asyncio.Task[Any], wait: float, entity_id: str | None = None
-) -> None:
-    """Wait until HA's call ended, the update entity reports `in_progress`, or ``wait`` passed. Raises HA's refusal, and
-    `ActionFailed` when the update had begun before it failed."""
+async def _start(
+    hass: HomeAssistant,
+    call: Coroutine[Any, Any, Any],
+    name: str,
+    wait: float,
+    entity_id: str | None = None,
+) -> asyncio.Task[Any]:
+    """Start HA's call and wait until it ended, the update entity reports `in_progress`, or ``wait`` passed. Raises HA's
+    refusal, and `ActionFailed` when the update had begun before it failed."""
     started = asyncio.Event()
     unsub: Callable[[], None] | None = None
     if entity_id is not None:
@@ -289,7 +293,9 @@ async def _started(
             if new is not None and new.attributes.get("in_progress") not in (None, False):
                 started.set()
 
+        # Before the call: it runs up to its first wait at once.
         unsub = async_track_state_change_event(hass, [entity_id], changed)
+    task = hass.async_create_background_task(call, name)
     waiter = asyncio.ensure_future(started.wait())
     try:
         await asyncio.wait({task, waiter}, timeout=wait, return_when=asyncio.FIRST_COMPLETED)
@@ -298,7 +304,7 @@ async def _started(
         if unsub is not None:
             unsub()
     if not task.done():
-        return
+        return task
     if task.cancelled():
         # HA cancelled its own call (it stops): nothing runs. Not a CancelledError of this command, which would leave
         # the attempt unlogged and the command unanswered.
@@ -307,6 +313,7 @@ async def _started(
         if started.is_set() and isinstance(error, HomeAssistantError):
             raise ActionFailed(str(error)) from error
         raise error
+    return task
 
 
 @websocket_api.websocket_command(
@@ -361,15 +368,17 @@ async def ws_install_update(
                 "core": plan.core,
                 "backup": backup,
             }
-            task = hass.async_create_background_task(
+            ctx.after = {"version": version}
+            ctx.result = "pending"
+            task = await _start(
+                hass,
                 hass.services.async_call(
                     "update", "install", data, blocking=True, context=Context(user_id=user_id)
                 ),
                 f"haghs panel install {entity_id}",
+                INSTALL_START_WAIT,
+                entity_id,
             )
-            ctx.after = {"version": version}
-            ctx.result = "pending"
-            await _started(hass, task, INSTALL_START_WAIT, entity_id)
 
             ctx.extra["follow"] = partial(
                 follow_install, hass, task=task, entity_id=entity_id, version=version
@@ -408,7 +417,9 @@ async def ws_start_backup(
         async def execute(ctx: ActionContext) -> None:
             ctx.before = {"status": (coord.data or {}).get("backup_status")}
             started = dt_util.utcnow()  # HA records the attempt after this
-            task = hass.async_create_background_task(
+            ctx.result = "pending"
+            task = await _start(
+                hass,
                 hass.services.async_call(
                     "backup",
                     "create_automatic",
@@ -417,9 +428,8 @@ async def ws_start_backup(
                     context=Context(user_id=user_id),
                 ),
                 "haghs panel backup",
+                BACKUP_START_WAIT,
             )
-            ctx.result = "pending"
-            await _started(hass, task, BACKUP_START_WAIT)
 
             ctx.extra["follow"] = partial(follow_backup, hass, task=task, started=started)
 

@@ -17,11 +17,12 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.haghs import breaking_changes, update_watch
 from custom_components.haghs.breaking_changes import changes_for, checked_changes, month_of
-from custom_components.haghs.checks.backup import Backup
+from custom_components.haghs.checks.backup import Backup, BackupCheck
 from custom_components.haghs.cycle import Cycle
 from custom_components.haghs.panel import after_update, update_check
 from custom_components.haghs.panel.snapshot import build_snapshot
 from tests import panel_fixtures as pf
+from tests.one_check import changed
 
 CORE = "update.home_assistant_core_update"
 
@@ -83,6 +84,7 @@ async def test_the_backup(
     state = hass.states.get(CORE)
     hass.states.async_set(CORE, "on", {**state.attributes, "supported_features": features})
     last = dt_util.utcnow() - timedelta(hours=hours) if hours is not None else None
+    coord.cycle = changed(coord, BackupCheck, source="core", status="not_configured")
     with patch.object(Cycle, "last_backup", last):
         row = _rows(hass, coord)["backup"]
     assert (row["status"], row["with_update"]) == (status, features > 1)

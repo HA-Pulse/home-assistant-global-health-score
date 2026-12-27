@@ -15,6 +15,7 @@
   "start_backup": false,
   "unignore": false
  },
+ "after_update": null,
  "backup": {
   "can_start": false,
   "reason": "no_backup_service",
@@ -208,6 +209,7 @@
   "global": 99,
   "hardware": 100.0
  },
+ "update_check": null,
  "updates": [],
  "zombies": {
   "denominator": 701,

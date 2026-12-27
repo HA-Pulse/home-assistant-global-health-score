@@ -542,6 +542,7 @@ def test_mvp_languages_english_and_german_others_fall_back_to_english() -> None:
     assert {key for key in english if german[key] == english[key]} == {
         "panel_tab_tour",  # "Check-up" (v2.6.1)
         "panel_tab_updates",
+        "panel_check_backup",
         "panel_updates_title",
         "panel_details_application",
         "panel_dialog_ignore_label",

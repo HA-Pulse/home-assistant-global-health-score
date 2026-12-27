@@ -16,6 +16,7 @@ from typing import Any, get_args
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from freezegun import freeze_time
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -313,7 +314,7 @@ async def test_install_unknown_when_the_version_does_not_arrive(
 
 
 async def test_install_is_followed_for_as_long_as_it_runs(
-    hass: HomeAssistant, hass_ws_client, measured, quick, freezer
+    hass: HomeAssistant, hass_ws_client, measured, quick
 ) -> None:
     """A firmware update of a large network takes hours: the entry waits for its real end, also for a late error."""
     client, entry = await setup(hass, hass_ws_client)
@@ -322,16 +323,12 @@ async def test_install_is_followed_for_as_long_as_it_runs(
     await ask(
         client, entry, "install_update", entity_id=update.entity_id, version="1.3.0", confirm=True
     )
-    freezer.tick(timedelta(hours=5))
     hass.states.async_set(  # an entity without a progress says nothing while it runs
         update.entity_id, "on", {"installed_version": "1.2.0", "in_progress": False}
     )
-    assert (
-        followers.resolve_lost(
-            hass, entry.entry_id, await action_log.async_get_action_log(hass, entry.entry_id)
-        )
-        is False
-    )
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
+    with freeze_time(dt_util.utcnow() + timedelta(hours=5), real_asyncio=True):
+        assert followers.resolve_lost(hass, entry.entry_id, log) is False
     assert (await log_entries(hass, entry))[0]["result"] == "pending"
     update._fail = HomeAssistantError("Flash failed")
     gate.set()
@@ -431,8 +428,9 @@ async def test_core_install_pending_after_restart(
     )
     log_id = response["result"]["log_id"]
     assert update.installs[0][1] is True
-    followers._followers(hass)[log_id].cancel()  # HA stops for the restart
-    await asyncio.sleep(0)
+    follower = followers._followers(hass)[log_id]
+    follower.cancel()  # HA stops for the restart
+    await asyncio.wait({follower})
     assert log_id not in followers._followers(hass)
     assert (await log_entries(hass, entry))[0]["result"] == "pending"
 
@@ -997,7 +995,7 @@ async def test_a_backup_ha_reports_nothing_about_is_unknown(
 
 
 async def test_a_backup_is_followed_for_as_long_as_it_runs(
-    hass: HomeAssistant, hass_ws_client, measured, quick, freezer
+    hass: HomeAssistant, hass_ws_client, measured, quick
 ) -> None:
     """A large backup to a slow drive runs for hours and then succeeds."""
     client, entry = await setup(hass, hass_ws_client)
@@ -1005,11 +1003,11 @@ async def test_a_backup_is_followed_for_as_long_as_it_runs(
     backup_service(hass, done.wait)
     started = dt_util.utcnow()
     assert (await ask(client, entry, "start_backup", confirm=True))["result"]["ok"] is True
-    freezer.tick(timedelta(hours=4))
-    assert (await log_entries(hass, entry))[0]["result"] == "pending"
-    backup_sensors(hass, started, dt_util.utcnow())
-    done.set()
-    await settle(hass)
+    with freeze_time(started + timedelta(hours=4), real_asyncio=True):
+        assert (await log_entries(hass, entry))[0]["result"] == "pending"
+        backup_sensors(hass, started, dt_util.utcnow())
+        done.set()
+        await settle(hass)
     assert (await log_entries(hass, entry))[0]["result"] == "ok"
 
 

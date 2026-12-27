@@ -133,6 +133,7 @@ async def test_a_failing_entry_lookup_keeps_the_score(hass, monkeypatch, caplog)
     assert _warnings(caplog) == [
         "HAGHS: zombie reasons check failed; its attributes stay empty and the score is not affected",
         "HAGHS: empty devices check failed; its attributes stay empty and the score is not affected",
+        "HAGHS: Could not compare the system with the time before an update; the score is not affected",
     ]
 
 

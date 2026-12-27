@@ -14,6 +14,7 @@ SAME_AS_ENGLISH = {
     "panel_tab_tour",  # "Check-up" (v2.6.1)
     "pillar_hardware",
     "panel_tab_updates",
+    "panel_check_backup",
     "panel_updates_title",
     # v2.6: words that are the same in German.
     "panel_details_application",

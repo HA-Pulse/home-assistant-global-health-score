@@ -15,6 +15,7 @@
   "start_backup": false,
   "unignore": false
  },
+ "after_update": null,
  "backup": {
   "can_start": false,
   "reason": "no_backup_service",
@@ -600,6 +601,7 @@
   "global": 90,
   "hardware": 97.5
  },
+ "update_check": null,
  "updates": [
   {
    "core": false,

@@ -612,7 +612,12 @@ async def test_delete_device_error(hass: HomeAssistant, hass_ws_client, measured
     assert response["error"]["code"] == "error"
     assert dr.async_get(hass).async_get(plug.id) is not None
     (record,) = await log_entries(hass, entry)
-    assert (record["result"], record["error_code"], record["before"]) == ("error", "error", None)
+    # What it was about to remove: the integration may have begun.
+    assert (record["result"], record["error_code"]) == ("error", "error")
+    assert {item.get("entity_id") for item in record["before"]["items"]} == {
+        None,
+        "switch.old_plug",
+    }
 
 
 async def test_delete_device_needs_an_admin(
