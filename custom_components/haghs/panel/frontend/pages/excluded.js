@@ -10,7 +10,7 @@
 import { bulkPage } from "../bulk-page.js";
 import { countRestart, resumePauses, session } from "../cause-view.js";
 import { el, entityIdItem, icon } from "../dom.js";
-import { PAGE_SIZE, shortDate } from "../displays.js";
+import { PAGE_SIZE, deviceLabel, shortDate } from "../displays.js";
 import { excludedView, foldCountText, settingsLink } from "../excluded-model.js";
 import { PAGE_STYLES } from "../displays-styles.js";
 import { integrationName, integrationTitles } from "../integration-names.js";
@@ -309,10 +309,11 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map(), within
   const type = namedLikeDevice(row.row)
     ? integrationName(integrationTitles(ctx.hass, locale(ctx), [domainOf(row.row)], ctx.redraw), domainOf(row.row)) : null;
   const name = within === null ? row.name : type
-    ?? (row.name.startsWith(`${within} `) ? row.name.slice(within.length + 1) : row.name);
+    ?? (row.name.startsWith(`${row.row.device_name} `) ? row.name.slice(row.row.device_name.length + 1) : row.name);
   const device = within === null && row.row.entity_id && DEVICE_KINDS.has(row.row.kind)
-    && !(row.row.device_name && row.name.startsWith(row.row.device_name)) // the name says it already
-    ? row.row.device_name || ctx.t("panel_group_no_device") : null;
+    // Not where the name says it already, unless that does not say which one.
+    && !(row.row.device_name && !row.row.device_place && row.name.startsWith(row.row.device_name))
+    ? deviceLabel(row.row) || ctx.t("panel_group_no_device") : null;
   let actions = [];
   if (row.undo.kind === "button") {
     actions = hookNodes(hooks?.reversible, "exclusionActions", row.row, hookCtx);

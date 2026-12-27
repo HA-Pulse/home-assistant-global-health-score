@@ -9,6 +9,7 @@ The differences between the supported Home Assistant versions in reading devices
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from functools import cached_property
@@ -121,6 +122,10 @@ class System:
         return {device.id: device for device in (*self.devices, *self.child_devices)}
 
     @cached_property
+    def _device_names(self) -> Mapping[str, int]:
+        return Counter(device.name_by_user or device.name for device in self._devices.values())
+
+    @cached_property
     def _areas(self) -> Mapping[str, ar.AreaEntry]:
         return {area.id: area for area in self._read("areas")}
 
@@ -155,6 +160,10 @@ class System:
 
     def device(self, device_id: str | None) -> Any:
         return self._devices.get(device_id) if device_id else None
+
+    def device_name_count(self, name: str) -> int:
+        """How many devices have this name."""
+        return self._device_names.get(name, 0)
 
     def area(self, area_id: str | None) -> ar.AreaEntry | None:
         return self._areas.get(area_id) if area_id else None

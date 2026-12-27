@@ -19,12 +19,6 @@ def shown_name(state: Any, entry: er.RegistryEntry | None, entity_id: str) -> st
     return entity_id
 
 
-def device_name_of(device: Any) -> str | None:
-    if device is None:
-        return None
-    return device.name_by_user or device.name
-
-
 def area_id_of(hass: HomeAssistant, entry: er.RegistryEntry | None, device: Any) -> str | None:
     if entry is None:
         return None

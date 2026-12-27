@@ -22,6 +22,9 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ### New
 
+- **"Port 1" says which device it belongs to (#360).** When a device has only a number for a name or shares its name with
+  another device, HAGHS shows the device it is part of next to it ("Port 1 · Core switch"), else its area or its
+  integration: in the causes, the lists, the history and on the dashboard card. Previously it was only "Port 1".
 - **A new answer: "It only reports when I use it" (#361).** For remotes, printers, televisions and everything else that is
   unavailable until somebody uses it. HAGHS then ignores it for good (with a preview; you can count it again under
   Excluded). Previously only "It is off on purpose" was offered, and that ended with every use.

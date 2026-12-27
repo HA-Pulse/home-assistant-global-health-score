@@ -188,7 +188,7 @@ export function matches(item, query, titles = {}) {
   // b5 (owner design, "Search name or device"): the device's name too, and the integration (its domain and the name
   // shown, `titles` by domain), which a zombie without a device shows in its place when grouped by area or not at all.
   const integration = item.integration ? [item.integration, integrationName(titles, item.integration)] : [];
-  return [item.name, item.entity_id, item.device_name, ...integration]
+  return [item.name, item.entity_id, item.device_name, item.device_place, ...integration]
     .some((value) => String(value ?? "").toLowerCase().includes(text));
 }
 
@@ -203,6 +203,11 @@ export function zombieRow(item, texts, locale, timeZone) {
     since: since ? format(texts, "panel_zombie_since", { date: since }) : null,
     item,
   };
+}
+
+// "Port 1 · Core switch": the device of a row, with where it belongs when its name does not say which one is meant.
+export function deviceLabel(row) {
+  return [row?.device_name, row?.device_place].filter(Boolean).join(" · ") || null;
 }
 
 export function plural(texts, base, count) {

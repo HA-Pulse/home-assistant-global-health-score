@@ -12,7 +12,16 @@ import pytest
 PACKAGE = Path(__file__).resolve().parents[1] / "custom_components" / "haghs"
 CHECKS = PACKAGE / "checks"
 # What a check may use of the rest: the snapshot, the rules several parts share, and how options and points are written.
-SHARED = {"const", "exclusions", "memory", "missing", "options", "scoring", "system"}
+SHARED = {
+    "const",
+    "device_names",
+    "exclusions",
+    "memory",
+    "missing",
+    "options",
+    "scoring",
+    "system",
+}
 MAX_LINES = 600
 MAX_COORDINATOR = 500
 # Only words, one line per key.

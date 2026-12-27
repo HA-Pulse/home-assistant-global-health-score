@@ -21,7 +21,7 @@ export function searchTexts(row, integrationName = () => null) {
   const ids = Array.isArray(row?.entity_ids) ? row.entity_ids : [];
   const domains = rowDomains(row);
   // `names`: a row for a whole device or area carries those of its entries (displays.js, wholeRows).
-  return [row?.name, row?.entity_id, ...ids, row?.device_name, ...(row?.names ?? []), ...domains.flatMap((domain) => [domain, integrationName(domain)].flat())]
+  return [row?.name, row?.entity_id, ...ids, row?.device_name, row?.device_place, ...(row?.names ?? []), ...domains.flatMap((domain) => [domain, integrationName(domain)].flat())]
     .filter((text) => typeof text === "string" && text !== "");
 }
 

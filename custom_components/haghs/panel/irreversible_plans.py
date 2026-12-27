@@ -16,6 +16,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from ..checks.updates import core_update_entity
+from ..device_names import device_label
 from ..system import System
 from .actions import ActionError, require_complete_cycle
 from .labels import shown_name
@@ -126,7 +127,7 @@ def entity_plan(
         raise ActionError("not_removable", "still_provided")
     row = _entity_row(hass, coord, entry)
     device = dr.async_get(hass).async_get(entry.device_id) if entry.device_id else None
-    row["device_name"] = (device.name_by_user or device.name) if device is not None else None
+    row["device_name"] = device_label(System.of(hass), device)
     return DeletePlan(items=[row])
 
 

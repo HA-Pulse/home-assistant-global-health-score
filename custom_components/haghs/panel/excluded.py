@@ -14,10 +14,11 @@ from homeassistant.helpers import label_registry as lr
 
 from ..checks.updates import core_update_entity
 from ..const import CONF_IGNORED_INTEGRATION_ENTRIES
+from ..device_names import device_label, device_name, device_place
 from ..exclusions import Exclusion
 from ..missing import zombie_domain
 from ..system import System
-from .labels import device_name_of, shown_name
+from .labels import shown_name
 from .restarts import restart_name, restart_repairs
 
 if TYPE_CHECKING:
@@ -71,7 +72,8 @@ class _Rows:
         self.missing = coord.missing_now()
         self.set_by_haghs = log.active_targets() if log is not None else set()
         data = coord.data or {}
-        core = core_update_entity(System.of(hass))
+        self.system = System.of(hass)
+        core = core_update_entity(self.system)
         # The Core lag that an ignore rule switched off, and (C-2) the one of a version skipped in Home Assistant: that
         # entity is "off", so never a pending update.
         self.ignored_core = core if data.get("rec_core_lag_ignored") else None
@@ -89,6 +91,7 @@ class _Rows:
         would_count: bool = False,
         set_by: str | None = None,
         device_name: str | None = None,
+        device_place: str | None = None,
         integration: str | None = None,
         since: str | None = None,
     ) -> dict[str, Any]:
@@ -113,6 +116,7 @@ class _Rows:
             "set_by": "haghs" if set_by in self.set_by_haghs else "home_assistant",
             "undo": undo,
             "device_name": device_name,
+            "device_place": device_place,
             "integration": integration,
             "since": since,
         }
@@ -182,7 +186,9 @@ class _Rows:
         group = grouped.get((found.kind, str(target)))
         if group is None:
             if of_device:
-                device = device_name_of(self.devices.async_get(target)) if target else None
+                device = (
+                    device_label(self.system, self.devices.async_get(target)) if target else None
+                )
                 name, domain = device or str(target), reg_entry.platform
             else:
                 device = None
@@ -226,8 +232,10 @@ class _Rows:
         if reg_entry is None:
             return {}
         device_id = reg_entry.device_id
+        device = self.devices.async_get(device_id) if device_id else None
         return {
-            "device_name": device_name_of(self.devices.async_get(device_id)) if device_id else None,
+            "device_name": device_name(device),
+            "device_place": device_place(self.system, device),
             "integration": reg_entry.platform,
         }
 

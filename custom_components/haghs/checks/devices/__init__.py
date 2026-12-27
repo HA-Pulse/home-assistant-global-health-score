@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 
 from ...const import DEAD_DEVICE_LIST_CAP, EMPTY_DEVICE_LIST_CAP
+from ...device_names import device_label
 from ...options import Settings
 from ...system import System, device_config_entry_ids, is_composite, parent_device_ids
 from ..base import Advice, Attribute, Check, Context, Report, Tile
@@ -86,8 +87,10 @@ class DevicesCheck(Check[Devices]):
     def look(self, context: Context, measured: Any) -> Devices:
         failed = Named(ok=False)
         return Devices(
-            context.guarded("dead devices", lambda: _named(dead_devices(context)), failed),
-            context.guarded("empty devices", lambda: _named(empty_devices(context)), failed),
+            context.guarded("dead devices", lambda: _named(context, dead_devices(context)), failed),
+            context.guarded(
+                "empty devices", lambda: _named(context, empty_devices(context)), failed
+            ),
         )
 
     def nothing(self, measured: Any) -> Devices:
@@ -123,11 +126,11 @@ class DevicesCheck(Check[Devices]):
         )
 
 
-def _named(devices: Iterable[Any]) -> Named:
+def _named(context: Context, devices: Iterable[Any]) -> Named:
     return Named(
         tuple(
             sorted(
-                (device.name_by_user or device.name or device.id, device.id) for device in devices
+                (device_label(context.system, device) or device.id, device.id) for device in devices
             )
         )
     )

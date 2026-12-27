@@ -1,6 +1,6 @@
 // What the page Excluded shows, from the snapshot: one line per exclusion with its origin and the way back. Pure
 // functions, no DOM.
-import { PAGE_SIZE, plural } from "./displays.js";
+import { PAGE_SIZE, deviceLabel, plural } from "./displays.js";
 import { filterRows, normalizeQuery } from "./list-filter.js";
 import { format } from "./view-model.js";
 
@@ -122,18 +122,18 @@ export function wholeRows(items, targetName = () => null) {
       continue;
     }
     const area = row.via === "area";
-    const key = [row.kind, row.label_id, row.helper, area ? "area" : "device", row.target_id ?? row.device_name].join("|");
+    const key = [row.kind, row.label_id, row.helper, area ? "area" : "device", row.target_id ?? deviceLabel(row)].join("|");
     let whole = wholes.get(key);
     if (!whole) {
       whole = {
-        ...row, whole: area ? "area" : "device", name: targetName(row) ?? (area ? row.name : row.device_name ?? row.name),
+        ...row, whole: area ? "area" : "device", name: targetName(row) ?? (area ? row.name : deviceLabel(row) ?? row.name),
         entity_id: null, entity_ids: [], names: [], domains: new Set(), would_count: false, counting: 0,
       };
       wholes.set(key, whole);
       rows.push(whole);
     }
     whole.entity_ids.push(...(row.entity_ids ?? [row.entity_id]));
-    whole.names.push(row.name, row.device_name);
+    whole.names.push(row.name, row.device_name, row.device_place);
     if (row.integration) whole.domains.add(row.integration);
     if (row.would_count === true) {
       whole.would_count = true;
@@ -183,8 +183,9 @@ export function listBlocks(rows, origin) {
   const devices = new Map();
   for (const row of rows) {
     if (row.whole) continue;
-    const key = row.device_name ? `d|${row.device_name}` : `e|${row.entity_id ?? devices.size}`;
-    if (!devices.has(key)) devices.set(key, { name: row.device_name ?? row.name ?? row.entity_id, rows: [] });
+    const device = deviceLabel(row);
+    const key = device ? `d|${device}` : `e|${row.entity_id ?? devices.size}`;
+    if (!devices.has(key)) devices.set(key, { name: device ?? row.name ?? row.entity_id, rows: [] });
     devices.get(key).rows.push(row);
   }
   const singles = [...devices.values()].sort(byName).flatMap((device) => {

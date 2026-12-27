@@ -10,7 +10,9 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from ..checks.integrations import IntegrationsCheck
+from ..device_names import device_label
 from ..missing import mirrors_members, zombie_domain
+from ..system import System
 from .causes import DeviceFacts, Facts, FailedEntry, Lost, Repair, causes_payload, find_causes
 from .removal import device_removable, entity_removable
 from .restarts import is_restart_repair
@@ -28,6 +30,7 @@ def _name(hass: HomeAssistant, entity_id: str, entry: er.RegistryEntry | None) -
 
 def _lost(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[Lost]:
     ent_reg, dev_reg = er.async_get(hass), dr.async_get(hass)
+    system = System.of(hass)
     result = []
     for entity_id, zombie in coord.cycle.zombies.items():
         entry = ent_reg.async_get(entity_id)
@@ -41,7 +44,7 @@ def _lost(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[Lost]:
                 reason=zombie.reason,
                 since=zombie.since.isoformat(),
                 device_id=device.id if device is not None else None,
-                device_name=(device.name_by_user or device.name) if device is not None else None,
+                device_name=device_label(system, device),
                 entry_id=entry_id if config_entry is not None else None,
                 entry_title=config_entry.title if config_entry is not None else None,
                 integration=entry.platform if entry is not None else None,

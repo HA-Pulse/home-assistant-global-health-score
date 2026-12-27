@@ -22,11 +22,12 @@ from homeassistant.helpers import issue_registry as ir
 from ..checks import sources, tiles
 from ..checks.base import Tile
 from ..checks.updates import core_update_entity
+from ..device_names import SEPARATOR, device_label, device_name, device_place
 from ..scoring import FORMULA_SOURCES, Change, GainResult, ScoreInputs, gain
 from ..system import System
 from .cause_facts import causes
 from .excluded import exclusions
-from .labels import area_id_of, device_area_id_of, device_name_of, shown_name
+from .labels import area_id_of, device_area_id_of, shown_name
 from .removal import device_removable, entity_removable
 
 if TYPE_CHECKING:
@@ -112,6 +113,7 @@ def zombies(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str,
     dev_reg = dr.async_get(hass)
     area_reg = ar.async_get(hass)
     items: list[dict[str, Any]] = []
+    system = System.of(hass)
     zombie_ids = set(coord.cycle.zombies)
     for entity_id, zombie in coord.cycle.zombies.items():
         entry = ent_reg.async_get(entity_id)
@@ -130,7 +132,8 @@ def zombies(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str,
                 "domain": entity_id.split(".", 1)[0],
                 "integration": entry.platform if entry is not None else None,
                 "device_id": device.id if device is not None else None,
-                "device_name": device_name_of(device),
+                "device_name": device_name(device),
+                "device_place": device_place(system, device),
                 "area_id": area_id if area is not None else None,
                 "area_name": area.name if area is not None else None,
                 "reason": reason,
@@ -146,7 +149,7 @@ def zombies(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str,
         "denominator": coord.cycle.missing.total,
         "items": items,
         "groups": {
-            "device": _groups(coord, items, "device_id", "device_name"),
+            "device": _groups(coord, items, "device_id", "device_name", "device_place"),
             "integration": _groups(coord, items, "integration", "integration"),
             "area": _groups(coord, items, "area_id", "area_name"),
         },
@@ -154,14 +157,19 @@ def zombies(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str,
 
 
 def _groups(
-    coord: HaghsDataUpdateCoordinator, items: list[dict[str, Any]], key: str, name: str
+    coord: HaghsDataUpdateCoordinator,
+    items: list[dict[str, Any]],
+    key: str,
+    name: str,
+    place: str | None = None,
 ) -> list[dict[str, Any]]:
     """Zombies grouped by one key (None = without one), each with the gain of making the whole group go away."""
     inputs = coord.score_inputs
     groups: dict[str | None, dict[str, Any]] = {}
     members: dict[str | None, list[str]] = {}
     for item in items:
-        group = groups.setdefault(item[key], {"key": item[key], "name": item[name], "count": 0})
+        shown = SEPARATOR.join(part for part in (item[name], place and item[place]) if part) or None
+        group = groups.setdefault(item[key], {"key": item[key], "name": shown, "count": 0})
         group["count"] += 1
         members.setdefault(item[key], []).append(item["entity_id"])
     result = []
@@ -271,6 +279,7 @@ def _device_rows(hass: HomeAssistant, data: dict[str, Any], kind: str) -> dict[s
     Assistant shows now (else the cycle's) and the area; ``total`` is the check's full count."""
     dev_reg = dr.async_get(hass)
     area_reg = ar.async_get(hass)
+    system = System.of(hass)
     names = data.get(f"{kind}_devices") or []
     items: list[dict[str, Any]] = []
     for index, device_id in enumerate(data.get(f"{kind}_device_ids") or []):
@@ -281,7 +290,7 @@ def _device_rows(hass: HomeAssistant, data: dict[str, Any], kind: str) -> dict[s
         items.append(
             {
                 "device_id": device_id,
-                "name": device_name_of(device) or cycle_name or device_id,
+                "name": device_label(system, device) or cycle_name or device_id,
                 "area_id": area.id if area is not None else None,
                 "area_name": area.name if area is not None else None,
             }
