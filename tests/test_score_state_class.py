@@ -112,6 +112,8 @@ async def test_state_attributes_match_the_dev_pins_plus_state_class(
         "empty_devices": [],
         "rec_empty_devices": False,
         "conditional_ignore_active": False,
+        "paused_count": 0,
+        "paused_entity_count": 0,
         "dead_device_ids": [
             by_name[name] for name in attribute_size.DEV_ATTRIBUTES["dead_devices"]
         ],

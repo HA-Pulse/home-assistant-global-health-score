@@ -59,6 +59,8 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `empty_devices` | list | Names of those devices, sorted, capped at 100; current only, excluded from recorder history (`empty_device_count` stays in the history) |
 | `empty_device_ids` | list | Device ids of the listed empty devices, same 100 entries and order as `empty_devices` (for links to each device page); current only, excluded from recorder history |
 | `conditional_ignore_active` | bool | `True` while the conditional ignore labels apply (their helper is `on`); `False` when none are configured or the helper is `off`, unavailable, unknown or missing |
+| `paused_count` | int | How many devices, integrations and entities are paused in the panel ("It is off on purpose") until they are back |
+| `paused_entity_count` | int | How many entities do not count because of these pauses. One that something else excludes already is not in it |
 | `recommendations` | string | Advisor recommendations (CPU, RAM, I/O, disk, DB, power, updates, zombies, dead and empty devices, stale reporting, backup, core lag, integration health, config audit, repairs, calculation warnings) |
 | `recommendation_keys` | list | The template key of each line in `recommendations`, same order and same length (e.g. `["rec_updates_pending", "rec_zombies"]`); a counted line names its key without `_one`, the healthy line is `rec_all_clear`, calculation warnings are `rec_pillar_fallback` and `rec_update_failed`; empty only in the neutral first result. Lets cards and templates pick lines without parsing the translated text; current only, excluded from recorder history |
 | `pillar_fallback_count` | int | Number of pillar calculations that failed or timed out during the current refresh attempt |

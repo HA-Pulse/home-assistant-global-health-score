@@ -31,6 +31,8 @@ def published() -> list[Attribute]:
         *map(Attribute, ("hardware_score", "application_score", "score_deductions")),
         *all_checks.attributes(),
         Attribute("conditional_ignore_active"),
+        Attribute("paused_count"),
+        Attribute("paused_entity_count"),
         Attribute("recommendations"),
         # It only mirrors the recommendations text.
         Attribute("recommendation_keys", recorded=False),
@@ -137,9 +139,15 @@ class Cycle:
             and not any(tile.status == "deferred" for tile in self.tiles.values()),
         )
 
-    def attributes(self, texts: Texts | None, *, conditional_ignore: bool) -> dict[str, Any]:
+    def attributes(
+        self,
+        texts: Texts | None,
+        *,
+        conditional_ignore: bool = False,
+        paused: tuple[int, int] = (0, 0),
+    ) -> dict[str, Any]:
         """The score and every attribute of the sensor. Without ``texts``: before anything was calculated, so there is
-        nothing to recommend and no flag is set."""
+        nothing to recommend and no flag is set. ``paused``: how many pauses, and how many entities they hide."""
         inputs = self.inputs
         failed = self.failed_pillars
         attributes: dict[str, Any] = {
@@ -151,6 +159,7 @@ class Cycle:
         for report in self.reports:
             attributes.update(report.attributes)
         attributes["conditional_ignore_active"] = conditional_ignore
+        attributes["paused_count"], attributes["paused_entity_count"] = paused
         lines: list[tuple[str, str]] = []
         flags = dict.fromkeys(flag_keys(), False)
         if texts is not None:

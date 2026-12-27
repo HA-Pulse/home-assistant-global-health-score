@@ -165,6 +165,14 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
         "bool",
         "Whether a user include/exclude entity filter is configured for the recorder",
     ),
+    "paused_count": (
+        "int",
+        'How many devices, integrations and entities are paused in the panel ("It is off on purpose") until they are back',
+    ),
+    "paused_entity_count": (
+        "int",
+        "How many entities do not count because of these pauses. One that something else excludes already is not in it",
+    ),
     "conditional_ignore_active": (
         "bool",
         "`True` while the conditional ignore labels apply (their helper is `on`); `False` when none are configured or the helper is `off`, unavailable, unknown or missing",

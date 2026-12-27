@@ -50,6 +50,8 @@ ADDED_LATER = (
         "empty_devices",
         "rec_empty_devices",
         "conditional_ignore_active",
+        "paused_count",
+        "paused_entity_count",
         "dead_device_ids",
         "empty_device_ids",
         "cpu_ram_source",

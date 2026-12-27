@@ -128,7 +128,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             cycle = self._look(fallbacks)
             self._texts = await Texts.async_load(self.hass)
             result = cycle.attributes(
-                self._texts, conditional_ignore=self.exclusions.conditional_active
+                self._texts,
+                conditional_ignore=self.exclusions.conditional_active,
+                paused=self.exclusions.paused(),
             )
         except Exception:
             _LOGGER.exception("HAGHS: update cycle failed — keeping last result")
@@ -274,7 +276,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             result = dict(self.data)
         else:
             self.cycle = Cycle.nothing(self.checks, self.settings, self._measured)
-            result = self.cycle.attributes(None, conditional_ignore=False)
+            result = self.cycle.attributes(None)
         self._published()
         result.update(failure_attributes(pillars, cycle_failed=True))
         try:

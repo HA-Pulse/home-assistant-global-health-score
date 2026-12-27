@@ -299,6 +299,20 @@ class Exclusions:
         """Whether something excludes the entity (see `find`)."""
         return self.find(entity_id, entity_entry, for_good=for_good, pauses=pauses) is not None
 
+    def paused(self) -> tuple[int, int]:
+        """How many pauses there are, and how many entities do not count because of them: the ones the panel lists there.
+        Something else can exclude an entity of a paused device already."""
+        entities = er.async_get(self.hass).entities.values() if self.pauses.all() else ()
+        hidden = sum(
+            1
+            for entry in entities
+            if zombie_domain(entry.domain)
+            and self.pauses.covering(entry) is not None
+            and (found := self.find(entry.entity_id, entry)) is not None
+            and found.kind == "paused"
+        )
+        return len(self.pauses.all()), hidden
+
     def counts_without_pause(self, entity_entry: er.RegistryEntry) -> bool | None:
         """Whether the entity would count without the pauses, so its reading can end one. An update entity says nothing
         about its device, and one the user ignores can have a value while the device is off, for example the time it was

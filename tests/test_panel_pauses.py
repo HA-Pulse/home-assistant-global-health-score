@@ -94,6 +94,22 @@ async def test_pause_and_resume_a_device(hass: HomeAssistant, client: Any) -> No
     assert again["error"]["code"] == "not_excluded"
 
 
+async def test_the_sensor_says_how_much_is_paused(hass: HomeAssistant, client: Any) -> None:  # noqa: F811
+    entry, _device_id = await _paused_tablet(hass, client)
+
+    def paused() -> tuple[int, int]:
+        data = entry.runtime_data.data
+        return data["paused_count"], data["paused_entity_count"]
+
+    assert paused() == (1, 4)
+    er.async_get(hass).async_update_entity(TABLET[0], labels={"haghs_ignore"})
+    await _refresh(entry)
+    assert paused() == (1, 3), "the label excludes it, with or without the pause"
+    await entry.runtime_data.pauses.async_end([entry.runtime_data.pauses.all()[0].key])
+    await _refresh(entry)
+    assert paused() == (0, 0)
+
+
 async def test_a_pause_ends_by_itself_once_the_device_answers_for_a_while(
     hass: HomeAssistant,
     client: Any,  # noqa: F811

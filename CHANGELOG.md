@@ -20,6 +20,11 @@ Every change per release, newest first. A short summary per release with upgrade
   integrations that name their members (Zigbee, Hue, MQTT, WLED). Previously only the old `group.*` entities were left
   out. Example: 2 lamps without power and their group among 300 entities took the score from 100 to 95; now to 97.
 
+### New
+
+- The score sensor says how much is paused: `paused_count` (devices, integrations and entities you paused) and
+  `paused_entity_count` (entities that do not count because of it), for cards and automations.
+
 ### Fixed
 
 - A pause of a whole integration no longer ends while a conditional label hides everything that integration has.
