@@ -215,6 +215,8 @@ function daySlots(firstDay, lastDay, timeZone) {
 
 // For each position: the distance to the nearest position further left and further right (Infinity without one;
 // equal positions do not count as neighbours). The positions may come in any order.
+const HIT_SIDE = 22;
+
 function sideGaps(xs) {
   const gaps = xs.map(() => ({ left: Infinity, right: Infinity }));
   const distinct = [...new Set(xs)].sort((a, b) => a - b);
@@ -424,14 +426,12 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
       });
     }
   }
-  // The click area of each point: 11 units, but never wider than half the gap to its neighbour on either side (the
-  // nearest point further left or right; none means no limit), so neighbouring areas never overlap while a point
-  // apart from a dense run keeps its full area. `hitRadius` is the smallest of them.
+  // What a tap reaches: the whole height of the chart, and to each side up to halfway to the next point, at most HIT_SIDE.
+  // Neighbouring areas never overlap, and a finger beside a point still finds the nearest one (v2.7).
   const gaps = sideGaps(points.map((point) => point.x));
   points.forEach((point, index) => {
-    point.hit = Math.min(11, gaps[index].left / 2, gaps[index].right / 2);
+    point.hit = { left: Math.min(HIT_SIDE, gaps[index].left / 2), right: Math.min(HIT_SIDE, gaps[index].right / 2) };
   });
-  const hitRadius = points.reduce((smallest, point) => Math.min(smallest, point.hit), 11);
   const restarts = restartMoves.map((move) => ({
     x: x(move.at),
     label: `${format(texts, "panel_legend_restart")} · ${dateLabel(move.at, locale, timeZone, { clock: true, year: crossesYear })}`,
@@ -469,7 +469,7 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
     restarts: restartMoves.length,
   });
   return {
-    empty: false, daily, hourly, width, height, left, right, top, bottom, path, buckets: bucketed, hitRadius,
+    empty: false, daily, hourly, width, height, left, right, top, bottom, path, buckets: bucketed,
     yTicks: axis.ticks.map((v) => ({ v, y: y(v) })), points, restarts, actions: actionMarks, xLabels, hint, summary,
   };
 }

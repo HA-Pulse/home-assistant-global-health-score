@@ -11,14 +11,11 @@ from typing import Any, Literal
 
 from homeassistant.helpers import selector
 
-Flow = Literal["setup", "options"]
 Section = Literal["ignore", "zombies_stale", "backup", "measurement", "integrations", "panel"]
 # The stored answers of one HAGHS entry.
 Settings = Mapping[str, Any]
 
 _NO_DEFAULT = object()
-BOTH_FLOWS: frozenset[Flow] = frozenset({"setup", "options"})
-OPTIONS_FLOW: frozenset[Flow] = frozenset({"options"})
 
 
 @dataclass(frozen=True)
@@ -56,7 +53,8 @@ class OptionSpec:
     required: bool = False
     nullable: bool = False
     is_list: bool = False
-    flows: frozenset[Flow] = BOTH_FLOWS
+    # The setup asks for it too. It asks only for what HAGHS cannot find out by itself.
+    in_setup: bool = False
     whole: WholeNumber | None = None
     # The form's error key for a value that does not fit, else None.
     refuse: Callable[[Any], str | None] = lambda _value: None
@@ -97,11 +95,13 @@ def number(low: int, high: int, unit: str) -> Callable[[], Any]:
     return build
 
 
-def dropdown(choices: list[str]) -> Callable[[], Any]:
+def dropdown(choices: list[str], translation_key: str) -> Callable[[], Any]:
     def build() -> Any:
         return selector.SelectSelector(
             selector.SelectSelectorConfig(
-                options=choices, mode=selector.SelectSelectorMode.DROPDOWN
+                options=choices,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+                translation_key=translation_key,
             )
         )
 

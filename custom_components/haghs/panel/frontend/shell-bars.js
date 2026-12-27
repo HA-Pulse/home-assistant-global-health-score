@@ -76,7 +76,7 @@ export class ShellBars extends HTMLElement {
 
   _toolbar(view) {
     const { entries, entry } = view;
-    const bar = el("div", "toolbar");
+    const bar = el("header", "toolbar"); // a landmark for screen readers
     if (this._narrow) {
       const menu = el("button", "icon-btn menu");
       menu.dataset.focusKey = "menu";

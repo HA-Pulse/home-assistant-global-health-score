@@ -1041,25 +1041,22 @@
   "config": {
     "step": {
       "user": {
-        "title": "Set up Global Health Score",
-        "description": "HAGHS monitors your Home Assistant instance and calculates a health score from 0 to 100. Database size, disk usage, and update status are detected automatically; only the storage type is required, all other fields are optional.",
+        "title": "Set up HAGHS",
+        "description": "HAGHS looks for what is wrong in your Home Assistant, shows it as a score from 0 to 100 and helps you fix it. It finds almost everything by itself. Check this one point, all other settings can wait and are in HAGHS later.",
         "data": {
           "cpu_sensor": "CPU usage sensor",
           "ram_sensor": "RAM usage sensor",
-          "storage_type": "Storage type",
-          "ignore_labels": "Ignore labels",
-          "ignore_patterns": "Ignore entity-id patterns",
-          "db_sensor": "Database size sensor (optional)"
+          "storage_type": "Storage type"
         },
         "data_description": {
-          "cpu_sensor": "Smart fallback only. HAGHS uses high-precision Linux PSI (Pressure Stall Information) values from your host system by default to calculate the score. This manual sensor is only used if your system does not provide PSI data (e.g. Windows, older Docker setups, or non-Linux hosts). Without PSI, an empty field is not measured and is left out of the hardware score; HAGHS still sets up. Select the sensor that reports CPU usage in percent (e.g. 'Processor Use').",
-          "ram_sensor": "Smart fallback only. HAGHS uses high-precision Linux PSI (Pressure Stall Information) values from your host system by default to calculate the score. This manual sensor is only used if your system does not provide PSI data (e.g. Windows, older Docker setups, or non-Linux hosts). Without PSI, an empty field is not measured and is left out of the hardware score; HAGHS still sets up. Select the sensor that reports memory usage in percent (e.g. 'Memory usage').",
-          "storage_type": "Choose the type of storage your HA instance runs on. SD card is the safe default for Raspberry Pi setups. SSD uses percentage-based thresholds instead of absolute free space.",
-          "ignore_labels": "Select one or more labels from your Home Assistant labels. Entities, devices and areas carrying any of these labels are excluded from zombie detection, update penalties (Core 3 or more months behind the latest release included: it is then shown without points), stale reporting, the empty device check and Backup Health, and a dead device is hidden once all of its monitored entities are ignored; a label on a parent device also covers its child devices. Toggle exclusions dynamically from an automation with the 'homeassistant.add_label_to_entity' and 'homeassistant.remove_label_from_entity' service actions provided by the Spook custom integration (Home Assistant itself has no label service), e.g. switch a 'vacation' label on while you are away. Create the labels first under Settings → Labels if they do not exist yet.",
-          "ignore_patterns": "Optional list of glob patterns matched against the entity_id (one per line). Entities whose id matches any pattern are excluded from zombie detection, the unregistered listing, update penalties (Core 3 or more months behind the latest release included: it is then shown without points), stale reporting and Backup Health (the only way to switch off the add-on's binary_sensor.backups_stale), and a dead device is hidden once all of its monitored entities are ignored. Use this for entities without a unique ID, which cannot carry a label (e.g. 'sensor.docker_*'). Wildcards * and ? are supported.",
-          "db_sensor": "Only needed for external databases (MariaDB, PostgreSQL). Leave empty to use the built-in SQLite auto-detection. The sensor must report database size in MB (e.g. 'sensor.mariadb_size')."
+          "cpu_sensor": "This system does not say how busy it is, so HAGHS needs a sensor for it. Without one it leaves the processor out. The System Monitor integration has the sensor \"Processor use\".",
+          "ram_sensor": "The same for the memory: \"Memory usage\" of System Monitor. You can choose both later as well.",
+          "storage_type": "Where Home Assistant stores its data. It decides when the free space counts as low. HAGHS suggests what it recognised."
         }
       }
+    },
+    "create_entry": {
+      "default": "HAGHS is calculating your first score. Open [HAGHS]({panel_url}): it shows what costs points, and the check-up goes through it with you, one question at a time. Nothing changes without your OK."
     }
   },
   "issues": {
@@ -1200,6 +1197,15 @@
           "backup_outside_ha": "Switch on when your backups run outside Home Assistant and nothing in Home Assistant reports them. As long as no source reports ok or stale, HAGHS then shows the backup status as confirmed by you and deducts nothing, a deduction already due included. Otherwise, without a working backup, the 30 points count 14 days after the last working backup HAGHS saw; a repair shows once no backup has been seen for 5 minutes. A stale backup that Home Assistant or the external sensor reports still counts.",
           "show_panel_in_sidebar": "Shows the HAGHS panel (score, what costs points, history and settings) as an item in the sidebar for administrators. Switched off, the panel stays reachable through the gear of the HAGHS entry under Settings > Devices & services, or at /haghs."
         }
+      }
+    }
+  },
+  "selector": {
+    "storage_type": {
+      "options": {
+        "sd-card": "SD card",
+        "ssd": "SSD or hard disk",
+        "emmc": "eMMC (built in)"
       }
     }
   }

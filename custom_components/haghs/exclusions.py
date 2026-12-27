@@ -30,7 +30,7 @@ from .const import (
     CONF_IGNORED_INTEGRATION_ENTRIES,
 )
 from .missing import zombie_domain
-from .options import OPTIONS_FLOW, OptionSpec, Settings, labels, patterns
+from .options import OptionSpec, Settings, labels, patterns
 from .pauses import Pauses
 
 _LOGGER = logging.getLogger(__name__)
@@ -55,11 +55,8 @@ OPTIONS = (
         labels,
         order=90,
         is_list=True,
-        flows=OPTIONS_FLOW,
     ),
-    CONDITIONAL_ENTITY := OptionSpec(
-        CONF_CONDITIONAL_IGNORE_ENTITY, "ignore", _helper, order=100, flows=OPTIONS_FLOW
-    ),
+    CONDITIONAL_ENTITY := OptionSpec(CONF_CONDITIONAL_IGNORE_ENTITY, "ignore", _helper, order=100),
     # The choices are the integration entries of this Home Assistant, built per form.
     IGNORED_ENTRIES := OptionSpec(
         CONF_IGNORED_INTEGRATION_ENTRIES,
@@ -68,7 +65,6 @@ OPTIONS = (
         order=180,
         nullable=True,
         is_list=True,
-        flows=OPTIONS_FLOW,
     ),
 )
 

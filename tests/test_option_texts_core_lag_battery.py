@@ -52,8 +52,6 @@ OLD_BATTERY = {
     "ja": "事実上無効",
 }
 IGNORE_KEYS = [
-    ("config", "user", "ignore_labels"),
-    ("config", "user", "ignore_patterns"),
     ("options", "init", "ignore_labels"),
     ("options", "init", "ignore_patterns"),
 ]

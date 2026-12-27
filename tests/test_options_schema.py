@@ -105,7 +105,7 @@ async def test_panel_schema_lists_every_option_of_the_form(hass: HomeAssistant) 
     known = MockConfigEntry(domain="test_platform", title="Known")
     known.add_to_hass(hass)
     entries = options_schema.sorted_entries(hass.config_entries.async_entries())
-    form = options_schema.build_schema("options", entries)
+    form = options_schema.build_schema(entries)
     panel = options_schema.panel_schema(entries)
     assert [field["name"] for field in panel["schema"]] == [str(marker) for marker in form.schema]
     assert [section["id"] for section in panel["sections"]] == list(options_schema.SECTIONS)
@@ -137,7 +137,7 @@ async def test_panel_values_fill_defaults_and_drop_unknown_entries(hass: HomeAss
     )
     entry.add_to_hass(hass)
     values = options_schema.panel_values(entry, [entry.entry_id])
-    form_keys = [str(m) for m in options_schema.build_schema("options").schema]
+    form_keys = [str(m) for m in options_schema.build_schema().schema]
     assert list(values) == form_keys
     assert values[CONF_STORAGE_TYPE] == "ssd"
     assert values[CONF_DB_SENSOR] is None
@@ -147,13 +147,10 @@ async def test_panel_values_fill_defaults_and_drop_unknown_entries(hass: HomeAss
     assert values[CONF_CONDITIONAL_IGNORE_ENTITY] is None
 
 
-def test_setup_form_keeps_its_fields() -> None:
-    assert [str(m) for m in options_schema.build_schema("setup").schema] == [
-        "cpu_sensor",
-        "ram_sensor",
-        "storage_type",
-        "ignore_labels",
-        "ignore_patterns",
-        "db_sensor",
-    ]
+def test_the_setup_asks_only_what_haghs_cannot_find_out() -> None:
+    def fields(psi_available: bool) -> list[str]:
+        return [str(marker) for marker in options_schema.setup_schema(psi_available).schema]
+
+    assert fields(True) == ["storage_type"]
+    assert fields(False) == ["cpu_sensor", "ram_sensor", "storage_type"]
     assert options_schema.option(CONF_DB_SENSOR).nullable is True

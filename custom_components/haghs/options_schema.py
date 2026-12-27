@@ -23,7 +23,7 @@ from .const import (
     DEFAULT_UPDATE_INTERVAL,
 )
 from .exclusions import CONDITIONAL_ENTITY, CONDITIONAL_LABELS, IGNORED_ENTRIES
-from .options import OPTIONS_FLOW, Flow, OptionSpec, Section, boolean, number
+from .options import OptionSpec, Section, boolean, number
 
 SECTIONS: tuple[Section, ...] = (
     "ignore",
@@ -40,7 +40,6 @@ INTERVAL = OptionSpec(
     number(10, 3600, UnitOfTime.SECONDS),
     order=110,
     default=DEFAULT_UPDATE_INTERVAL,
-    flows=OPTIONS_FLOW,
 )
 SIDEBAR = OptionSpec(
     CONF_SHOW_PANEL_IN_SIDEBAR,
@@ -48,7 +47,6 @@ SIDEBAR = OptionSpec(
     boolean,
     order=170,
     default=DEFAULT_SHOW_PANEL_IN_SIDEBAR,
-    flows=OPTIONS_FLOW,
 )
 
 
@@ -86,12 +84,20 @@ def sorted_entries(entries: Iterable[ConfigEntry]) -> list[ConfigEntry]:
     return sorted(entries, key=lambda entry: (entry.title, entry.domain, entry.entry_id))
 
 
-def build_schema(flow: Flow, entries: Sequence[ConfigEntry] = ()) -> vol.Schema:
-    """The form of the setup or the options flow, in the order of the forms."""
+def setup_schema(psi_available: bool) -> vol.Schema:
+    """The setup: only what HAGHS cannot find out by itself. The rest has a default and is in the settings."""
+    unneeded = {CPU_SENSOR.key, RAM_SENSOR.key} if psi_available else set()
+    return _form(spec for spec in options() if spec.in_setup and spec.key not in unneeded)
+
+
+def build_schema(entries: Sequence[ConfigEntry] = ()) -> vol.Schema:
+    """The options flow, with every option."""
+    return _form(options(), entries)
+
+
+def _form(specs: Iterable[OptionSpec], entries: Sequence[ConfigEntry] = ()) -> vol.Schema:
     fields: dict[Any, Any] = {}
-    for spec in options():
-        if flow not in spec.flows:
-            continue
+    for spec in specs:
         marker = vol.Required if spec.required else vol.Optional
         key = marker(spec.key) if not spec.has_default else marker(spec.key, default=spec.default)
         fields[key] = spec.build() if spec.build is not None else _integration_entries(entries)
@@ -155,8 +161,6 @@ def panel_values(entry: ConfigEntry, entry_ids: Iterable[str]) -> dict[str, Any]
     current = current_values(entry, entry_ids)
     values: dict[str, Any] = {}
     for spec in options():
-        if "options" not in spec.flows:
-            continue
         if spec.key in current:
             values[spec.key] = current[spec.key]
         elif spec.has_default:
@@ -172,8 +176,6 @@ def panel_schema(entries: Sequence[ConfigEntry]) -> dict[str, Any]:
     fields = []
     specs = options()
     for spec in specs:
-        if "options" not in spec.flows:
-            continue
         built = spec.build() if spec.build is not None else _integration_entries(entries)
         field: dict[str, Any] = {
             "name": spec.key,
@@ -191,7 +193,7 @@ def panel_schema(entries: Sequence[ConfigEntry]) -> dict[str, Any]:
         "sections": [
             {
                 "id": section,
-                "keys": [s.key for s in specs if s.section == section and "options" in s.flows],
+                "keys": [s.key for s in specs if s.section == section],
             }
             for section in SECTIONS
         ],

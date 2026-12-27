@@ -27,7 +27,7 @@ from ...const import (
     IssueIds,
 )
 from ...memory import BackupSilence
-from ...options import OPTIONS_FLOW, OptionSpec, Settings, WholeNumber, boolean, number
+from ...options import OptionSpec, Settings, WholeNumber, boolean, number
 from ...scoring import Term
 from ..base import Advice, Attribute, Check, Context, OwnRepair, Report, Source, Tile
 from .sources import BUILT_IN, Sources, backup_sensor
@@ -45,7 +45,6 @@ SENSOR = OptionSpec(
     backup_sensor,
     order=140,
     nullable=True,
-    flows=OPTIONS_FLOW,
     refuse=_refuse_sensor,
 )
 MAX_AGE = OptionSpec(
@@ -54,12 +53,9 @@ MAX_AGE = OptionSpec(
     number(1, BACKUP_EXTERNAL_MAX_AGE_DAYS_MAX, "d"),
     order=150,
     default=DEFAULT_BACKUP_EXTERNAL_MAX_AGE_DAYS,
-    flows=OPTIONS_FLOW,
     whole=WholeNumber(1, BACKUP_EXTERNAL_MAX_AGE_DAYS_MAX, "invalid_backup_max_age"),
 )
-OUTSIDE = OptionSpec(
-    CONF_BACKUP_OUTSIDE_HA, "backup", boolean, order=160, default=False, flows=OPTIONS_FLOW
-)
+OUTSIDE = OptionSpec(CONF_BACKUP_OUTSIDE_HA, "backup", boolean, order=160, default=False)
 
 STARTUP_GRACE = timedelta(minutes=BACKUP_STARTUP_GRACE_MINUTES)
 LEAD = timedelta(days=BACKUP_MISSING_LEAD_DAYS)

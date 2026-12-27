@@ -137,7 +137,7 @@ a.txt.item:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 
 .chart .pt .hit { fill: transparent; }
 .chart .pt .ring { fill: var(--primary-background-color, #fafafa); stroke: var(--hg-accent); stroke-width: 2; opacity: 0; }
 .chart .pt:hover .ring, .chart .pt:focus-visible .ring { opacity: 1; }
-.chart .pt:focus-visible .hit { stroke: var(--hg-accent-line); stroke-width: 2; }
+.chart .pt:focus-visible .ring { stroke-width: 4; }
 .legend { display: flex; gap: 16px; margin-top: 8px; font-size: 13px; color: var(--hg-fg-2); flex-wrap: wrap; }
 .legend .sym { margin-right: 6px; }
 .day-head { margin: 28px 0 0; font-size: 17px; font-weight: 500; line-height: 1.3; }

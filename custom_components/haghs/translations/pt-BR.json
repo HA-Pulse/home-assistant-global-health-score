@@ -1041,25 +1041,22 @@
   "config": {
     "step": {
       "user": {
-        "title": "Configurar o Global Health Score",
-        "description": "O HAGHS monitora sua instância do Home Assistant e calcula uma pontuação de integridade de 0 a 100. O tamanho do banco de dados, o uso do disco e o status de atualização são detectados automaticamente; apenas o tipo de armazenamento é obrigatório, todos os outros campos são opcionais.",
+        "title": "Configurar o HAGHS",
+        "description": "O HAGHS procura o que não vai bem no seu Home Assistant, mostra isso como uma pontuação de 0 a 100 e ajuda você a resolver. Quase tudo ele descobre sozinho. Confira só este ponto; todas as outras configurações podem esperar e ficam no HAGHS.",
         "data": {
           "cpu_sensor": "Sensor de uso da CPU",
           "ram_sensor": "Sensor de uso da RAM",
-          "storage_type": "Tipo de armazenamento",
-          "ignore_labels": "Ignorar rótulos",
-          "ignore_patterns": "Ignorar padrões de entity_id",
-          "db_sensor": "Sensor de tamanho do banco de dados (opcional)"
+          "storage_type": "Tipo de armazenamento"
         },
         "data_description": {
-          "cpu_sensor": "Apenas fallback inteligente. O HAGHS usa valores Linux PSI (Pressure Stall Information) de alta precisão do seu sistema host por padrão para calcular a pontuação. Este sensor manual só é usado se o seu sistema não fornecer dados PSI (por exemplo, Windows, configurações mais antigas do Docker ou hosts não Linux). Sem PSI, um campo vazio não é medido e fica fora da pontuação de hardware; o HAGHS é configurado mesmo assim. Selecione o sensor que informa o uso da CPU em porcentagem (por exemplo, 'Uso do processador').",
-          "ram_sensor": "Apenas fallback inteligente. O HAGHS usa valores Linux PSI (Pressure Stall Information) de alta precisão do seu sistema host por padrão para calcular a pontuação. Este sensor manual só é usado se o seu sistema não fornecer dados PSI (por exemplo, Windows, configurações mais antigas do Docker ou hosts não Linux). Sem PSI, um campo vazio não é medido e fica fora da pontuação de hardware; o HAGHS é configurado mesmo assim. Selecione o sensor que informa o uso da RAM em porcentagem (por exemplo, 'Uso da memória').",
-          "storage_type": "Escolha o tipo de armazenamento no qual sua instância do HA é executada. O cartão SD é a opção segura para configurações do Raspberry Pi. O SSD usa limites baseados em porcentagem em vez de espaço livre absoluto.",
-          "ignore_labels": "Selecione um ou mais rótulos do Home Assistant. Entidades, dispositivos e áreas que carregam qualquer um desses rótulos são excluídos da detecção de zumbis, das penalidades por atualizações pendentes (inclusive um Home Assistant Core 3 ou mais meses atrás da versão mais recente: ele passa a aparecer sem pontos), do relatório de entidades paradas, da verificação de dispositivos vazios e do Backup Health, e um dispositivo morto é ocultado quando todas as suas entidades monitoradas são ignoradas; um rótulo em um dispositivo pai também cobre seus dispositivos filhos. Alterne as exclusões dinamicamente a partir de uma automação com as ações de serviço 'homeassistant.add_label_to_entity' e 'homeassistant.remove_label_from_entity' fornecidas pela integração personalizada Spook (o Home Assistant não tem um serviço de rótulos próprio), por exemplo, ative um rótulo 'férias' enquanto você está fora. Crie os rótulos primeiro em Configurações → Rótulos se eles ainda não existirem.",
-          "ignore_patterns": "Lista opcional de padrões glob correspondentes ao entity_id (um por linha). Entidades cujo ID corresponde a qualquer padrão são excluídas da detecção de zumbis, da listagem de entidades não registradas, das penalidades por atualizações pendentes (inclusive um Home Assistant Core 3 ou mais meses atrás da versão mais recente: ele passa a aparecer sem pontos), do relatório de entidades paradas e do Backup Health (a única forma de desativar o binary_sensor.backups_stale do add-on), e um dispositivo morto é ocultado quando todas as suas entidades monitoradas são ignoradas. Use isso para entidades sem um ID único, que não podem receber um rótulo (por exemplo, 'sensor.docker_*'). Os curingas * e ? são suportados.",
-          "db_sensor": "Necessário apenas para bancos de dados externos (MariaDB, PostgreSQL). Deixe vazio para usar a detecção automática do SQLite embutido. O sensor deve informar o tamanho do banco de dados em MB (por exemplo, 'sensor.mariadb_size')."
+          "cpu_sensor": "Este sistema não informa o quanto está ocupado, por isso o HAGHS precisa de um sensor. Sem ele, o processador fica de fora. A integração System Monitor tem o sensor \"Uso do processador\".",
+          "ram_sensor": "O mesmo para a memória: \"Uso de memória\" do System Monitor. Você também pode escolher os dois mais tarde.",
+          "storage_type": "Onde o Home Assistant guarda os dados. Isso define a partir de quando o espaço livre é considerado baixo. O HAGHS sugere o que reconheceu."
         }
       }
+    },
+    "create_entry": {
+      "default": "O HAGHS está calculando sua primeira pontuação. Abra o [HAGHS]({panel_url}): ele mostra o que custa pontos, e o check-up passa por tudo com você, uma pergunta de cada vez. Nada muda sem o seu OK."
     }
   },
   "issues": {
@@ -1200,6 +1197,15 @@
           "backup_outside_ha": "Ative quando seus backups são feitos fora do Home Assistant e nada no Home Assistant os informa. Enquanto nenhuma fonte informar ok ou desatualizado, o HAGHS mostra então o status do backup como confirmado por você e não desconta nada, nem um desconto já devido. Caso contrário, sem backup funcionando, os 30 pontos contam 14 dias depois do último backup funcionando que o HAGHS viu; um reparo aparece quando nenhum backup é visto por 5 minutos. Um backup desatualizado informado pelo Home Assistant ou pelo sensor externo continua contando.",
           "show_panel_in_sidebar": "Mostra o painel do HAGHS (pontuação, o que custa pontos, histórico e configurações) como um item na barra lateral para administradores. Desativado, o painel continua acessível pela engrenagem da entrada do HAGHS em Configurações > Dispositivos e serviços, ou em /haghs."
         }
+      }
+    }
+  },
+  "selector": {
+    "storage_type": {
+      "options": {
+        "sd-card": "Cartão SD",
+        "ssd": "SSD ou disco rígido",
+        "emmc": "eMMC (integrado)"
       }
     }
   }

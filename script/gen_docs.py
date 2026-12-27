@@ -94,7 +94,7 @@ def option_fields() -> tuple[OptionField, ...]:
     from custom_components.haghs import options_schema
     from custom_components.haghs.const import CONF_IGNORED_INTEGRATION_ENTRIES
 
-    form: vol.Schema = options_schema.build_schema("options")
+    form: vol.Schema = options_schema.build_schema()
     fields = [
         _option_field(marker, value)
         for marker, value in form.schema.items()

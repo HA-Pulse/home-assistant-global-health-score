@@ -22,7 +22,7 @@ from ...const import (
     STALE_PENALTY_PER_ENTITY,
     STALE_THRESHOLD_MAX_HOURS,
 )
-from ...options import OPTIONS_FLOW, OptionSpec, Settings, WholeNumber, labels, number
+from ...options import OptionSpec, Settings, WholeNumber, labels, number
 from ...scoring import Term, term_points
 from ..base import Advice, Attribute, Check, Context, Report, Source, Tile
 
@@ -32,12 +32,9 @@ THRESHOLD = OptionSpec(
     number(1, STALE_THRESHOLD_MAX_HOURS, UnitOfTime.HOURS),
     order=70,
     default=DEFAULT_STALE_THRESHOLD_HOURS,
-    flows=OPTIONS_FLOW,
     whole=WholeNumber(1, STALE_THRESHOLD_MAX_HOURS, "invalid_stale_threshold"),
 )
-WATCH = OptionSpec(
-    CONF_STALE_WATCH_LABELS, "zombies_stale", labels, order=80, is_list=True, flows=OPTIONS_FLOW
-)
+WATCH = OptionSpec(CONF_STALE_WATCH_LABELS, "zombies_stale", labels, order=80, is_list=True)
 SETTLING_MAX = timedelta(minutes=60)
 
 

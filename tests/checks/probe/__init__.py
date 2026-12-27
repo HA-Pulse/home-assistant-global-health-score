@@ -23,7 +23,7 @@ from custom_components.haghs.checks.base import (
     Source,
     Tile,
 )
-from custom_components.haghs.options import OPTIONS_FLOW, OptionSpec, Settings, number
+from custom_components.haghs.options import OptionSpec, Settings, number
 from custom_components.haghs.scoring import Term
 
 THRESHOLD = OptionSpec(
@@ -32,7 +32,6 @@ THRESHOLD = OptionSpec(
     number(1, 100, PERCENTAGE),
     order=900,
     default=20,
-    flows=OPTIONS_FLOW,
 )
 # What the panel says: the category "common" of strings.json and of every translation.
 PANEL_TEXTS: dict[str, str] = json.loads(

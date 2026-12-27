@@ -1041,25 +1041,22 @@
   "config": {
     "step": {
       "user": {
-        "title": "Global Health Score einrichten",
-        "description": "HAGHS überwacht deine Home-Assistant-Instanz und berechnet einen Health Score von 0 bis 100. Datenbankgröße, Speicherbelegung und Update-Status werden automatisch erkannt; nur der Speichertyp ist Pflicht, alle anderen Felder sind optional.",
+        "title": "HAGHS einrichten",
+        "description": "HAGHS sucht, was in deinem Home Assistant nicht stimmt, zeigt es als Score von 0 bis 100 und hilft dir beim Beheben. Fast alles findet es selbst heraus. Prüf nur diesen einen Punkt, alle anderen Einstellungen haben Zeit und stehen später in HAGHS.",
         "data": {
           "cpu_sensor": "Sensor für die CPU-Auslastung",
           "ram_sensor": "Sensor für die RAM-Auslastung",
-          "storage_type": "Speichertyp",
-          "ignore_labels": "Ignorier-Labels",
-          "ignore_patterns": "Ignorier-Muster für Entitäts-IDs",
-          "db_sensor": "Sensor für die Datenbankgröße (optional)"
+          "storage_type": "Speichertyp"
         },
         "data_description": {
-          "cpu_sensor": "Nur als intelligenter Ersatz. HAGHS berechnet den Score standardmäßig mit den hochpräzisen Linux-PSI-Werten (Pressure Stall Information) deines Hostsystems. Dieser manuelle Sensor wird nur verwendet, wenn dein System keine PSI-Daten liefert (z. B. Windows, ältere Docker-Setups oder Nicht-Linux-Hosts). Ohne PSI wird ein leeres Feld nicht gemessen und im Hardware-Score weggelassen; die Einrichtung klappt trotzdem. Wähle den Sensor, der die CPU-Auslastung in Prozent meldet (z. B. 'Processor Use').",
-          "ram_sensor": "Nur als intelligenter Ersatz. HAGHS berechnet den Score standardmäßig mit den hochpräzisen Linux-PSI-Werten (Pressure Stall Information) deines Hostsystems. Dieser manuelle Sensor wird nur verwendet, wenn dein System keine PSI-Daten liefert (z. B. Windows, ältere Docker-Setups oder Nicht-Linux-Hosts). Ohne PSI wird ein leeres Feld nicht gemessen und im Hardware-Score weggelassen; die Einrichtung klappt trotzdem. Wähle den Sensor, der die Speicherauslastung in Prozent meldet (z. B. 'Memory usage').",
-          "storage_type": "Wähle den Speichertyp, auf dem deine HA-Instanz läuft. SD-Karte ist die sichere Voreinstellung für Raspberry-Pi-Setups. SSD verwendet prozentuale Schwellen statt absolutem freiem Speicher.",
-          "ignore_labels": "Wähle eines oder mehrere deiner Home-Assistant-Labels. Entitäten, Geräte und Bereiche mit einem dieser Labels werden bei der Zombie-Erkennung, bei Update-Abzügen (auch bei einem Core, der 3 oder mehr Monate hinter der neuesten Version liegt: er wird dann ohne Punkte angezeigt), bei Stale-Meldungen, bei der Prüfung leerer Geräte und bei Backup Health nicht berücksichtigt, und ein totes Gerät wird ausgeblendet, sobald alle seine überwachten Entitäten ignoriert werden; ein Label am Elterngerät gilt auch für seine Kind-Geräte. Ausnahmen lassen sich per Automation mit den Aktionen 'homeassistant.add_label_to_entity' und 'homeassistant.remove_label_from_entity' der Custom-Integration Spook umschalten (Home Assistant selbst hat keine Label-Aktion), z. B. ein Label 'Urlaub' einschalten, solange du verreist bist. Lege die Labels zuerst unter Einstellungen → Labels an, falls sie noch nicht existieren.",
-          "ignore_patterns": "Optionale Liste von Glob-Mustern, die mit der entity_id verglichen werden (eines pro Zeile). Entitäten, deren ID auf ein Muster passt, werden bei der Zombie-Erkennung, der Liste unregistrierter Entitäten, bei Update-Abzügen (auch bei einem Core, der 3 oder mehr Monate hinter der neuesten Version liegt: er wird dann ohne Punkte angezeigt), bei Stale-Meldungen und bei Backup Health nicht berücksichtigt (nur so lässt sich binary_sensor.backups_stale des Add-ons abschalten), und ein totes Gerät wird ausgeblendet, sobald alle seine überwachten Entitäten ignoriert werden. Gedacht für Entitäten ohne eindeutige ID, die kein Label tragen können (z. B. 'sensor.docker_*'). Die Platzhalter * und ? werden unterstützt.",
-          "db_sensor": "Nur für externe Datenbanken (MariaDB, PostgreSQL) nötig. Leer lassen, um die eingebaute SQLite-Erkennung zu nutzen. Der Sensor muss die Datenbankgröße in MB melden (z. B. 'sensor.mariadb_size')."
+          "cpu_sensor": "Dieses System sagt nicht, wie ausgelastet es ist, darum braucht HAGHS einen Sensor dafür. Ohne ihn lässt es den Prozessor weg. Die Integration System Monitor hat dafür den Sensor „Prozessor-Auslastung“.",
+          "ram_sensor": "Dasselbe für den Arbeitsspeicher: „Arbeitsspeicher-Auslastung“ von System Monitor. Beides kannst du auch später wählen.",
+          "storage_type": "Worauf Home Assistant seine Daten speichert. Davon hängt ab, ab wann der freie Platz als knapp gilt. Vorgeschlagen ist, was HAGHS erkannt hat."
         }
       }
+    },
+    "create_entry": {
+      "default": "HAGHS berechnet gerade deinen ersten Score. Öffne [HAGHS]({panel_url}): Dort steht, was Punkte kostet, und der Check-up geht es mit dir durch, eine Frage nach der anderen. Ohne dein OK ändert sich nichts."
     }
   },
   "issues": {
@@ -1200,6 +1197,15 @@
           "backup_outside_ha": "Einschalten, wenn deine Backups außerhalb von Home Assistant laufen und nichts in Home Assistant sie meldet. Solange keine Quelle ok oder veraltet meldet, zeigt HAGHS den Backup-Status dann als von dir bestätigt und zieht nichts ab, auch keinen schon fälligen Abzug. Sonst zählen ohne funktionierendes Backup die 30 Punkte 14 Tage nach dem letzten funktionierenden Backup, das HAGHS gesehen hat; eine Reparatur erscheint, sobald 5 Minuten lang kein Backup zu sehen war. Ein veraltetes Backup, das Home Assistant oder der externe Sensor meldet, zählt weiter.",
           "show_panel_in_sidebar": "Zeigt das HAGHS-Panel (Score, was Punkte kostet, Verlauf und Einstellungen) für Administratoren als Eintrag in der Seitenleiste. Ausgeschaltet bleibt das Panel über das Zahnrad des HAGHS-Eintrags unter Einstellungen > Geräte & Dienste oder unter /haghs erreichbar."
         }
+      }
+    }
+  },
+  "selector": {
+    "storage_type": {
+      "options": {
+        "sd-card": "SD-Karte",
+        "ssd": "SSD oder Festplatte",
+        "emmc": "eMMC (fest eingebaut)"
       }
     }
   }

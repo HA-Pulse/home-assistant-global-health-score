@@ -10,10 +10,12 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
 from .checks.hardware.psi import async_read_psi
+from .checks.hardware.storage import async_storage_type
 from .const import (
     _CONFIG_VERSION,
     CONF_IGNORE_LABELS,
     CONF_IGNORED_INTEGRATION_ENTRIES,
+    CONF_STORAGE_TYPE,
     DEFAULT_IGNORE_LABEL_NAME,
     DOMAIN,
     SYSTEM_MONITOR_UNIQUE_IDS,
@@ -22,6 +24,7 @@ from .options_schema import (
     build_schema,
     current_values,
     normalize_optional,
+    setup_schema,
     sorted_entries,
     validate_options,
 )
@@ -78,22 +81,25 @@ class HaghsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle the initial step."""
 
         if user_input is not None:
+            label = _ensure_default_label(self.hass)
             return self.async_create_entry(
                 title="Global Health Score",
-                data=normalize_optional(user_input),
+                data=normalize_optional(
+                    {**user_input, CONF_IGNORE_LABELS: [label] if label else []}
+                ),
+                description_placeholders={"panel_url": "/haghs"},
             )
         psi = await async_read_psi(self.hass)
-        schema = build_schema("setup")
-
-        ignore_label_id = _ensure_default_label(self.hass)
         suggested: dict[str, Any] = {} if psi.available else system_monitor_suggestion(self.hass)
-        if ignore_label_id:
-            suggested[CONF_IGNORE_LABELS] = [ignore_label_id]
-
+        if storage := await async_storage_type(self.hass):
+            suggested[CONF_STORAGE_TYPE] = storage
         return self.async_show_form(
             step_id="user",
             # Two voluptuous type sources (stub and package) in the environment; same class at runtime.
-            data_schema=self.add_suggested_values_to_schema(schema, suggested),  # pyright: ignore[reportArgumentType]
+            data_schema=self.add_suggested_values_to_schema(
+                setup_schema(psi.available),  # pyright: ignore[reportArgumentType]
+                suggested,
+            ),
         )
 
 
@@ -126,7 +132,7 @@ class HaghsOptionsFlowHandler(config_entries.OptionsFlow):
             if entry_id in entry_ids
         ]
         psi = await async_read_psi(self.hass)
-        schema = build_schema("options", entries)
+        schema = build_schema(entries)
 
         if not psi.available:
             for option, entity_id in system_monitor_suggestion(self.hass).items():

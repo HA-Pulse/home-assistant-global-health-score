@@ -30,7 +30,7 @@ from .const import (
     DEFAULT_BATTERY_GRACE_MINUTES,
     DEFAULT_ZOMBIE_GRACE_MINUTES,
 )
-from .options import OPTIONS_FLOW, OptionSpec, Settings, number
+from .options import OptionSpec, Settings, number
 from .system import System
 
 OPTIONS = (
@@ -40,7 +40,6 @@ OPTIONS = (
         number(1, 240, UnitOfTime.MINUTES),
         order=120,
         default=DEFAULT_ZOMBIE_GRACE_MINUTES,
-        flows=OPTIONS_FLOW,
     ),
     BATTERY_GRACE_MINUTES := OptionSpec(
         CONF_BATTERY_GRACE_MINUTES,
@@ -48,7 +47,6 @@ OPTIONS = (
         number(1, 240, UnitOfTime.MINUTES),
         order=130,
         default=DEFAULT_BATTERY_GRACE_MINUTES,
-        flows=OPTIONS_FLOW,
     ),
 )
 

@@ -45,7 +45,7 @@ RELOAD_WAIT_S = 30
 
 def option_keys() -> frozenset[str]:
     """The fields of the options form (the panel edits the same ones)."""
-    return frozenset(spec.key for spec in options() if "options" in spec.flows)
+    return frozenset(spec.key for spec in options())
 
 
 def _clearable(spec: OptionSpec) -> bool:
@@ -108,7 +108,7 @@ def check_changes(
     if any(key not in option_keys() for key in changes):
         return None, {"base": INVALID}
     entry_ids = [other.entry_id for other in entries]
-    schema = build_schema("options", entries)
+    schema = build_schema(entries)
     errors: dict[str, str] = {
         key: INVALID
         for key, value in changes.items()

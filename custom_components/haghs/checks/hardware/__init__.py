@@ -40,15 +40,20 @@ from .psi import Psi, async_read_psi
 
 _LOGGER = logging.getLogger(__name__)
 
-CPU_SENSOR = OptionSpec(CONF_CPU_SENSOR, "measurement", sensor, order=10, nullable=True)
-RAM_SENSOR = OptionSpec(CONF_RAM_SENSOR, "measurement", sensor, order=20, nullable=True)
+CPU_SENSOR = OptionSpec(
+    CONF_CPU_SENSOR, "measurement", sensor, order=10, nullable=True, in_setup=True
+)
+RAM_SENSOR = OptionSpec(
+    CONF_RAM_SENSOR, "measurement", sensor, order=20, nullable=True, in_setup=True
+)
 STORAGE = OptionSpec(
     CONF_STORAGE_TYPE,
     "measurement",
-    dropdown(STORAGE_TYPES),
+    dropdown(STORAGE_TYPES, CONF_STORAGE_TYPE),
     order=30,
     default=DEFAULT_STORAGE_TYPE,
     required=True,
+    in_setup=True,
 )
 
 POWER_SENSOR = "binary_sensor.rpi_power_status"
