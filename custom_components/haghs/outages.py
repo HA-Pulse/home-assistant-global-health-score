@@ -232,7 +232,7 @@ def follow(outages: Outages, system: System, grace: Grace) -> None:
     found: dict[str, Outage] = {}
     for key, (state, entry) in silent.items():
         if (
-            zombie_state(state.domain, state.state)
+            zombie_state(state)
             and grace.past(state, now)
             and not context_entity(state, entry, available_devices)
         ):

@@ -10,6 +10,10 @@ Every change per release, newest first. A short summary per release with upgrade
 - **An entity counts whatever its name is.** Previously an entity with `integration_health` in its entity ID never
   counted as missing, a leftover from a sensor HAGHS no longer has. Example: `sensor.fronius_integration_health` of
   another integration that stays unavailable now counts like every other sensor.
+- **A radio blind nobody has moved yet is not missing.** Covers, valves, switches and other devices that tell Home
+  Assistant they only assume their state (`assumed_state`) no longer count while they read `unknown`: they never report
+  back, so that is no failure. `unavailable` still counts. Previously they counted after every restart until somebody
+  used them. Example: 6 radio blinds among 200 entities, none moved since the restart, cost 9 points; now none.
 
 ## v2.6.1 - 2026-12-27 (beta v2.6.1b1 2026-12-27)
 

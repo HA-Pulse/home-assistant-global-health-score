@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from homeassistant.core import State
 
 from custom_components.haghs.missing import Grace, MissingRule
@@ -35,3 +36,11 @@ def missing(entity_id: str, value: str, platform: str = "test", **attributes: An
 def test_the_name_of_an_entity_says_nothing() -> None:
     """An entity ID with "integration_health" in it was never counted, whoever provides it. HAGHS has no such sensor."""
     assert missing("sensor.fronius_integration_health", "unavailable")
+
+
+@pytest.mark.parametrize("entity_id", ["cover.radio_blind", "valve.garden", "switch.infrared_fan"])
+def test_what_only_assumes_its_state_is_not_missing_while_nobody_used_it(entity_id: str) -> None:
+    """A radio blind has no way back to Home Assistant: `unknown` until somebody moves it, for good if nobody does."""
+    assert not missing(entity_id, "unknown", assumed_state=True)
+    assert missing(entity_id, "unknown")
+    assert missing(entity_id, "unavailable", assumed_state=True)

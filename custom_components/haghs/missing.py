@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Protocol
 
 from homeassistant.const import (
+    ATTR_ASSUMED_STATE,
     STATE_OFF,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
@@ -115,13 +116,22 @@ def zombie_domain(domain: str) -> bool:
     return domain not in ZOMBIE_EXCLUDED_DOMAINS
 
 
-def zombie_state(domain: str, state: str) -> bool:
-    """Whether the state is a zombie state in its domain (before grace, registry and ignore checks)."""
-    if not zombie_domain(domain):
+def zombie_state(state: State) -> bool:
+    """Whether the state is a zombie state in its domain (before grace, registry and ignore checks).
+
+    An entity that says itself that it only assumes its state (`assumed_state`: a radio blind, a switch without
+    feedback) hears nothing from its device. `unknown` means that nobody has used it since the start, for good if
+    nobody does, so it is no zombie. `unavailable` stays one.
+    """
+    if not zombie_domain(state.domain):
         return False
-    if state == STATE_UNAVAILABLE:
+    if state.state == STATE_UNAVAILABLE:
         return True
-    return state == STATE_UNKNOWN and domain in ZOMBIE_UNKNOWN_DOMAINS
+    return (
+        state.state == STATE_UNKNOWN
+        and state.domain in ZOMBIE_UNKNOWN_DOMAINS
+        and state.attributes.get(ATTR_ASSUMED_STATE) is not True
+    )
 
 
 # (device id, config entry id) of a device with a sibling of that integration entry that vouches for it
@@ -359,7 +369,7 @@ class MissingRule:
     def __call__(self, state: State | None, entity_entry: er.RegistryEntry | None) -> bool:
         return (
             state is not None
-            and zombie_state(state.domain, state.state)
+            and zombie_state(state)
             and self._grace.past(state, self._now)
             and not context_entity(state, entity_entry, self._available_devices)
         )
