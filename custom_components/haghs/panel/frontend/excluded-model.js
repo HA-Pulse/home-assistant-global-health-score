@@ -1,7 +1,6 @@
 // What the page Excluded shows, from the snapshot: one line per exclusion with its origin and the way back. Pure
 // functions, no DOM.
 import { PAGE_SIZE, plural } from "./displays.js";
-import { integrationName } from "./integration-names.js";
 import { filterRows, normalizeQuery } from "./list-filter.js";
 import { format } from "./view-model.js";
 
