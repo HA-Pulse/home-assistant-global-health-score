@@ -4,7 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { openBackupDialog, openDeleteDialog } from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
+import {
+  openBackupDialog, openDeleteDialog,
+} from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { all, button, fakeDocument, settle } from "./actions-support.mjs";
 

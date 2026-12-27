@@ -13,20 +13,18 @@ from pathlib import Path
 
 import pytest
 
-from custom_components.haghs import coordinator as coordinator_module
-from custom_components.haghs.const import (
-    CONFIG_AUDIT_MAX_BONUS,
+from custom_components.haghs import recommendations
+from custom_components.haghs.checks.recorder import Recorder
+from custom_components.haghs.const import CONFIG_AUDIT_MAX_BONUS
+from tests.factories import BACKUP_CONFIRMED_OPTIONS, make_coordinator, patch_disk, patch_psi
+from tests.one_check import (
     REC_ALL_CLEAR,
     REC_POWER_UNSTABLE,
     REC_TEMPLATES,
-)
-from custom_components.haghs.coordinator import (
     _ApplicationResult,
     _HardwareResult,
-    _RecorderInfo,
     _StaleResult,
 )
-from tests.factories import BACKUP_CONFIRMED_OPTIONS, make_coordinator, patch_disk, patch_psi
 
 
 @pytest.mark.parametrize("translated", [False, True])
@@ -59,10 +57,9 @@ def _app_with_full_bonus() -> _ApplicationResult:
         ),
         (
             ("config", "step", "user", "description"),
-            "HAGHS monitors your Home Assistant instance and calculates a health "
-            "score from 0 to 100. Database size, disk usage, and update status are "
-            "detected automatically; only the storage type is required, all other "
-            "fields are optional.",
+            "HAGHS looks for what is wrong in your Home Assistant, shows it as a score "
+            "from 0 to 100 and helps you fix it. It finds almost everything by itself. "
+            "Only check what is asked here, all other settings can wait and are in HAGHS later.",
         ),
     ],
     ids=["power", "setup"],
@@ -133,7 +130,7 @@ async def test_loader_failure_is_neutral(hass, monkeypatch) -> None:
     async def _raise(*_args, **_kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(coordinator_module, "async_get_translations", _raise)
+    monkeypatch.setattr(recommendations, "async_get_translations", _raise)
     coord = make_coordinator(hass)
     assert await coord._async_load_rec_translations() == {}
 
@@ -144,9 +141,9 @@ async def test_update_cycle_resolves_translations(hass, monkeypatch) -> None:
     monkeypatch.setattr(
         coord,
         "_read_recorder_info",
-        lambda: _RecorderInfo(
+        lambda: Recorder(
             keep_days=10,
-            entity_filter_active=True,
+            filtered=True,
             available=True,
         ),
     )
@@ -187,11 +184,11 @@ async def test_failure_translation_lookup_and_placeholders(hass, language):
 
 
 ZOMBIE_EN = (
-    "Hygiene: {count} zombies detected. "
+    "Entities: {count} entities do not answer. "
     "Check before deleting: unavailable is not the same as unused."
 )
 ZOMBIE_PT_BR = (
-    "Higiene: {count} zumbis detectados. "
+    "Entidades: {count} entidades não respondem. "
     "Verifique antes de excluir: indisponível não significa sem uso."
 )
 

@@ -15,6 +15,7 @@
   "start_backup": false,
   "unignore": false
  },
+ "after_update": null,
  "backup": {
   "can_start": false,
   "reason": "no_backup_service",
@@ -136,7 +137,11 @@
  "exclusions": {
   "counts": {},
   "items": [],
-  "truncated": false
+  "truncated": false,
+  "unneeded": {
+   "count": 0,
+   "days": 30
+  }
  },
  "format": "haghs-snapshot/1",
  "formula": "(100 × 0.4) + (100 × 0.6) → 100",
@@ -156,6 +161,7 @@
   "global": 100,
   "hardware": 100.0
  },
+ "update_check": null,
  "updates": [],
  "zombies": {
   "denominator": 20,

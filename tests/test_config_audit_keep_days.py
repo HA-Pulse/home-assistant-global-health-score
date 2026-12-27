@@ -6,10 +6,12 @@ entity-filter bonus needs a user include/exclude; without one the recorder leave
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
 import pytest
 from homeassistant.core import HomeAssistant
 
-from custom_components.haghs.coordinator import _RecorderInfo
+from custom_components.haghs.checks.recorder import Recorder, RecorderCheck
 from tests.factories import make_coordinator
 
 TEXT = "Config-Audit: {missing} bonus points not earned (recorder keeps more than 10 days / no entity filter)."
@@ -20,16 +22,14 @@ def recorder_db_url() -> str:
     return "sqlite://"
 
 
-def _from_recorder(hass: HomeAssistant):
-    coord = make_coordinator(hass)
-    coord.recorder_info = coord._read_recorder_info()
-    return coord
+async def _from_recorder(hass: HomeAssistant) -> Recorder:
+    return await RecorderCheck().async_measure(hass, {})
 
 
 async def test_default_recorder_keeps_ten_days_and_has_no_filter(recorder_mock, hass) -> None:
-    coord = _from_recorder(hass)
-    assert (coord.recorder_info.keep_days, coord.recorder_info.entity_filter_active) == (10, False)
-    assert coord._calc_config_audit() == 5
+    recorder = await _from_recorder(hass)
+    assert (recorder.keep_days, recorder.filtered) == (10, False)
+    assert recorder.bonus == 5
 
 
 @pytest.mark.parametrize(
@@ -46,29 +46,28 @@ async def test_default_recorder_keeps_ten_days_and_has_no_filter(recorder_mock, 
 async def test_user_recorder_configuration(
     recorder_mock, hass, recorder_config, keep_days, filter_active, bonus
 ):
-    coord = _from_recorder(hass)
-    assert (coord.recorder_info.keep_days, coord.recorder_info.entity_filter_active) == (
+    recorder = await _from_recorder(hass)
+    assert (recorder.keep_days, recorder.filtered) == (
         keep_days,
         filter_active,
     )
-    assert coord._calc_config_audit() == bonus
+    assert recorder.bonus == bonus
 
 
 @pytest.mark.parametrize(
     ("keep_days", "bonus"),
     [(None, 0), (1, 5), (10, 5), (11, 0), (365, 0)],
 )
-def test_purge_bonus_boundary(hass, keep_days, bonus) -> None:
-    coord = make_coordinator(hass)
-    coord.recorder_info = _RecorderInfo(keep_days=keep_days, available=True)
-    assert coord._calc_config_audit() == bonus
+def test_purge_bonus_boundary(keep_days, bonus) -> None:
+    recorder = Recorder(keep_days=keep_days, available=True)
+    assert recorder.bonus == bonus
 
 
 async def test_long_retention_shows_the_line_and_the_flag(hass, monkeypatch) -> None:
     coord = make_coordinator(hass)
-    info = _RecorderInfo(keep_days=30, entity_filter_active=True, available=True)
+    info = Recorder(keep_days=30, filtered=True, available=True)
     monkeypatch.setattr(
-        coord, "_read_recorder_info", lambda: info
+        RecorderCheck, "async_measure", AsyncMock(return_value=info)
     )  # the cycle re-reads the recorder
     await coord.async_refresh()
     data = coord.data
@@ -79,8 +78,8 @@ async def test_long_retention_shows_the_line_and_the_flag(hass, monkeypatch) -> 
 
 async def test_default_retention_with_a_filter_earns_everything(hass, monkeypatch) -> None:
     coord = make_coordinator(hass)
-    info = _RecorderInfo(keep_days=10, entity_filter_active=True, available=True)
-    monkeypatch.setattr(coord, "_read_recorder_info", lambda: info)
+    info = Recorder(keep_days=10, filtered=True, available=True)
+    monkeypatch.setattr(RecorderCheck, "async_measure", AsyncMock(return_value=info))
     await coord.async_refresh()
     assert coord.data["config_audit_bonus"] == 10
     assert coord.data["rec_config_audit"] is False

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable
@@ -17,6 +18,8 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from tests.one_check import FirstSeen
+
 FIXTURES = Path(__file__).parent / "fixtures" / "panel"
 SCHEMAS = FIXTURES / "schema"
 FROZEN = "2026-12-09T12:00:00+00:00"
@@ -24,7 +27,8 @@ WRITE_ENV = "HAGHS_WRITE_PANEL_FIXTURES"
 # The Home Assistant version the fixtures are written with (requirements_test.txt). Serialized selectors and
 # registry details differ between versions, so other versions (the minimum-version CI job) only validate the
 # payloads against the schemas.
-FIXTURE_HA_VERSION = "2026.11.0"
+_PINS = (Path(__file__).parents[1] / "requirements_test.txt").read_text("utf-8")
+FIXTURE_HA_VERSION = re.findall(r"^pytest-homeassistant==(\S+)$", _PINS, re.M)[0]
 HAGHS_ENTRY = "haghs_entry"
 SOURCE_ENTRY = "source_entry"
 
@@ -145,8 +149,7 @@ def pending_update(
             "release_url": f"https://example.invalid/{entity_id}",
         },
     )
-    coord._update_first_seen[entity_id] = dt_util.utcnow() - timedelta(days=days)
-    coord._update_seen_version[entity_id] = latest
+    FirstSeen(hass, coord.entry_id).set(entity_id, dt_util.utcnow() - timedelta(days=days), latest)
 
 
 async def scenario_healthy(hass: Any) -> Any:
@@ -185,7 +188,7 @@ async def scenario_sample(hass: Any) -> Any:
 
 async def scenario_cap99(hass: Any) -> Any:
     """One zombie among many and the full config bonus: the application pillar is held at 99."""
-    from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
+    from tests.one_check import HaghsDataUpdateCoordinator
 
     coord = await _instance(hass, healthy=700)
     zombie(hass, "sensor.lonely_sensor")
@@ -196,7 +199,7 @@ async def scenario_cap99(hass: Any) -> Any:
 
 async def scenario_incomplete(hass: Any) -> Any:
     """The first cycle failed: neutral result, no gains."""
-    from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
+    from tests.one_check import HaghsDataUpdateCoordinator
 
     coord = await _instance(hass, healthy=10)
     with patch.object(
@@ -322,12 +325,81 @@ async def scenario_exclusions(hass: Any) -> Any:
     return coord
 
 
+def known_since(hass: Any, entity_id: str, days: int = 100) -> str:
+    """The entity was registered ``days`` ago; returns its registry ID."""
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.util import dt as dt_util
+
+    entry = er.async_get(hass).async_get(entity_id)
+    object.__setattr__(entry, "created_at", dt_util.utcnow() - timedelta(days=days))
+    return entry.id
+
+
+def before_update(coord: Any, versions: dict[str, str], missing: list[str] | None = None) -> None:
+    """What the file of `update_watch.py` held when Home Assistant started two hours ago: other versions, and the keys of
+    what was missing. HACS and Browser Mod are in use now."""
+    from homeassistant.util import dt as dt_util
+
+    now = dt_util.utcnow()
+    watch = coord.memory.update_watch
+    watch._running = {"core": "2026.12.3", "hacs": "2.0.5", "browser_mod": "2.4.0"}
+    watch.take(
+        {
+            "picture": {
+                "versions": {**watch._running, **versions},
+                "missing": {(now - timedelta(days=1)).date().isoformat(): missing or []},
+                "after_start": [],
+                "at": (now - timedelta(hours=3)).isoformat(),
+                "backup_at": (now - timedelta(hours=9)).isoformat(),
+            },
+            "update": None,
+        }
+    )
+
+
+async def scenario_update(hass: Any) -> Any:
+    """Two hours after an update of Home Assistant a robot has not come back, and the next update is waiting: one repair
+    names it, and HACS has an update of its own."""
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.helpers import issue_registry as ir
+
+    coord = await _instance(hass, healthy=60)
+    robot, lamp = _device(hass, "robot"), _device(hass, "desk_lamp")
+    for entity_id, device in (
+        ("vacuum.robot", robot),
+        ("sensor.robot_battery", robot),
+        ("light.desk_lamp", lamp),
+    ):
+        zombie(hass, entity_id, device.id)
+        known_since(hass, entity_id)
+    old = er.async_get(hass).async_get("light.desk_lamp").id
+    before_update(coord, {"core": "2026.11.4"}, [f"entity|{old}"])
+    pending_update(hass, "update.home_assistant_core_update", "2026.12.3", "2027.1.0", coord, 1)
+    er.async_get(hass).async_get_or_create(
+        "update", "hacs", "browser_mod", suggested_object_id="browser_mod"
+    )
+    pending_update(hass, "update.browser_mod", "2.4.0", "2.5.0", coord, days=1)
+    ir.async_create_issue(
+        hass,
+        "test_platform",
+        "old_option",
+        breaks_in_ha_version="2027.1.0",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="old_option",
+        translation_placeholders={"name": "Test platform"},
+    )
+    await cycle(coord)
+    return coord
+
+
 SNAPSHOT_SCENARIOS: dict[str, Callable[[Any], Awaitable[Any]]] = {
     "snapshot-healthy": scenario_healthy,
     "snapshot-sample": scenario_sample,
     "snapshot-cap99": scenario_cap99,
     "snapshot-incomplete": scenario_incomplete,
     "snapshot-many-zombies": scenario_many_zombies,
+    "snapshot-update": scenario_update,
     "exclusions-all-kinds": scenario_exclusions,
 }
 # Written without indentation (about 0.4 MB otherwise).
@@ -397,7 +469,7 @@ async def _history_cycle(coord: Any, cpu: float = 12.0) -> None:
 async def scenario_history_restart(hass: Any, freezer: Any) -> Any:
     """A zombie, then an update that moves the score; Home Assistant restarts: during the zombie grace the score
     looks better (held back, not recorded); after the settling windows it is equal again: one restart marker."""
-    from custom_components.haghs.panel import history
+    from custom_components.haghs.panel import history_entry
     from tests.factories import make_coordinator
 
     freezer.move_to("2026-12-07T10:00:00+00:00")
@@ -412,7 +484,7 @@ async def scenario_history_restart(hass: Any, freezer: Any) -> Any:
     freezer.move_to("2026-12-08T10:00:00+00:00")
     await found.async_flush()
     found.detach()
-    hass.data.pop(history.DATA_HISTORY)
+    hass.data.pop(history_entry.DATA_HISTORY)
     restarted = make_coordinator(hass, entry_id=HAGHS_ENTRY, boot_age_minutes=0)
     restarted._registries_ready = True
     await cycle(restarted, cpu=0.0)
@@ -432,7 +504,7 @@ async def scenario_history_exclusion(hass: Any, freezer: Any) -> Any:
     from homeassistant.helpers import label_registry as lr
 
     from custom_components.haghs.const import CONF_IGNORE_LABELS
-    from custom_components.haghs.panel import actions
+    from custom_components.haghs.panel import action_log
 
     freezer.move_to("2026-12-09T09:00:00+00:00")
     ignore = lr.async_get(hass).async_create("Ignore").label_id
@@ -443,7 +515,7 @@ async def scenario_history_exclusion(hass: Any, freezer: Any) -> Any:
     await cycle(coord, cpu=0.0)
     found = await _history_follow(hass, coord)
     freezer.move_to("2026-12-09T11:02:00+00:00")
-    log = await actions.async_get_action_log(hass, HAGHS_ENTRY)
+    log = await action_log.async_get_action_log(hass, HAGHS_ENTRY)
     registry = er.async_get(hass)
     for name in ("power", "energy"):
         registry.async_update_entity(f"sensor.smart_plug_{name}", labels={ignore})
@@ -472,9 +544,10 @@ def _complete_cycles(
 ) -> Callable[[Any, Any], Awaitable[Any]]:
     """The history records complete cycles only: a pillar that hits its 10 s timeout on a busy test machine (many
     workers) would leave a cycle out and change the fixture, so the history scenarios wait as long as it takes."""
-    from custom_components.haghs import coordinator as coordinator_module
 
     async def run(hass: Any, freezer: Any) -> Any:
+        from custom_components.haghs import coordinator as coordinator_module
+
         with patch.object(coordinator_module, "PILLAR_TIMEOUT", 3600.0):
             return await scenario(hass, freezer)
 

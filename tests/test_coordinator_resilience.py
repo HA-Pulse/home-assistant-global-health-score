@@ -13,8 +13,8 @@ import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs.const import DOMAIN, REC_ALL_CLEAR
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
+from custom_components.haghs.const import DOMAIN
+from tests.one_check import REC_ALL_CLEAR, HaghsDataUpdateCoordinator
 
 
 def _raise(*_args: object, **_kwargs: object) -> None:
@@ -119,8 +119,8 @@ async def test_outer_failure_is_safe_and_current(hass, monkeypatch, retained, fa
     from copy import deepcopy
     from unittest.mock import AsyncMock
 
-    from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
     from tests.factories import make_coordinator
+    from tests.one_check import _ApplicationResult, _HardwareResult
 
     coord = make_coordinator(hass)
     monkeypatch.setattr(
@@ -157,8 +157,8 @@ async def test_outer_failure_only_reports_observed_pillars(
     from copy import deepcopy
     from unittest.mock import AsyncMock
 
-    from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
     from tests.factories import make_coordinator
+    from tests.one_check import _ApplicationResult, _HardwareResult
 
     coord = make_coordinator(hass)
     monkeypatch.setattr(
@@ -174,7 +174,7 @@ async def test_outer_failure_only_reports_observed_pillars(
     coord._pillar_fallbacks = {"application"}
     with monkeypatch.context() as patcher:
         if point == "before":
-            patcher.setattr(coord, "_read_recorder_info", _raise)
+            patcher.setattr(coord, "_apply_conditional_labels", _raise)
         else:
             patcher.setattr(
                 coord, "_async_calc_hardware", AsyncMock(side_effect=ValueError("boom"))

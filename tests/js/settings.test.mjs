@@ -6,10 +6,13 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  ChangeQueue, PAIR, SET, change, commitDraft, currentSection, entityChoices, errorText, fieldKind, isEmpty,
-  notLoadedEntries, optionTexts, pageState, pairChange, pairMissing, parseNumber, save, sectionFields, sectionHref,
-  selectChoices, settle, shownValue,
-} from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+  ChangeQueue, PAIR, SET, currentSection, entityChoices, errorText, fieldKind, isEmpty, notLoadedEntries, optionTexts,
+  pairChange, pairMissing, parseNumber, sectionFields, sectionHref, selectChoices,
+} from "../../custom_components/haghs/panel/frontend/pages/settings-model.js";
+import {
+  change, pageState, save, settle, shownValue,
+} from "../../custom_components/haghs/panel/frontend/pages/settings-state.js";
+import { commitDraft } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
 
@@ -235,12 +238,16 @@ test("texts: the options translations, the flow's error texts, a number's range,
     "component.haghs.options.error.invalid_stale_threshold": "Enter hours",
     "component.haghs.options.step.init.title": "HAGHS Options",
     "component.haghs.common.panel_tab_settings": "Settings",
+    "component.haghs.selector.storage_type.options.ssd": "SSD or hard disk",
   });
   assert.deepEqual(texts, {
     labels: { update_interval: "Update interval" },
     descriptions: { update_interval: "How often" },
     errors: { invalid_stale_threshold: "Enter hours" },
+    choices: { storage_type: { ssd: "SSD or hard disk" } },
   });
+  const storage = fixture("options-default").schema.find((field) => field.name === "storage_type");
+  assert.deepEqual(selectChoices(storage.selector, texts).map((choice) => choice.label), ["sd-card", "SSD or hard disk", "emmc"]);
   const number = fixture("options-default").schema.find((field) => field.name === "update_interval");
   assert.equal(errorText(t, texts, number, "invalid_stale_threshold"), "Enter hours");
   assert.equal(errorText(t, texts, number, "invalid_format"), "Enter a number from 10 to 3600.");

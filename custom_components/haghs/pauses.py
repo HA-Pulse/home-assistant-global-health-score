@@ -253,38 +253,68 @@ class Pauses:
         A device answers through the integration entry it belongs to (#316): what another entry attached to it (for
         example Battery Notes) can have a value while the device is off. One reading is enough; without any, every
         entity must be there (`_present`), or a lamp that is still away would be back with its idle sensor."""
-        ent_reg = er.async_get(self._hass)
         if pause.kind == "entity":
-            entity = ent_reg.entities.get_entry(pause.target)
-            if entity is None or counts(entity) is None:
-                return None
-            return present(self._hass.states.get(entity.entity_id)) is not False
+            return self._entity_is_back(pause.target, present, counts)
         if pause.kind == "device":
-            device = dr.async_get(self._hass).async_get(pause.target)
-            if device is None:
-                return None
-            entities = er.async_entries_for_device(ent_reg, pause.target)
-            found = [(item, counts(item)) for item in entities]
-            if all(counted is None for _, counted in found):
-                return None
-            deciding = _deciding(item for item, counted in found if counted)
-            own = entries_of(device)  # one entry; before Home Assistant 2026.9 every one attached
-            deciding = [item for item in deciding if item.config_entry_id in own] or deciding
-            by_entry: dict[str | None, list[er.RegistryEntry]] = {}
-            for item in deciding:
-                by_entry.setdefault(item.config_entry_id, []).append(item)
-            return bool(by_entry) and all(self._answers(i, present) for i in by_entry.values())
-        config_entry = self._hass.config_entries.async_get_entry(pause.target)
+            return self._device_is_back(pause.target, present, counts, entries_of)
+        return self._entry_is_back(pause.target, present, counts, ignored_entries)
+
+    def _entity_is_back(
+        self,
+        target: str,
+        present: Callable[[State | None], bool | None],
+        counts: Callable[[er.RegistryEntry], bool | None],
+    ) -> bool | None:
+        entity = er.async_get(self._hass).entities.get_entry(target)
+        if entity is None or counts(entity) is None:
+            return None
+        return present(self._hass.states.get(entity.entity_id)) is not False
+
+    def _device_is_back(
+        self,
+        target: str,
+        present: Callable[[State | None], bool | None],
+        counts: Callable[[er.RegistryEntry], bool | None],
+        entries_of: Callable[[dr.DeviceEntry], set[str]],
+    ) -> bool | None:
+        device = dr.async_get(self._hass).async_get(target)
+        if device is None:
+            return None
+        entities = er.async_entries_for_device(er.async_get(self._hass), target)
+        found = [(item, counts(item)) for item in entities]
+        if all(counted is None for _, counted in found):
+            return None
+        deciding = _deciding(item for item, counted in found if counted)
+        own = entries_of(device)  # one entry; before Home Assistant 2026.9 every one attached
+        deciding = [item for item in deciding if item.config_entry_id in own] or deciding
+        by_entry: dict[str | None, list[er.RegistryEntry]] = {}
+        for item in deciding:
+            by_entry.setdefault(item.config_entry_id, []).append(item)
+        return bool(by_entry) and all(self._answers(i, present) for i in by_entry.values())
+
+    def _entry_is_back(
+        self,
+        target: str,
+        present: Callable[[State | None], bool | None],
+        counts: Callable[[er.RegistryEntry], bool | None],
+        ignored_entries: Collection[str],
+    ) -> bool | None:
+        config_entry = self._hass.config_entries.async_get_entry(target)
         if config_entry is None or config_entry.disabled_by is not None:
             return None
-        entities = er.async_entries_for_config_entry(ent_reg, pause.target)
-        if pause.target in ignored_entries and all(counts(item) is None for item in entities):
+        entities = er.async_entries_for_config_entry(er.async_get(self._hass), target)
+        found = [(item, counts(item)) for item in entities]
+        nothing_counts = all(counted is None for _, counted in found)
+        if target in ignored_entries and nothing_counts:
             return None
         if config_entry.state is not ConfigEntryState.LOADED:
             return False
-        deciding = _deciding(item for item in entities if counts(item))
-        # Without anything to read, a loaded entry is all there is.
-        return not deciding or self._answers(deciding, present)
+        deciding = _deciding(item for item, counted in found if counted)
+        if not deciding:
+            # Without anything to read, a loaded entry is all there is. What a conditional label hides for now can be
+            # read again later: until then nobody knows.
+            return nothing_counts
+        return self._answers(deciding, present)
 
     def _answers(
         self, entities: list[er.RegistryEntry], present: Callable[[State | None], bool | None]

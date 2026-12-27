@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { mock } from "node:test";
 
-import { PAGE_SIZE, excludedView } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { PAGE_SIZE } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { excludedView } from "../../custom_components/haghs/panel/frontend/excluded-model.js";
 import {
   filterRows, integrationNames, normalizeQuery, rowMatches, searchTexts,
 } from "../../custom_components/haghs/panel/frontend/list-filter.js";

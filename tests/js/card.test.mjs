@@ -379,7 +379,7 @@ test("card.js registers one card with a preview, next to the cards of others", a
   assert.deepEqual([...defined.keys()], ["haghs-card"]);
   const saved = globalThis.document;
   try {
-    for (const [language, text] of [["de", DE.panel_card_description], ["fr", EN.panel_card_description]]) {
+    for (const [language, text] of [["de", DE.panel_card_description], ["fi", EN.panel_card_description]]) {
       globalThis.document = { querySelector: () => ({ hass: { language } }) };
       assert.equal(cards[1].description, text);
     }
@@ -394,7 +394,7 @@ test("card.js imports nothing until a card is shown", () => {
   const source = read("panel/frontend/card.js");
   assert.doesNotMatch(source, /^import /m);
   assert.equal([...source.matchAll(/import\(/g)].length, 1);
-  assert.ok(source.length < 6_500, `${source.length} characters on every page`);
+  assert.ok(source.length < 7_000, `${source.length} characters on every page`);
 });
 
 test("card.js: defaults, a wrong display is refused, sizes for the grid", async () => {

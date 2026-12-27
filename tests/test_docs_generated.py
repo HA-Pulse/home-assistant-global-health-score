@@ -49,7 +49,7 @@ def test_check_mode_exits_zero_on_the_repository() -> None:
 
 
 def test_check_mode_reports_a_stale_file(tmp_path, monkeypatch, capsys) -> None:
-    for name in {name for name, _ in gen_docs.BLOCKS}:
+    for name in {name for name, _ in gen_docs.BLOCKS} | gen_docs.FILES.keys():
         target = tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text((ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")
@@ -152,18 +152,6 @@ def test_option_field_without_description_fails(sources: gen_docs.Sources) -> No
     }
     with pytest.raises(gen_docs.GenDocsError, match=r"data_description.*update_interval"):
         gen_docs.render_options(dataclasses.replace(sources, strings=strings))
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        "class S:\n    def other(self):\n        return {}\n",
-        "class S:\n    def extra_state_attributes(self):\n        return None\n",
-    ],
-)
-def test_sensor_without_attribute_dict_fails(source: str) -> None:
-    with pytest.raises(gen_docs.GenDocsError, match="extra_state_attributes"):
-        gen_docs.published_attribute_keys(source, ())
 
 
 def test_changed_recommendation_text_changes_the_table(sources: gen_docs.Sources) -> None:

@@ -7,7 +7,7 @@
 // name) stands once in the group's head, not on every row.
 import { bulkPage } from "../bulk-page.js";
 import { el, entityIdItem, icon } from "../dom.js";
-import { PAGE_SIZE, relativeTime, zombieView } from "../displays.js";
+import { PAGE_SIZE, deviceLabel, relativeTime, zombieView } from "../displays.js";
 import { PAGE_STYLES } from "../displays-styles.js";
 import { integrationName, integrationTitles } from "../integration-names.js";
 import { listRow, listToolbar, pageHead, searchBox } from "../list-pages.js";
@@ -190,7 +190,7 @@ function moreButton(ctx, state, key, more) {
 // Where an entry belongs, unless the group's head says it: its device, else its integration.
 function origin(ctx, item, mode, titles) {
   if (mode === "device") return null;
-  if (item.device_name) return item.device_name;
+  if (item.device_name) return deviceLabel(item);
   if ((mode === "area" || mode === "none") && item.integration) return integrationName(titles, item.integration);
   return ctx.t("panel_group_no_device");
 }

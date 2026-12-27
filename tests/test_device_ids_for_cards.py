@@ -19,7 +19,6 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.const import DOMAIN
-from custom_components.haghs.coordinator import _DeviceList
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import device_check, make_coordinator
 
@@ -59,7 +58,7 @@ def _dead_entity(hass: HomeAssistant, device_id: str, object_id: str) -> None:
 def _coordinator(hass: HomeAssistant):
     coord = make_coordinator(hass)
     coord._registries_ready = True
-    coord._boot_time = dt_util.utcnow() - timedelta(hours=1)
+    coord.boot_time = dt_util.utcnow() - timedelta(hours=1)
     return coord
 
 
@@ -82,7 +81,7 @@ async def test_empty_device_ids_follow_the_names(hass: HomeAssistant) -> None:
 async def test_duplicate_names_keep_every_id(hass: HomeAssistant) -> None:
     first, second = _device(hass, "a", "Plug"), _device(hass, "b", "Plug")
     result = _coordinator(hass)._calc_empty_devices()
-    assert device_check(result) == (["Plug", "Plug"], 2)
+    assert device_check(result) == (["Plug · Mock Title", "Plug · Mock Title"], 2)
     assert result.ids == sorted([first.id, second.id])
 
 
@@ -91,9 +90,9 @@ async def test_ids_are_capped_with_the_names(hass: HomeAssistant, kind: str) -> 
     devices = {}
     for index in range(CAP + 5):
         name = f"device {index:03d}"
-        devices[name] = _device(hass, name, name)
+        devices[f"{name} · Mock Title"] = device = _device(hass, name, name)
         if kind == "dead":
-            _dead_entity(hass, devices[name].id, f"entity_{index:03d}")
+            _dead_entity(hass, device.id, f"entity_{index:03d}")
     coord = _coordinator(hass)
     result = coord._calc_dead_devices() if kind == "dead" else coord._calc_empty_devices()
     names, count = device_check(result)
@@ -128,5 +127,3 @@ def test_ids_stay_out_of_the_recorder() -> None:
 async def test_neutral_result_and_fallback_have_no_ids(hass: HomeAssistant) -> None:
     neutral = make_coordinator(hass)._neutral_result()
     assert (neutral["dead_device_ids"], neutral["empty_device_ids"]) == ([], [])
-    assert _DeviceList() == _DeviceList([], 0, [])  # the informational fallback of a failed check
-    assert _DeviceList.from_pairs([("a", "1")], 1) == _DeviceList(["a"], 1, ["1"])

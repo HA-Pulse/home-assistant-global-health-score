@@ -13,9 +13,9 @@ from fractions import Fraction
 
 import pytest
 
-from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
 from custom_components.haghs.scoring import global_score
 from tests.factories import make_coordinator
+from tests.one_check import _ApplicationResult, _HardwareResult
 
 # Component scores the hardware pillar can average (coordinator._async_calc_hardware): PSI and classic CPU tiers,
 # classic RAM (sampled over 0.00..100.00 %), SD/eMMC disk; the SSD disk score is continuous and sampled below.

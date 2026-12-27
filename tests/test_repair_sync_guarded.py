@@ -12,12 +12,11 @@ from unittest.mock import patch
 
 from homeassistant.helpers import issue_registry as ir
 
-from custom_components.haghs import coordinator as coordinator_module
 from custom_components.haghs.const import DOMAIN, IssueIds, entry_issue_id
 from tests.factories import make_coordinator, patch_disk, patch_psi
 
-LOGGER = "custom_components.haghs.coordinator"
-SYNC_MESSAGE = "Could not update its CPU/RAM repair"
+LOGGER = "custom_components.haghs"
+SYNC_MESSAGE = f"Could not update its repair {IssueIds.FALLBACK_MISSING}"
 UNREADABLE_MESSAGE = "Could not raise the repair for the unreadable update first-seen times"
 
 
@@ -43,9 +42,7 @@ async def test_failing_repair_create_keeps_the_cycle_warns_once_and_retries(
 
     broken = make_coordinator(hass)
     caplog.set_level(logging.DEBUG, logger=LOGGER)
-    failing = patch.object(
-        coordinator_module.ir, "async_create_issue", side_effect=RuntimeError("registry down")
-    )
+    failing = patch.object(ir, "async_create_issue", side_effect=RuntimeError("registry down"))
     with patch_psi(), patch_disk(), failing:
         await broken.async_refresh()
         assert broken.last_update_success is True
@@ -68,9 +65,7 @@ async def test_failing_repair_delete_keeps_the_cycle_and_retries(hass, caplog) -
     assert _repair(hass, coordinator) is not None
 
     caplog.set_level(logging.WARNING, logger=LOGGER)
-    failing = patch.object(
-        coordinator_module.ir, "async_delete_issue", side_effect=RuntimeError("registry down")
-    )
+    failing = patch.object(ir, "async_delete_issue", side_effect=RuntimeError("registry down"))
     with (
         patch_psi(cpu=1.0, memory=1.0, io=1.0),
         patch_disk(),
@@ -98,9 +93,7 @@ async def test_failing_unreadable_store_repair_keeps_the_cycle(hass, caplog, mon
     with (
         patch_psi(cpu=1.0, memory=1.0, io=1.0),
         patch_disk(),
-        patch.object(
-            coordinator_module.ir, "async_create_issue", side_effect=RuntimeError("registry down")
-        ),
+        patch.object(ir, "async_create_issue", side_effect=RuntimeError("registry down")),
     ):
         await coordinator.async_refresh()
     assert coordinator.last_update_success is True
@@ -114,9 +107,7 @@ async def test_a_new_failure_after_a_quiet_cycle_warns_again(hass, caplog) -> No
     with patch_psi(cpu=1.0, memory=1.0, io=1.0), patch_disk():  # measured: no repair
         await coordinator.async_refresh()
     caplog.set_level(logging.DEBUG, logger=LOGGER)
-    failing = patch.object(
-        coordinator_module.ir, "async_create_issue", side_effect=RuntimeError("registry down")
-    )
+    failing = patch.object(ir, "async_create_issue", side_effect=RuntimeError("registry down"))
     with patch_psi(), patch_disk(), failing:  # unmeasured: the create fails
         await coordinator.async_refresh()
     with patch_psi(cpu=1.0, memory=1.0, io=1.0), patch_disk():  # measured again: nothing to sync

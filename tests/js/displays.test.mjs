@@ -6,9 +6,11 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  BUTTON_UNDO, INTEGRATION_PATH, PAGE_SIZE, SECTIONS, coverageModel, excludedView, groupModes, settingsLink,
-  shortDate, undoOf, zombieRow, zombieView,
+  PAGE_SIZE, coverageModel, groupModes, shortDate, zombieRow, zombieView,
 } from "../../custom_components/haghs/panel/frontend/displays.js";
+import {
+  BUTTON_UNDO, INTEGRATION_PATH, SECTIONS, excludedView, settingsLink, undoOf,
+} from "../../custom_components/haghs/panel/frontend/excluded-model.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 
 const read = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/${name}`, import.meta.url)));
@@ -26,7 +28,7 @@ test("coverage: one tile per check with its status and detail, and what is not m
     ["io", "ok", "I/O", "PSI"],
     ["disk", "ok", "Disk", "SD card"],
     ["power", "no", "Power", "no Raspberry Pi power sensor"],
-    ["zombies", "ok", "Zombie entities", "64 entries"],
+    ["zombies", "ok", "Missing entities", "64 entries"],
     ["integrations", "ok", "Integrations", "measured"],
     ["backup", "ok", "Backup", "no backup found"],
     ["updates", "ok", "Updates", "measured"],
@@ -35,7 +37,7 @@ test("coverage: one tile per check with its status and detail, and what is not m
     ["stale", "no", "Stale reporting", "no watch label"],
     ["dead_devices", "ok", "Dead devices", "measured"],
     ["empty_devices", "ok", "Empty devices", "measured"],
-    ["zombie_reasons", "ok", "Reasons for zombie entities", "measured"],
+    ["zombie_reasons", "ok", "Reasons for missing entities", "measured"],
   ]);
   assert.deepEqual(model.lines, [
     "Not measured: Power (no Raspberry Pi power sensor), Stale reporting (no watch label). "
@@ -70,7 +72,7 @@ test("coverage: a hardware check not measured explains the average; waiting and 
   assert.deepEqual(model.lines, [
     "Not measured: I/O (this kernel gives no /proc/pressure/io). "
       + "The hardware pillar is the average of the measured components.",
-    "Still waiting: Zombie entities (waiting for the start of Home Assistant).",
+    "Still waiting: Missing entities (waiting for the start of Home Assistant).",
     "Failed in the last cycle: Dead devices, Repairs.",
   ]);
   assert.deepEqual(coverageModel({}, EN), { tiles: [], lines: [] });
@@ -205,7 +207,7 @@ test("excluded: filters with the full counts, the sections in their order, every
   const byEntity = rows["label:entity:sensor.labelled_entity"];
   assert.equal(byEntity.origin, "Label “Ignore”");
   assert.equal(byEntity.id, "sensor.labelled_entity");
-  assert.equal(byEntity.wouldCount, "counts as a zombie otherwise");
+  assert.equal(byEntity.wouldCount, "counts as missing otherwise");
   assert.deepEqual(byEntity.undo, { kind: "button" });
   // One list per label, wherever it sits; what is excluded as a whole is one row and says so.
   const whole = (via) => view.sections[0].rows.find((row) => row.row.via === via);
@@ -313,7 +315,9 @@ test("excluded: undo kinds and where an option is changed", () => {
 });
 
 test("every text key the displays build exists in English", () => {
-  const source = readFileSync(new URL("../../custom_components/haghs/panel/frontend/displays.js", import.meta.url), "utf8");
+  const source = ["displays.js", "excluded-model.js"]
+    .map((name) => readFileSync(new URL(`../../custom_components/haghs/panel/frontend/${name}`, import.meta.url), "utf8"))
+    .join("");
   for (const [key] of source.matchAll(/(?<=["`])panel_[a-z0-9_]+(?=["`])/g)) {
     // A plural base ("panel_entities") has its "_one" and "_other" texts.
     assert.ok(key in EN || (`${key}_one` in EN && `${key}_other` in EN), key);

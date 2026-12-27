@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components import haghs as haghs_module
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.const import (
     CONF_CPU_SENSOR,
     CONF_IGNORE_LABELS,
@@ -35,12 +36,11 @@ from custom_components.haghs.const import (
     entry_issue_id,
     entry_store_key,
 )
-from custom_components.haghs.coordinator import _PsiData
 from custom_components.haghs.repairs import async_create_fix_flow
-from tests.factories import make_coordinator, patch_disk, patch_psi
+from tests.factories import make_coordinator, patch_disk, patch_psi, repairs_flow_manager
 
-_PSI_SYNC_PATH = "custom_components.haghs.coordinator.HaghsDataUpdateCoordinator._read_psi_sync"
-_PSI_ASYNC_PATH = "custom_components.haghs.coordinator.HaghsDataUpdateCoordinator._async_read_psi"
+_PSI_SYNC_PATH = "custom_components.haghs.checks.hardware.psi.read_psi"
+_PSI_ASYNC_PATH = "custom_components.haghs.checks.hardware.async_read_psi"
 SENSORS = {CONF_CPU_SENSOR: "sensor.cpu", CONF_RAM_SENSOR: "sensor.ram"}
 
 
@@ -108,7 +108,7 @@ async def test_the_sensor_dialog_opens_through_the_new_repair_id(hass) -> None:
         translation_key=IssueIds.FALLBACK_MISSING,
     )
 
-    manager = hass.data["repairs"]["flow_manager"]
+    manager = repairs_flow_manager(hass)
     form = await manager.async_init(
         DOMAIN, context={"issue_id": issue_id}, data={"issue_id": issue_id}
     )
@@ -266,9 +266,9 @@ async def test_setup_drops_the_old_shared_repair_and_removal_only_the_entrys_own
     entry.add_to_hass(hass)
     hass.states.async_set("sensor.cpu", "10")
     hass.states.async_set("sensor.ram", "20")
-    psi = _PsiData(cpu=None, memory=None, io=None)
+    psi = Psi(cpu=None, memory=None, io=None)
 
-    async def _fake_async_read(_self: Any) -> _PsiData:
+    async def _fake_async_read(_self: Any) -> Psi:
         return psi
 
     with (

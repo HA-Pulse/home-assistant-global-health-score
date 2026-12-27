@@ -18,6 +18,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.const import (
     CONF_CPU_SENSOR,
     CONF_RAM_SENSOR,
@@ -25,12 +26,11 @@ from custom_components.haghs.const import (
     IssueIds,
     entry_issue_id,
 )
-from custom_components.haghs.coordinator import _PsiData
 from custom_components.haghs.repairs import MissingFallbackSensorRepairFlow
 from tests.factories import patch_disk
 
-_PSI_SYNC_PATH = "custom_components.haghs.coordinator.HaghsDataUpdateCoordinator._read_psi_sync"
-_PSI_ASYNC_PATH = "custom_components.haghs.coordinator.HaghsDataUpdateCoordinator._async_read_psi"
+_PSI_SYNC_PATH = "custom_components.haghs.checks.hardware.psi.read_psi"
+_PSI_ASYNC_PATH = "custom_components.haghs.checks.hardware.async_read_psi"
 V230_DATA = {
     "cpu_sensor": None,
     "ram_sensor": None,
@@ -49,8 +49,8 @@ V230_OPTIONS = {
     "battery_grace_minutes": 30,
 }
 PSI = {
-    "present": _PsiData(cpu=1.0, memory=1.0, io=1.0),
-    "absent": _PsiData(cpu=None, memory=None, io=None),
+    "present": Psi(cpu=1.0, memory=1.0, io=1.0),
+    "absent": Psi(cpu=None, memory=None, io=None),
 }
 
 
@@ -74,13 +74,13 @@ def _system_monitor(hass: HomeAssistant) -> dict[str, str]:
     return found
 
 
-async def _update(hass: HomeAssistant, psi: _PsiData) -> MockConfigEntry:
+async def _update(hass: HomeAssistant, psi: Psi) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN, data=V230_DATA, options=V230_OPTIONS, version=3, minor_version=4
     )
     entry.add_to_hass(hass)
 
-    async def _fake_async_read(_self: Any) -> _PsiData:
+    async def _fake_async_read(_self: Any) -> Psi:
         return psi
 
     with (

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
 
-import { originGroups, excludedView } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { excludedView, originGroups } from "../../custom_components/haghs/panel/frontend/excluded-model.js";
 import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
 import { entityIdItem } from "../../custom_components/haghs/panel/frontend/dom.js";
 import { render as renderExcluded } from "../../custom_components/haghs/panel/frontend/pages/excluded.js";
@@ -20,7 +20,7 @@ import { settle } from "./actions-support.mjs";
 import { byClass, byTag, pageCtx, withDom } from "./panel-q8-fixtures.mjs";
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
-const LANGUAGES = Object.fromEntries(["en", "de", "ja", "pt-BR"].map((language) => [
+const LANGUAGES = Object.fromEntries(["en", "de"].map((language) => [
   language, read(`../../custom_components/haghs/translations/${language}.json`).common,
 ]));
 const STRINGS = read("../../custom_components/haghs/strings.json").common;
@@ -169,7 +169,7 @@ test("Copy entity ID: the export page's copy; copied, the menu closes with the f
   assert.match(DISPLAY_STYLES, /\.row-menu-list \.eid-item\.failed \.eid-label \{ color: var\(--hg-warn-fg\); \}/);
   assert.equal(EN.panel_copy_failed, "Copying did not work here");
   assert.equal(LANGUAGES.de.panel_copy_failed, "Kopieren hat hier nicht geklappt");
-  for (const language of ["en", "ja", "pt-BR"]) assert.equal(LANGUAGES[language].panel_copy_failed, EN.panel_copy_failed);
+  assert.equal(LANGUAGES.en.panel_copy_failed, EN.panel_copy_failed);
   assert.equal(STRINGS.panel_copy_failed, EN.panel_copy_failed);
 });
 
@@ -205,11 +205,11 @@ test("one list per label: whole devices and areas as one row each, four or more 
     let page = renderExcluded(ctx);
     assert.deepEqual(byTag(page, "h2").map((node) => node.textContent), ["Label “Ignore”"]);
     const said = () => byClass(page, "xrow").map((row) => [textOf(row, "nm"), byClass(row, "meta")[0]?.textContent ?? ""]);
-    const wholes = [["Attic", "Whole area, 1 entry"], ["My Pi", "Whole device, 3 entries · 1 counts as a zombie otherwise"]];
+    const wholes = [["Attic", "Whole area, 1 entry"], ["My Pi", "Whole device, 3 entries · 1 counts as missing otherwise"]];
     assert.deepEqual(said().slice(0, 2), wholes);
     // Closed, the entries of the tablet are one row; a tap opens them, without the device's name on every one.
     const fold = byClass(page, "ghead");
-    assert.deepEqual(fold.map((node) => [byTag(node, "b")[0].textContent, byClass(node, "sub")[0].textContent]), [["Galaxy Tab", "4 entries · 4 count as zombies otherwise"]]);
+    assert.deepEqual(fold.map((node) => [byTag(node, "b")[0].textContent, byClass(node, "sub")[0].textContent]), [["Galaxy Tab", "4 entries · 4 count as missing otherwise"]]);
     assert.equal(fold[0].getAttribute("aria-expanded"), "false");
     assert.equal(said().length, 3);
     fold[0].dispatch("click");
@@ -222,7 +222,7 @@ test("one list per label: whole devices and areas as one row each, four or more 
     ctx.state.open = {};
     ctx.state.query = "swap";
     page = renderExcluded(ctx);
-    assert.deepEqual(said(), [["My Pi", "Whole device, 3 entries · 1 counts as a zombie otherwise"]]);
+    assert.deepEqual(said(), [["My Pi", "Whole device, 3 entries · 1 counts as missing otherwise"]]);
     ctx.state.query = "bright";
     page = renderExcluded(ctx);
     assert.deepEqual(said().map(([name]) => name), ["Galaxy Tab Brightness"]);
@@ -238,23 +238,23 @@ test("what undoing would cost is said in the warning colour: on the row, on a wh
   });
   const whole = (id, fields) => label(id, { via: "device", target_id: "d1", ...fields });
   const plug = (n, fields) => label(`sensor.p${n}`, { name: `Plug ${n}`, ...fields });
-  assert.deepEqual(await said([label("sensor.a")]), ["counts as a zombie otherwise"]);
+  assert.deepEqual(await said([label("sensor.a")]), ["counts as missing otherwise"]);
   assert.deepEqual(await said([label("update.a")]), ["counts as a pending update otherwise"]);
   assert.deepEqual(await said([label("sensor.a", { would_count: false })]), []);
-  assert.deepEqual(await said([whole("sensor.a", {})]), ["counts as a zombie otherwise"]);
+  assert.deepEqual(await said([whole("sensor.a", {})]), ["counts as missing otherwise"]);
   assert.deepEqual(await said([whole("sensor.a", {}), whole("sensor.b", {}), whole("sensor.c", { would_count: false })]),
-    ["2 count as zombies otherwise"]);
+    ["2 count as missing otherwise"]);
   assert.deepEqual(await said([whole("update.a", {}), whole("sensor.b", { would_count: false })]),
     ["counts as a pending update otherwise"]);
   assert.deepEqual(await said([label("update.p"), plug(1, { would_count: false }), plug(2, { would_count: false }), plug(3, { would_count: false })]),
     ["counts as a pending update otherwise"]);
   assert.deepEqual(await said([1, 2, 3, 4].map((n) => plug(n, { would_count: false }))), []);
   assert.deepEqual(await said([plug(1), plug(2, { would_count: false }), plug(3, { would_count: false }), plug(4, { would_count: false })]),
-    ["1 counts as a zombie otherwise"]);
+    ["1 counts as missing otherwise"]);
   assert.deepEqual(await said([label("sensor.a", { kind: "paused", via: null, entity_id: null, name: "Tablet", entity_ids: ["sensor.a", "sensor.b"],
     undo: { kind: "resume", pause: "device", target: "d1" } })]), []);
   assert.match(DISPLAY_STYLES, /\.otherwise \{ color: var\(--hg-warn-fg\); \}/);
-  assert.equal(LANGUAGES.de.panel_chip_would_count, "zählt sonst als Zombie");
+  assert.equal(LANGUAGES.de.panel_chip_would_count, "zählt sonst als fehlend");
   resetRowHooks();
 });
 
@@ -268,4 +268,43 @@ test("every ignore label has its own filter by name, also one of your own; a sin
   assert.equal(holiday.filter, "label:holiday");
   assert.deepEqual(view(own.slice(0, 2)).filters.at(-1), { id: "label", label: "Label “Ignore”", count: 2, on: false });
   assert.equal(view(own.slice(0, 2), "label:holiday").filter, "all", "gone with its last entry");
+});
+
+test("no longer needed (v2.7): a line leads to the exclusions that can go, one row each, a pattern too", async () => {
+  await loadHooks();
+  const quiet = { unneeded: true, would_count: false };
+  const pattern = (id, glob, fields = {}) => label(id, {
+    kind: "pattern", via: null, label_id: null, label_name: null, pattern: glob, undo: { kind: "options", key: "ignore_patterns" }, ...fields,
+  });
+  const pi = { via: "device", target_id: "pi", device_name: "My Pi", undo: { kind: "link", path: "/config/devices/device/pi" } };
+  const items = [
+    pattern("sensor.none", "sensor.gone_*", { ...quiet, entity_id: null, entity_ids: [], name: "sensor.gone_*", device_name: null, integration: null }),
+    pattern("sensor.old_1", "sensor.old_*", quiet), pattern("sensor.old_2", "sensor.old_*", quiet),
+    pattern("sensor.still", "sensor.still*"),
+    label("sensor.lamp", { ...quiet, name: "Lamp" }), label("sensor.needed"),
+    label("sensor.pi_a", { ...quiet, ...pi }),
+    label("sensor.pi_b", { ...quiet, ...pi }),
+  ];
+  const data = snapshot(items);
+  data.exclusions.unneeded = { count: 4, days: 30 };
+  await withDom(async () => {
+    const ctx = pageCtx(data, {});
+    let page = renderExcluded(ctx);
+    assert.equal(textOf(page, "tidy"), "You no longer need 4 of these exclusions. Show them");
+    byTag(byClass(page, "tidy")[0], "button")[0].dispatch("click");
+    page = renderExcluded(ctx);
+    assert.match(textOf(page, "tidy"), /^For 30 days nothing here would have counted without its exclusion\./);
+    assert.deepEqual(byClass(page, "filter-toggle").map((node) => byTag(node, "span")[0].textContent), ["No longer needed"]);
+    const view = excludedView(data, EN, { filter: "unneeded" }, () => "/haghs/settings", () => null, () => "My Pi");
+    assert.deepEqual(view.sections.flatMap((part) => part.groups.map((group) => [
+      group.origin, group.rows.map((row) => [row.name, row.detail, row.undo.kind]),
+    ])), [
+      ["Label “Ignore”", [["My Pi", "Whole device, 2 entries", "link"], ["Lamp", null, "button"]]],
+      ["Pattern", [["sensor.gone_*", "Pattern, matches nothing any more", "link"], ["sensor.old_*", "Pattern, 2 entries", "link"]]],
+    ]);
+  });
+  const every = excludedView(data, EN, {}, () => null);
+  assert.deepEqual(every.filters.slice(0, 2).map((item) => [item.id, item.count]), [["all", 8], ["unneeded", 4]]);
+  assert.equal(excludedView(snapshot(items), EN, { filter: "unneeded" }, () => null).filter, "all", "gone with the last one");
+  resetRowHooks();
 });

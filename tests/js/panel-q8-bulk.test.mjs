@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
-import { excludedView, zombieView } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { zombieView } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { excludedView } from "../../custom_components/haghs/panel/frontend/excluded-model.js";
 import { render as renderExcluded } from "../../custom_components/haghs/panel/frontend/pages/excluded.js";
 import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
 import * as Bulk from "../../custom_components/haghs/panel/frontend/row-actions-bulk.js";
@@ -433,9 +434,36 @@ test("a refused preview shows the panel's error and runs nothing", async () => {
     const running = Bulk.runBulk({ t, call, subscribe: feed.subscribe }, { action: "ignore", targets: ["sensor.one"] });
     await settle();
     const dialog = find(doc.body, (node) => node.tagName === "DIALOG")[0];
-    assert.match(dialog.textContent, new RegExp(EN.panel_bulk_no_ignore_label.slice(0, 20)));
+    assert.match(dialog.textContent, new RegExp(EN.panel_error_no_ignore_label.slice(0, 20)));
     await buttonOf(doc.body, EN.panel_close).click();
     assert.equal(await running, null);
     assert.equal(feed.messages.length, 0);
+  });
+});
+
+test("the first ignore label: the run names none, and the result says that HAGHS restarts instead of an old score", async () => {
+  await withDom(async (doc) => {
+    const feed = fakeSubscription();
+    const preview = bulkPreview("ignore", {
+      eligible: [eligible("sensor.one")], label: { label_id: null, name: "haghs_ignore" }, labels: [], adds_ignore_label: true,
+    });
+    const call = mock.fn(async () => preview);
+    const ctx = { t, call, subscribe: feed.subscribe, snapshot: { scores: { global: 80 } } };
+    const running = Bulk.runBulk(ctx, { action: "ignore", targets: ["sensor.one"] });
+    await settle();
+    let root = openDialogRoot(doc);
+    assert.match(root.textContent, /haghs_ignore/);
+    await buttonOf(root, "Ignore 1").click();
+    await settle();
+    assert.equal("label_id" in feed.messages[0], false);
+    feed.emit({ type: "started", bulk_id: "a".repeat(32), total: 1 });
+    feed.emit({ type: "item", index: 0, target: "sensor.one", result: "ok", code: null, log_id: "1" });
+    feed.emit({ type: "done", bulk_id: "a".repeat(32), ok: 1, skipped: 0, not_run: 0, stopped: null, rev: null });
+    await settle();
+    root = openDialogRoot(doc);
+    assert.ok(root.textContent.includes(EN.panel_ignore_done_reload));
+    assert.equal(call.mock.calls.length, 1, "no snapshot while the entry reloads");
+    await buttonOf(root, EN.panel_close).click();
+    await running;
   });
 });

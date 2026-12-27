@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 from unittest.mock import Mock, patch
@@ -25,7 +26,9 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs.checks.zombies import ZombiesCheck
 from custom_components.haghs.const import _CONFIG_VERSION, CONF_IGNORE_LABELS, DOMAIN
+from tests.one_check import changed
 from tests.test_panel import _patches
 from tests.test_panel_actions_api import ZOMBIE, _call, _do, _labels, _log, _setup
 from tests.test_panel_api import _client
@@ -116,7 +119,7 @@ async def test_an_ignore_that_created_the_label_for_an_entity_gone_meanwhile_del
     checked = er.async_get(hass).async_get(ZOMBIE)
     er.async_get(hass).async_remove(ZOMBIE)
     with patch(
-        "custom_components.haghs.panel.actions_api._current_zombie", Mock(return_value=checked)
+        "custom_components.haghs.panel.actions_api.current_zombie", Mock(return_value=checked)
     ):
         response = await _call(client, "ignore", entry, entity_id=ZOMBIE, confirm=True)
     assert response["error"] == {"code": "changed", "message": "changed"}
@@ -211,7 +214,7 @@ async def _labelled_setup(hass: HomeAssistant, hass_ws_client: Any) -> tuple[Any
         await hass.async_block_till_done()
     coord = entry.runtime_data
     coord._registries_ready = True
-    coord._boot_time = dt_util.utcnow() - timedelta(hours=3)
+    coord.boot_time = dt_util.utcnow() - timedelta(hours=3)
     MockConfigEntry(domain="test_platform", entry_id=SOURCE, title="Test platform").add_to_hass(
         hass
     )
@@ -290,11 +293,13 @@ async def test_delete_device_is_refused_when_a_zombie_or_the_device_was_ignored_
 
 
 def _deferred(coord: Any) -> None:
-    coord.cycle_zombies_deferred = True  # the zombie check waited for the start
+    coord.cycle = changed(
+        coord, ZombiesCheck, deferred=True
+    )  # the zombie check waited for the start
 
 
 def _application_fell_back(coord: Any) -> None:
-    coord.cycle_fallbacks = frozenset({"application"})
+    coord.cycle = replace(coord.cycle, fallbacks=frozenset({"application"}))
 
 
 def _cycle_failed(coord: Any) -> None:

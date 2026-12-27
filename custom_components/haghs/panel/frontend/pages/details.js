@@ -8,14 +8,19 @@ import { checkLabel, coverageModel } from "../displays.js";
 import { el } from "../dom.js";
 import { language } from "../list-pages.js";
 import { conditionalNote, entityHref, listFor, recorderShort } from "../overview-lists.js";
+import { SOURCES } from "../sources.js";
 import { buildModel, pointsLabel, skippedCoreEntity } from "../view-model.js";
 
 export const available = true;
 
-const HARDWARE = ["cpu", "ram", "io", "disk", "power"];
-const APPLICATION = ["zombies", "integrations", "backup", "updates", "database", "repairs", "stale"];
-// The deductions a check stands for; a deduction without a check (the bonus, a limit, the Core lag) is a row of its own.
-const SOURCES = { backup: ["backup", "backup_missing"] };
+// The deductions a row stands for. One without a row of its own among the checks (the bonus, a limit, the Core lag) comes
+// after them.
+const sourcesOfRow = (id) => SOURCES.filter((source) => source.name === id || source.row === id).map((source) => source.name);
+// The checked parts of one pillar, in the order of the sources.
+export function checksOf(pillar, tiles) {
+  return SOURCES.filter((source) => source.pillar === pillar && !source.row)
+    .map((source) => tiles.find((tile) => tile.check === source.name)).filter(Boolean);
+}
 const CHECK_PAGES = { zombies: "zombies", updates: "updates", repairs: "repairs" };
 const NOTE_PAGES = { dead_devices: "devices", empty_devices: "devices" };
 const LIMITS = { cap_100: 100, cap_99: 99 };
@@ -32,7 +37,7 @@ function detailOf(check, t) {
 export function partRows(checks, part, texts, t) {
   const left = new Map(part.rows.map((row) => [row.source, row]));
   const rows = checks.map((check) => {
-    const found = (SOURCES[check.check] ?? [check.check]).map((source) => left.get(source)).filter(Boolean);
+    const found = sourcesOfRow(check.check).map((source) => left.get(source)).filter(Boolean);
     for (const row of found) left.delete(row.source);
     return {
       id: check.check,
@@ -63,10 +68,8 @@ export function render(ctx) {
     const { tiles } = coverageModel(ctx.snapshot, ctx.texts);
     const database = recorderShort(attributes, ctx.texts, language(ctx));
     for (const tile of tiles) if (tile.check === "database" && tile.status === "measured" && database) tile.detail = database;
-    const of = (ids) => ids.map((id) => tiles.find((tile) => tile.check === id)).filter(Boolean);
-    const parts = { hardware: of(HARDWARE), application: of(APPLICATION) };
     for (const part of model.tiles) {
-      box.append(...partNodes(ctx, part, partRows(parts[part.pillar], part, ctx.texts, ctx.t)));
+      box.append(...partNodes(ctx, part, partRows(checksOf(part.pillar, tiles), part, ctx.texts, ctx.t)));
     }
     const formula = typeof ctx.snapshot?.formula === "string" ? ctx.snapshot.formula : model.formula;
     if (formula) box.append(el("p", "checked", ctx.t("panel_details_formula", { formula })));

@@ -272,7 +272,7 @@ test("the fluctuation words in every language file, and the old band legend gone
   assert.equal(EN.panel_move_fluctuating_times, "between {first} and {last}");
   assert.equal(EN.panel_history_point_day, "{date}: average {value} (low {low}, high {high}), changes: {moves}");
   assert.equal("panel_legend_band" in EN, false);
-  for (const name of ["en", "de", "ja", "pt-BR"]) {
+  for (const name of ["en", "de"]) {
     const texts = JSON.parse(readFileSync(new URL(`../../custom_components/haghs/translations/${name}.json`, import.meta.url)));
     const panel = texts.common ?? texts;
     const found = JSON.stringify(panel);
@@ -454,28 +454,67 @@ test("the fluctuation's times with an unknown time zone or locale: never empty, 
   }
 });
 
-test("the click areas of neighbouring points never overlap (168 hourly points about 4 units apart)", async () => {
+// What a tap reaches per point, as the page draws it: {left, right, height}.
+function areas(root) {
+  return all(root, (node) => node.tagName === "RECT" && node.getAttribute("class") === "hit").map((node) => {
+    const [x, width, height] = ["x", "width", "height"].map((name) => Number(node.getAttribute(name)));
+    return { left: x, right: x + width, height };
+  });
+}
+
+test("the click areas have the height of the chart and never overlap (168 hourly points about 4 units apart)", async () => {
   const { payload } = fixedPayload();
-  assert.equal(chartView(payload, 30, NOW, EN, { timeZone: "UTC" }).hitRadius, 11); // a single day point
-  for (const days of [1, 7]) {
+  for (const days of [1, 7, 30]) {
     const chart = chartView(payload, days, NOW, EN, { timeZone: "UTC" });
-    assert.ok(chart.hitRadius > 0 && chart.hitRadius <= 11, String(days));
-    const root = await atNow(() => renderPage(days, payload));
-    const hits = all(root, (node) => node.tagName === "CIRCLE" && node.getAttribute("class") === "hit")
-      .map((node) => ({ x: Number(node.getAttribute("cx")), r: Number(node.getAttribute("r")) }));
-    assert.ok(hits.length > 1, String(days));
-    for (let index = 1; index < hits.length; index += 1) {
-      const [a, b] = [hits[index - 1], hits[index]];
-      assert.ok(b.x - a.x >= a.r + b.r - 1e-9, `${days}: ${a.x}+${a.r} / ${b.x}-${b.r}`);
+    const hits = areas(await atNow(() => renderPage(days, payload)));
+    assert.equal(hits.length, chart.points.length, String(days));
+    for (const [index, hit] of hits.entries()) {
+      assert.equal(hit.height, chart.bottom - chart.top);
+      if (index) assert.ok(hit.left >= hits[index - 1].right - 1e-9, `${days}: ${hits[index - 1].right} / ${hit.left}`);
     }
   }
-  // A full week: an hour is 650 / 168 units wide, the click area at most half of that on each side.
-  const week = chartView(history([point(NOW - 10 * DAY, 90)]), 7, NOW, EN, { timeZone: "UTC" });
-  assert.equal(week.points.length, 168);
-  assert.ok(week.hitRadius <= 650 / 168 / 2, String(week.hitRadius));
 });
 
-test("24 hours: a point apart from a dense run keeps its full click area, the run's points get half their gap", async () => {
+test("the mouse still reads the marks for restarts and actions, which lie below the click areas", async () => {
+  const { payload } = fixedPayload();
+  payload.moves.push(move(at("11:05"), 90, 90, { kind: "restart" }));
+  for (const days of [1, 7, 30]) {
+    const chart = chartView(payload, days, NOW, EN, { timeZone: "UTC" });
+    const root = await atNow(() => renderPage(days, payload));
+    const titles = all(root, (node) => /^pt/.test(node.getAttribute?.("class") ?? ""))
+      .map((node) => all(node, (child) => child.tagName === "TITLE")[0].textContent).join("\n");
+    const covered = [...chart.restarts, ...chart.actions].filter((mark) =>
+      chart.points.some(({ x, hit }) => mark.x >= x - hit.left && mark.x <= x + hit.right));
+    assert.equal(chart.restarts.length, 1);
+    assert.equal(covered.length, 1, String(days));
+    for (const mark of covered) assert.ok(titles.includes(mark.label), `${days}: ${mark.label}`);
+  }
+});
+
+test("an action is named under the whole width of its triangle, two in one triangle both", async () => {
+  const week = history([point(NOW - 10 * DAY, 90)]);
+  week.actions = [0, 1].map((n) => (
+    { id: `a${n}`, ts: iso(NOW - 3 * DAY + n * HOUR), action: ["ignore", "disable"][n], result: "ok" }));
+  const chart = chartView(week, 7, NOW, EN, { timeZone: "UTC" });
+  assert.equal(chart.actions.length, 2);
+  const root = await atNow(() => renderPage(7, week));
+  const named = all(root, (node) => /^pt/.test(node.getAttribute?.("class") ?? ""))
+    .map((node) => all(node, (child) => child.tagName === "TITLE")[0].textContent)
+    .filter((title) => chart.actions.every((mark) => title.includes(mark.label)));
+  assert.ok(named.length >= 2, String(named.length));
+});
+
+test("a finger between two points finds the nearer one: no gap between the areas of a full week", () => {
+  const week = chartView(history([point(NOW - 10 * DAY, 90)]), 7, NOW, EN, { timeZone: "UTC" });
+  assert.equal(week.points.length, 168);
+  for (let index = 1; index < week.points.length; index += 1) {
+    const [a, b] = [week.points[index - 1], week.points[index]];
+    assert.ok(Math.abs(a.x + a.hit.right - (b.x - b.hit.left)) < 1e-9, String(index));
+  }
+  assert.deepEqual([week.points[0].hit.left, week.points.at(-1).hit.right], [22, 22]);
+});
+
+test("24 hours: a point apart from a dense run has 22 units on each side, the run's points get half their gap", async () => {
   const run = [0, 1, 2, 3].map((minute) => move(NOW - 2 * HOUR + minute * MINUTE, minute % 2 ? 85 : 88, minute % 2 ? 88 : 85));
   const alone = move(NOW - 20 * HOUR, 90, 88, { sources: ["zombies"] });
   const moves = [alone, ...run];
@@ -483,39 +522,13 @@ test("24 hours: a point apart from a dense run keeps its full click area, the ru
   const chart = chartView(payload, 1, NOW, EN, { timeZone: "UTC" });
   const [first, ...dense] = chart.points;
   assert.equal(first.key, moveKey(alone));
-  assert.equal(first.hit, 11);
+  assert.deepEqual(first.hit, { left: 22, right: 22 });
   const step = dense[1].x - dense[0].x;
   assert.ok(step > 0 && step < 1, String(step));
-  // The run's first point: half the gap to its right neighbour (the isolated point on its left is far away).
-  assert.ok(Math.abs(dense[0].hit - step / 2) < 1e-9, String(dense[0].hit));
-  for (const p of dense) assert.ok(p.hit <= step / 2 + 1e-9, String(p.hit));
-  // The page draws each point's own click area.
-  const root = await atNow(() => renderPage(1, payload));
-  const radii = all(root, (node) => node.tagName === "CIRCLE" && node.getAttribute("class") === "hit")
-    .map((node) => Number(node.getAttribute("r")));
-  assert.equal(radii.length, 5);
-  assert.equal(radii[0], 11);
-  assert.ok(radii.slice(1).every((r) => r < 1), radii.join(" "));
-});
-
-test("7 days: each hourly point's click area is half of its own gap, the shorter first hour narrows only its neighbours", () => {
-  // A history from 19:10 two days ago: its first hour runs 19:10-20:00 (middle 19:35), the others are full hours
-  // (middles at :30), so the axis is about 16 units per hour.
-  const data = history([point(NOW - 40 * HOUR - 50 * MINUTE, 90)]);
-  const chart = chartView(data, 7, NOW, EN, { timeZone: "UTC" });
-  const xs = chart.points.map((p) => p.x);
-  assert.equal(xs.length, 41);
-  for (const [index, p] of chart.points.entries()) {
-    const left = index > 0 ? xs[index] - xs[index - 1] : Infinity;
-    const right = index < xs.length - 1 ? xs[index + 1] - xs[index] : Infinity;
-    assert.ok(Math.abs(p.hit - Math.min(11, left / 2, right / 2)) < 1e-9, `${index}: ${p.hit}`);
-  }
-  // The gap after the first point is 55 minutes, the others 60: only the first two points share the narrower area,
-  // the third and the last keep half of a full hour.
-  assert.ok(chart.points[2].hit > chart.points[1].hit, `${chart.points[2].hit} / ${chart.points[1].hit}`);
-  assert.ok(Math.abs(chart.points.at(-1).hit - chart.points[2].hit) < 1e-9);
-  assert.ok(chart.points[2].hit < 11);
-  assert.equal(chart.hitRadius, chart.points[0].hit);
+  // The first of the run can be reached from its free side.
+  assert.equal(dense[0].hit.left, 22);
+  assert.ok(Math.abs(dense[0].hit.right - step / 2) < 1e-9, String(dense[0].hit.right));
+  assert.ok(Math.abs(dense[1].hit.left - step / 2) < 1e-9, String(dense[1].hit.left));
 });
 
 test("30 days in a zone whose daylight saving change skips midnight: the day starts at its first instant", () => {

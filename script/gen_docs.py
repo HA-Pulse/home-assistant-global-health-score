@@ -1,17 +1,16 @@
-"""Generate the documentation blocks that must match the code.
+"""Generate what must match the code: blocks of the documentation and the panel's list of sources.
 
     python script/gen_docs.py          # rewrite the generated blocks
     python script/gen_docs.py --check  # exit 1 when a block differs from the code
 
 Only the text between `<!-- BEGIN GENERATED: <name> (script/gen_docs.py) -->` and
-`<!-- END GENERATED: <name> -->` is written; everything around it stays hand-written.
+`<!-- END GENERATED: <name> -->` is written; everything around it stays hand-written. FILES are generated as a whole.
 Run it with the test environment (`requirements_test.txt`): it imports the integration.
 """
 
 from __future__ import annotations
 
 import argparse
-import ast
 import json
 import sys
 from collections.abc import Callable, Mapping
@@ -66,26 +65,6 @@ class Sources:
     )
 
 
-def published_attribute_keys(sensor_source: str, rec_flag_keys: tuple[str, ...]) -> tuple[str, ...]:
-    """Keys of `HaghsSensor.extra_state_attributes`, in order, with `**REC_FLAG_KEYS` expanded."""
-    for node in ast.walk(ast.parse(sensor_source)):
-        if isinstance(node, ast.FunctionDef) and node.name == "extra_state_attributes":
-            returned = [n.value for n in ast.walk(node) if isinstance(n, ast.Return)]
-            mapping = next((v for v in returned if isinstance(v, ast.Dict)), None)
-            if mapping is None:
-                raise GenDocsError("extra_state_attributes returns no dict literal")
-            keys: list[str] = []
-            for key in mapping.keys:
-                if key is None:  # **{k: data[k] for k in REC_FLAG_KEYS}
-                    keys.extend(rec_flag_keys)
-                elif isinstance(key, ast.Constant) and isinstance(key.value, str):
-                    keys.append(key.value)
-                else:
-                    raise GenDocsError(f"unsupported attribute key in sensor.py: {ast.dump(key)}")
-            return tuple(keys)
-    raise GenDocsError("sensor.py has no extra_state_attributes")
-
-
 def _option_field(marker: Any, field_selector: Any) -> OptionField:
     from homeassistant.helpers import selector
 
@@ -115,7 +94,7 @@ def option_fields() -> tuple[OptionField, ...]:
     from custom_components.haghs import options_schema
     from custom_components.haghs.const import CONF_IGNORED_INTEGRATION_ENTRIES
 
-    form: vol.Schema = options_schema.build_schema("options")
+    form: vol.Schema = options_schema.build_schema()
     fields = [
         _option_field(marker, value)
         for marker, value in form.schema.items()
@@ -129,13 +108,12 @@ def option_fields() -> tuple[OptionField, ...]:
 def load_sources(root: Path = ROOT) -> Sources:
     """Read every source of the generated blocks from the integration."""
     from custom_components.haghs import const
+    from custom_components.haghs.cycle import published
     from custom_components.haghs.sensor import HaghsSensor
 
     package = root / "custom_components" / "haghs"
     return Sources(
-        attribute_keys=published_attribute_keys(
-            (package / "sensor.py").read_text(encoding="utf-8"), const.REC_FLAG_KEYS
-        ),
+        attribute_keys=tuple(attribute.name for attribute in published()),
         unrecorded=frozenset(HaghsSensor._unrecorded_attributes),
         constants={name: getattr(const, name) for name in dir(const) if name.isupper()},
         strings=json.loads((package / "strings.json").read_text(encoding="utf-8")),
@@ -235,6 +213,40 @@ BLOCKS: dict[tuple[str, str], Callable[[Sources], str]] = {
 }
 
 
+def render_panel_sources(_src: Sources | None = None) -> str:
+    """What the panel must know about the sources of points, from the checks."""
+    from custom_components.haghs.checks import CHECKS
+
+    lines = [
+        json.dumps(
+            {
+                "name": source.name,
+                "pillar": check.pillar,
+                **{name: getattr(source, name) for name in PANEL_FLAGS if getattr(source, name)},
+            }
+        )
+        for check in CHECKS
+        for source in check.sources
+    ]
+    return "\n".join(
+        [
+            "// Generated from the checks (custom_components/haghs/checks) by script/gen_docs.py; do not edit.",
+            "// What each flag means: `Source` in checks/base.py.",
+            "export const SOURCES = [",
+            *(f"  {line}," for line in lines),
+            "];",
+            "",
+        ]
+    )
+
+
+# The flags of a source the panel's JavaScript asks for.
+PANEL_FLAGS = ("averaged", "named", "serious", "immediate", "bonus", "row")
+FILES: dict[str, Callable[[Sources], str]] = {
+    "custom_components/haghs/panel/frontend/sources.js": render_panel_sources,
+}
+
+
 def replace_block(text: str, name: str, content: str) -> str:
     """Put `content` between the markers of block `name`; the markers must exist exactly once."""
     begin = f"<!-- BEGIN GENERATED: {name} (script/gen_docs.py) -->"
@@ -254,7 +266,12 @@ def generate(root: Path = ROOT, src: Sources | None = None) -> dict[Path, str]:
         path = root / name
         text = result.get(path, path.read_text(encoding="utf-8"))
         result[path] = replace_block(text, block, render(src))
+    result.update((root / name, render(src)) for name, render in FILES.items())
     return result
+
+
+def _read(path: Path) -> str | None:
+    return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -267,7 +284,7 @@ def main(argv: list[str] | None = None) -> int:
     except GenDocsError as err:
         print(f"gen_docs: {err}", file=sys.stderr)
         return 1
-    stale = [path for path, text in expected.items() if path.read_text(encoding="utf-8") != text]
+    stale = [path for path, text in expected.items() if _read(path) != text]
     if args.check:
         for path in stale:
             print(f"{path.relative_to(ROOT)} is out of date; run: {REGENERATE}", file=sys.stderr)

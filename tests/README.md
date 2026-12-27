@@ -25,6 +25,23 @@ The CI gate fails below 90 % for the package (`--cov-fail-under` in
 `.github/workflows/ci.yml`), and `coordinator.py` is gated at 80 % on top of
 that (issue #107). Current state: `coordinator.py` 100 %, package 95 %.
 
+## The Home Assistant version of the tests
+
+`requirements_test.txt` names the current Home Assistant twice: the test package and the
+`package_constraints.txt` of the same release, which brings the package versions Home
+Assistant itself pins. With every new Home Assistant release both lines rise together,
+then:
+
+```bash
+pip install -r requirements_test.txt
+python tests/panel_fixtures.py --write
+pytest
+```
+
+`requirements_test_min.txt` stays on the minimum version (`hacs.json`). A test that puts a
+label on something registers it first (`make_labels` in `tests/factories.py`): since Home
+Assistant 2026.12 the registries refuse a label that does not exist.
+
 ## Linting
 
 ```bash

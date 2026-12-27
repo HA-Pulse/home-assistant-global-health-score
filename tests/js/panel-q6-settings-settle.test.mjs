@@ -4,7 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { change, commitDraft, parseNumber } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+import { parseNumber } from "../../custom_components/haghs/panel/frontend/pages/settings-model.js";
+import { change } from "../../custom_components/haghs/panel/frontend/pages/settings-state.js";
+import { commitDraft } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { fixture, loaded, server, tick } from "./settings-support.mjs";
 
 const input = { isConnected: true };

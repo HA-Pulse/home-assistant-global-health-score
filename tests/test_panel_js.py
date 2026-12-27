@@ -6,12 +6,15 @@ except in GitHub Actions, where Node is part of the runner image and a missing `
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+
+from custom_components.haghs.checks import sources
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,3 +56,14 @@ def test_panel_javascript_parses() -> None:
             check=False,
         )
         assert result.returncode == 0, f"{path.name}: {result.stderr[-2000:]}"
+
+
+def test_every_source_has_words_for_the_history() -> None:
+    """A source is either counted with names or measured; the panel has a sentence for each."""
+    texts = json.loads(
+        (ROOT / "custom_components/haghs/translations/en.json").read_text(encoding="utf-8")
+    )["common"]
+    for source in sources().values():
+        word = "more_one" if source.named else "start"
+        assert f"panel_event_{source.name}_{word}" in texts
+        assert f"panel_source_{source.name}" in texts

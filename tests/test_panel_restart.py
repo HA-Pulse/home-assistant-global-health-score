@@ -10,7 +10,8 @@ from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.const import REPAIR_LIST_CAP
-from custom_components.haghs.panel.export import Names, _exclusion
+from custom_components.haghs.panel.export import _exclusion
+from custom_components.haghs.panel.export_names import Names
 from tests import panel_fixtures as pf
 from tests.test_panel_actions_api import (
     _call,

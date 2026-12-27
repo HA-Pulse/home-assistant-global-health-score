@@ -9,7 +9,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from ..coordinator import zombie_domain
+from ..checks.integrations import IntegrationsCheck
+from ..device_names import device_label
+from ..missing import mirrors_members, zombie_domain
+from ..system import System
 from .causes import DeviceFacts, Facts, FailedEntry, Lost, Repair, causes_payload, find_causes
 from .removal import device_removable, entity_removable
 from .restarts import is_restart_repair
@@ -27,8 +30,9 @@ def _name(hass: HomeAssistant, entity_id: str, entry: er.RegistryEntry | None) -
 
 def _lost(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[Lost]:
     ent_reg, dev_reg = er.async_get(hass), dr.async_get(hass)
+    system = System.of(hass)
     result = []
-    for entity_id, facts in coord.cycle_zombies.items():
+    for entity_id, zombie in coord.cycle.zombies.items():
         entry = ent_reg.async_get(entity_id)
         device = dev_reg.async_get(entry.device_id) if entry and entry.device_id else None
         entry_id = entry.config_entry_id if entry is not None else None
@@ -37,10 +41,10 @@ def _lost(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[Lost]:
             Lost(
                 entity_id=entity_id,
                 name=_name(hass, entity_id, entry),
-                reason=facts.get("reason"),
-                since=facts.get("since"),
+                reason=zombie.reason,
+                since=zombie.since.isoformat(),
                 device_id=device.id if device is not None else None,
-                device_name=(device.name_by_user or device.name) if device is not None else None,
+                device_name=device_label(system, device),
                 entry_id=entry_id if config_entry is not None else None,
                 entry_title=config_entry.title if config_entry is not None else None,
                 integration=entry.platform if entry is not None else None,
@@ -50,12 +54,16 @@ def _lost(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[Lost]:
     return result
 
 
-def counted_entity(coord: HaghsDataUpdateCoordinator, entry: er.RegistryEntry) -> bool:
-    """An entity HAGHS looks at: enabled, in a zombie domain and not excluded."""
+def counted_entity(
+    coord: HaghsDataUpdateCoordinator, system: System, entry: er.RegistryEntry
+) -> bool:
+    """An entity HAGHS looks at: enabled, in a zombie domain, no group and not excluded."""
+    state = coord.hass.states.get(entry.entity_id)
     return (
         entry.disabled_by is None
         and zombie_domain(entry.domain)
-        and coord.exclusion_for(entry.entity_id, entry) is None
+        and not (state is not None and mirrors_members(state, entry, system))
+        and not coord.exclusions.ignored(entry.entity_id, entry)
     )
 
 
@@ -64,12 +72,13 @@ def _devices(
 ) -> tuple[dict[str, DeviceFacts], dict[str, int]]:
     """The devices with a zombie, and how many devices HAGHS looks at each of their integration entries has."""
     ent_reg = er.async_get(hass)
-    zombie_ids = set(coord.cycle_zombies)
+    system = System.of(hass)
+    zombie_ids = set(coord.cycle.zombies)
     devices = {}
     for device_id in {item.device_id for item in lost if item.device_id}:
         entries = er.async_entries_for_device(ent_reg, device_id)
         devices[device_id] = DeviceFacts(
-            monitored=sum(1 for entry in entries if counted_entity(coord, entry)),
+            monitored=sum(1 for entry in entries if counted_entity(coord, system, entry)),
             removable=device_removable(hass, device_id, zombie_ids),
         )
     entry_devices = {}
@@ -78,7 +87,7 @@ def _devices(
             {
                 entry.device_id
                 for entry in er.async_entries_for_config_entry(ent_reg, entry_id)
-                if entry.device_id and counted_entity(coord, entry)
+                if entry.device_id and counted_entity(coord, system, entry)
             }
         )
     return devices, entry_devices
@@ -86,12 +95,13 @@ def _devices(
 
 def _failed(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[FailedEntry]:
     result = []
-    for entry_id, title in coord.cycle_failed_entries.items():
+    for failed in coord.cycle.found(IntegrationsCheck).failed:
+        entry_id = failed.entry_id
         entry = hass.config_entries.async_get_entry(entry_id)
         result.append(
             FailedEntry(
                 entry_id=entry_id,
-                title=title,
+                title=failed.title or failed.domain,
                 domain=entry.domain if entry is not None else "",
                 state=entry.state.value if entry is not None else None,
                 reason=entry.reason if entry is not None else None,
@@ -116,9 +126,6 @@ def collect(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> Facts:
         ],
         entry_devices=entry_devices,
         domain_entries=Counter(entry.domain for entry in hass.config_entries.async_entries()),
-        backup_missing=any(
-            item.get("source") == "backup_missing" for item in data.get("score_deductions") or []
-        ),
     )
 
 

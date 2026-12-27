@@ -16,6 +16,8 @@ from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from ..device_names import device_label
+from ..system import System
 from .cause_facts import counted_entity
 
 if TYPE_CHECKING:
@@ -49,6 +51,7 @@ def places_of(coord: HaghsDataUpdateCoordinator, entity_ids: Iterable[str]) -> d
     """Where these entries belong and how their devices are, read from Home Assistant now."""
     hass = coord.hass
     ent_reg, dev_reg = er.async_get(hass), dr.async_get(hass)
+    system = System.of(hass)
     devices: dict[str, tuple[str | None, int, bool]] = {}
     result = {}
     for entity_id in entity_ids:
@@ -62,10 +65,10 @@ def places_of(coord: HaghsDataUpdateCoordinator, entity_ids: Iterable[str]) -> d
             looked_at = [
                 item.entity_id
                 for item in er.async_entries_for_device(ent_reg, device.id)
-                if counted_entity(coord, item)
+                if counted_entity(coord, system, item)
             ]
             devices[device.id] = (
-                device.name_by_user or device.name,
+                device_label(system, device),
                 len(looked_at),
                 bool(looked_at) and not any(_has_value(coord, item) for item in looked_at),
             )

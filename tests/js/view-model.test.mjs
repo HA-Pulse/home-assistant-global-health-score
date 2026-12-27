@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import {
-  APPLICATION_SOURCES, HARDWARE_SOURCES, LINKS, advisorRows, band, buildModel, format, isExternal, formulaLine,
+  LINKS, advisorRows, band, buildModel, format, isExternal, formulaLine,
   isDarkColor, loadTexts, noteRows, pointsLabel, selectEntry, tileRows,
 } from "../../custom_components/haghs/panel/frontend/view-model.js";
 
@@ -33,15 +33,6 @@ test("points labels use a real minus and keep the plus", () => {
   assert.equal(pointsLabel(-5), "−5");
   assert.equal(pointsLabel(-3.3), "−3.3");
   assert.equal(pointsLabel(5), "+5");
-});
-
-test("source lists match the integration's constants", () => {
-  const constants = readFileSync(new URL("../../custom_components/haghs/const.py", import.meta.url), "utf8");
-  const tuple = (name) => JSON.parse(
-    constants.match(new RegExp(`${name} = \\(([^)]*)\\)`, "s"))[1].replace(/,\s*$/, "").replace(/^/, "[").concat("]"),
-  );
-  assert.deepEqual(HARDWARE_SOURCES, tuple("SCORE_DEDUCTION_SOURCES_HARDWARE"));
-  assert.deepEqual(APPLICATION_SOURCES, tuple("SCORE_DEDUCTION_SOURCES_APPLICATION"));
 });
 
 test("tile rows keep the fixed source order of their pillar", () => {
@@ -74,7 +65,7 @@ test("advisor row texts, tags, chips, subtitles and links", () => {
   ], EN).sort((a, b) => ["zombies", "updates", "cpu", "power", "config_bonus", "floor_0"].indexOf(a.source)
     - ["zombies", "updates", "cpu", "power", "config_bonus", "floor_0"].indexOf(b.source));
   assert.deepEqual(zombies, {
-    source: "zombies", pillar: "application", tag: "// zombies", text: "7 zombie entities",
+    source: "zombies", pillar: "application", tag: "// zombies", text: "7 entities are missing",
     subtitle: "Unavailable is not the same as unused · Settings › Entities", points: -20,
     chip: "−20 pts", bonus: false, href: "/config/entities",
   });

@@ -32,7 +32,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util.hass_dict import HassKey
 
 from ..const import DOMAIN
-from .actions import ActionLog, async_get_action_log
+from .action_log import ActionLog, async_get_action_log
 from .snapshot import ACTIONS, build_snapshot
 
 if TYPE_CHECKING:

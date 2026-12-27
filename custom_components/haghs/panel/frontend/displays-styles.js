@@ -27,9 +27,22 @@ a.txt.item:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 
 .empty-list { margin: 0; padding: 10px 0; color: var(--hg-fg-2); line-height: 1.5; }
 .otherwise { color: var(--hg-warn-fg); }
 .note { margin: 0; padding: 0; color: var(--hg-fg-2); font-size: 13px; line-height: 1.5; }
+.note.tidy { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 12px; }
 .notes { display: grid; gap: 6px; margin-top: 12px; }
 .btn.more { justify-self: start; margin: 8px 0 12px; }
 .end-link { justify-content: flex-start; padding: 0; }
+/* The check before an update: how good a row is, and below it what it is about. */
+.mark { font-size: 13px; font-weight: 500; white-space: nowrap; color: var(--hg-fg-2); }
+.mark.ok { color: var(--hg-accent-fg); }
+.mark.attention, .mark.stop { color: var(--hg-warn-fg); }
+.mark.stop { font-weight: 700; }
+.rowlist .check-items { display: grid; gap: 10px; margin: 0; padding: 0 0 14px 14px; }
+.check-items li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; font-size: 14px;
+                  line-height: 1.35; overflow-wrap: anywhere; }
+.check-items small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--hg-fg-2); }
+.check-items a, .section > .note a { color: var(--hg-accent-fg); font-weight: 500; }
+.check-items a { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; text-decoration: none; }
+.section > .note { margin-top: 10px; }
 /* The head of one list on a page: its name and one line that says what is in it. */
 .section { min-width: 0; }
 .section > .part:first-child { margin-top: 8px; }
@@ -124,7 +137,7 @@ a.txt.item:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 
 .chart .pt .hit { fill: transparent; }
 .chart .pt .ring { fill: var(--primary-background-color, #fafafa); stroke: var(--hg-accent); stroke-width: 2; opacity: 0; }
 .chart .pt:hover .ring, .chart .pt:focus-visible .ring { opacity: 1; }
-.chart .pt:focus-visible .hit { stroke: var(--hg-accent-line); stroke-width: 2; }
+.chart .pt:focus-visible .ring { stroke-width: 4; }
 .legend { display: flex; gap: 16px; margin-top: 8px; font-size: 13px; color: var(--hg-fg-2); flex-wrap: wrap; }
 .legend .sym { margin-right: 6px; }
 .day-head { margin: 28px 0 0; font-size: 17px; font-weight: 500; line-height: 1.3; }

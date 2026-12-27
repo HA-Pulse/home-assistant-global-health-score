@@ -9,7 +9,8 @@ import yaml
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
-from custom_components.haghs.const import DOMAIN, REC_BACKUP_MISSING
+from custom_components.haghs.const import DOMAIN
+from tests.one_check import REC_BACKUP_MISSING
 from tests.test_cards_v14_rendering import _attributes, _render
 
 LINE = "No backup detected"

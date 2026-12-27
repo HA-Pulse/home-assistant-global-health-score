@@ -25,12 +25,12 @@ After adding it, navigate to its entity list and **manually enable** the process
 1.  **Home Assistant 2026.11 and later:** open **Settings > Marketplace**, search for **HAGHS** and select **Install**; the setup opens right away, no restart needed (continue with step 3). **2026.6 to 2026.10:** download **HAGHS** in **HACS** and **Restart Home Assistant**.
 > **Note on manual installation:** Each release attaches a pre-built `haghs.zip` asset (see the GitHub Releases page) that can be downloaded manually and extracted into `<config>/custom_components/` (it contains the `haghs` folder). The Marketplace and HACS install straight from the repository content.
 2.  Go to **Settings > Devices & Services > Integrations > Add Integration** and search for **HAGHS**.
-3.  Follow the setup mask:
-    * Select your **CPU** and **RAM** sensors (smart PSI fallback - only used if PSI data is not available on your host).
-    * Choose your **Storage Type** (SD-Card / SSD / eMMC, default: SD-Card).
-    * Select one or more **Ignore labels** (multi-select). The `haghs_ignore` label is created automatically and pre-selected.
-    * Optionally fill the **Ignore entity-id patterns** field (in the panel **Ignore by pattern**) with glob patterns.
-    * Optionally select a **Database Size Sensor** for external databases (see the collapsible block below).
+3.  Check the one question HAGHS asks (since v2.7.0; everything else has a default and is in the settings):
+    * **Storage type** (SD card / SSD or hard disk / eMMC): preselected with what Linux says about the device Home Assistant stores its data on. A volume (LVM), an encrypted disk or a RAID is what lies below it. Where that is not to be found out (a network share, some containers), SD card is preselected, so please check it.
+    * **CPU** and **RAM** sensors only appear when your host has no PSI data; the sensors of System Monitor are preselected if they are there.
+4.  Open **HAGHS** in the sidebar. The first score is there within a minute, and the check-up goes through what costs points. For five minutes after a start of Home Assistant, missing entities do not count yet.
+
+The label `haghs_ignore` is created with the setup. An external database, labels, patterns and everything else: [Options Flow](#3-options-flow-runtime-settings).
 
 #### Updates and beta versions
 - **Updates:** new HAGHS versions appear under **Settings > Updates**. An update needs a restart of Home Assistant; on 2026.11 and later a repair reminds you and can restart for you. Installations made with HACS move to the Marketplace automatically when you update Home Assistant to 2026.11 and keep receiving updates.
@@ -71,7 +71,7 @@ If an integration entry is expected to fail while a device is powered off, selec
 
 Excluded entries no longer contribute to Integration Health's unhealthy count, penalty, recommendation or rec_integration_health flag. Other entries still cost up to 5 points each, capped at 15 (less what their own zombie entities already cost, see [Scoring](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md)). Clear the entire selection to include all entries again; the empty selection persists after restart. Removed entries do not cause errors.
 
-This exclusion only affects Integration Health. Zombie and device detection, update checks and Repairs are separate. Area, device and entity ignore labels are not automatically applied to integration entries. HAGHS does not detect intentional power-off or test network reachability.
+This exclusion only affects Integration Health. Zombie and device detection, update checks and Repairs are separate. Ignore labels do not apply to integration entries, with one exception (since v2.7.0): an entry that waits for its device does not count when you ignore every enabled entity it has that could count as missing. HAGHS does not detect intentional power-off or test network reachability.
 
 <details>
 <summary><b>External Database (MariaDB / PostgreSQL)</b> - full SQL-sensor walkthrough</summary>

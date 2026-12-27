@@ -19,8 +19,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs.panel import history
-from custom_components.haghs.panel.history import Cycle, EntryHistory
+from custom_components.haghs.panel import history, history_entry, history_moves, history_results
+from custom_components.haghs.panel.history_entry import EntryHistory
+from custom_components.haghs.panel.history_moves import Cycle
+from custom_components.haghs.recommendations import Texts
+from custom_components.haghs.scoring import Component, ScoreInputs
+from tests.factories import NO_PAUSES
+from tests.one_check import given_cycle
 from tests.test_panel_actions_api import _setup, measured  # noqa: F401 (measured: the PSI/disk fixture)
 from tests.test_panel_history_b4 import PINNED, _failed_entry, _pins
 from tests.test_panel_q5_history import ENTRY, SETTLED, T0, cycle, fresh
@@ -68,7 +73,7 @@ def test_a_reason_names_what_came_and_went_sorted_and_capped() -> None:
             "light.e": "echo",
         }
     }
-    (reason,) = history.reasons(before, after, items_before, items_after)
+    (reason,) = history_moves.reasons(before, after, items_before, items_after)
     assert reason == {
         "source": "zombies",
         "before": -10.0,
@@ -82,7 +87,7 @@ def test_a_reason_names_what_came_and_went_sorted_and_capped() -> None:
         "removed_keys": ["light.gone"],
         "removed_count": 1,
     }
-    assert history.NAMES_CAP == 3
+    assert history_moves.NAMES_CAP == 3
 
 
 @pytest.mark.parametrize(
@@ -96,19 +101,19 @@ def test_a_reason_names_what_came_and_went_sorted_and_capped() -> None:
 def test_an_unknown_side_gives_no_names(
     items_before: dict[str, dict[str, str]] | None, items_after: dict[str, dict[str, str]] | None
 ) -> None:
-    (reason,) = history.reasons({}, FAILED, items_before, items_after)
+    (reason,) = history_moves.reasons({}, FAILED, items_before, items_after)
     assert set(reason) == {"source", "before", "after", "count_before", "count_after"}
 
 
 def test_a_reason_without_a_change_of_items_has_no_names() -> None:
     """The points move with the same items (the zombie denominator grew): the reason stays, without names."""
     items = {"zombies": {"light.a": "Alpha"}}
-    (reason,) = history.reasons({"zombies": (-10.0, 1)}, {"zombies": (-8.0, 1)}, items, items)
+    (reason,) = history_moves.reasons({"zombies": (-10.0, 1)}, {"zombies": (-8.0, 1)}, items, items)
     assert "added" not in reason
     assert "removed" not in reason
     # A source that did not move is no reason, whatever its items did.
     assert (
-        history.reasons(
+        history_moves.reasons(
             {"zombies": (-10.0, 1)},
             {"zombies": (-10.0, 1)},
             items,
@@ -121,18 +126,18 @@ def test_a_reason_without_a_change_of_items_has_no_names() -> None:
 def test_points_that_move_between_zombies_and_their_integration_are_no_new_failure() -> None:
     """v2.6.1: the zombies of a failed integration cover its points, so it has a count without a deduction."""
     items = {"integrations": TUYA}
-    (reason,) = history.reasons({}, FAILED, items, items)
+    (reason,) = history_moves.reasons({}, FAILED, items, items)
     assert (reason["count_before"], reason["count_after"]) == (1, 1)
-    (reason,) = history.reasons(FAILED, {}, items, items)
+    (reason,) = history_moves.reasons(FAILED, {}, items, items)
     assert (reason["count_before"], reason["count_after"]) == (1, 1)
     assert "added" not in reason
     assert "removed" not in reason
-    (reason,) = history.reasons(FAILED, {}, items, {"integrations": {}})
+    (reason,) = history_moves.reasons(FAILED, {}, items, {"integrations": {}})
     assert (reason["count_after"], reason["removed_count"]) == (None, 1)
 
 
 def test_ignoring_a_restart_is_a_rise_by_excluding() -> None:
-    assert "ignore_restart" in history._EXCLUDING_ACTIONS
+    assert "ignore_restart" in history_results.EXCLUDING_ACTIONS
 
 
 # --- Recording -----------------------------------------------------------------------------------------------------
@@ -213,7 +218,7 @@ async def test_the_baseline_keeps_the_items_of_the_last_point_and_saves_them(
         excluded=False,
     )
     await found.async_flush()
-    stored = hass_storage[history.history_key(ENTRY)]
+    stored = hass_storage[history_entry.history_key(ENTRY)]
     assert stored["minor_version"] == 2
     assert stored["data"]["baseline_items"] == {
         "integrations": {},
@@ -235,9 +240,10 @@ async def test_a_source_above_the_baseline_cap_is_not_kept(hass: HomeAssistant) 
     """More than `BASELINE_ITEMS_CAP` items at the last point: not kept, so the next reason of it has no names;
     the move itself is recorded as before."""
     many = {
-        f"light.l{index:03d}": f"Light {index}" for index in range(history.BASELINE_ITEMS_CAP + 1)
+        f"light.l{index:03d}": f"Light {index}"
+        for index in range(history_moves.BASELINE_ITEMS_CAP + 1)
     }
-    assert history.BASELINE_ITEMS_CAP == 100
+    assert history_moves.BASELINE_ITEMS_CAP == 100
     found = await fresh(hass)
     found.observe(
         named(0, 80, {"zombies": (-10.0, 101)}, {"zombies": many}), SETTLED, excluded=False
@@ -279,7 +285,7 @@ async def test_a_minor_1_store_is_migrated_and_its_moves_stay(
     names (the items of the last point are unknown), the point it records starts them; saved as minor 2 (RED on
     dev: minor 1, no baseline items)."""
     point = {"t": T0.isoformat(), "global": 85, "hardware": 100.0, "application": 85}
-    key = history.history_key(ENTRY)
+    key = history_entry.history_key(ENTRY)
     hass_storage[key] = {
         "version": 1,
         "minor_version": 1,
@@ -321,8 +327,8 @@ def test_a_move_is_valid_with_and_without_names() -> None:
         **OLD_MOVE,
         "reasons": [{**OLD_MOVE["reasons"][0], "added": ["Tuya"], "added_count": 1}],
     }
-    assert history._valid_move(OLD_MOVE) is True
-    assert history._valid_move(with_names) is True
+    assert history_moves.valid_move(OLD_MOVE) is True
+    assert history_moves.valid_move(with_names) is True
 
 
 async def test_malformed_names_are_dropped_and_the_reason_stays(
@@ -341,7 +347,7 @@ async def test_malformed_names_are_dropped_and_the_reason_stays(
         {**base, "removed_count": 2},
         {**base, "removed": ["Hue"], "removed_count": True},
     ]
-    key = history.history_key(ENTRY)
+    key = history_entry.history_key(ENTRY)
     hass_storage[key] = {
         "version": 1,
         "minor_version": 2,
@@ -394,7 +400,7 @@ async def test_malformed_item_keys_are_dropped_and_the_names_stay(
         "added_keys": ["e_solar", "e_met"],
         "added_count": 1,
     }
-    key = history.history_key(ENTRY)
+    key = history_entry.history_key(ENTRY)
     hass_storage[key] = {
         "version": 1,
         "minor_version": 2,
@@ -417,14 +423,13 @@ async def test_malformed_item_keys_are_dropped_and_the_names_stay(
 # --- Reading the names from the result -------------------------------------------------------------------------------
 
 
-def _coord(hass: HomeAssistant, **data: Any) -> Mock:
-    return Mock(
-        hass=hass,
-        data={"pending_updates": [], **data},
-        cycle_zombies={},
-        cycle_updates={},
-        cycle_failed_entries={},
-    )
+def _coord(hass: HomeAssistant, **found: Any) -> Mock:
+    return Mock(hass=hass, cycle=given_cycle(**found))
+
+
+EMPTY: dict[str, dict[str, str]] = {
+    source: {} for source in ("zombies", "integrations", "updates", "repairs", "stale")
+}
 
 
 async def test_the_names_come_from_the_result_read_only(hass: HomeAssistant) -> None:
@@ -442,20 +447,14 @@ async def test_the_names_come_from_the_result_read_only(hass: HomeAssistant) -> 
     hass.states.async_set("sensor.meter", "1", {"friendly_name": "Meter"})
     coord = _coord(
         hass,
-        zombie_count=3,
-        integration_unhealthy_count=2,
+        zombies=["light.kitchen", "sensor.porch", "switch.gone"],
+        updates={"update.core": True, "update.zha": True, "update.waiting": False},
+        names={"update.core": "Core 2026.12.3", "update.zha": "ZHA"},
+        failed={"e_mqtt": "Mosquitto broker", "e_zha": "zha"},
         repairs=["zha/old_firmware"],
-        repair_count=1,
-        stale_watch_entities=["sensor.meter"],
-        stale_watch_count=1,
-        score_deductions=[
-            {"source": "updates", "pillar": "application", "points": -10, "count": 2}
-        ],
+        stale=["sensor.meter"],
     )
-    coord.cycle_zombies = {"light.kitchen": {}, "sensor.porch": {}, "switch.gone": {}}
-    coord.cycle_updates = {"update.core": True, "update.zha": True, "update.waiting": False}
-    coord.cycle_failed_entries = {"e_mqtt": "Mosquitto broker", "e_zha": "zha"}
-    assert history.items_of(coord) == {
+    assert history_results.items_of(coord) == {
         "zombies": {
             "light.kitchen": "Kitchen light",
             "sensor.porch": "sensor.porch",
@@ -468,28 +467,19 @@ async def test_the_names_come_from_the_result_read_only(hass: HomeAssistant) -> 
     }
 
 
-async def test_a_capped_list_is_unknown_never_partial(hass: HomeAssistant) -> None:
-    """A list shorter than its count (the attributes cap theirs at 50 or 100) is left out; so is a result without
-    its update list."""
+async def test_a_capped_attribute_never_cuts_the_names(hass: HomeAssistant) -> None:
+    """The attributes list 50 or 100 at most; the names come from everything the check counted (until v2.6.1 a list
+    shorter than its count was left out)."""
     coord = _coord(
         hass,
-        zombie_count=2,
-        integration_unhealthy_count=51,
-        repairs=["a/b"],
-        repair_count=60,
-        stale_watch_entities=[],
-        stale_watch_count=101,
+        failed={f"e_{index}": f"Entry {index}" for index in range(51)},
+        repairs=[f"a/{index}" for index in range(60)],
+        stale=[f"sensor.meter_{index}" for index in range(101)],
     )
-    coord.cycle_zombies = {"light.kitchen": {}}
-    coord.cycle_failed_entries = {"e_a": "A"}
-    assert history.items_of(coord) == {"updates": {}}
-    # Counted updates that do not match the `updates` deduction's count: unknown.
-    coord.cycle_updates = {"update.core": True}
-    assert history.items_of(coord) == {}
-    coord.data["score_deductions"] = [{"source": "updates", "points": -5, "count": 1}]
-    assert history.items_of(coord) == {"updates": {"update.core": "update.core"}}
-    coord.data.pop("pending_updates")
-    assert history.items_of(coord) == {}
+    shown = coord.cycle.reports
+    assert max(len(report.attributes.get("repairs", ())) for report in shown) == 50
+    items = history_results.items_of(coord)
+    assert [len(items[source]) for source in EMPTY] == [0, 51, 0, 60, 101]
 
 
 async def test_a_failure_reading_names_still_records_the_cycle(
@@ -497,21 +487,27 @@ async def test_a_failure_reading_names_still_records_the_cycle(
 ) -> None:
     """The names are a help: when reading them fails, the cycle is taken without them. The first failure in a run
     warns with the traceback, a repeat logs at DEBUG only."""
-    monkeypatch.setattr(history, "_NAMES_FAILED", set())
+    monkeypatch.setattr(history_results, "_NAMES_FAILED", set())
     caplog.set_level("DEBUG", logger="custom_components.haghs.panel.history")
     coord = Mock(
         data={"global_score": 80},
-        score_inputs=Mock(complete=True, hardware=100.0),
-        cycle_zombies={},
-        cycle_updates={},
+        score_inputs=ScoreInputs(),
+        cycle=given_cycle(),
         result_at=T0,
         result_started_at=None,
     )
     message = "HAGHS: The panel history could not read the names of a result; this move is recorded without names"
-    with patch.object(history, "items_of", Mock(side_effect=RuntimeError("boom"))):
-        found = history.cycle_of(coord)
-        again = history.cycle_of(coord)
-    assert found == Cycle(t=T0, score=80, hardware=100.0, application=100, deductions={})
+    with patch.object(history_results, "items_of", Mock(side_effect=RuntimeError("boom"))):
+        found = history_results.cycle_of(coord)
+        again = history_results.cycle_of(coord)
+    assert found == Cycle(
+        t=T0,
+        score=80,
+        hardware=100.0,
+        application=100,
+        deductions={},
+        measured=frozenset({"hardware"}),
+    )
     assert found.items == {}
     assert again == found
     assert again.items == {}
@@ -529,13 +525,18 @@ ATTRIBUTES_DEV = {
 }
 
 
+# The one recommendation whose words changed since (v2.7).
+SAID_IN_26 = ("Entities: 1 entity does not answer.", "Hygiene: 1 zombie detected.")
+
+
 def _attributes_hash(hass: HomeAssistant) -> str:
     found = {
-        entity_id: dict(state.attributes)
+        entity_id: {key: value for key, value in state.attributes.items() if key not in NO_PAUSES}
         for entity_id in sorted(hass.states.async_entity_ids("sensor"))
         if (state := hass.states.get(entity_id)) is not None
     }
-    return hashlib.sha256(json.dumps(found, sort_keys=True, default=str).encode()).hexdigest()
+    said = json.dumps(found, sort_keys=True, default=str).replace(*SAID_IN_26)
+    return hashlib.sha256(said.encode()).hexdigest()
 
 
 async def test_a_real_failed_entry_is_named_and_the_score_stays(
@@ -551,7 +552,7 @@ async def test_a_real_failed_entry_is_named_and_the_score_stays(
     found, stop = await history.async_follow(hass, entry, coord)
     assert _pins(coord.data) == PINNED["healthy"]
     assert _attributes_hash(hass) == ATTRIBUTES_DEV["healthy"]
-    assert coord.cycle_failed_entries == {}
+    assert coord.cycle.counted["integrations"] == {}
     failed_entry: MockConfigEntry = _failed_entry(hass)
     try:
         freezer.tick(timedelta(minutes=1))
@@ -576,7 +577,7 @@ async def test_a_real_failed_entry_is_named_and_the_score_stays(
         assert state is not None
         assert state.state == "85"
         assert state.attributes["score_deductions"] == PINNED["failed"]["score_deductions"]
-        assert coord.cycle_failed_entries == {failed_entry.entry_id: "Mosquitto broker"}
+        assert coord.cycle.counted["integrations"] == {failed_entry.entry_id: "Mosquitto broker"}
         # Back: the move names the entry as removed.
         object.__setattr__(failed_entry, "state", ConfigEntryState.LOADED)
         freezer.tick(timedelta(minutes=1))
@@ -640,22 +641,17 @@ async def test_the_export_leaves_the_item_keys_out(hass: HomeAssistant) -> None:
 async def test_a_renamed_failed_entry_stays_the_same_item(hass: HomeAssistant) -> None:
     """Failed entries are keyed by entry ID: a renamed entry is not named as gone and back, a new one is (RED on
     dev: no `items_of`)."""
-    coord = _coord(hass, integration_unhealthy_count=1)
-    coord.cycle_failed_entries = {"e_tuya": "Tuya"}
-    before = history.items_of(coord)["integrations"]
-    coord.data["integration_unhealthy_count"] = 2
-    coord.cycle_failed_entries = {"e_tuya": "Tuya garden", "e_zha": "ZHA"}
-    after = history.items_of(coord)["integrations"]
-    (reason,) = history.reasons(
+    coord = _coord(hass, failed={"e_tuya": "Tuya"})
+    before = history_results.items_of(coord)["integrations"]
+    coord = _coord(hass, failed={"e_tuya": "Tuya garden", "e_zha": "ZHA"})
+    after = history_results.items_of(coord)["integrations"]
+    (reason,) = history_moves.reasons(
         {"integrations": (-5.0, 1)},
         {"integrations": (-10.0, 2)},
         {"integrations": before},
         {"integrations": after},
     )
     assert (reason.get("added"), reason.get("removed")) == (["ZHA"], None)
-    # A coordinator without the list: unknown (the count does not match), the rest stays.
-    del coord.cycle_failed_entries
-    assert "integrations" not in history.items_of(coord)
 
 
 async def test_the_names_are_the_entries_the_result_counted(
@@ -673,22 +669,22 @@ async def test_the_names_are_the_entries_the_result_counted(
     other = MockConfigEntry(domain="zha", title="Zigbee", data={})
     other.add_to_hass(hass)
     object.__setattr__(other, "state", ConfigEntryState.LOADED)
-    maintenance = coord._async_calc_maintenance
+    load_texts = Texts.async_load
 
-    async def swap_after_the_count() -> tuple[float, int, float]:
+    async def swap_after_the_count(hass: HomeAssistant) -> Texts:
         object.__setattr__(counted, "state", ConfigEntryState.LOADED)
         object.__setattr__(other, "state", ConfigEntryState.SETUP_RETRY)
-        return await maintenance()
+        return await load_texts(hass)
 
     try:
         freezer.tick(timedelta(minutes=1))
         await coord.async_refresh()
         freezer.tick(timedelta(minutes=11))
-        with patch.object(coord, "_async_calc_maintenance", Mock(side_effect=swap_after_the_count)):
+        with patch.object(Texts, "async_load", swap_after_the_count):
             await coord.async_refresh()
         await hass.async_block_till_done()
         assert coord.data["integration_unhealthy_count"] == 1
-        assert coord.cycle_failed_entries == {counted.entry_id: "Mosquitto broker"}
+        assert coord.cycle.counted["integrations"] == {counted.entry_id: "Mosquitto broker"}
         (move,) = found.moves
         assert move["reasons"][0]["added"] == ["Mosquitto broker"]
     finally:
@@ -710,7 +706,7 @@ def test_an_averaged_hardware_reason_says_how_the_components_compare() -> None:
     def marked(after, b, a):
         return {
             r["source"]: {k: r[k] for k in marks if k in r}
-            for r in history.reasons(before, after, measured_before=b, measured_after=a)
+            for r in history_moves.reasons(before, after, measured_before=b, measured_after=a)
         }
 
     assert marked(same, three, four) == {
@@ -739,7 +735,7 @@ def test_a_swap_of_names_with_the_same_count_is_named() -> None:
     deductions = {"zombies": (-10.0, 1), "integrations": (-5.0, 1)}
     before = {"zombies": {"light.k": "Kitchen light"}, "integrations": {"e": "Tuya"}, "stale": {}}
     after = {"zombies": {"light.h": "Hall light"}, "integrations": {"z": "ZHA"}, "stale": {}}
-    assert history.swaps(deductions, before, after, ["integrations"]) == [
+    assert history_moves.swaps(deductions, before, after, ["integrations"]) == [
         {
             "source": "zombies",
             "before": -10.0,
@@ -754,8 +750,8 @@ def test_a_swap_of_names_with_the_same_count_is_named() -> None:
             "removed_count": 1,
         }
     ]
-    assert history.swaps(deductions, before, {"stale": {}}, []) == []
-    assert history.swaps(deductions, before, before, []) == []
+    assert history_moves.swaps(deductions, before, {"stale": {}}, []) == []
+    assert history_moves.swaps(deductions, before, before, []) == []
 
 
 async def test_a_swap_comes_along_with_the_next_move_also_over_a_keep_alive(
@@ -817,7 +813,7 @@ async def test_the_components_mark_needs_both_sets_known_and_different(
     found = await fresh(hass)
     found.observe(hw(0, 90, -2.0, three), SETTLED, excluded=False)
     await found.async_flush()
-    assert hass_storage[history.history_key(ENTRY)]["data"]["baseline_measured"] == [
+    assert hass_storage[history_entry.history_key(ENTRY)]["data"]["baseline_measured"] == [
         "cpu",
         "disk",
         "ram",
@@ -838,20 +834,20 @@ async def test_the_components_mark_needs_both_sets_known_and_different(
 
 
 async def test_the_cycle_takes_the_measured_components_of_the_result(hass: HomeAssistant) -> None:
-    """From the coordinator's `cycle_measured`: the measured names; nothing known without it (RED on dev)."""
+    """From the components of the result: the measured names; nothing known without it (RED on dev)."""
     coord = Mock(
         data={"global_score": 80},
-        score_inputs=Mock(complete=True, hardware=100.0),
-        cycle_zombies={},
-        cycle_updates={},
-        cycle_measured={"cpu": True, "ram": False, "disk": True},
+        score_inputs=ScoreInputs(
+            (Component("cpu", 100.0), Component("ram", 100.0, False), Component("disk", 100.0))
+        ),
+        cycle=given_cycle(),
         result_at=T0,
         result_started_at=None,
     )
-    with patch.object(history, "items_of", Mock(return_value={})):
-        assert history.cycle_of(coord).measured == frozenset({"cpu", "disk"})
-        coord.cycle_measured = {}
-        assert history.cycle_of(coord).measured is None
+    with patch.object(history_results, "items_of", Mock(return_value={})):
+        assert history_results.cycle_of(coord).measured == frozenset({"cpu", "disk"})
+        coord.score_inputs = Mock(complete=True, hardware=100.0, components=())
+        assert history_results.cycle_of(coord).measured is None
 
 
 async def test_the_export_leaves_the_components_mark_out(hass: HomeAssistant) -> None:
@@ -978,7 +974,7 @@ async def test_a_swap_left_without_names_is_dropped_on_load(
     named_swap = {**swap, "added": ["Hall light"], "added_count": 1}
     stripped = {**swap, "added": ["a", "b", "c", "d"], "added_count": 4}
     disk = {"source": "disk", "before": -1, "after": -2, "count_before": None, "count_after": None}
-    key = history.history_key(ENTRY)
+    key = history_entry.history_key(ENTRY)
     hass_storage[key] = {
         "version": 1,
         "minor_version": 2,
@@ -999,7 +995,7 @@ async def test_a_swap_left_without_names_is_dropped_on_load(
     assert (first["reasons"], first["swaps"]) == ([disk], [named_swap])
     assert ("swaps" in second, "swaps" in third) == (False, False)
     assert [
-        history.is_swap(r) for r in (disk, swap, named_swap, {**named_swap, "source": "disk"})
+        history_moves.is_swap(r) for r in (disk, swap, named_swap, {**named_swap, "source": "disk"})
     ] == [
         False,
         False,
@@ -1008,23 +1004,14 @@ async def test_a_swap_left_without_names_is_dropped_on_load(
     ]
 
 
-def test_counted_updates_follow_the_updates_entry_also_with_a_core_lag(hass: HomeAssistant) -> None:
-    """The Core lag (at most 20 points) never fills the updates cap (35) on its own, so the `updates` entry is missing
-    only when no update counts: without it none are expected, even with a full Core lag and facts marked as counted
-    (they disagree with the result: unknown); with it the names of exactly the counted ones."""
-    coord = _coord(hass, score_deductions=[{"source": "core_lag", "points": -20}])
-    coord.cycle_updates = {"update.a": True, "update.b": True, "update.c": False}
-    assert "updates" not in history.items_of(coord)
-    coord.cycle_updates = {"update.c": False}
-    assert history.items_of(coord)["updates"] == {}
-    coord.data["score_deductions"] = [
-        {"source": "core_lag", "points": -20},
-        {"source": "updates", "points": -10, "count": 2},
-    ]
-    coord.cycle_updates = {"update.a": True, "update.b": True, "update.c": False}
-    assert history.items_of(coord)["updates"] == {"update.a": "update.a", "update.b": "update.b"}
-    coord.cycle_updates = {"update.a": True, "update.c": False}
-    assert "updates" not in history.items_of(coord)
+def test_only_the_counted_updates_are_named(hass: HomeAssistant) -> None:
+    coord = _coord(hass, updates={"update.c": False})
+    assert history_results.items_of(coord)["updates"] == {}
+    coord = _coord(hass, updates={"update.a": True, "update.b": True, "update.c": False})
+    assert history_results.items_of(coord)["updates"] == {
+        "update.a": "update.a",
+        "update.b": "update.b",
+    }
 
 
 async def test_failed_integrations_are_named_as_read_with_the_count(hass: HomeAssistant) -> None:
@@ -1035,20 +1022,17 @@ async def test_failed_integrations_are_named_as_read_with_the_count(hass: HomeAs
     untitled = MockConfigEntry(domain="zha", title="")
     for entry in (met, other, untitled):
         entry.add_to_hass(hass)
-    coord = _coord(hass, integration_unhealthy_count=3)
-    coord.cycle_failed_entries = {
-        met.entry_id: "Home",
-        other.entry_id: "Home",
-        untitled.entry_id: "zha",
-    }
-    items = history.items_of(coord)["integrations"]
+    coord = _coord(
+        hass, failed={met.entry_id: "Home", other.entry_id: "Home", untitled.entry_id: "zha"}
+    )
+    items = history_results.items_of(coord)["integrations"]
     assert items == {met.entry_id: "Home", other.entry_id: "Home", untitled.entry_id: "zha"}
-    (reason,) = history.reasons(
+    (reason,) = history_moves.reasons(
         {}, {"integrations": (-15.0, 3)}, {"integrations": {}}, {"integrations": items}
     )
     assert (reason["added"], reason["added_count"]) == (["Home", "Home", "zha"], 3)
     # One "Home" went, the other came: both by their entry, named alike.
-    (swap,) = history.swaps(
+    (swap,) = history_moves.swaps(
         {"integrations": (-5.0, 1)},
         {"integrations": {met.entry_id: "Home"}},
         {"integrations": {other.entry_id: "Home"}},

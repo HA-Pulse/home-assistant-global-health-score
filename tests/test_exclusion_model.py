@@ -55,7 +55,7 @@ def _device(hass: HomeAssistant, name: str, **kwargs) -> dr.DeviceEntry:
 
 
 def _check(coord, entry: er.RegistryEntry) -> Exclusion | None:
-    found = coord.exclusion_for(entry.entity_id, entry)
+    found = coord.exclusions.find(entry.entity_id, entry)
     assert coord._is_ignored(entry.entity_id, entry) is (found is not None)
     return found
 
@@ -72,7 +72,7 @@ async def test_disabled_kinds(hass: HomeAssistant) -> None:
         (er.RegistryEntryDisabler.CONFIG_ENTRY, "disabled_config_entry"),
     ):
         stub = SimpleNamespace(disabled_by=disabler, labels=set(), device_id=None, area_id=None)
-        assert coord.exclusion_for("sensor.stub", stub) == Exclusion(
+        assert coord.exclusions.find("sensor.stub", stub) == Exclusion(
             kind, disabled_by=disabler.value
         )
         assert coord._is_ignored("sensor.stub", stub) is True
@@ -94,8 +94,8 @@ async def test_pattern_shows_the_glob(hass: HomeAssistant) -> None:
     )
     entry = _entity(hass, "test_one", labels={label})
     assert _check(coord, entry) == Exclusion("pattern", pattern="sensor.test_*")
-    assert coord.exclusion_for("sensor.no_registry_test_x", None) is None
-    assert coord.exclusion_for("sensor.test_unregistered", None) == Exclusion(
+    assert coord.exclusions.find("sensor.no_registry_test_x", None) is None
+    assert coord.exclusions.find("sensor.test_unregistered", None) == Exclusion(
         "pattern", pattern="sensor.test_*"
     )
 
@@ -168,4 +168,4 @@ async def test_conditional_label_names_the_helper(hass: HomeAssistant) -> None:
     # A label that is also a base label stays a plain label.
     assert _check(coord, base_entry) == Exclusion("label", "entity", label_id=base)
     # Explicit labels (the base labels, Backup Health #254) never report a conditional label.
-    assert coord.exclusion_for(entry.entity_id, entry, [base]) is None
+    assert coord.exclusions.find(entry.entity_id, entry, for_good=True) is None

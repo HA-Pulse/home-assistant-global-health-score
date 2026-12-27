@@ -25,13 +25,14 @@ from pytest_homeassistant.common import MockConfigEntry
 
 import custom_components.haghs as haghs_init
 from custom_components.haghs import panel
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.const import (
     _CONFIG_VERSION,
     CONF_SHOW_PANEL_IN_SIDEBAR,
     CONF_STORAGE_TYPE,
     DOMAIN,
 )
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator, _PsiData
+from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
 from custom_components.haghs.sensor import HaghsSensor
 from tests import test_score_deductions_unchanged as unchanged
 from tests.factories import patch_disk
@@ -39,7 +40,7 @@ from tests.factories import patch_disk
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).parent / "fixtures" / "panel"
 FRONTEND = ROOT / "custom_components" / "haghs" / "panel" / "frontend"
-_PSI = _PsiData(cpu=0.5, memory=0.5, io=0.5)
+_PSI = Psi(cpu=0.5, memory=0.5, io=0.5)
 
 
 def _web(hass: HomeAssistant) -> MagicMock:
@@ -64,12 +65,12 @@ def _entry(hass: HomeAssistant, title: str = "Home", **options: Any) -> MockConf
 
 
 def _patches():
-    async def _fake_psi(_self: HaghsDataUpdateCoordinator) -> _PsiData:
+    async def _fake_psi(_self: HaghsDataUpdateCoordinator) -> Psi:
         return _PSI
 
     return (
-        patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=_PSI),
-        patch.object(HaghsDataUpdateCoordinator, "_async_read_psi", _fake_psi),
+        patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=_PSI),
+        patch("custom_components.haghs.checks.hardware.async_read_psi", _fake_psi),
         patch_disk(),
     )
 
@@ -132,10 +133,10 @@ async def test_sidebar_option_off_keeps_the_panel_out_of_the_sidebar(hass: HomeA
     assert registered["require_admin"] is True
 
 
-async def test_unloading_the_last_entry_keeps_the_page_without_sidebar_item(
+async def test_unloading_the_last_entry_keeps_the_page_and_its_sidebar_item(
     hass: HomeAssistant,
 ) -> None:
-    """Saving options reloads the entry: an open /haghs page is not sent away meanwhile."""
+    """Saving options reloads the entry: an open /haghs page is not sent away meanwhile, and the item does not blink."""
     _web(hass)
     entry = _entry(hass)
     await _setup(hass, entry)
@@ -145,7 +146,7 @@ async def test_unloading_the_last_entry_keeps_the_page_without_sidebar_item(
     registered = _panel(hass)
     assert registered is not None
     assert registered["config"]["entries"] == []
-    assert registered["show_in_sidebar"] is False
+    assert registered["show_in_sidebar"] is True
     assert hass.data[panel.DATA_PANEL].entries == {}
 
 
@@ -268,6 +269,17 @@ async def test_several_entries_share_one_panel(hass: HomeAssistant) -> None:
     assert http.async_register_static_paths.call_count == 1  # once per process
 
     assert await hass.config_entries.async_unload(second.entry_id)
+    await hass.async_block_till_done()
+    registered = _panel(hass)
+    assert registered is not None
+    assert registered["show_in_sidebar"] is True  # it may only reload: the item does not blink
+    assert [e["entry_id"] for e in registered["config"]["entries"]] == [first.entry_id]
+
+    psi_sync, psi_async, disk = _patches()
+    with psi_sync, psi_async, disk:
+        assert await hass.config_entries.async_setup(second.entry_id)
+        await hass.async_block_till_done()
+    await hass.config_entries.async_set_disabled_by(second.entry_id, ConfigEntryDisabler.USER)
     await hass.async_block_till_done()
     registered = _panel(hass)
     assert registered is not None
@@ -531,8 +543,7 @@ def test_shipped_english_texts_equal_strings_json() -> None:
     assert _shipped_english() == wanted
 
 
-def test_mvp_languages_english_and_german_others_fall_back_to_english() -> None:
-    """R9: German is translated; pt-BR and ja carry the English panel texts until v2.6.x."""
+def test_german_has_every_panel_text() -> None:
     english = {k: v for k, v in _common("en").items() if k.startswith("panel_")}
     german = {k: v for k, v in _common("de").items() if k.startswith("panel_")}
     assert german.keys() == english.keys()
@@ -541,6 +552,7 @@ def test_mvp_languages_english_and_german_others_fall_back_to_english() -> None:
     assert {key for key in english if german[key] == english[key]} == {
         "panel_tab_tour",  # "Check-up" (v2.6.1)
         "panel_tab_updates",
+        "panel_check_backup",
         "panel_updates_title",
         "panel_details_application",
         "panel_dialog_ignore_label",
@@ -550,8 +562,6 @@ def test_mvp_languages_english_and_german_others_fall_back_to_english() -> None:
         "panel_used_dashboard",
         "panel_used_person",
     }
-    for language in ("pt-BR", "ja"):
-        assert {k: v for k, v in _common(language).items() if k.startswith("panel_")} == english
 
 
 def test_every_text_key_the_view_model_builds_exists() -> None:
@@ -572,7 +582,7 @@ def test_every_text_key_the_view_model_builds_exists() -> None:
 
 
 def unchanged_sources() -> tuple[str, ...]:
-    from custom_components.haghs.const import (
+    from tests.one_check import (
         SCORE_DEDUCTION_SOURCES_APPLICATION,
         SCORE_DEDUCTION_SOURCES_HARDWARE,
     )

@@ -18,8 +18,8 @@ from custom_components.haghs.const import (
     DOMAIN,
     ZOMBIE_LIST_CAP,
 )
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
 from custom_components.haghs.sensor import HaghsSensor
+from tests.one_check import HaghsDataUpdateCoordinator
 
 
 def _coordinator(hass: HomeAssistant, entry: MockConfigEntry) -> HaghsDataUpdateCoordinator:

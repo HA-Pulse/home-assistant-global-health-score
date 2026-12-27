@@ -1,7 +1,7 @@
 """The pillar fallback state has one reset point and one way to read it.
 
-``_safe_calc`` records a pillar that fell back to its neutral result; ``_async_update_data`` resets the record at the
-start of every attempt; every reader goes through ``_pillar_failed`` or ``_failed_pillars``.
+A pillar that cannot be calculated is recorded in the cycle (`Cycle.fallbacks`), and every attempt is a new cycle; what
+reads them goes through `Cycle.failed_pillars`.
 """
 
 from __future__ import annotations
@@ -12,8 +12,9 @@ from unittest.mock import AsyncMock
 import pytest
 from homeassistant.core import HomeAssistant
 
-from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
+from custom_components.haghs.cycle import Cycle
 from tests.factories import make_coordinator
+from tests.one_check import _ApplicationResult, _HardwareResult
 
 
 def _raise(*_args: Any, **_kwargs: Any) -> None:
@@ -29,16 +30,8 @@ def _raise(*_args: Any, **_kwargs: Any) -> None:
         ({"application", "hardware"}, ["hardware", "application"]),
     ],
 )
-async def test_failed_pillars_in_display_order(
-    hass: HomeAssistant, recorded: set[str], expected: list[str]
-) -> None:
-    coord = make_coordinator(hass)
-    coord._pillar_fallbacks = set(recorded)
-    assert coord._failed_pillars() == expected
-    assert [coord._pillar_failed(name) for name in ("hardware", "application")] == [
-        "hardware" in recorded,
-        "application" in recorded,
-    ]
+def test_failed_pillars_in_display_order(recorded: set[Any], expected: list[str]) -> None:
+    assert Cycle(fallbacks=frozenset(recorded)).failed_pillars == expected
 
 
 async def test_each_attempt_starts_without_fallbacks(

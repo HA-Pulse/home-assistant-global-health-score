@@ -19,13 +19,10 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs.coordinator import (
-    _ApplicationResult,
-    _HardwareResult,
-    _RecorderInfo,
-    _StaleResult,
-)
-from tests.factories import make_coordinator, patch_disk, patch_psi
+from custom_components.haghs.checks.integrations import IntegrationsCheck
+from custom_components.haghs.checks.recorder import Recorder
+from tests.factories import make_coordinator, make_labels, patch_disk, patch_psi
+from tests.one_check import REC_TEMPLATES, _ApplicationResult, _HardwareResult, _StaleResult
 
 
 @pytest.mark.parametrize(
@@ -104,13 +101,13 @@ async def test_exclusions_keep_count_score_recommendation_and_flag_consistent(
     )
     # Count calls at the real filter, not at a replacement scoring implementation.
     count_calls = []
-    original_count = coord._count_unhealthy_integrations
+    original = IntegrationsCheck.look
 
-    def count_once() -> int:
+    def count_once(*args):
         count_calls.append(True)
-        return original_count()
+        return original(*args)
 
-    monkeypatch.setattr(coord, "_count_unhealthy_integrations", count_once)
+    monkeypatch.setattr(IntegrationsCheck, "look", count_once)
     app = await coord._async_calc_application()
     assert count_calls == [True]
     remaining = 2 - excluded_count
@@ -121,7 +118,9 @@ async def test_exclusions_keep_count_score_recommendation_and_flag_consistent(
     assert result["application_score"] == app.app_score
     assert result["rec_integration_health"] is (remaining > 0)
     advice = coord._build_recommendations(_HardwareResult(), app)
-    template = coord._rec_count("rec_integration_health", remaining)
+    template = REC_TEMPLATES[
+        "rec_integration_health_one" if remaining == 1 else "rec_integration_health"
+    ]
     if remaining:
         assert template.format(count=remaining) in advice
         assert template.format(count=remaining) in result["recommendations"]
@@ -171,7 +170,7 @@ async def test_entry_exclusion_does_not_change_zombies_devices_repairs_or_caps(h
         assert app.p_repairs == 5
         results.append((app.zombie_count, app.p_zombie, app.dead_device_list, app.repair_list))
         # Both existing caps remain effective even when Integration Health is excluded.
-        coord.recorder_info = _RecorderInfo(keep_days=10, entity_filter_active=True, available=True)
+        coord.recorder_info = Recorder(keep_days=10, filtered=True, available=True)
         coord._zombie_grace_seconds = 240 * 60
         capped = await coord._async_calc_application()
         assert capped.zombie_count == 0
@@ -200,17 +199,18 @@ async def test_entity_and_device_ignore_labels_do_not_exclude_config_entries(has
         config_entry_id=entry.entry_id,
         identifiers={("androidtv", "label_probe")},
     )
-    dr.async_get(hass).async_update_device(device.id, labels={"custom_ignore_id"})
+    dr.async_get(hass).async_update_device(device.id, labels=make_labels(hass, "custom_ignore_id"))
     entity = er.async_get(hass).async_get_or_create(
         "media_player", "androidtv", "label_probe", config_entry=entry, device_id=device.id
     )
-    er.async_get(hass).async_update_entity(entity.entity_id, labels={"custom_ignore_id"})
+    er.async_get(hass).async_update_entity(
+        entity.entity_id, labels=make_labels(hass, "custom_ignore_id")
+    )
     coord = make_coordinator(hass, options={"ignore_labels": ["custom_ignore_id"]})
     assert (
         coord._is_ignored(entity.entity_id, er.async_get(hass).async_get(entity.entity_id)) is True
     )
     assert coord._count_unhealthy_integrations() == 1
     app = await coord._async_calc_application()
-    assert app.terms is not None
-    assert app.terms.integration_count == 1
+    assert app.integration_unhealthy_count == 1
     assert {row["source"]: row["points"] for row in app.deductions}["integrations"] == -5

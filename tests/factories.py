@@ -15,15 +15,14 @@ from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs import coordinator as coordinator_module
+from custom_components.haghs.checks import hardware
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.const import CONF_BACKUP_OUTSIDE_HA, DATA_BOOT_TIME, DOMAIN
-from custom_components.haghs.coordinator import (
-    HaghsDataUpdateCoordinator,
-    _PsiData,
-)
+from tests.one_check import HaghsDataUpdateCoordinator
 
 GB = 1024**3
 
@@ -52,6 +51,8 @@ BACKUP_CONFIRMED_ELSEWHERE: dict[str, Any] = {
 # #256 (v2.6): the Core lag an ignore label or pattern switched off; C-2: the Core lag of a version skipped in Home
 # Assistant. False on every pinned instance (no Core update entity); tests that pin the full attribute set add
 # exactly these keys. tests/test_core_lag_ignore_pins.py and tests/test_core_lag_skipped.py test them.
+# The two counts of the pauses (v2.7), without one.
+NO_PAUSES: dict[str, Any] = {"paused_count": 0, "paused_entity_count": 0}
 CORE_LAG_V26_UNSET: dict[str, Any] = {"rec_core_lag_ignored": False, "rec_core_lag_skipped": False}
 # The #254 keys alone, unset: for pin tests that replace the backup calculation with a plain _BackupResult.
 BACKUP_V26_UNSET: dict[str, Any] = {
@@ -94,26 +95,18 @@ def make_coordinator(
 
 
 def patch_psi(**values: float | None) -> Any:
-    """Patch the coordinator PSI reader.
+    """Patch the PSI reader.
 
     Missing keys default to None, so patch_psi() simulates a system without
     any PSI support and patch_psi(cpu=1.0, memory=1.0, io=None) a system with
     CPU/memory PSI but no I/O pressure file.
     """
-    psi = _PsiData(
-        cpu=values.get("cpu"),
-        memory=values.get("memory"),
-        io=values.get("io"),
-    )
+    psi = Psi(cpu=values.get("cpu"), memory=values.get("memory"), io=values.get("io"))
 
-    async def _fake_read_psi(_self: HaghsDataUpdateCoordinator) -> _PsiData:
+    async def _fake_read_psi(_hass: HomeAssistant) -> Psi:
         return psi
 
-    return patch.object(
-        HaghsDataUpdateCoordinator,
-        "_async_read_psi",
-        _fake_read_psi,
-    )
+    return patch.object(hardware, "async_read_psi", _fake_read_psi)
 
 
 def patch_disk(
@@ -122,12 +115,12 @@ def patch_disk(
     free: float = 500 * GB,
     percent: float = 0.0,
 ) -> Any:
-    """Patch psutil.disk_usage for the coordinator."""
+    """Patch psutil.disk_usage."""
 
     def _fake_disk_usage(_path: str) -> DiskUsage:
         return DiskUsage(total=total, used=total - free, free=free, percent=percent)
 
-    return patch.object(coordinator_module.psutil, "disk_usage", _fake_disk_usage)
+    return patch.object(hardware.psutil, "disk_usage", _fake_disk_usage)
 
 
 # Home Assistant before 2026.11 (the minimum-version CI job, #237): iterating ``devices`` yields ids, ``via_device_id``
@@ -162,3 +155,19 @@ def via(parent: dr.DeviceEntry) -> dict[str, Any]:
 def device_check(result: Any) -> tuple[list[str], int]:
     """``(names, count)`` of a dead or empty device check result (``_DeviceList``), compared exactly."""
     return (result.names, result.count)
+
+
+def make_labels(hass: HomeAssistant, *label_ids: str) -> set[str]:
+    """The label ids as a set, each one registered: since Home Assistant 2026.12 the registries refuse a label that
+    does not exist. The ids are slugs, so the label gets exactly the id asked for."""
+    registry = lr.async_get(hass)
+    for label_id in label_ids:
+        if registry.async_get_label(label_id) is None:
+            assert registry.async_create(label_id).label_id == label_id
+    return set(label_ids)
+
+
+def repairs_flow_manager(hass: HomeAssistant) -> Any:
+    """The manager of Home Assistant's repair dialogs: a dict entry before 2026.12, an attribute since."""
+    data = hass.data["repairs"]
+    return data["flow_manager"] if isinstance(data, dict) else data.flow_manager

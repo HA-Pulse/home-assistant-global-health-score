@@ -5,13 +5,9 @@ from __future__ import annotations
 import pytest
 from homeassistant.core import HomeAssistant
 
-from custom_components.haghs.const import (
-    CONF_CPU_SENSOR,
-    CONF_RAM_SENSOR,
-    CONF_STORAGE_TYPE,
-    REC_CPU_RAM_UNMEASURED,
-)
+from custom_components.haghs.const import CONF_CPU_SENSOR, CONF_RAM_SENSOR, CONF_STORAGE_TYPE
 from tests.factories import GB, make_coordinator, patch_disk, patch_psi
+from tests.one_check import REC_CPU_RAM_UNMEASURED
 
 
 async def _result(
@@ -87,7 +83,7 @@ async def test_neutral_and_fallback_results_have_no_source(hass: HomeAssistant) 
     neutral = coord._neutral_result()
     assert (neutral["cpu_ram_source"], neutral["rec_cpu_ram_unmeasured"]) == (None, False)
     coord._pillar_fallbacks = {"hardware"}
-    from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
+    from tests.one_check import _ApplicationResult, _HardwareResult
 
     result = coord._build_result(_HardwareResult(cpu_ram_source="none"), _ApplicationResult())
     assert result["rec_cpu_ram_unmeasured"] is False  # the pillar fallback has its own warning
@@ -96,7 +92,9 @@ async def test_neutral_and_fallback_results_have_no_source(hass: HomeAssistant) 
 async def test_repair_is_touched_only_when_the_state_changes(hass: HomeAssistant) -> None:
     from unittest.mock import patch as mock_patch
 
-    from custom_components.haghs.coordinator import _HardwareResult, ir
+    from homeassistant.helpers import issue_registry as ir
+
+    from tests.one_check import _HardwareResult
 
     coord = make_coordinator(hass)
     coord._pillar_fallbacks = set()

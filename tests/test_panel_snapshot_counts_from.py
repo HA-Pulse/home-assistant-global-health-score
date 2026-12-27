@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.haghs.const import UPDATE_GRACE_DAYS
 from custom_components.haghs.panel import snapshot
 from tests import panel_fixtures as pf
+from tests.one_check import fail_pillars
 
 NOW = dt_util.parse_datetime(pf.FROZEN)
 
@@ -60,8 +61,10 @@ async def test_an_update_seen_for_the_first_time_counts_in_seven_days(
     await pf.cycle(coord)
     row = _updates(hass, coord)["update.fresh"]
     assert (row["counted"], row["counts_from"]) == (False, "2026-12-16T12:00:00+00:00")
-    assert coord.update_counts_from("update.fresh") == NOW + timedelta(days=UPDATE_GRACE_DAYS)
-    assert coord.update_counts_from("update.unknown") is None
+    assert coord.cycle.updates["update.fresh"].counts_from == NOW + timedelta(
+        days=UPDATE_GRACE_DAYS
+    )
+    assert "update.unknown" not in coord.cycle.updates
 
 
 async def test_a_newer_version_restarts_the_window_and_the_date_follows(
@@ -102,8 +105,8 @@ async def test_the_date_belongs_to_the_result_like_the_counted_flag(
     coord._update_first_seen["update.new"] = NOW  # changed after the result, not in it
     assert _updates(hass, coord)["update.new"]["counts_from"] == "2026-12-14T12:00:00+00:00"
     # A result without the application pillar's lists has no dates either.
-    coord._commit_cycle_facts(applied=False)
-    assert coord.update_counts_from("update.new") is None
+    coord.cycle = fail_pillars(coord, "application")
+    assert "update.new" not in coord.cycle.updates
 
 
 async def test_reading_the_dates_changes_nothing(hass: HomeAssistant, freezer) -> None:
@@ -113,8 +116,9 @@ async def test_reading_the_dates_changes_nothing(hass: HomeAssistant, freezer) -
     await pf.cycle(coord)
     data = copy.deepcopy(coord.data)
     first_seen = dict(coord._update_first_seen)
-    counted = dict(coord.cycle_updates)
+    counted = {key: found.counted for key, found in coord.cycle.updates.items()}
     _updates(hass, coord)
     assert coord.data == data
     assert dict(coord._update_first_seen) == first_seen
-    assert dict(coord.cycle_updates) == counted == {"update.new": False}
+    after = {key: found.counted for key, found in coord.cycle.updates.items()}
+    assert after == counted == {"update.new": False}

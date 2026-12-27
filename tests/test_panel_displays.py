@@ -1,5 +1,5 @@
 """P3 displays: every value Python sends to "What helps most", "Coverage" and the Excluded page has its words in
-the panel (English, German; pt-BR and ja carry the English texts), and the frontend modules P3 adds are served."""
+the panel, and the frontend modules P3 adds are served."""
 
 from __future__ import annotations
 
@@ -28,25 +28,31 @@ def _displays() -> str:
     return (FRONTEND / "displays.js").read_text(encoding="utf-8")
 
 
+def _excluded_model() -> str:
+    return (FRONTEND / "excluded-model.js").read_text(encoding="utf-8")
+
+
 def _assert_texts(keys: set[str]) -> None:
     english = _english()
     german = _common("de")
     missing = sorted(key for key in keys if key not in english or key not in german)
     assert missing == []
     assert [key for key in keys if german[key] == english[key]] == []
-    for language in ("en", "pt-BR", "ja"):
-        common = _common(language)
-        assert {key: common.get(key) for key in keys} == {key: english[key] for key in keys}
+    shipped = _common("en")
+    assert {key: shipped.get(key) for key in keys} == {key: english[key] for key in keys}
 
 
 def test_every_coverage_reason_and_detail_has_its_words() -> None:
-    """The reasons and details `snapshot.coverage` can send: the hardware checks not measured, power, the start,
+    """The reasons and details the checks can send: the hardware checks not measured, power, the start,
     no watch label; the storage types, the backup sources and the database size source."""
-    source = (COMPONENT / "panel/snapshot.py").read_text(encoding="utf-8")
-    hardware = re.findall(r'hardware\("(\w+)"', source)
-    assert hardware == ["cpu", "ram", "io", "disk"]
-    literal = set(re.findall(r'tile\(\s*"?\w+"?,\s*"\w+",\s*[\w.]+,\s*"(\w+)"\)', source))
-    assert literal == {"start", "power_not_measured", "no_watch_labels"}
+    reasons_sent = {
+        key
+        for path in (COMPONENT / "checks").rglob("*.py")
+        for key in re.findall(r'Tile\("\w+",\s*\w+,\s*"(\w+)"\)', path.read_text(encoding="utf-8"))
+    }
+    assert reasons_sent == {"start", "no_watch_labels"}
+    hardware = ("cpu", "ram", "io", "disk")
+    literal = {*reasons_sent, "power_not_measured"}
     reasons = {f"panel_coverage_reason_{name}_not_measured" for name in hardware}
     reasons |= {f"panel_coverage_reason_{key}" for key in literal}
     details = {f"panel_coverage_detail_{kind.replace('-', '_')}" for kind in STORAGE_TYPES}
@@ -63,11 +69,13 @@ def test_every_coverage_reason_and_detail_has_its_words() -> None:
 
 def test_every_option_an_exclusion_is_undone_in_has_its_section() -> None:
     """The Excluded page links an option's row to its settings section."""
-    source = (COMPONENT / "panel/snapshot.py").read_text(encoding="utf-8")
+    source = (COMPONENT / "panel/excluded.py").read_text(encoding="utf-8")
     assert '"key": "ignore_patterns"' in source
     assert '"key": CONF_IGNORED_INTEGRATION_ENTRIES' in source
     sections = dict(
-        re.findall(r"(\w+): \"(\w+)\"", _displays().split("OPTION_SECTIONS = {")[1].split("}")[0])
+        re.findall(
+            r"(\w+): \"(\w+)\"", _excluded_model().split("OPTION_SECTIONS = {")[1].split("}")[0]
+        )
     )
     assert sections == {
         "ignore_patterns": "ignore",

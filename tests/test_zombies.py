@@ -19,10 +19,9 @@ from custom_components.haghs.const import (
     DATA_BOOT_TIME,
     DOMAIN,
 )
-from custom_components.haghs.coordinator import (
-    HaghsDataUpdateCoordinator,
-    _compile_patterns,
-)
+from custom_components.haghs.exclusions import compile_patterns
+from tests.factories import make_labels
+from tests.one_check import HaghsDataUpdateCoordinator
 
 
 def _set_unavailable(
@@ -508,20 +507,20 @@ async def test_unregistered_warning_logged_per_distinct_entity(hass: HomeAssista
 
 def test_compile_patterns_returns_empty_for_none_or_empty() -> None:
     """An absent or empty pattern list compiles to an empty list."""
-    assert _compile_patterns(None) == []
-    assert _compile_patterns([]) == []
-    assert _compile_patterns([""]) == []
+    assert compile_patterns(None) == []
+    assert compile_patterns([]) == []
+    assert compile_patterns([""]) == []
 
 
 def test_compile_patterns_translates_glob() -> None:
     """Valid glob patterns compile to regex objects that match entity ids."""
-    compiled = _compile_patterns(["sensor.docker_*", "binary_sensor.test_?"])
+    compiled = compile_patterns(["sensor.docker_*", "binary_sensor.test_?"])
     assert len(compiled) == 2
-    assert compiled[0].match("sensor.docker_cpu")
-    assert compiled[0].match("sensor.docker_mem")
-    assert not compiled[0].match("sensor.other_cpu")
-    assert compiled[1].match("binary_sensor.test_1")
-    assert not compiled[1].match("binary_sensor.test_12")
+    assert compiled[0].regex.match("sensor.docker_cpu")
+    assert compiled[0].regex.match("sensor.docker_mem")
+    assert not compiled[0].regex.match("sensor.other_cpu")
+    assert compiled[1].regex.match("binary_sensor.test_1")
+    assert not compiled[1].regex.match("binary_sensor.test_12")
 
 
 async def test_pattern_match_excludes_zombie(hass: HomeAssistant) -> None:
@@ -570,7 +569,9 @@ async def test_label_and_pattern_combined(hass: HomeAssistant) -> None:
     label_entry = entity_registry.async_get_or_create(
         "sensor", "p", "labelled", suggested_object_id="labelled"
     )
-    entity_registry.async_update_entity(label_entry.entity_id, labels={"haghs_ignore"})
+    entity_registry.async_update_entity(
+        label_entry.entity_id, labels=make_labels(hass, "haghs_ignore")
+    )
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -607,8 +608,8 @@ async def test_boot_time_persists_across_coordinator_reloads(
     first = HaghsDataUpdateCoordinator(hass, entry)
     second = HaghsDataUpdateCoordinator(hass, entry)
 
-    assert first._boot_time == second._boot_time
-    assert hass.data[DOMAIN][DATA_BOOT_TIME] == first._boot_time
+    assert first.boot_time == second.boot_time
+    assert hass.data[DOMAIN][DATA_BOOT_TIME] == first.boot_time
 
 
 # ============================================================================
@@ -740,11 +741,13 @@ async def test_multiple_ignore_labels_match_any(hass: HomeAssistant) -> None:
     labelled_a = entity_registry.async_get_or_create(
         "sensor", "p", "ml_a", suggested_object_id="ml_a"
     )
-    entity_registry.async_update_entity(labelled_a.entity_id, labels={"haghs_ignore"})
+    entity_registry.async_update_entity(
+        labelled_a.entity_id, labels=make_labels(hass, "haghs_ignore")
+    )
     labelled_b = entity_registry.async_get_or_create(
         "sensor", "p", "ml_b", suggested_object_id="ml_b"
     )
-    entity_registry.async_update_entity(labelled_b.entity_id, labels={"vacation"})
+    entity_registry.async_update_entity(labelled_b.entity_id, labels=make_labels(hass, "vacation"))
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -771,7 +774,9 @@ async def test_empty_ignore_labels_list_acts_as_no_label(
     labelled = entity_registry.async_get_or_create(
         "sensor", "p", "ml_empty", suggested_object_id="labelled"
     )
-    entity_registry.async_update_entity(labelled.entity_id, labels={"haghs_ignore"})
+    entity_registry.async_update_entity(
+        labelled.entity_id, labels=make_labels(hass, "haghs_ignore")
+    )
 
     entry = MockConfigEntry(domain=DOMAIN, data={CONF_IGNORE_LABELS: []})
     entry.add_to_hass(hass)

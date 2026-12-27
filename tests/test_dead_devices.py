@@ -23,14 +23,16 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs import coordinator as coordinator_module
-from custom_components.haghs.const import (
-    CONFIG_AUDIT_MAX_BONUS,
+from custom_components.haghs import recommendations
+from custom_components.haghs.checks import devices as devices_check
+from custom_components.haghs.const import CONFIG_AUDIT_MAX_BONUS
+from tests.factories import device_check, make_coordinator, make_labels
+from tests.one_check import (
     REC_DEAD_DEVICES,
     REC_DEAD_DEVICES_ONE,
+    _ApplicationResult,
+    _HardwareResult,
 )
-from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
-from tests.factories import device_check, make_coordinator
 
 
 def _make_device(hass: HomeAssistant, name: str):
@@ -168,7 +170,7 @@ async def test_device_ignore_label_suppresses(hass: HomeAssistant) -> None:
     """An ignore label on the device mutes it."""
     device = _make_device(hass, "ignored_device")
     _make_entity(hass, device.id, "ignored_device_a")
-    dr.async_get(hass).async_update_device(device.id, labels={"haghs_ignore"})
+    dr.async_get(hass).async_update_device(device.id, labels=make_labels(hass, "haghs_ignore"))
 
     coord = make_coordinator(hass, options={"ignore_labels": ["haghs_ignore"]})
 
@@ -193,7 +195,7 @@ async def test_live_ignored_entity_prevents_flag(hass: HomeAssistant) -> None:
     device = _make_device(hass, "mixed")
     _make_entity(hass, device.id, "mixed_dead")
     live_id = _make_entity(hass, device.id, "mixed_live", unavailable_age_minutes=None)
-    er.async_get(hass).async_update_entity(live_id, labels={"haghs_ignore"})
+    er.async_get(hass).async_update_entity(live_id, labels=make_labels(hass, "haghs_ignore"))
 
     coord = make_coordinator(hass, options={"ignore_labels": ["haghs_ignore"]})
 
@@ -222,7 +224,7 @@ async def test_dead_devices_skipped_during_startup(hass: HomeAssistant) -> None:
 
 async def test_list_cap_keeps_full_count(hass: HomeAssistant, monkeypatch) -> None:
     """The name list is capped, the count stays complete."""
-    monkeypatch.setattr(coordinator_module, "DEAD_DEVICE_LIST_CAP", 1)
+    monkeypatch.setattr(devices_check, "DEAD_DEVICE_LIST_CAP", 1)
     for index in range(2):
         device = _make_device(hass, f"cap_{index}")
         _make_entity(hass, device.id, f"cap_{index}_a")
@@ -301,7 +303,7 @@ async def test_vanished_device_is_skipped(hass: HomeAssistant, monkeypatch) -> N
     _make_entity(hass, device.id, "vanished_a")
 
     monkeypatch.setattr(
-        coordinator_module.dr,
+        dr,
         "async_get",
         lambda _hass: SimpleNamespace(async_get=lambda _device_id: None),
     )
@@ -465,7 +467,7 @@ async def test_dead_device_translation_and_fallback(
     async def translations(*args, **kwargs) -> dict[str, str]:
         return {"component.haghs.common.rec_dead_devices": template} if translated else {}
 
-    monkeypatch.setattr(coordinator_module, "async_get_translations", translations)
+    monkeypatch.setattr(recommendations, "async_get_translations", translations)
     coord = make_coordinator(hass)
     coord._rec_translations = await coord._async_load_rec_translations()
     hw = _HardwareResult()
@@ -508,3 +510,15 @@ async def test_area_ignore_dead_device_results_preserve_full_outage_rule(
         areas.async_update(ignored.id, labels=labels)
         actual = device_check(coord._calc_dead_devices())
         assert actual == expected, f"actual={actual}, expected={expected}"
+
+
+async def test_a_group_with_a_device_of_its_own_is_no_dead_device(hass: HomeAssistant) -> None:
+    """A Zigbee group whose lamps have no power: the lamps are listed, their group is none."""
+    lamp = _make_device(hass, "lamp")
+    member = _make_entity(hass, lamp.id, "lamp_light")
+    group = _make_device(hass, "group")
+    entity_id = _make_entity(hass, group.id, "group_light")
+    hass.states.async_set(entity_id, STATE_UNAVAILABLE, {"group_entities": [member]})
+    hass.states.get(entity_id).last_changed = dt_util.utcnow() - timedelta(minutes=30)
+    coord = make_coordinator(hass)
+    assert device_check(coord._calc_dead_devices()) == (["lamp"], 1)

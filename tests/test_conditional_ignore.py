@@ -25,15 +25,16 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.config_flow import HaghsOptionsFlowHandler
 from custom_components.haghs.const import CONF_IGNORE_LABELS, CONF_STORAGE_TYPE, DOMAIN
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator, _PsiData
+from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
 from tests.factories import make_coordinator, patch_disk, patch_psi
 
 HELPER = "input_boolean.vacation"
 LABELS = "conditional_ignore_labels"
 ENTITY = "conditional_ignore_entity"
-_PSI = _PsiData(cpu=0.5, memory=0.5, io=0.5)
+_PSI = Psi(cpu=0.5, memory=0.5, io=0.5)
 
 
 @pytest.fixture(autouse=True)
@@ -79,7 +80,7 @@ async def _zombies(coord: HaghsDataUpdateCoordinator) -> tuple[int, bool]:
 async def _submit(hass: HomeAssistant, user_input: dict[str, Any]):
     entry = MockConfigEntry(domain=DOMAIN, data={})
     entry.add_to_hass(hass)
-    with patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=_PSI):
+    with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=_PSI):
         flow = HaghsOptionsFlowHandler(entry)
         flow.hass = hass
         return await flow.async_step_init({CONF_STORAGE_TYPE: "sd-card", **user_input})
@@ -105,7 +106,7 @@ async def test_options_only_one_set_is_rejected(hass, user_input) -> None:
 async def test_options_offer_only_helper_domains(hass) -> None:
     entry = MockConfigEntry(domain=DOMAIN, data={})
     entry.add_to_hass(hass)
-    with patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=_PSI):
+    with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=_PSI):
         form = await hass.config_entries.options.async_init(entry.entry_id)
     config = form["data_schema"].schema[ENTITY].config
     assert config["filter"][0]["domain"] == ["input_boolean", "switch", "binary_sensor"]
@@ -251,7 +252,7 @@ async def test_helper_change_refreshes_once_and_unload_reload_leave_one_listener
     async def _count(self) -> None:
         calls.append(self.config_entry.entry_id if self.config_entry else "coordinator")
 
-    async def _fake_psi(_self) -> _PsiData:
+    async def _fake_psi(_self) -> Psi:
         return _PSI
 
     async def _toggle(state: str) -> int:
@@ -261,8 +262,8 @@ async def test_helper_change_refreshes_once_and_unload_reload_leave_one_listener
         return len(calls) - before
 
     with (
-        patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=_PSI),
-        patch.object(HaghsDataUpdateCoordinator, "_async_read_psi", _fake_psi),
+        patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=_PSI),
+        patch("custom_components.haghs.checks.hardware.async_read_psi", _fake_psi),
         patch.object(HaghsDataUpdateCoordinator, "async_request_refresh", _count),
         patch_disk(),
     ):

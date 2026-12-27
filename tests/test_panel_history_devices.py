@@ -10,7 +10,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.haghs.panel import history
+from custom_components.haghs.panel import history_entry, history_moves, history_results
 from custom_components.haghs.panel.history_devices import (
     DEVICES_CAP,
     Place,
@@ -114,7 +114,7 @@ def test_well_formed_devices_stay() -> None:
 async def test_a_failed_read_costs_the_devices_not_the_move(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(history, "_DEVICES_FAILED", set())
+    monkeypatch.setattr(history_entry, "_DEVICES_FAILED", set())
     found = await fresh(hass)
 
     def broken(_keys: Any) -> Any:
@@ -140,7 +140,7 @@ async def test_a_tablet_that_goes_and_comes_back(hass: HomeAssistant) -> None:
     """Through a real cycle: Home Assistant's registries and states, the recorded move, the answer of the command."""
     entry = await _setup(hass, zombies=())
     coord = entry.runtime_data
-    found = await history.async_get_history(hass, entry.entry_id)
+    found = await history_entry.async_get_history(hass, entry.entry_id)
     device = pf._device(hass, "tablet")
     for entity_id in TABLET:
         pf.zombie(hass, entity_id, device.id)
@@ -150,16 +150,16 @@ async def test_a_tablet_that_goes_and_comes_back(hass: HomeAssistant) -> None:
     await coord.async_refresh()
     name = device.name_by_user or device.name
     before = {"zombies": {}}
-    gone = history.items_of(coord)
+    gone = history_results.items_of(coord)
     assert set(gone["zombies"]) == set(TABLET)
     found._baseline_items = before
     found._baseline = {}
-    move = history.reasons({}, {"zombies": (-10, 4)}, before, gone)
+    move = history_moves.reasons({}, {"zombies": (-10, 4)}, before, gone)
     add_devices(move, before["zombies"], gone["zombies"], lambda keys: places_of(coord, keys))
     assert move[0]["added_devices"] == [{"name": name, "count": 4, "whole": True}]
     for entity_id in TABLET:
         hass.states.async_set(entity_id, "1")
-    back = history.reasons({"zombies": (-10, 4)}, {}, gone, before)
+    back = history_moves.reasons({"zombies": (-10, 4)}, {}, gone, before)
     add_devices(back, gone["zombies"], {}, lambda keys: places_of(coord, keys))
     assert back[0]["removed_devices"] == [{"name": name, "count": 4, "back": True, "whole": True}]
 

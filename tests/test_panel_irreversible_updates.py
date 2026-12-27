@@ -16,6 +16,7 @@ from typing import Any, get_args
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from freezegun import freeze_time
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -24,8 +25,10 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from custom_components.haghs.panel import actions, api
+from custom_components.haghs.checks.updates import UpdatesCheck
+from custom_components.haghs.panel import action_log, actions, api, followers
 from custom_components.haghs.panel import actions_irreversible as irr
+from tests.one_check import FirstSeen, changed
 from tests.test_panel import _patches
 from tests.test_panel_irreversible import ask, cycle, log_entries, setup, zombie
 
@@ -91,10 +94,11 @@ async def add_update(hass: HomeAssistant, entry: Any, update: FakeUpdate) -> Fak
     await hass.data["update"].async_add_entities([update])
     await hass.async_block_till_done()
     coord = entry.runtime_data
-    coord._update_first_seen[update.entity_id] = dt_util.utcnow() - timedelta(days=30)
-    coord._update_seen_version[update.entity_id] = update.latest_version
+    FirstSeen(hass, coord.entry_id).set(
+        update.entity_id, dt_util.utcnow() - timedelta(days=30), update.latest_version
+    )
     await cycle(entry)
-    assert update.entity_id in coord.cycle_updates
+    assert update.entity_id in coord.cycle.updates
     return update
 
 
@@ -104,8 +108,8 @@ def quick() -> Any:
     with (
         patch.object(irr, "INSTALL_START_WAIT", 0.5),
         patch.object(irr, "BACKUP_START_WAIT", 0.05),
-        patch.object(irr, "VERSION_GRACE", 0.2),
-        patch.object(irr, "BACKUP_EVIDENCE_GRACE", 0.2),
+        patch.object(followers, "VERSION_GRACE", 0.2),
+        patch.object(followers, "BACKUP_EVIDENCE_GRACE", 0.2),
     ):
         yield
 
@@ -309,28 +313,29 @@ async def test_install_unknown_when_the_version_does_not_arrive(
     )
 
 
-async def test_install_stays_pending_after_the_timeout(
+async def test_install_is_followed_for_as_long_as_it_runs(
     hass: HomeAssistant, hass_ws_client, measured, quick
 ) -> None:
+    """A firmware update of a large network takes hours: the entry waits for its real end, also for a late error."""
     client, entry = await setup(hass, hass_ws_client)
     gate = asyncio.Event()
     update = await add_update(hass, entry, FakeUpdate("update.zigbee_firmware", gate=gate))
-    with patch.object(irr, "INSTALL_TIMEOUT", 0.05):
-        await ask(
-            client,
-            entry,
-            "install_update",
-            entity_id=update.entity_id,
-            version="1.3.0",
-            confirm=True,
-        )
-        await asyncio.sleep(0.2)
+    await ask(
+        client, entry, "install_update", entity_id=update.entity_id, version="1.3.0", confirm=True
+    )
+    hass.states.async_set(  # an entity without a progress says nothing while it runs
+        update.entity_id, "on", {"installed_version": "1.2.0", "in_progress": False}
+    )
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
+    with freeze_time(dt_util.utcnow() + timedelta(hours=5), real_asyncio=True):
+        assert followers.resolve_lost(hass, entry.entry_id, log) is False
     assert (await log_entries(hass, entry))[0]["result"] == "pending"
-    assert irr._followers(hass) == {}
-    gate.set()  # HA's install was never cancelled
+    update._fail = HomeAssistantError("Flash failed")
+    gate.set()
     await settle(hass)
-    assert update.installs
-    assert hass.states.get(update.entity_id).attributes["installed_version"] == "1.3.0"
+    (record,) = await log_entries(hass, entry)
+    assert (record["result"], record["after"]["message"]) == ("error", "Flash failed")
+    assert followers._followers(hass) == {}
 
 
 async def test_install_changed_version(
@@ -350,8 +355,9 @@ async def test_install_only_for_updates_haghs_lists(
 ) -> None:
     client, entry = await setup(hass, hass_ws_client)
     update = await add_update(hass, entry, FakeUpdate("update.zigbee_firmware"))
-    entry.runtime_data.cycle_updates.pop(
-        update.entity_id
+    coord = entry.runtime_data
+    coord.cycle = changed(
+        coord, UpdatesCheck, pending=()
     )  # e.g. ignored by label since the last cycle
     response = await ask(
         client, entry, "install_update", entity_id=update.entity_id, version="1.3.0", confirm=True
@@ -422,9 +428,10 @@ async def test_core_install_pending_after_restart(
     )
     log_id = response["result"]["log_id"]
     assert update.installs[0][1] is True
-    irr._followers(hass)[log_id].cancel()  # HA stops for the restart
-    await asyncio.sleep(0)
-    assert log_id not in irr._followers(hass)
+    follower = followers._followers(hass)[log_id]
+    follower.cancel()  # HA stops for the restart
+    await asyncio.wait({follower})
+    assert log_id not in followers._followers(hass)
     assert (await log_entries(hass, entry))[0]["result"] == "pending"
 
     # Right after the start the entity is not back yet: stays pending.
@@ -450,7 +457,7 @@ async def test_lost_install_with_another_version_is_unknown(
 ) -> None:
     """Back after the restart with another version and no install running: HA reported no failure, so unknown."""
     _client, entry = await setup(hass, hass_ws_client)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     log.append(
         {
             "id": "a",
@@ -465,12 +472,12 @@ async def test_lost_install_with_another_version_is_unknown(
     hass.states.async_set(
         CORE, "on", {"installed_version": "1.0", "latest_version": "2.0", "in_progress": True}
     )
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     assert log.entries()[0]["result"] == "pending"  # still installing
     hass.states.async_set(
         CORE, "on", {"installed_version": "1.0", "latest_version": "2.0", "in_progress": False}
     )
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     assert (log.entries()[0]["result"], log.entries()[0]["error_code"]) == ("unknown", None)
     assert log.entries()[0]["after"] == {"version": "2.0", "installed": "1.0"}
 
@@ -615,7 +622,7 @@ async def test_lost_backup_is_finished_from_the_backup_sensors(
     hass: HomeAssistant, hass_ws_client, measured
 ) -> None:
     _client, entry = await setup(hass, hass_ws_client)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     start = dt_util.utcnow()
     for log_id in ("a", "b"):
         log.append(
@@ -631,10 +638,10 @@ async def test_lost_backup_is_finished_from_the_backup_sensors(
     for key in ("last_successful_automatic_backup", "last_attempted_automatic_backup"):
         ent_reg.async_get_or_create("sensor", "backup", key, suggested_object_id=f"backup_{key}")
     # HA is starting: its backup sensors are registered but not back yet.
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     assert [e["result"] for e in log.entries()] == ["pending", "pending"]
     hass.states.async_set("sensor.backup_last_attempted_automatic_backup", STATE_UNAVAILABLE)
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     assert [e["result"] for e in log.entries()] == ["pending", "pending"]
     # Back: the last attempt came three minutes after the start (another automatic backup), no success since and
     # no failure HA reported for the panel's run: unknown, not an error.
@@ -644,7 +651,7 @@ async def test_lost_backup_is_finished_from_the_backup_sensors(
     hass.states.async_set(
         "sensor.backup_last_successful_automatic_backup", (start - timedelta(hours=1)).isoformat()
     )
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     assert [(e["result"], e["error_code"]) for e in log.entries()] == [
         ("unknown", None),
         ("unknown", None),
@@ -719,7 +726,7 @@ def test_an_offered_action_whose_command_did_not_register_stays_off() -> None:
 
 
 async def test_resolve_changes_only_pending_entries(hass: HomeAssistant) -> None:
-    log = actions.ActionLog(hass, "e")
+    log = action_log.ActionLog(hass, "e")
     await log.async_load()
     now = dt_util.utcnow().isoformat()
     log.append({"id": "p", "ts": now, "action": "start_backup", "result": "pending"})
@@ -735,7 +742,7 @@ async def test_resolve_changes_only_pending_entries(hass: HomeAssistant) -> None
 
 
 async def test_a_pending_action_logs_started_not_done(hass: HomeAssistant, caplog) -> None:
-    log = actions.ActionLog(hass, "e")
+    log = action_log.ActionLog(hass, "e")
     await log.async_load()
     context = actions.ActionContext(action="start_backup", target=None, user_id="u", params={})
 
@@ -778,13 +785,13 @@ async def test_a_snapshot_during_the_refresh_never_takes_a_started_install_for_l
     update = await add_update(
         hass, entry, LateUpdate("update.zigbee_firmware", features=UpdateEntityFeature.INSTALL)
     )
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     coord = entry.runtime_data
     real_refresh = coord.async_refresh
     during: list[str] = []
 
     async def refresh_with_a_snapshot() -> None:
-        irr.resolve_lost(hass, entry.entry_id, log)  # what serving a snapshot does first
+        followers.resolve_lost(hass, entry.entry_id, log)  # what serving a snapshot does first
         during.extend(record["result"] for record in log.entries())
         await real_refresh()
 
@@ -879,7 +886,7 @@ async def test_a_lost_backup_after_a_nightly_success_is_unknown(
     opened again. The nightly success says nothing about the panel's run, and HA reported no failure of it:
     unknown, never ok and never an error (Deniz, OK 2)."""
     _client, entry = await setup(hass, hass_ws_client)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     start = dt_util.utcnow()
     log.append(
         {
@@ -893,7 +900,7 @@ async def test_a_lost_backup_after_a_nightly_success_is_unknown(
     nightly = start + timedelta(hours=6)
     backup_sensors(hass, attempt=nightly, success=nightly + timedelta(minutes=4))
     backup_event(hass, "completed", nightly + timedelta(minutes=4))
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     (record,) = log.entries()
     assert (record["result"], record["error_code"]) == ("unknown", None)
 
@@ -904,7 +911,7 @@ async def test_a_lost_backup_ha_reported_as_failed_is_an_error(
     """HA's own report: the panel's run is the last attempt and HA's backup event entity holds a `failed` event
     after it (restored over the restart)."""
     _client, entry = await setup(hass, hass_ws_client)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     start = dt_util.utcnow()
     log.append(
         {
@@ -918,7 +925,7 @@ async def test_a_lost_backup_ha_reported_as_failed_is_an_error(
     attempt = start + timedelta(seconds=1)
     backup_sensors(hass, attempt=attempt, success=start - timedelta(days=1))
     backup_event(hass, "failed", attempt + timedelta(minutes=2))
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     (record,) = log.entries()
     assert (record["result"], record["error_code"]) == ("error", "error")
 
@@ -952,7 +959,7 @@ def test_lost_backup_result_is_ok_only_with_proof(
     def at(minutes: float | None) -> Any:
         return None if minutes is None else start + timedelta(minutes=minutes)
 
-    assert irr._lost_backup_result(start, at(attempt), at(success), at(failed)) == result
+    assert followers._lost_backup_result(start, at(attempt), at(success), at(failed)) == result
 
 
 # --- OK 2 conditions (Deniz): an unfollowed backup is "unknown", backup before updates on ---------------------
@@ -987,22 +994,21 @@ async def test_a_backup_ha_reports_nothing_about_is_unknown(
     assert (record["result"], record["error_code"]) == ("unknown", None)
 
 
-async def test_a_backup_still_running_after_the_follow_time_is_unknown(
+async def test_a_backup_is_followed_for_as_long_as_it_runs(
     hass: HomeAssistant, hass_ws_client, measured, quick
 ) -> None:
-    """The follower gives up (BACKUP_TIMEOUT): unknown, the entry no longer stays pending."""
+    """A large backup to a slow drive runs for hours and then succeeds."""
     client, entry = await setup(hass, hass_ws_client)
     done = asyncio.Event()
     backup_service(hass, done.wait)
-    with patch.object(irr, "BACKUP_TIMEOUT", 0.2):
-        response = await ask(client, entry, "start_backup", confirm=True)
-        assert response["result"]["ok"] is True
-        await asyncio.sleep(0.4)
-        await hass.async_block_till_done()
-    (record,) = await log_entries(hass, entry)
-    assert (record["result"], record["error_code"]) == ("unknown", None)
-    done.set()
-    await settle(hass)
+    started = dt_util.utcnow()
+    assert (await ask(client, entry, "start_backup", confirm=True))["result"]["ok"] is True
+    with freeze_time(started + timedelta(hours=4), real_asyncio=True):
+        assert (await log_entries(hass, entry))[0]["result"] == "pending"
+        backup_sensors(hass, started, dt_util.utcnow())
+        done.set()
+        await settle(hass)
+    assert (await log_entries(hass, entry))[0]["result"] == "ok"
 
 
 def test_the_log_results_are_the_schema_results() -> None:
@@ -1011,7 +1017,7 @@ def test_the_log_results_are_the_schema_results() -> None:
     )
     results = schema["properties"]["entries"]["items"]["properties"]["result"]["enum"]
     assert (
-        list(get_args(actions.Result))
+        list(get_args(action_log.Result))
         == results
         == [
             "ok",
@@ -1021,14 +1027,14 @@ def test_the_log_results_are_the_schema_results() -> None:
             "unknown",
         ]
     )
-    assert actions.RESOLVED_RESULTS == {"ok", "error", "unknown"}
+    assert action_log.RESOLVED_RESULTS == {"ok", "error", "unknown"}
 
 
 @pytest.mark.parametrize("result", ["pending", "refused", "later"])
 async def test_a_pending_entry_ends_only_as_ok_error_or_unknown(
     hass: HomeAssistant, result: str
 ) -> None:
-    log = actions.ActionLog(hass, "e")
+    log = action_log.ActionLog(hass, "e")
     await log.async_load()
     log.append({"id": "p", "ts": dt_util.utcnow().isoformat(), "result": "pending"})
     with pytest.raises(ValueError, match="cannot end as"):
@@ -1090,7 +1096,7 @@ def test_a_backup_attempt_in_the_start_second_is_the_panels(
     def at(seconds: int | None) -> Any:
         return None if seconds is None else attempt + timedelta(seconds=seconds)
 
-    assert irr._lost_backup_result(started, attempt, at(success), at(failed)) == result
+    assert followers._lost_backup_result(started, attempt, at(success), at(failed)) == result
 
 
 @pytest.mark.parametrize(
@@ -1101,7 +1107,7 @@ async def test_a_lost_backup_whose_attempt_has_whole_seconds_is_finished(
 ) -> None:
     """The log entry's time has microseconds, HA's sensors only whole seconds, both in the same second."""
     _client, entry = await setup(hass, hass_ws_client)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     start = dt_util.utcnow().replace(microsecond=734512)
     log.append(
         {
@@ -1117,7 +1123,7 @@ async def test_a_lost_backup_whose_attempt_has_whole_seconds_is_finished(
     backup_sensors(hass, attempt=attempt, success=done if succeeds else start - timedelta(days=1))
     backup_event(hass, "completed" if succeeds else "failed", done)
     assert "." not in hass.states.get("sensor.backup_last_attempted_automatic_backup").state
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     (record,) = log.entries()
     assert (record["result"], record["error_code"]) == (result, error_code)
 
@@ -1160,7 +1166,7 @@ async def test_a_lost_install_turns_ok_when_the_version_shows_after_the_restart(
     """No follower in this process (HA restarted): back with the old version it is unknown; once the entity
     reports the target version (a later cycle or the next restart) it is ok."""
     _client, entry = await setup(hass, hass_ws_client)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     log.append(
         {
             "id": "a",
@@ -1175,17 +1181,17 @@ async def test_a_lost_install_turns_ok_when_the_version_shows_after_the_restart(
     hass.states.async_set(
         CORE, "on", {"installed_version": "1.0", "latest_version": "2.0", "in_progress": False}
     )
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     assert (log.entries()[0]["result"], log.entries()[0]["error_code"]) == ("unknown", None)
-    irr.resolve_lost(hass, entry.entry_id, log)  # nothing new: stays unknown
+    followers.resolve_lost(hass, entry.entry_id, log)  # nothing new: stays unknown
     assert log.entries()[0]["result"] == "unknown"
     hass.states.async_set(CORE, STATE_UNAVAILABLE, {"restored": True})  # the next restart
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     assert log.entries()[0]["result"] == "unknown"
     hass.states.async_set(
         CORE, "off", {"installed_version": "2.0", "latest_version": "2.0", "in_progress": False}
     )
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     (record,) = log.entries()
     assert (record["result"], record["error_code"], record["after"]) == (
         "ok",
@@ -1199,7 +1205,7 @@ async def test_an_unknown_backup_is_never_turned_ok_later(
 ) -> None:
     """Only an install turns from unknown to ok; a backup keeps its rule."""
     _client, entry = await setup(hass, hass_ws_client)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     start = dt_util.utcnow()
     log.append(
         {
@@ -1215,8 +1221,8 @@ async def test_an_unknown_backup_is_never_turned_ok_later(
     attempt = start + timedelta(seconds=1)
     backup_sensors(hass, attempt=attempt, success=attempt + timedelta(minutes=2))
     backup_event(hass, "completed", attempt + timedelta(minutes=2))
-    assert irr.backup_outcome(hass, start) == "ok"  # it would count as ok if it were pending
-    irr.resolve_lost(hass, entry.entry_id, log)
+    assert followers.backup_outcome(hass, start) == "ok"  # it would count as ok if it were pending
+    followers.resolve_lost(hass, entry.entry_id, log)
     (record,) = log.entries()
     assert (record["result"], record["error_code"]) == ("unknown", None)
 
@@ -1239,7 +1245,7 @@ async def test_a_finished_install_is_never_changed_later(
     installed: str,
 ) -> None:
     _client, entry = await setup(hass, hass_ws_client)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     log.append(
         {
             "id": "f",
@@ -1255,12 +1261,12 @@ async def test_a_finished_install_is_never_changed_later(
     hass.states.async_set(
         CORE, "off", {"installed_version": installed, "latest_version": "2.0", "in_progress": False}
     )
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     assert log.entries()[0] == before
 
 
 async def test_confirm_install_changes_only_an_unknown_install(hass: HomeAssistant) -> None:
-    log = actions.ActionLog(hass, "e")
+    log = action_log.ActionLog(hass, "e")
     await log.async_load()
     now = dt_util.utcnow().isoformat()
     for log_id, action, result, error_code in (
@@ -1331,7 +1337,7 @@ async def test_a_follower_that_fails_is_logged_and_its_entry_stays_pending(
     client, entry = await setup(hass, hass_ws_client)
     gate = asyncio.Event()
     update = await add_update(hass, entry, FakeUpdate("update.zigbee_firmware", gate=gate))
-    with patch.object(irr, "_wait_version", AsyncMock(side_effect=RuntimeError("bug"))):
+    with patch.object(followers, "_wait_version", AsyncMock(side_effect=RuntimeError("bug"))):
         response = await ask(
             client,
             entry,
@@ -1346,21 +1352,23 @@ async def test_a_follower_that_fails_is_logged_and_its_entry_stays_pending(
     log_id = response["result"]["log_id"]
     (record,) = await log_entries(hass, entry)
     assert (record["id"], record["result"]) == (log_id, "pending")
-    assert irr._followers(hass) == {}
+    assert followers._followers(hass) == {}
     line = next(r for r in caplog.records if "Following the panel action" in r.getMessage())
     assert (line.levelno, line.exc_info is not None, log_id in line.getMessage()) == (
         logging.ERROR,
         True,
         True,
     )
-    irr.resolve_lost(hass, entry.entry_id, await actions.async_get_action_log(hass, entry.entry_id))
+    followers.resolve_lost(
+        hass, entry.entry_id, await action_log.async_get_action_log(hass, entry.entry_id)
+    )
     assert (await log_entries(hass, entry))[0]["result"] == "ok"
 
 
 # --- round 3 (Deniz 2026-12-11): an entity that never comes back ends a lost action as unknown -------------------
 
 
-def _pending(log: actions.ActionLog, log_id: str, action: str, target: str | None) -> None:
+def _pending(log: action_log.ActionLog, log_id: str, action: str, target: str | None) -> None:
     log.append(
         {
             "id": log_id,
@@ -1381,7 +1389,7 @@ async def test_a_lost_install_whose_entity_is_gone_is_unknown(
     """HA restarted during the install and the update entity does not come back (removed, or disabled: neither
     ever gets a state again): unknown, not pending for good. One still registered and enabled stays pending."""
     _client, entry = await setup(hass, hass_ws_client)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     ent_reg = er.async_get(hass)
     waiting = ent_reg.async_get_or_create(
         "update", "test_platform", "uid_waiting", suggested_object_id="waiting_firmware"
@@ -1397,7 +1405,7 @@ async def test_a_lost_install_whose_entity_is_gone_is_unknown(
         )
     _pending(log, "gone", "install_update", target)
     _pending(log, "waiting", "install_update", waiting.entity_id)
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     assert [(e["id"], e["result"], e["error_code"], e["after"]) for e in log.entries()] == [
         ("gone", "unknown", None, {"version": "2.0"}),
         ("waiting", "pending", None, {"version": "2.0"}),  # registered and enabled: not back yet
@@ -1410,7 +1418,7 @@ async def test_a_lost_backup_whose_attempt_sensor_is_disabled_is_unknown(
     """HA restarted during the panel's backup and its attempt sensor is disabled (it never gets a state): the
     result is unknown, not pending for good. With the sensor enabled but not back yet it stays pending."""
     _client, entry = await setup(hass, hass_ws_client)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     ent_reg = er.async_get(hass)
     attempt = ent_reg.async_get_or_create(
         "sensor",
@@ -1419,8 +1427,8 @@ async def test_a_lost_backup_whose_attempt_sensor_is_disabled_is_unknown(
         suggested_object_id="backup_last_attempted_automatic_backup",
     )
     _pending(log, "b", "start_backup", None)
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     assert log.entries()[0]["result"] == "pending"  # enabled, not back yet
     ent_reg.async_update_entity(attempt.entity_id, disabled_by=er.RegistryEntryDisabler.USER)
-    irr.resolve_lost(hass, entry.entry_id, log)
+    followers.resolve_lost(hass, entry.entry_id, log)
     assert [(e["result"], e["error_code"]) for e in log.entries()] == [("unknown", None)]

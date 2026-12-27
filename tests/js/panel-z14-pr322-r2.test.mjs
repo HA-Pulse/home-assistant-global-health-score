@@ -13,7 +13,7 @@ import { byClass, byFocus, pageCtx, snapshotOf, withDom } from "./panel-q8-fixtu
 
 const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
-const LANGUAGES = Object.fromEntries(["en", "de", "ja", "pt-BR"].map((language) => [
+const LANGUAGES = Object.fromEntries(["en", "de"].map((language) => [
   language, read(`../../custom_components/haghs/translations/${language}.json`).common,
 ]));
 const STRINGS = read("../../custom_components/haghs/strings.json").common;
@@ -24,7 +24,7 @@ function expectKeys(keys) {
     assert.equal(STRINGS[key], english, `strings.json ${key}`);
     assert.equal(LANGUAGES.de[key], german, `de ${key}`);
     assert.notEqual(german, english, `de ${key} differs from English`);
-    for (const language of ["en", "ja", "pt-BR"]) assert.equal(LANGUAGES[language][key], english, `${language} ${key}`);
+    assert.equal(LANGUAGES.en[key], english, `en ${key}`);
   }
 }
 

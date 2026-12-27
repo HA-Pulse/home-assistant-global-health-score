@@ -24,9 +24,9 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.haghs import async_remove_entry
 from custom_components.haghs.const import DOMAIN
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
 from custom_components.haghs.outages import SAVE_DELAY, Outages, outages_store_key
-from tests.factories import make_coordinator
+from tests.factories import make_coordinator, make_labels
+from tests.one_check import HaghsDataUpdateCoordinator
 
 ENTRY = "haghs_outage_entry"
 KEY = outages_store_key(ENTRY)
@@ -339,7 +339,7 @@ async def test_a_reload_of_haghs_and_a_renamed_entity_change_nothing(house: Hous
 
 
 async def test_an_excluded_entity_still_tells_that_its_device_is_dead(house: House) -> None:
-    house.registry.async_update_entity(TABLET[0], labels={"ignore"})
+    house.registry.async_update_entity(TABLET[0], labels=make_labels(house.hass, "ignore"))
     house.set("unavailable")
     await house.wait(minutes=61)
     assert (await house.cycle())["zombie_count"] == 5

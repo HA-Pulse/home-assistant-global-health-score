@@ -47,6 +47,8 @@ ADDED_LATER = (
         "empty_devices",
         "rec_empty_devices",
         "conditional_ignore_active",
+        "paused_count",
+        "paused_entity_count",
         "dead_device_ids",
         "empty_device_ids",
         "cpu_ram_source",
@@ -85,7 +87,7 @@ DEV_RESULTS = {
         "rec_update_failed": False,
         "rec_updates_pending": False,
         "rec_zombie": True,
-        "recommendations": "Hygiene: 3 zombies detected. Check before deleting: unavailable is "
+        "recommendations": "Entities: 3 entities do not answer. Check before deleting: unavailable is "
         "not the same as unused.\n"
         "Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / "
         "no entity filter).",
@@ -138,7 +140,7 @@ DEV_RESULTS = {
         "rec_update_failed": False,
         "rec_updates_pending": False,
         "rec_zombie": True,
-        "recommendations": "Hygiene: 108 zombies detected. Check before deleting: unavailable is "
+        "recommendations": "Entities: 108 entities do not answer. Check before deleting: unavailable is "
         "not the same as unused.\n"
         "Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / "
         "no entity filter).\n"

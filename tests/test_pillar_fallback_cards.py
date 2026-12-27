@@ -9,9 +9,9 @@ import pytest
 import yaml
 from homeassistant.helpers.template import Template
 
-from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import make_coordinator
+from tests.one_check import _ApplicationResult, _HardwareResult
 
 
 @pytest.fixture
@@ -42,7 +42,7 @@ async def test_existing_dashboard_failure_visibility(hass, monkeypatch, scenario
             coord, "_async_calc_application", AsyncMock(side_effect=RuntimeError("boom"))
         )
     if scenario == "outer":
-        monkeypatch.setattr(coord, "_read_recorder_info", lambda: 1 / 0)
+        monkeypatch.setattr(coord, "_apply_conditional_labels", lambda: 1 / 0)
     coord.data = await coord._async_update_data()
     sensor = HaghsSensor(coord, hass.config_entries.async_entries("haghs")[0])
     attrs = sensor.extra_state_attributes

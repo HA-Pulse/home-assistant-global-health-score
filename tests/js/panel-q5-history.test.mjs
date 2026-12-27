@@ -11,8 +11,9 @@ import {
   chartView, dayGroups, dayOf, viewPayload, yAxis,
 } from "../../custom_components/haghs/panel/frontend/history-chart.js";
 import {
-  VIEWS, historyState, moveKey, moveRows, moveTitle, readDays,
+  VIEWS, historyState, moveKey, moveRows, readDays,
 } from "../../custom_components/haghs/panel/frontend/history-model.js";
+import { moveTitle } from "../../custom_components/haghs/panel/frontend/history-words.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 
 const DAY = 86_400_000;

@@ -26,9 +26,9 @@ test("an update that starts to count says so, in the singular and the plural", (
   assert.equal(title(DE, ["Core 2026.12.3", "Mosquitto 2.0.20"]), "2 Updates zählen jetzt: Core 2026.12.3, Mosquitto 2.0.20");
 });
 
-test("no language file says 'available' for an update that starts to count", () => {
+test("the texts do not say 'available' for an update that starts to count", () => {
   const files = {
-    strings: read("strings.json").common, en: common("en"), "pt-BR": common("pt-BR"), ja: common("ja"), texts: EN,
+    strings: read("strings.json").common, en: common("en"), texts: EN,
   };
   for (const [name, texts] of Object.entries(files)) {
     assert.equal(texts.panel_event_updates_added_one, "Update counts now: {names}", name);

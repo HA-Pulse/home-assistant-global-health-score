@@ -10,6 +10,7 @@ from homeassistant.setup import async_setup_component
 
 from custom_components.haghs.const import DOMAIN, IssueIds
 from custom_components.haghs.repairs import async_create_fix_flow
+from tests.factories import repairs_flow_manager
 
 STALE = "issue_from_another_haghs_version"
 
@@ -31,7 +32,7 @@ async def test_an_unknown_haghs_issue_can_be_confirmed_and_disappears(hass) -> N
         severity=ir.IssueSeverity.WARNING,
         translation_key=STALE,
     )
-    manager = hass.data["repairs"]["flow_manager"]
+    manager = repairs_flow_manager(hass)
     form = await manager.async_init(DOMAIN, context={"issue_id": STALE}, data={"issue_id": STALE})
     assert form["type"] == FlowResultType.FORM
     done = await manager.async_configure(form["flow_id"], {})

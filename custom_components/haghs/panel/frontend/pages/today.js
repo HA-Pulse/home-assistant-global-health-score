@@ -8,6 +8,7 @@ import { causeItems, causeTitle, checkupText, headline, isCalm, pauses } from ".
 import { relativeTime } from "../displays.js";
 import { el } from "../dom.js";
 import { countsFromDate, language, waitingUpdates } from "../list-pages.js";
+import { afterLine } from "../update-notes.js";
 import { buildModel } from "../view-model.js";
 import { incompleteText } from "../overview-lists.js";
 import { recentNodes } from "./history.js";
@@ -196,9 +197,14 @@ function lineItem(node, key, title, sub, right, arrow = true) {
   return item;
 }
 
-// What costs nothing right now and is still good to know: updates in their grace period and what is paused.
+// What costs nothing right now and is still good to know: what the last update left behind, updates in their grace
+// period and what is paused.
 function otherLines(ctx) {
   const lines = [];
+  const after = afterLine(ctx);
+  if (after) {
+    lines.push(lineItem(ctx.link("line", ctx.href("updates"), undefined, ctx.backState), "after-update", after.title, after.sub));
+  }
   const waiting = waitingUpdates(ctx.snapshot);
   if (waiting.length) {
     const one = waiting.length === 1 ? "one" : "other";

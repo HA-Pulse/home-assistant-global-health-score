@@ -35,7 +35,7 @@ from custom_components.haghs.const import (
     CONF_UPDATE_INTERVAL,
     DOMAIN,
 )
-from custom_components.haghs.panel import actions, options_api
+from custom_components.haghs.panel import action_log, options_api
 from tests import panel_fixtures as pf
 from tests.test_panel import _patches
 
@@ -96,7 +96,7 @@ def _stored(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, Any]:
 
 
 def _log(hass: HomeAssistant, entry: MockConfigEntry) -> list[dict[str, Any]]:
-    return hass.data[actions.DATA_ACTION_LOGS][entry.entry_id].entries()
+    return hass.data[action_log.DATA_ACTION_LOGS][entry.entry_id].entries()
 
 
 async def test_get_returns_the_options_form(hass: HomeAssistant, hass_ws_client) -> None:
@@ -160,7 +160,7 @@ async def test_set_saves_reloads_and_logs(
     # The update listener reloaded the entry: a new coordinator with the new option.
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data is not old_coordinator
-    assert entry.runtime_data.stale_threshold_hours == 48
+    assert entry.runtime_data.settings["stale_threshold_hours"] == 48
     (logged,) = _log(hass, entry)
     assert logged["action"] == "options"
     assert logged["target"] is None
@@ -344,7 +344,7 @@ async def test_a_user_without_admin_rights_is_refused(
     assert response["error"]["code"] == "unauthorized"
     ERROR.validate(response["error"])
     assert dict(entry.options) == options
-    assert entry.entry_id not in hass.data.get(actions.DATA_ACTION_LOGS, {})  # nothing logged
+    assert entry.entry_id not in hass.data.get(action_log.DATA_ACTION_LOGS, {})  # nothing logged
 
 
 @pytest.mark.parametrize(
@@ -453,7 +453,7 @@ async def test_a_save_home_assistant_refuses_is_logged_and_reported(
 async def test_a_second_write_while_one_runs_is_busy(hass: HomeAssistant, hass_ws_client) -> None:
     client = await _client(hass, hass_ws_client)
     entry = await _entry(hass)
-    writes = actions._writes(hass, entry.entry_id)
+    writes = action_log.writes_of(hass, entry.entry_id)
     async with writes.lock:
         response = await _set(client, entry.entry_id, {CONF_STALE_THRESHOLD_HOURS: 48})
     assert response["error"] == {"code": "busy", "message": "busy"}

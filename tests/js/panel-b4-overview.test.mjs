@@ -14,7 +14,7 @@ import { withDom } from "./panel-q8-fixtures.mjs";
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const STRINGS = read("../../custom_components/haghs/strings.json").common;
-const LANGUAGES = Object.fromEntries(["en", "de", "ja", "pt-BR"].map((language) => [
+const LANGUAGES = Object.fromEntries(["en", "de"].map((language) => [
   language, read(`../../custom_components/haghs/translations/${language}.json`).common,
 ]));
 
@@ -26,7 +26,7 @@ test("D3: the updates list without pending updates says 'Everything is up to dat
   assert.equal(EN.panel_updates_empty, "Everything is up to date.");
   assert.equal(STRINGS.panel_updates_empty, EN.panel_updates_empty);
   assert.equal(LANGUAGES.de.panel_updates_empty, "Alles ist aktuell.");
-  for (const language of ["en", "ja", "pt-BR"]) assert.equal(LANGUAGES[language].panel_updates_empty, EN.panel_updates_empty);
+  assert.equal(LANGUAGES.en.panel_updates_empty, EN.panel_updates_empty);
   await loadP7(null);
   await withDom(async () => {
     const page = renderUpdates(listCtx(q4cSnapshot({ updates: [] })));

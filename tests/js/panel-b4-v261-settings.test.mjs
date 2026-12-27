@@ -16,8 +16,10 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import {
-  OTHERS_AGAIN, OTHERS_AGAIN_MS, OTHERS_FOR_MS, PAIR, change, notLoadedEntries, pageState, render,
-} from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+  OTHERS_AGAIN, OTHERS_AGAIN_MS, OTHERS_FOR_MS, PAIR, notLoadedEntries,
+} from "../../custom_components/haghs/panel/frontend/pages/settings-model.js";
+import { change, pageState } from "../../custom_components/haghs/panel/frontend/pages/settings-state.js";
+import { render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { SnapshotSource } from "../../custom_components/haghs/panel/frontend/ws.js";
 import { manualTimers } from "./panel-q2-fixtures.mjs";
 import { context, loaded, server, tick } from "./settings-support.mjs";
@@ -139,14 +141,14 @@ test("5-13: a failed translation load is tried again at the next drawing", async
   const ctx = context(fake, { hass: { language: "en", states: {}, callWS } });
   render(ctx);
   await tick();
-  assert.equal(fake.reads("frontend/get_translations"), 1);
+  assert.equal(fake.reads("frontend/get_translations"), 2, "the options and the words for the choices");
   render(ctx);
   await tick();
-  assert.equal(fake.reads("frontend/get_translations"), 2);
+  assert.equal(fake.reads("frontend/get_translations"), 4);
   assert.equal(pageState(ctx).texts.labels.stale_threshold_hours, "Stale threshold (hours)");
   render(ctx);
   await tick();
-  assert.equal(fake.reads("frontend/get_translations"), 2, "loaded once it worked");
+  assert.equal(fake.reads("frontend/get_translations"), 4, "loaded once it worked");
 });
 
 // --- Review of #314 -----------------------------------------------------------------------------------------------

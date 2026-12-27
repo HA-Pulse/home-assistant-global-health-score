@@ -28,8 +28,8 @@ from pytest_homeassistant.common import (
     mock_platform,
 )
 
-from custom_components.haghs.coordinator import _HardwareResult
 from tests.factories import make_coordinator
+from tests.one_check import _HardwareResult, fail_pillars
 
 DOMAINS = ("wyoming_a", "wyoming_b", "mystrom_x")
 # A successful setup returns None since Home Assistant 2026.11, which reports a boolean from a core
@@ -123,7 +123,7 @@ async def test_retry_attempt_keeps_the_entry_counted(hass, mocked_domains) -> No
     assert during["integration_unhealthy_count"] == 3
     assert during["integration_unhealthy_entries"] == ALL_THREE_LABELS
     assert during["app_score"] == before["app_score"]
-    assert sorted(coord._attempt_failed_entries.values()) == ALL_THREE
+    assert sorted(coord.cycle.counted["integrations"].values()) == ALL_THREE
 
     setup.release.set()
     await hass.async_block_till_done()
@@ -219,7 +219,9 @@ async def test_after_a_discarded_application_result_nothing_carries_over(
     await _setup(hass, setup)
     coord = make_coordinator(hass)
     assert (await _cycle(coord))["integration_unhealthy_count"] == 3
-    coord._commit_cycle_facts(applied=False)  # as after a fallback of the application pillar
+    coord.cycle = fail_pillars(
+        coord, "application"
+    )  # as after a fallback of the application pillar
 
     await _start_retries(hass, setup)
     result = await _cycle(coord)

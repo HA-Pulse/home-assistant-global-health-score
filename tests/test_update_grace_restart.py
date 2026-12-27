@@ -20,6 +20,7 @@ from custom_components.haghs.const import (
     entry_store_key,
 )
 from tests.factories import make_coordinator
+from tests.one_check import FirstSeen
 
 # One HAGHS entry across the simulated restarts, like a real restart keeps it; its own store (#217).
 ENTRY = "haghs_restart_entry"
@@ -67,9 +68,7 @@ async def test_window_is_kept_across_a_restart(
     freezer.tick(timedelta(days=4))
     _restart(hass)
     assert await _update_count(hass) == 1  # day 8 after first seen, two restarts in between
-    assert hass.data[DOMAIN]["_update_first_seen"][ENTRY][
-        "update.esphome"
-    ] == dt_util.parse_datetime(first)
+    assert FirstSeen(hass, ENTRY)["update.esphome"] == dt_util.parse_datetime(first)
 
 
 async def test_without_the_store_a_restart_starts_a_new_window(hass, hass_storage) -> None:
@@ -147,9 +146,9 @@ async def test_invalid_stored_data_starts_now_with_one_debug(
 ) -> None:
     hass_storage[KEY] = _stored(data, raw=True)
     hass.states.async_set("update.esphome", "on")
-    caplog.set_level(logging.DEBUG, logger="custom_components.haghs.coordinator")
+    caplog.set_level(logging.DEBUG, logger="custom_components.haghs")
     assert await _update_count(hass) == 0
-    seen = hass.data[DOMAIN]["_update_first_seen"][ENTRY]["update.esphome"]
+    seen = FirstSeen(hass, ENTRY)["update.esphome"]
     assert dt_util.utcnow() - seen < timedelta(minutes=1)
     assert len([r for r in caplog.records if "stored update first-seen" in r.getMessage()]) == 1
 
@@ -162,7 +161,7 @@ async def test_unreadable_store_starts_now_with_one_warning(hass, caplog, monkey
         raise ValueError("broken json")
 
     monkeypatch.setattr(coordinator._first_seen_store, "async_load", broken)
-    caplog.set_level(logging.DEBUG, logger="custom_components.haghs.coordinator")
+    caplog.set_level(logging.DEBUG, logger="custom_components.haghs")
     await coordinator._async_load_update_first_seen()
     assert coordinator._calc_updates()[1] == 0
     records = [r for r in caplog.records if "update first-seen times unreadable" in r.getMessage()]
@@ -190,7 +189,7 @@ async def test_a_newer_offered_version_starts_a_new_window(hass, hass_storage) -
     hass_storage[KEY] = _stored({"update.esphome": {"since": eight_days, "version": "2026.10.0"}})
     hass.states.async_set("update.esphome", "on", {"latest_version": "2026.11.0"})
     assert await _update_count(hass) == 0
-    assert hass.data[DOMAIN]["_update_seen_version"][ENTRY]["update.esphome"] == "2026.11.0"
+    assert FirstSeen(hass, ENTRY).version("update.esphome") == "2026.11.0"
 
 
 async def test_the_same_offered_version_keeps_its_window_across_a_restart(
@@ -271,7 +270,7 @@ async def test_first_start_after_updating_haghs_sets_now_for_every_pending_updat
     coordinator = make_coordinator(hass, entry_id=ENTRY)
     await coordinator.async_refresh()
     assert coordinator.data["rec_updates_pending"] is False
-    seen = hass.data[DOMAIN]["_update_first_seen"][ENTRY]
+    seen = FirstSeen(hass, ENTRY)
     assert set(seen) == {"update.esphome", "update.router", "update.core"}
     assert all(dt_util.utcnow() - value < timedelta(minutes=1) for value in seen.values())
 
@@ -319,7 +318,7 @@ async def test_an_ignored_update_without_a_state_leaves_the_store(hass, hass_sto
     from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.haghs.const import CONF_IGNORE_PATTERNS
-    from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
+    from tests.one_check import HaghsDataUpdateCoordinator
 
     entry = er.async_get(hass).async_get_or_create(
         "update", "esphome", "uid_iot", suggested_object_id="iot_bulb"

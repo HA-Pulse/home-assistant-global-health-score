@@ -260,6 +260,12 @@
          "null"
         ]
        },
+       "device_place": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
        "area_id": {
         "type": [
          "string",
@@ -306,6 +312,7 @@
        "area_name",
        "device_id",
        "device_name",
+       "device_place",
        "device_removable",
        "domain",
        "entity_id",
@@ -698,6 +705,12 @@
          "null"
         ]
        },
+       "device_place": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
        "integration": {
         "type": [
          "string",
@@ -709,10 +722,14 @@
          "string",
          "null"
         ]
+       },
+       "unneeded": {
+        "type": "boolean"
        }
       },
       "required": [
        "device_name",
+       "device_place",
        "entity_id",
        "entity_ids",
        "helper",
@@ -726,6 +743,7 @@
        "since",
        "target_id",
        "undo",
+       "unneeded",
        "via",
        "would_count"
       ],
@@ -734,12 +752,29 @@
     },
     "truncated": {
      "type": "boolean"
+    },
+    "unneeded": {
+     "type": "object",
+     "properties": {
+      "count": {
+       "type": "integer"
+      },
+      "days": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "count",
+      "days"
+     ],
+     "additionalProperties": false
     }
    },
    "required": [
     "counts",
     "items",
-    "truncated"
+    "truncated",
+    "unneeded"
    ],
    "additionalProperties": false
   },
@@ -1307,10 +1342,289 @@
     "score"
    ],
    "additionalProperties": false
+  },
+  "after_update": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "at": {
+     "type": "string"
+    },
+    "versions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "domain": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "before": {
+        "type": "string"
+       },
+       "now": {
+        "type": "string"
+       },
+       "release_url": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "before",
+       "domain",
+       "now",
+       "release_url"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "status": {
+     "enum": [
+      "checking",
+      "ok",
+      "found"
+     ]
+    },
+    "settled": {
+     "type": "boolean"
+    },
+    "until": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "causes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "backup_at": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "backup_with_update": {
+     "type": "boolean"
+    },
+    "restores_version": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "at",
+    "backup_at",
+    "backup_with_update",
+    "causes",
+    "restores_version",
+    "settled",
+    "status",
+    "until",
+    "versions"
+   ],
+   "additionalProperties": false
+  },
+  "update_check": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "entity_id": {
+     "type": "string"
+    },
+    "installed": {
+     "type": "string"
+    },
+    "latest": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "ok",
+      "unknown",
+      "attention",
+      "stop"
+     ]
+    },
+    "rows": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "check": {
+        "enum": [
+         "backup",
+         "repairs",
+         "custom",
+         "changes"
+        ]
+       },
+       "status": {
+        "enum": [
+         "ok",
+         "unknown",
+         "attention",
+         "stop"
+        ]
+       },
+       "last": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "elsewhere": {
+        "type": "boolean"
+       },
+       "with_update": {
+        "type": "boolean"
+       },
+       "breaks": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "domain": {
+           "type": "string"
+          },
+          "issue_id": {
+           "type": "string"
+          },
+          "translation_key": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "translation_placeholders": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "string"
+           }
+          },
+          "version": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "domain",
+          "issue_id",
+          "translation_key",
+          "translation_placeholders",
+          "version"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "open": {
+        "type": "integer"
+       },
+       "restart": {
+        "type": "integer"
+       },
+       "pending": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "entity_id": {
+           "type": "string"
+          },
+          "title": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "release_url": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "entity_id",
+          "release_url",
+          "title"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "count": {
+        "type": "integer"
+       },
+       "items": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "version": {
+           "type": "string"
+          },
+          "domains": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "text": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "string"
+           }
+          },
+          "link": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "domains",
+          "link",
+          "text",
+          "version"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "unchecked": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "check",
+       "status"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "entity_id",
+    "installed",
+    "latest",
+    "rows",
+    "status"
+   ],
+   "additionalProperties": false
   }
  },
  "required": [
   "actions_enabled",
+  "after_update",
   "backup",
   "causes",
   "complete",
@@ -1324,6 +1638,7 @@
   "repairs",
   "rev",
   "scores",
+  "update_check",
   "updates",
   "zombies"
  ],
