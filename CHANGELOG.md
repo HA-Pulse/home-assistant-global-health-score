@@ -3,7 +3,7 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.6.1 (beta v2.6.1b1 2026-12-27)
+## v2.6.1 - 2026-12-28 (beta v2.6.1b1 2026-12-27)
 
 ### Behavior changes
 
@@ -117,7 +117,7 @@ Every change per release, newest first. A short summary per release with upgrade
   HAGHS tries again at the next start of Home Assistant (`haghs/history/list` answers with
   `read_only`).
 
-## v2.6.0 - 2026-12-24 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
+## v2.6.0 - 2026-12-23 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 
 ### Panel: a new start page that names causes and asks what applies (stable)
 
