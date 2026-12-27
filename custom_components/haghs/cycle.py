@@ -5,11 +5,14 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from functools import cached_property
 from typing import Any
 
 from . import checks as all_checks
+from .checks.backup import BackupCheck
 from .checks.base import Attribute, Check, Pillar, Report, Tile
+from .checks.repairs import RepairsCheck
 from .checks.updates import PendingUpdate, UpdatesCheck
 from .checks.zombies import Zombie, ZombiesCheck
 from .options import Settings
@@ -111,6 +114,17 @@ class Cycle:
     def updates(self) -> Mapping[str, PendingUpdate]:
         """The pending updates that are not ignored, by entity ID."""
         return {update.entity_id: update for update in self.found(UpdatesCheck).pending}
+
+    @property
+    def open_repairs(self) -> Sequence[str]:
+        """The counted repairs as "domain/issue_id"."""
+        return self.found(RepairsCheck).issues
+
+    @property
+    def last_backup(self) -> datetime | None:
+        """The last successful backup HAGHS knows the time of, whoever made it."""
+        found = self.found(BackupCheck)
+        return max(filter(None, (found.last_success, found.external_last_success)), default=None)
 
     def zombies_per_failed_entry(self, entity_ids: Iterable[str]) -> tuple[tuple[str, int], ...]:
         """How many of these zombies belong to each integration entry that failed (`scoring.integration_points`)."""

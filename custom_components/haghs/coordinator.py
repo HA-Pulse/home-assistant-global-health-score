@@ -35,6 +35,7 @@ from .pauses import Pauses
 from .recommendations import Texts, recommendation_attributes
 from .scoring import ScoreInputs
 from .system import System, device_config_entry_ids
+from .update_watch import Seen
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -153,6 +154,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.memory.async_load()
         await self.pauses.async_load()
         await self.memory.outages.async_load()
+        await self.memory.update_watch.async_versions()
         if self.ready:  # before that, nothing has a state yet that could say "back"
             self.pauses.end_returned(
                 dt_util.utcnow(),
@@ -235,6 +237,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
             else:
                 self._sync_repairs(looks[check.name] for check in self._of_pillar(pillar))
+        cycle = Cycle([looks[check.name] for check in self.checks], frozenset(fallbacks))
         if self.ready and not fallbacks:
             self._guarded(
                 "exclusion days",
@@ -242,7 +245,23 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 None,
                 "HAGHS: Could not note which exclusions are still needed; the score is not affected",
             )
-        return Cycle([looks[check.name] for check in self.checks], frozenset(fallbacks))
+            self._guarded(
+                "update watch",
+                lambda: self._follow_update(context.system, cycle),
+                None,
+                "HAGHS: Could not compare the system with the time before an update; the score is not affected",
+            )
+        return cycle
+
+    def _follow_update(self, system: System, cycle: Cycle) -> None:
+        """What is missing now, for the comparison before and after an update."""
+        self.memory.update_watch.follow(
+            system.now,
+            self.boot_time,
+            timedelta(seconds=max(grace_seconds(self.settings))),
+            Seen.of(system, cycle.zombies, cycle.failed_entries, cycle.open_repairs),
+            cycle.last_backup,
+        )
 
     def _follow_exclusions(self, system: System) -> None:
         """Every check has looked: the exclusions it met, and the integrations left out that have failed, are needed."""

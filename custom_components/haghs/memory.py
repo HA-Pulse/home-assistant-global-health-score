@@ -5,7 +5,8 @@ One HAGHS entry has one `Memory`. It keeps
 * since when something is missing (`outages.Outages`),
 * when each pending update was seen first (`UpdatesSeen`, the 7 days before an update counts, #26),
 * since when no backup was detected (`BackupSilence`, the 14 days before that costs points, #254),
-* for how many days each exclusion was not needed (`exclusion_days.ExclusionDays`, v2.7).
+* for how many days each exclusion was not needed (`exclusion_days.ExclusionDays`, v2.7),
+* what was missing before an update, and what is since (`update_watch.UpdateWatch`, v2.7).
 
 Checks only read it. What a check wants to be remembered it returns as ``Report.remember``, and the coordinator hands
 that to `Memory.remember` right after the check, so a failure later in the cycle does not lose it.
@@ -44,6 +45,7 @@ from .exclusion_days import ExclusionDays
 from .kept_file import KeptFile
 from .outages import Outages
 from .pauses import PAUSES_STORE_VERSION, pauses_store_key
+from .update_watch import UpdateWatch
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -288,12 +290,16 @@ class Memory:
         self.exclusion_days: ExclusionDays = kept.get("exclusion_days") or kept.setdefault(
             "exclusion_days", ExclusionDays(hass, entry_id)
         )
+        self.update_watch: UpdateWatch = kept.get("update_watch") or kept.setdefault(
+            "update_watch", UpdateWatch(hass, entry_id)
+        )
         self._silence = BackupSilence()
 
     async def async_load(self) -> None:
         await self.updates.async_load()
         await self.backup.async_load()
         await self.exclusion_days.async_load()
+        await self.update_watch.async_load()
 
     @property
     def updates_seen(self) -> Mapping[str, SeenUpdate]:
@@ -328,6 +334,7 @@ async def async_forget_entry(hass: HomeAssistant, entry_id: str) -> None:
         memory.outages,
         memory.backup.store,
         memory.exclusion_days.store,
+        memory.update_watch.store,
     ):
         try:
             await store.async_remove()
