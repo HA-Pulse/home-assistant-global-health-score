@@ -312,28 +312,33 @@ async def test_install_unknown_when_the_version_does_not_arrive(
     )
 
 
-async def test_install_stays_pending_after_the_timeout(
-    hass: HomeAssistant, hass_ws_client, measured, quick
+async def test_install_is_followed_for_as_long_as_it_runs(
+    hass: HomeAssistant, hass_ws_client, measured, quick, freezer
 ) -> None:
+    """A firmware update of a large network takes hours: the entry waits for its real end, also for a late error."""
     client, entry = await setup(hass, hass_ws_client)
     gate = asyncio.Event()
     update = await add_update(hass, entry, FakeUpdate("update.zigbee_firmware", gate=gate))
-    with patch.object(followers, "INSTALL_TIMEOUT", 0.05):
-        await ask(
-            client,
-            entry,
-            "install_update",
-            entity_id=update.entity_id,
-            version="1.3.0",
-            confirm=True,
+    await ask(
+        client, entry, "install_update", entity_id=update.entity_id, version="1.3.0", confirm=True
+    )
+    freezer.tick(timedelta(hours=5))
+    hass.states.async_set(  # an entity without a progress says nothing while it runs
+        update.entity_id, "on", {"installed_version": "1.2.0", "in_progress": False}
+    )
+    assert (
+        followers.resolve_lost(
+            hass, entry.entry_id, await action_log.async_get_action_log(hass, entry.entry_id)
         )
-        await asyncio.sleep(0.2)
+        is False
+    )
     assert (await log_entries(hass, entry))[0]["result"] == "pending"
-    assert followers._followers(hass) == {}
-    gate.set()  # HA's install was never cancelled
+    update._fail = HomeAssistantError("Flash failed")
+    gate.set()
     await settle(hass)
-    assert update.installs
-    assert hass.states.get(update.entity_id).attributes["installed_version"] == "1.3.0"
+    (record,) = await log_entries(hass, entry)
+    assert (record["result"], record["after"]["message"]) == ("error", "Flash failed")
+    assert followers._followers(hass) == {}
 
 
 async def test_install_changed_version(
@@ -991,22 +996,21 @@ async def test_a_backup_ha_reports_nothing_about_is_unknown(
     assert (record["result"], record["error_code"]) == ("unknown", None)
 
 
-async def test_a_backup_still_running_after_the_follow_time_is_unknown(
-    hass: HomeAssistant, hass_ws_client, measured, quick
+async def test_a_backup_is_followed_for_as_long_as_it_runs(
+    hass: HomeAssistant, hass_ws_client, measured, quick, freezer
 ) -> None:
-    """The follower gives up (BACKUP_TIMEOUT): unknown, the entry no longer stays pending."""
+    """A large backup to a slow drive runs for hours and then succeeds."""
     client, entry = await setup(hass, hass_ws_client)
     done = asyncio.Event()
     backup_service(hass, done.wait)
-    with patch.object(followers, "BACKUP_TIMEOUT", 0.2):
-        response = await ask(client, entry, "start_backup", confirm=True)
-        assert response["result"]["ok"] is True
-        await asyncio.sleep(0.4)
-        await hass.async_block_till_done()
-    (record,) = await log_entries(hass, entry)
-    assert (record["result"], record["error_code"]) == ("unknown", None)
+    started = dt_util.utcnow()
+    assert (await ask(client, entry, "start_backup", confirm=True))["result"]["ok"] is True
+    freezer.tick(timedelta(hours=4))
+    assert (await log_entries(hass, entry))[0]["result"] == "pending"
+    backup_sensors(hass, started, dt_util.utcnow())
     done.set()
     await settle(hass)
+    assert (await log_entries(hass, entry))[0]["result"] == "ok"
 
 
 def test_the_log_results_are_the_schema_results() -> None:

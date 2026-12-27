@@ -26,6 +26,7 @@ from homeassistant import loader
 from homeassistant.components import websocket_api
 from homeassistant.components.update import UpdateEntityFeature
 from homeassistant.core import Context, Event, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
@@ -34,7 +35,7 @@ from homeassistant.util import dt as dt_util
 from ..checks.updates import core_update_entity
 from ..system import System
 from . import api
-from .actions import ActionContext, ActionError, async_run_action
+from .actions import ActionContext, ActionError, ActionFailed, async_run_action
 from .followers import follow_backup, follow_install, resolve_lost, start_follower
 from .irreversible_plans import (
     CONFIRM_CORE,
@@ -65,11 +66,13 @@ BACKUP_START_WAIT = 5.0
 def enabled_actions(hass: HomeAssistant, context: api.EntryContext) -> set[str]:
     """Which of the four actions have a target in this cycle (the rows say which one). Also finishes the log entries
     of installs and backups whose follower a restart ended (a Core update always does)."""
-    resolve_lost(hass, context.entry.entry_id, context.log)
+    coord = context.coordinator
+    if resolve_lost(hass, context.entry.entry_id, context.log) and coord is not None:
+        # The open pages read the log again with the next result.
+        hass.async_create_task(coord.async_request_refresh(), "haghs panel action finished")
     found: set[str] = set()
     if hass.services.has_service("backup", "create_automatic"):
         found.add("start_backup")
-    coord = context.coordinator
     if coord is None or not coord.data:
         return found
     if any(_offers(entity_plan, hass, coord, entity_id) for entity_id in coord.cycle.zombies):
@@ -247,6 +250,7 @@ async def ws_delete_device(
             plan: DeletePlan = ctx.extra["plan"]
             config_entry = plan.config_entry
             assert config_entry is not None
+            ctx.before = {"items": plan.items, "unlinked": plan.unlinked}
             try:
                 integration = await loader.async_get_integration(hass, config_entry.domain)
                 component = await integration.async_get_component()
@@ -257,7 +261,6 @@ async def ws_delete_device(
                 hass, config_entry, plan.device
             ):
                 raise ActionError("not_removable", "integration_refused")
-            ctx.before = {"items": plan.items, "unlinked": plan.unlinked}
             dev_reg = dr.async_get(hass)
             if dev_reg.async_get(device_id) is None:
                 return  # the integration removed it already, as HA allows
@@ -274,7 +277,8 @@ async def ws_delete_device(
 async def _started(
     hass: HomeAssistant, task: asyncio.Task[Any], wait: float, entity_id: str | None = None
 ) -> None:
-    """Wait until HA's call ended, the update entity reports `in_progress`, or ``wait`` passed. Raises HA's refusal."""
+    """Wait until HA's call ended, the update entity reports `in_progress`, or ``wait`` passed. Raises HA's refusal, and
+    `ActionFailed` when the update had begun before it failed."""
     started = asyncio.Event()
     unsub: Callable[[], None] | None = None
     if entity_id is not None:
@@ -300,6 +304,8 @@ async def _started(
         # the attempt unlogged and the command unanswered.
         raise ActionError("error")
     if (error := task.exception()) is not None:
+        if started.is_set() and isinstance(error, HomeAssistantError):
+            raise ActionFailed(str(error)) from error
         raise error
 
 
@@ -327,7 +333,7 @@ async def ws_install_update(
     def parts(coord: HaghsDataUpdateCoordinator, context: ActionContext) -> Any:
         async def check(ctx: ActionContext) -> None:
             plan = update_plan(hass, coord, entity_id)
-            if plan.latest != version:
+            if plan.latest != version and confirmed(ctx):
                 raise ActionError("changed")  # HA offers another version than the dialog showed
             ctx.extra["plan"] = plan
 
@@ -361,9 +367,9 @@ async def ws_install_update(
                 ),
                 f"haghs panel install {entity_id}",
             )
-            await _started(hass, task, INSTALL_START_WAIT, entity_id)
             ctx.after = {"version": version}
             ctx.result = "pending"
+            await _started(hass, task, INSTALL_START_WAIT, entity_id)
 
             ctx.extra["follow"] = partial(
                 follow_install, hass, task=task, entity_id=entity_id, version=version
@@ -412,8 +418,8 @@ async def ws_start_backup(
                 ),
                 "haghs panel backup",
             )
-            await _started(hass, task, BACKUP_START_WAIT)
             ctx.result = "pending"
+            await _started(hass, task, BACKUP_START_WAIT)
 
             ctx.extra["follow"] = partial(follow_backup, hass, task=task, started=started)
 

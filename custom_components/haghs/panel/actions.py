@@ -117,8 +117,11 @@ def _new_record(context: ActionContext, **more: Any) -> dict[str, Any]:
     }
 
 
-class _Unexpected(ActionError):
-    """The step broke; it was not refused."""
+class ActionFailed(ActionError):
+    """Home Assistant began and it went wrong: an error, no refusal. ``message``: Home Assistant's own words."""
+
+    def __init__(self, message: str | None = None) -> None:
+        super().__init__("error", message)
 
 
 async def _guarded(
@@ -136,7 +139,18 @@ async def _guarded(
         raise ActionError("ha_refused", str(err)) from err
     except Exception as err:
         _LOGGER.exception("HAGHS: Panel action %s failed", context.action)
-        raise _Unexpected("error") from err
+        raise ActionFailed from err
+
+
+def _cut_short(context: ActionContext, err: BaseException) -> dict[str, Any] | None:
+    """What the log says about an attempt that did not get to its end; None: nothing happened."""
+    if isinstance(err, ActionError):
+        result = "error" if isinstance(err, ActionFailed) else "refused"
+        return {"result": result, "error_code": err.code}
+    if context.result != "pending":
+        return None
+    # Home Assistant stops while it already installs or backs up: how that ended shows after the start.
+    return {"result": "pending", "after": context.after}
 
 
 async def _readable(log: ActionLog, what: str) -> None:
@@ -202,11 +216,9 @@ async def async_run_action(
 
         try:
             await _guarded(context, write)
-        except ActionError as err:
-            if attempt:
-                result = "error" if isinstance(err, _Unexpected) else "refused"
-                record.update(result=result, error_code=err.code, before=context.before)
-                log.append(record)
+        except (ActionError, asyncio.CancelledError) as err:
+            if attempt and (ended := _cut_short(context, err)):
+                log.append({**record, "before": context.before, **ended})
             raise
         if context.action == "recalculate":
             writes.last_recalculate = now
@@ -235,7 +247,7 @@ async def _run_element(
     try:
         await _guarded(context, step)
     except ActionError as err:
-        return ("error" if isinstance(err, _Unexpected) else "refused"), err.code
+        return ("error" if isinstance(err, ActionFailed) else "refused"), err.code
     return "ok", None
 
 
