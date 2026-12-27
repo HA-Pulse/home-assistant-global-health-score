@@ -13,7 +13,8 @@
 //   without one), every day with moves (30 d, 1 y) to its day header; the year is in the labels when the axis crosses a
 //   year boundary.
 import { format } from "./view-model.js";
-import { actionMarks as runMarks, entryKeys, entryTimes, formatter, moveKey, moveTitle } from "./history-model.js";
+import { actionMarks as runMarks, entryKeys, entryTimes, formatter, moveKey } from "./history-model.js";
+import { moveTitle } from "./history-words.js";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;

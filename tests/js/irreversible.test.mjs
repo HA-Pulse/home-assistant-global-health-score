@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  applyEntityMessage, backupEventEntity, backupResult, deleteButtonText, errorText, installPhase,
-  menuEntries, offersBackup, offersInstall, tr,
-} from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
+  applyEntityMessage, backupEventEntity, backupResult, deleteButtonText, errorText, installPhase, menuEntries,
+  offersBackup, offersInstall, tr,
+} from "../../custom_components/haghs/panel/frontend/irreversible-model.js";
 import * as P7 from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { unknownRows } from "../../custom_components/haghs/panel/frontend/history-model.js";

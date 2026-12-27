@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
 
-import { originGroups, excludedView } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { excludedView, originGroups } from "../../custom_components/haghs/panel/frontend/excluded-model.js";
 import { DISPLAY_STYLES } from "../../custom_components/haghs/panel/frontend/displays-styles.js";
 import { entityIdItem } from "../../custom_components/haghs/panel/frontend/dom.js";
 import { render as renderExcluded } from "../../custom_components/haghs/panel/frontend/pages/excluded.js";

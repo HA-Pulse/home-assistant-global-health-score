@@ -9,8 +9,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  PAIR, SET, change, commitDraft, errorsElsewhere, followSource, pageState, parseNumber, render, sectionOf,
-} from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+  PAIR, SET, errorsElsewhere, parseNumber, sectionOf,
+} from "../../custom_components/haghs/panel/frontend/pages/settings-model.js";
+import { change, followSource, pageState } from "../../custom_components/haghs/panel/frontend/pages/settings-state.js";
+import { commitDraft, render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { context, fixture, loaded, server, tick } from "./settings-support.mjs";
 
 const [LABELS, HELPER] = PAIR;

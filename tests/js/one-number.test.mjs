@@ -7,9 +7,10 @@ import { mock, test } from "node:test";
 import { headline, isCalm } from "../../custom_components/haghs/panel/frontend/causes-model.js";
 import { resetSessions } from "../../custom_components/haghs/panel/frontend/cause-view.js";
 import { groupCost, zombieView } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { moveRows, shareRows } from "../../custom_components/haghs/panel/frontend/history-model.js";
 import {
-  moveRows, repairDomains, shareRows, withDevices, withRepairTitles,
-} from "../../custom_components/haghs/panel/frontend/history-model.js";
+  repairDomains, withDevices, withRepairTitles,
+} from "../../custom_components/haghs/panel/frontend/history-words.js";
 import { pastRepairTitle } from "../../custom_components/haghs/panel/frontend/issue-titles.js";
 import { render as renderToday } from "../../custom_components/haghs/panel/frontend/pages/today.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";

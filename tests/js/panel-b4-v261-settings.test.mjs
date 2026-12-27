@@ -16,8 +16,10 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import {
-  OTHERS_AGAIN, OTHERS_AGAIN_MS, OTHERS_FOR_MS, PAIR, change, notLoadedEntries, pageState, render,
-} from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+  OTHERS_AGAIN, OTHERS_AGAIN_MS, OTHERS_FOR_MS, PAIR, notLoadedEntries,
+} from "../../custom_components/haghs/panel/frontend/pages/settings-model.js";
+import { change, pageState } from "../../custom_components/haghs/panel/frontend/pages/settings-state.js";
+import { render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { SnapshotSource } from "../../custom_components/haghs/panel/frontend/ws.js";
 import { manualTimers } from "./panel-q2-fixtures.mjs";
 import { context, loaded, server, tick } from "./settings-support.mjs";

@@ -10,7 +10,8 @@
 import { bulkPage } from "../bulk-page.js";
 import { countRestart, resumePauses, session } from "../cause-view.js";
 import { el, entityIdItem, icon } from "../dom.js";
-import { PAGE_SIZE, excludedView, foldCountText, settingsLink, shortDate } from "../displays.js";
+import { PAGE_SIZE, shortDate } from "../displays.js";
+import { excludedView, foldCountText, settingsLink } from "../excluded-model.js";
 import { PAGE_STYLES } from "../displays-styles.js";
 import { integrationName, integrationTitles } from "../integration-names.js";
 import { integrationNames, rowDomains, searchField } from "../list-filter.js";

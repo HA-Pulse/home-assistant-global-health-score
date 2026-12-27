@@ -1,4 +1,4 @@
-"""The list of all checks. A new check is one folder and one line here; docs/architecture.md shows how.
+"""The list of all checks. A new check is one folder and one line here; ARCHITECTURE.md shows how.
 
 Their order is the order of `score_deductions`, of the attributes and of the panel's coverage tiles.
 """

@@ -3,7 +3,9 @@
 // the stand-in `document`.
 import { readFileSync } from "node:fs";
 
-import { SET, pageState, render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+import { SET } from "../../custom_components/haghs/panel/frontend/pages/settings-model.js";
+import { pageState } from "../../custom_components/haghs/panel/frontend/pages/settings-state.js";
+import { render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
 

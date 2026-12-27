@@ -10,8 +10,9 @@ import { el, svgEl } from "../dom.js";
 import { PAGE_STYLES } from "../displays-styles.js";
 import { chartView, dayGroups, dayOf, viewPayload } from "../history-chart.js";
 import {
-  LIST, VIEWS, errorKey, historyState, moveKey, moveRows, needsRead, readDays, readKey, trend, repairDomains, unknownRows, withDevices, withRepairTitles,
+  LIST, VIEWS, errorKey, historyState, moveKey, moveRows, needsRead, readDays, readKey, trend, unknownRows,
 } from "../history-model.js";
+import { repairDomains, withDevices, withRepairTitles } from "../history-words.js";
 import { integrationName, integrationTitles } from "../integration-names.js";
 import { issueTexts, pastRepairTitle } from "../issue-titles.js";
 import { language, pageHead } from "../list-pages.js";

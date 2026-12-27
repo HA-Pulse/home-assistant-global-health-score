@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
-import { excludedView, zombieView } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { zombieView } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { excludedView } from "../../custom_components/haghs/panel/frontend/excluded-model.js";
 import { render as renderExcluded } from "../../custom_components/haghs/panel/frontend/pages/excluded.js";
 import { render as renderZombies } from "../../custom_components/haghs/panel/frontend/pages/zombies.js";
 import * as Bulk from "../../custom_components/haghs/panel/frontend/row-actions-bulk.js";

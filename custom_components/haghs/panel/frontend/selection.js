@@ -2,7 +2,7 @@
 // no DOM, so `node --test` covers them. What you act on is what you see: the selection is always a part of the
 // filtered rows (`zombieView(...).matching`, `excludedView(...).matching`, in display order), "Select all" takes those
 // rows up to the run limit, and a filter, a search or a new snapshot drops selected rows that no longer match.
-import { BUTTON_UNDO } from "./displays.js";
+import { BUTTON_UNDO } from "./excluded-model.js";
 
 // Elements per run (the server's limits, `actions_bulk.LIMIT` and `DELETE_LIMIT`).
 export const BULK_LIMIT = 100;

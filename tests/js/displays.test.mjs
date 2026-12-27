@@ -6,9 +6,11 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  BUTTON_UNDO, INTEGRATION_PATH, PAGE_SIZE, SECTIONS, coverageModel, excludedView, groupModes, settingsLink,
-  shortDate, undoOf, zombieRow, zombieView,
+  PAGE_SIZE, coverageModel, groupModes, shortDate, zombieRow, zombieView,
 } from "../../custom_components/haghs/panel/frontend/displays.js";
+import {
+  BUTTON_UNDO, INTEGRATION_PATH, SECTIONS, excludedView, settingsLink, undoOf,
+} from "../../custom_components/haghs/panel/frontend/excluded-model.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 
 const read = (name) => JSON.parse(readFileSync(new URL(`../fixtures/panel/${name}`, import.meta.url)));

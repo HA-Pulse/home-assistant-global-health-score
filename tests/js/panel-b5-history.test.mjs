@@ -9,8 +9,9 @@ import { test } from "node:test";
 
 import { chartView } from "../../custom_components/haghs/panel/frontend/history-chart.js";
 import {
-  entryKeys, entryTimes, historyState, moveKey, moveRows, moveTitle, nameList, namesOf,
+  entryKeys, entryTimes, historyState, moveKey, moveRows,
 } from "../../custom_components/haghs/panel/frontend/history-model.js";
+import { moveTitle, nameList, namesOf } from "../../custom_components/haghs/panel/frontend/history-words.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { all, fakeDocument } from "./actions-support.mjs";
 import { pageCtx } from "./panel-q8-fixtures.mjs";

@@ -1,6 +1,6 @@
 """A check that lives only in the tests: one folder, one line in the list of checks, its words.
 
-It is a small version of what a real new check looks like, so what `docs/architecture.md` promises about adding one is
+It is a small version of what a real new check looks like, so what `ARCHITECTURE.md` promises about adding one is
 tested (tests/test_probe_check.py). Copy it to start a new check.
 """
 

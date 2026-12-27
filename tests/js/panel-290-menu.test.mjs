@@ -4,9 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  menuPlacement, placeMenu, zombieMoreMenu,
-} from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
+import { menuPlacement } from "../../custom_components/haghs/panel/frontend/irreversible-model.js";
+import { placeMenu, zombieMoreMenu } from "../../custom_components/haghs/panel/frontend/row-actions-irreversible.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
 import { FakeTarget, LayoutNode, fakeDom, setGlobals } from "./panel-290-fixtures.mjs";

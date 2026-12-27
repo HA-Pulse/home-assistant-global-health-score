@@ -6,10 +6,13 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  ChangeQueue, PAIR, SET, change, commitDraft, currentSection, entityChoices, errorText, fieldKind, isEmpty,
-  notLoadedEntries, optionTexts, pageState, pairChange, pairMissing, parseNumber, save, sectionFields, sectionHref,
-  selectChoices, settle, shownValue,
-} from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+  ChangeQueue, PAIR, SET, currentSection, entityChoices, errorText, fieldKind, isEmpty, notLoadedEntries, optionTexts,
+  pairChange, pairMissing, parseNumber, sectionFields, sectionHref, selectChoices,
+} from "../../custom_components/haghs/panel/frontend/pages/settings-model.js";
+import {
+  change, pageState, save, settle, shownValue,
+} from "../../custom_components/haghs/panel/frontend/pages/settings-state.js";
+import { commitDraft } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";
 

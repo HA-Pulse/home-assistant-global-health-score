@@ -5,9 +5,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  change, commitDraft, parseNumber, render,
-} from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+import { parseNumber } from "../../custom_components/haghs/panel/frontend/pages/settings-model.js";
+import { change } from "../../custom_components/haghs/panel/frontend/pages/settings-state.js";
+import { commitDraft, render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { fixture, loaded, server, tick } from "./settings-support.mjs";
 

@@ -135,9 +135,11 @@ to every pull request (feature, fix or docs) and are checked by
   will not be accepted.
 - **DataUpdateCoordinator.** All periodic work goes through the coordinator.
   No standalone `time.sleep` loops.
-- **Safety net.** New scoring sub-calculations must use the `_safe_calc`
-  pattern with a timeout. A failing pillar must never crash the sensor or
-  raise out of the coordinator.
+- **Structure.** Everything HAGHS checks is a check of its own in `checks/`.
+  [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and how to add one.
+- **Safety net.** What takes time belongs in `Check.async_measure`, which the
+  coordinator runs with a time limit. A failing pillar must never crash the
+  sensor or raise out of the coordinator.
 
 ### Localization
 

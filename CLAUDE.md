@@ -1,7 +1,8 @@
 # HAGHS: notes for developers and coding agents
 
 Read `HAGHS_PHILOSOPHY.md` (vision and alignment) and `DEVELOPMENT_GUIDELINES.md`
-(coding rules) before changing code. `CONTRIBUTING.md` and `RELEASING.md` describe the
+(coding rules) before changing code. `ARCHITECTURE.md` shows how the parts fit together and how to
+add a check. `CONTRIBUTING.md` and `RELEASING.md` describe the
 full workflow.
 
 ## Repository facts

@@ -11,7 +11,7 @@ One cycle of a check:
 2. `Check.look`: decide from the snapshot, the settings, the memory and the time. It changes nothing and asks nobody.
 3. `Check.report`: what the finding costs and shows. Also called with `Check.nothing` when nothing could be found out.
 
-docs/architecture.md explains how to add one.
+ARCHITECTURE.md explains how to add one.
 """
 
 from __future__ import annotations
