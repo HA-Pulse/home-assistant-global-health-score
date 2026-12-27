@@ -234,10 +234,13 @@ class BackupSince(KeptFile):
         )
         self.since: datetime | None = None
         self._reported_unreadable = False
+        # The file holds something no version writes; the next value replaces it, or every restart would warn again.
+        self._damaged = False
 
     def keep(self, since: datetime | None) -> None:
-        if since != self.since:
+        if since != self.since or self._damaged:
             self.since = since
+            self._damaged = False
             self.save_soon()
 
     async def async_unreadable(self, err: Exception) -> None:
@@ -266,6 +269,7 @@ class BackupSince(KeptFile):
                 self.store.path,
                 BACKUP_MISSING_LEAD_DAYS,
             )
+            self._damaged = True
             self._report_unreadable()
         elif self.since is None:
             self.since = seen
@@ -294,6 +298,11 @@ class BackupSince(KeptFile):
             _LOGGER.warning(
                 "HAGHS: Could not create the repair for the stored backup time", exc_info=True
             )
+
+    def report_again(self) -> None:
+        """The entry was switched off, which takes its repairs along, and is loaded again: the time is still lost."""
+        if self._reported_unreadable:
+            self._report_unreadable()
 
     def forgive(self) -> None:
         """A backup was seen: the lost stored time no longer matters."""
@@ -325,6 +334,7 @@ class Memory:
             "backup", BackupSince(hass, entry_id)
         )
         self._silence = BackupSilence()
+        self.backup.report_again()
 
     async def async_load(self) -> None:
         await self.updates.async_load()

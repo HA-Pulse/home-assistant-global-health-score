@@ -25,6 +25,12 @@ Every change per release, newest first. A short summary per release with upgrade
 - A pause of a whole integration no longer ends while a conditional label hides everything that integration has.
   Previously it ended as soon as the integration loaded, although its device was still away, so everything counted at
   once when the holiday mode was over.
+- Backup: a disabled backup integration counts as switched off by you, also for a sensor that belongs to a device.
+  Previously such a sensor was "no backup detected", which costs 18 points of the score after 14 days.
+- Backup: a sensor with an impossible date (month 13) only means "unknown". Previously the whole application score could
+  not be calculated while it was there.
+- Backup: a damaged file with the stored backup time is replaced at the next check, so it warns once. Previously the
+  warning and its repair came back with every restart. Disabling and enabling HAGHS keeps that repair.
 
 ## v2.6.1 - 2026-12-27 (beta v2.6.1b1 2026-12-27)
 

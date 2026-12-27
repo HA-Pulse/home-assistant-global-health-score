@@ -25,6 +25,7 @@ from ..base import Context
 BUILT_IN = {"not_configured": "rec_backup_no_schedule", "unknown": "rec_backup_unknown"}
 # Disabled without a user decision: such a backup sensor is no source, not "switched off".
 _NOT_BY_USER = (er.RegistryEntryDisabler.HASS, er.RegistryEntryDisabler.INTEGRATION)
+_DEVICE_BY_USER = (dr.DeviceEntryDisabler.USER, dr.DeviceEntryDisabler.CONFIG_ENTRY)
 
 
 def backup_sensor() -> Any:
@@ -143,22 +144,25 @@ class Sources:
         return None
 
     def _disabled_not_by_user(self, entry: er.RegistryEntry | None) -> bool:
-        """An entity disabled through its device counts as the user's only when the user disabled the device; an
-        integration may disable a device itself."""
+        """An entity disabled through its device counts as the user's when the user disabled the device or its integration
+        entry (only a user can do that); an integration may disable a device itself."""
         if entry is None or entry.disabled_by is None:
             return False
         if entry.disabled_by in _NOT_BY_USER:
             return True
         if entry.disabled_by is er.RegistryEntryDisabler.DEVICE:
             device = self._system.device(entry.device_id)
-            return device is None or device.disabled_by is not dr.DeviceEntryDisabler.USER
+            return device is None or device.disabled_by not in _DEVICE_BY_USER
         return False
 
 
 def _time(state: State | None) -> datetime | None:
     if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
         return None
-    value = dt_util.parse_datetime(state.state)
+    try:
+        value = dt_util.parse_datetime(state.state)
+    except ValueError:  # the date pattern matches, the date does not exist (month 13)
+        return None
     return value if value is not None and value.tzinfo is not None else None
 
 
@@ -172,7 +176,4 @@ def _external_time(state: State | None) -> datetime | None:
         if not state.attributes.get("has_date") or not isinstance(stamp, (int, float)):
             return None
         return None if isinstance(stamp, bool) else dt_util.utc_from_timestamp(stamp)
-    try:
-        return _time(state)
-    except ValueError:  # the date pattern matches, the date does not exist (month 13)
-        return None
+    return _time(state)

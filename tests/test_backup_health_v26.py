@@ -400,6 +400,8 @@ async def test_a_sensor_disabled_without_the_user_is_no_source(hass, disabler) -
     [
         (dr.DeviceEntryDisabler.INTEGRATION, (0, "none", "no_source", True)),
         (dr.DeviceEntryDisabler.USER, (0, "none", "user_confirmed", False)),
+        # Its integration entry is disabled, and only a user can do that.
+        (dr.DeviceEntryDisabler.CONFIG_ENTRY, (0, "none", "user_confirmed", False)),
     ],
 )
 async def test_a_sensor_disabled_with_its_device_counts_by_who_disabled_the_device(
@@ -748,6 +750,46 @@ async def test_invalid_stored_data_starts_the_lead_time_anew(
         "days": "14",
     }
     assert _settled(coord).missing_since == NOW
+
+
+async def test_a_damaged_file_is_replaced_and_warns_once(
+    hass, hass_storage, caplog, freezer
+) -> None:
+    """Also when a backup is there and so nothing has to be remembered. Before v2.7 every restart warned again."""
+    hass_storage[KEY] = _stored({"since": "not a time"})
+    _core(hass, success=-10, next_run=14)
+    coord = _coordinator(hass)
+    await coord._async_load_backup_missing()
+    assert _unreadable_issue(hass) is not None
+    assert coord._calc_backup().status == "ok"
+    await _flush(hass, freezer)
+    assert hass_storage[KEY]["data"] == {}
+    hass.data.pop(DOMAIN)  # a new Home Assistant run
+    caplog.clear()
+    await _coordinator(hass)._async_load_backup_missing()
+    assert "Skipped invalid stored backup lead time" not in caplog.text
+
+
+async def test_the_repair_of_a_lost_time_is_back_when_the_entry_is_enabled_again(
+    hass, hass_storage
+) -> None:
+    """Disabling the entry takes its repairs along; the time is still lost when it is enabled again."""
+    hass_storage[KEY] = _stored({"since": "not a time"})
+    await _coordinator(hass)._async_load_backup_missing()
+    issue = entry_issue_id(IssueIds.BACKUP_MISSING_UNREADABLE, ENTRY)
+    ir.async_delete_issue(hass, DOMAIN, issue)
+    _coordinator(hass)
+    assert _unreadable_issue(hass) is not None
+
+
+async def test_an_impossible_date_of_the_built_in_sensor_costs_nothing(hass) -> None:
+    """Month 13 matches the pattern of a date. Before v2.7 the whole application score failed over it."""
+    _core(hass, success=-10, next_run=14)
+    hass.states.async_set(
+        ENTITY_IDS["last_successful_automatic_backup"], "2026-13-01T00:00:00+00:00"
+    )
+    result = _settled(_coordinator(hass))
+    assert _summary(result) == (0, "core", "unknown", True)
 
 
 async def test_a_time_known_in_this_run_wins_over_the_store(hass, hass_storage) -> None:
