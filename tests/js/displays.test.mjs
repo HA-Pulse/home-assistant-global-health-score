@@ -315,7 +315,9 @@ test("excluded: undo kinds and where an option is changed", () => {
 });
 
 test("every text key the displays build exists in English", () => {
-  const source = readFileSync(new URL("../../custom_components/haghs/panel/frontend/displays.js", import.meta.url), "utf8");
+  const source = ["displays.js", "excluded-model.js"]
+    .map((name) => readFileSync(new URL(`../../custom_components/haghs/panel/frontend/${name}`, import.meta.url), "utf8"))
+    .join("");
   for (const [key] of source.matchAll(/(?<=["`])panel_[a-z0-9_]+(?=["`])/g)) {
     // A plural base ("panel_entities") has its "_one" and "_other" texts.
     assert.ok(key in EN || (`${key}_one` in EN && `${key}_other` in EN), key);

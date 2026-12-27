@@ -150,7 +150,7 @@ const { causeTitle, causeWhy } = await load("causes-model.js");
 const { causeAnswers } = await load("cause-answers.js");
 const { coverageModel } = await load("displays.js");
 const { partRows, checksOf } = await load("pages/details.js");
-const { moveTitle } = await load("history-model.js");
+const { moveTitle } = await load("history-words.js");
 const t = (key, values) => format(texts, key, values);
 const cause = given.snapshot.causes.items.find((item) => item.kind === "probe");
 const model = buildModel({ state: "90", attributes: given.attributes }, texts);

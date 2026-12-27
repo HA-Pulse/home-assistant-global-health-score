@@ -28,6 +28,10 @@ def _displays() -> str:
     return (FRONTEND / "displays.js").read_text(encoding="utf-8")
 
 
+def _excluded_model() -> str:
+    return (FRONTEND / "excluded-model.js").read_text(encoding="utf-8")
+
+
 def _assert_texts(keys: set[str]) -> None:
     english = _english()
     german = _common("de")
@@ -70,7 +74,9 @@ def test_every_option_an_exclusion_is_undone_in_has_its_section() -> None:
     assert '"key": "ignore_patterns"' in source
     assert '"key": CONF_IGNORED_INTEGRATION_ENTRIES' in source
     sections = dict(
-        re.findall(r"(\w+): \"(\w+)\"", _displays().split("OPTION_SECTIONS = {")[1].split("}")[0])
+        re.findall(
+            r"(\w+): \"(\w+)\"", _excluded_model().split("OPTION_SECTIONS = {")[1].split("}")[0]
+        )
     )
     assert sections == {
         "ignore_patterns": "ignore",
