@@ -282,7 +282,8 @@ def test_the_loader_speaks_every_translated_language() -> None:
             text = json.loads(path.read_text(encoding="utf-8"))["common"][key]
             english = english or text
             if name == "en" or text != english:
-                assert f'{name}: "{text}"' in source, (name, key)
+                spelled = f'"{name}"' if "-" in name else name
+                assert f'{spelled}: "{text}"' in source, (name, key)
 
 
 def test_the_card_never_loads_what_acts() -> None:
