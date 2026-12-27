@@ -38,6 +38,8 @@ Every change per release, newest first. A short summary per release with upgrade
 - **A new answer: "It only reports when I use it" (#361).** For remotes, printers, televisions and everything else that is
   unavailable until somebody uses it. HAGHS then ignores it for good (with a preview; you can count it again under
   Excluded). Previously only "It is off on purpose" was offered, and that ended with every use.
+- Ignoring several entries at once works without an ignore label too: HAGHS creates `haghs_ignore`, as it does for a
+  single one. Previously the dialog asked you to ignore a single entry first.
 - **Exclusions you no longer need.** Under Excluded HAGHS says how many of your exclusions did nothing for 30 days in a
   row, because the device works again or that kind of entity no longer counts, and lists them for tidying up. It never
   removes one by itself, and the score stays the same. The first ones can appear 30 days after the update.

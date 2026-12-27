@@ -589,7 +589,6 @@
     "panel_bulk_confirm_disable": "Disable {count}",
     "panel_bulk_confirm_undo": "Undo {count}",
     "panel_bulk_nothing": "Nothing in the selection can be changed right now.",
-    "panel_bulk_no_ignore_label": "There is no ignore label yet. Ignore a single entry first, or choose a label in the settings.",
     "panel_bulk_delete_title_one": "Delete 1 entry?",
     "panel_bulk_delete_title_other": "Delete {count} entries?",
     "panel_bulk_delete_softer": "Not sure? Disabling can be undone.",

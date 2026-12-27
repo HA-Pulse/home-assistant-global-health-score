@@ -151,6 +151,7 @@ export function bulkPreview(action, fields = {}) {
     format: "haghs-bulk-preview/1", action, limit: action === "delete_entity" ? 25 : 100,
     confirm: action === "delete_entity" ? "delete" : true, eligible: [], skipped: [], gain: null, label: null,
     labels: [], would_count: null, reload_integrations: 0, restart_needed: false, delete: null, undo_of_bulk: null,
+    adds_ignore_label: false,
     ...fields,
   };
   // The subset validator has no `pattern` and `minimum`: those are checked here.

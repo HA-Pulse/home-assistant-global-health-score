@@ -589,7 +589,6 @@
     "panel_bulk_confirm_disable": "{count} deaktivieren",
     "panel_bulk_confirm_undo": "{count} rückgängig machen",
     "panel_bulk_nothing": "In der Auswahl lässt sich gerade nichts ändern.",
-    "panel_bulk_no_ignore_label": "Es gibt noch kein Ignorier-Label. Ignoriere zuerst einen einzelnen Eintrag oder wähle ein Label in den Einstellungen.",
     "panel_bulk_delete_title_one": "1 Eintrag löschen?",
     "panel_bulk_delete_title_other": "{count} Einträge löschen?",
     "panel_bulk_delete_softer": "Nicht sicher? Deaktivieren lässt sich rückgängig machen.",

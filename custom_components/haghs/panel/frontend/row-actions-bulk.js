@@ -219,7 +219,6 @@ function subscribeOf(ctx) {
 }
 
 function errorOf(error, t) {
-  if (error?.code === "no_ignore_label") return t("panel_bulk_no_ignore_label");
   return irreversibleError({ t }, error);
 }
 
@@ -281,7 +280,9 @@ export async function runBulk(ctx, { action, targets = null, undoOfBulk = null, 
   if (!confirmed) return null;
   const state = await follow(ctx, handle, confirmed.preview, confirmed.extra, wording);
   onFinished(state);
-  await showResult(ctx, handle, action, state, before, wording);
+  // The first ignore label: HAGHS restarts with it, and the score follows then.
+  const reloads = confirmed.preview.adds_ignore_label === true && state.ok > 0;
+  await showResult(ctx, handle, action, state, before, { ...wording, reloads });
   return state;
 }
 
@@ -537,7 +538,7 @@ async function showResult(ctx, handle, action, state, before, wording = {}) {
   const t = textOf(ctx);
   let fresh = null; // the snapshot after the run: its score for the result, its rev and score for "Undo these"
   try {
-    fresh = (await ctx.call(SNAPSHOT)) ?? null;
+    if (!wording.reloads) fresh = (await ctx.call(SNAPSHOT)) ?? null;
   } catch {
     fresh = null; // the score line is left out; the page reads the snapshot itself
   }
@@ -548,6 +549,7 @@ async function showResult(ctx, handle, action, state, before, wording = {}) {
   handle.heading.textContent = content.title;
   const nodes = [];
   if (content.score) nodes.push(handle.node("p", "score", content.score));
+  if (wording.reloads) nodes.push(handle.node("p", null, t("panel_ignore_done_reload")));
   nodes.push(listNode(handle, state.rows.map((row) => ({
     name: row.name, id: row.target, status: row.status,
     why: row.code ? skipText({ code: row.code }, t) : null,

@@ -15,8 +15,7 @@ Two commands, administrators only, each with the `entry_id` of a loaded HAGHS en
 The actions: `ignore`, `disable` and `delete_entity` on zombies, `undo` on single-entity Excluded rows (Unignore
 for a label on the entity, Enable for an entity the user disabled; decided per row). At most 100 elements per run,
 25 for Delete. No new Home Assistant right or API: the same registry calls with the same checks as the singles.
-Bulk Ignore never creates the ignore label (`no_ignore_label` without one): that changes the options and reloads the
-entry, which must never happen inside a run.
+Bulk Ignore without any ignore label gives the entities the default one and sets it up after the run (`new_label.py`).
 """
 
 from __future__ import annotations
@@ -37,6 +36,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.hass_dict import HassKey
 
+from ..const import DEFAULT_IGNORE_LABEL_NAME
 from . import action_log, actions, api
 from .action_log import ActionLog
 from .action_parts import (
@@ -53,6 +53,7 @@ from .action_parts import (
 from .actions import ActionContext, ActionError
 from .actions_api import UNDO_OF, DisableAction, EnableAction, IgnoreAction, UnignoreAction
 from .irreversible_plans import CONFIRM_DELETE, entity_plan
+from .new_label import NewIgnoreLabel
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
@@ -151,6 +152,13 @@ class _Bulk:
         self.action = action
         self.user_id = user_id
         self.label_id = label_id
+        # The first ignore label of this entry, when there is none yet.
+        self.new_label = (
+            NewIgnoreLabel(hass, entry)
+            if action == "ignore" and not configured_labels(hass, entry)
+            else None
+        )
+        self.labelled = False  # an element of this run was written
         # One `now` and one device pass for the whole preview, only if a row needs it (#316).
         self.missing = coord.missing_now()
 
@@ -201,8 +209,10 @@ class _Bulk:
             raise ActionError("not_excluded")
         runner = _SINGLE[context.action](self.hass, self.entry, self.coord, self.log, context)
         await runner.check(context)
-        if context.action == "ignore" and context.extra.get("create"):
-            raise ActionError("no_ignore_label")  # never create the label inside a run
+        if context.extra.get("create"):
+            if self.new_label is None:  # every ignore label was deleted since the run began
+                raise ActionError("no_ignore_label")
+            context.extra.update(create=False, label_id=DEFAULT_IGNORE_LABEL_NAME)
         context.extra["runner"] = runner
         reg_entry = er.async_get(self.hass).async_get(target)
         if reg_entry is None:
@@ -246,7 +256,20 @@ class _Bulk:
             context.before = {"items": context.extra["plan"].items}
             er.async_get(self.hass).async_remove(str(context.target))
             return
+        if self.new_label is not None:
+            context.extra["label_id"] = self.new_label.ensure()
         await context.extra["runner"].execute(context)
+        self.labelled = True
+
+    def settle_label(self) -> bool:
+        """After the run: whether the entry reloads with its first ignore label."""
+        return self.new_label is not None and self.new_label.settle(self.labelled)
+
+    async def refresh(self) -> int | None:
+        if self.settle_label():
+            return None  # the entry calculates once it is back
+        await self.coord.async_refresh()
+        return self.coord.result_rev
 
     def row(self, context: ActionContext, expected: str) -> dict[str, Any]:
         """One eligible element as the preview lists it."""
@@ -319,7 +342,9 @@ async def _preview(bulk: _Bulk, targets: list[tuple[str, bool]]) -> dict[str, An
     reversible_gain = action in ("ignore", "disable") and bool(eligible)
     enables = [row for row in eligible if row["action"] == "enable"]
     configured = configured_labels(hass, bulk.entry) if action == "ignore" else []
-    chosen = bulk.label_id or (configured[0] if configured else None)
+    label = label_info(hass, bulk.label_id or (configured[0] if configured else None))
+    if bulk.new_label is not None:
+        label = {"label_id": None, "name": DEFAULT_IGNORE_LABEL_NAME}
     return {
         "format": PREVIEW_FORMAT,
         "action": action,
@@ -328,7 +353,8 @@ async def _preview(bulk: _Bulk, targets: list[tuple[str, bool]]) -> dict[str, An
         "eligible": eligible,
         "skipped": skipped,
         "gain": gain_of(coord, [row["entity_id"] for row in eligible]) if reversible_gain else None,
-        "label": label_info(hass, chosen) if action == "ignore" else None,
+        "label": label if action == "ignore" else None,
+        "adds_ignore_label": bulk.new_label is not None,
         "labels": [label_info(hass, label) for label in configured],
         "would_count": sum(1 for row in eligible if row["would_count"])
         if action == "undo"
@@ -379,13 +405,12 @@ def _unique(targets: list[str]) -> list[str]:
 
 
 def _no_label_refusal(bulk: _Bulk) -> ActionError | None:
-    """Bulk Ignore needs an ignore label (a chosen one must be one of them); it never creates one."""
-    if bulk.action != "ignore":
+    """A chosen label must be one of the ignore labels."""
+    if bulk.action != "ignore" or bulk.label_id is None:
         return None
-    configured = configured_labels(bulk.hass, bulk.entry)
-    if not configured or (bulk.label_id is not None and bulk.label_id not in configured):
-        return ActionError("no_ignore_label")
-    return None
+    if bulk.label_id in configured_labels(bulk.hass, bulk.entry):
+        return None
+    return ActionError("no_ignore_label")
 
 
 _TARGETS = vol.All([cv.entity_id], vol.Length(min=1, max=LIMIT))
@@ -549,10 +574,6 @@ async def _start_bulk(
             raise ActionError("changed")
         await bulk.execute(context)
 
-    async def refresh() -> int | None:
-        await bulk.coord.async_refresh()
-        return bulk.coord.result_rev
-
     def accept() -> None:
         runs_started.append(msg["run_id"])  # past the gate: this run never starts again
         run.accept()
@@ -565,11 +586,12 @@ async def _start_bulk(
         prepare=bulk.prepare,
         step=step,
         loaded=lambda: api._loaded_coordinator(found.entry) is bulk.coord,
-        refresh=refresh,
+        refresh=bulk.refresh,
         accept=accept,
         send=run.send,
         cancelled=run.stop.is_set,
     )
+    bulk.settle_label()  # the entry was unloaded meanwhile, so nothing was refreshed
 
 
 COMMANDS: tuple[Callable[..., Any], ...] = (ws_bulk_preview, ws_bulk)
