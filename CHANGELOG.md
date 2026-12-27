@@ -77,6 +77,8 @@ Every change per release, newest first. A short summary per release with upgrade
 - A double tap on Ignore or Disable no longer opens two dialogs over a slow connection.
 - The settings page names the storage types like the setup ("SSD or hard disk"). Previously it said `ssd` in every
   language.
+- The day in the dialogs for deleting is the one in Home Assistant's time zone. Previously it was the browser's, so it
+  could be one day off while you were travelling.
 - Long installs and backups are followed to their end. Previously HAGHS stopped after one hour (a backup: two hours),
   and a restart in the middle of an update could leave the entry in the action log pending or without a result.
 - If a newer version comes out while the dialog of an update is open, the dialog starts over with that one. Previously
