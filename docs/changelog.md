@@ -6,7 +6,7 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
-### [v2.6.1b1] - 2026-12-27 (beta)
+### [v2.6.1] - 2026-12-27
 
 **Highlights**
 
@@ -26,7 +26,7 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 - **Stores:** each entry gets `haghs.outages.<entry_id>`, removed with the entry.
 - **Attributes:** none added, renamed or removed.
 
-### [v2.6.0] - 2026-12-24
+### [v2.6.0] - 2026-12-23
 
 The biggest release of HAGHS so far: the new **HAGHS panel** names what costs points, asks what applies and lets you fix it. Summary of v2.6.0b1 to v2.6.0b6 and the fixes after b6; every change in detail: [CHANGELOG.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/CHANGELOG.md).
 

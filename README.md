@@ -50,7 +50,7 @@ HAGHS's own page at `/haghs`, no card needed: one wall tablet that is off is one
 - **History:** what moved the score, day by day.
 - **All:** every list and measured value, updates, the settings, a report for a forum or an AI assistant.
 
-**Safety:** administrators only. Ignoring, disabling, deleting, installing and backing up show a preview first and need your confirmation; a pause changes nothing in Home Assistant. Only a delete, an installed update and a backup cannot be undone. Everything runs locally.
+**Safety:** administrators only. Ignoring, disabling, deleting, installing and backing up need confirmation after a preview. Ignoring restart repairs is one tap; a pause changes nothing in Home Assistant. Only a delete, an installed update and a backup cannot be undone. Everything runs locally.
 
 [All panel features →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md)
 

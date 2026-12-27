@@ -330,4 +330,4 @@ clickable links. This would require a feature request to HA Core.
 
 ---
 
-*Last updated: 2026-12-24*
+*Last updated: 2026-12-27*
