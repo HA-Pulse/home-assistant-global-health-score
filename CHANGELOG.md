@@ -19,6 +19,11 @@ Every change per release, newest first. A short summary per release with upgrade
   only because its members are, and those count themselves. That holds for groups made in Home Assistant and for those of
   integrations that name their members (Zigbee, Hue, MQTT, WLED). Previously only the old `group.*` entities were left
   out. Example: 2 lamps without power and their group among 300 entities took the score from 100 to 95; now to 97.
+- **A backup in progress costs no points.** While Home Assistant writes a backup (and one minute after), waiting for the
+  disk costs nothing: copying a large file keeps every disk busy, a healthy one too. Previously the score fell for as
+  long as the backup ran. Example: tasks wait for the disk 27 % of the time during the nightly backup, the score went
+  from 100 to 97, on a slow disk (over 50 %) to 92; now it stays at 100. Home Assistant's own backups are recognised,
+  a snapshot of the whole machine from outside is not.
 
 ### New
 

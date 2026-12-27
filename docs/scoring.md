@@ -38,7 +38,7 @@ Evaluates the physical constraints of the host machine using real system metrics
   | Heavy (50 pts) | — | >25–40% |
   | Critical (80 pts) | ≥90% | >40% |
 
-* **I/O Pressure (PSI-only):** Only available on systems with PSI support. Measures disk/storage stall time.
+* **I/O Pressure (PSI-only):** Only available on systems with PSI support. Measures disk/storage stall time. While Home Assistant makes a backup, and for one minute after it, this costs nothing (since v2.7): copying large files keeps every disk busy. A backup that has been running for more than 6 hours no longer counts as one.
 
   | | PSI I/O (Stall Time) |
   |---|---|

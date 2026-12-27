@@ -3,18 +3,23 @@
 Processor and memory come from Linux's pressure stall information (PSI, how long tasks had to wait) or, without it, from
 sensors the user selected (how busy they are). The two scales differ, so each has its own steps (`steps.py`). What
 nobody measures is left out of the average, never counted as 0 % load (#123).
+
+A backup copies large files, so something waits for the disk all the time, on a fast one too. That is no sign of a bad
+disk: while Home Assistant makes a backup, waiting for the disk costs nothing (v2.7, `_backup_running`).
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any, ClassVar
 
 import psutil
 from homeassistant.core import HomeAssistant
 
 from ...const import (
+    BACKUP_PLATFORM,
     CONF_CPU_SENSOR,
     CONF_RAM_SENSOR,
     CONF_STORAGE_TYPE,
@@ -49,6 +54,13 @@ STORAGE = OptionSpec(
 POWER_SENSOR = "binary_sensor.rpi_power_status"
 POWER_PENALTY = 20
 
+# States of Home Assistant's backup sensor while it writes one.
+BACKUP_RUNS = ("create_backup", "receive_backup", "restore_backup")
+# The kernel's value covers the last 10 seconds, and what was written still goes to the disk for a moment.
+BACKUP_AFTER = timedelta(minutes=1)
+# One that hangs hides the disk no longer than this.
+BACKUP_AT_MOST = timedelta(hours=6)
+
 
 @dataclass(frozen=True)
 class Disk:
@@ -77,6 +89,8 @@ class Hardware:
     ram: Load = Load()
     io: Load = Load()
     disk: Disk | None = None
+    # Home Assistant makes a backup, or did until a moment ago.
+    backup: bool = False
     # None: Home Assistant has no sensor for it.
     power_low: bool | None = None
     psi_available: bool = False
@@ -153,6 +167,8 @@ class HardwareCheck(Check[Hardware]):
             ram=_load("RAM", psi.memory, system, RAM_SENSOR.of(settings)),
             io=Load(psi.io, True),
             disk=measured.disk,
+            # Without the registries the hardware is still measured.
+            backup=context.guarded("backup state", lambda: _backup_running(context), False),
             power_low=power.state == "on" if power is not None else None,
             psi_available=psi.available,
             looked=True,
@@ -168,7 +184,7 @@ class HardwareCheck(Check[Hardware]):
         costs = {
             "cpu": steps.cpu(found.cpu.percent, found.cpu.psi),
             "ram": steps.memory(found.ram.percent, found.ram.psi),
-            "io": steps.io(found.io.percent),
+            "io": 0 if found.backup else steps.io(found.io.percent),
         }
         disk = found.disk or Disk()
         low = found.disk is not None and steps.disk_low(disk.free, disk.total, storage)
@@ -210,6 +226,19 @@ class HardwareCheck(Check[Hardware]):
                 else None
             },
         )
+
+
+def _backup_running(context: Context) -> bool:
+    system = context.system
+    state = system.state(system.entity_id("sensor", BACKUP_PLATFORM, "backup_manager_state"))
+    if state is None:
+        return False
+    since = context.now - state.last_changed
+    if state.state in BACKUP_RUNS:
+        return since < BACKUP_AT_MOST
+    # At the start of Home Assistant the sensor turns "idle" without a backup before it.
+    after_start = state.last_changed - context.grace.boot > BACKUP_AFTER
+    return state.state == "idle" and since < BACKUP_AFTER and after_start
 
 
 def _load(name: str, pressure: float | None, system: System, entity_id: str | None) -> Load:

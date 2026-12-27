@@ -133,7 +133,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             result = cycle.attributes(
                 self._texts,
                 conditional_ignore=self.exclusions.conditional_active,
-                paused=self.exclusions.paused(),
+                paused=self._guarded("pauses", self.exclusions.paused, (0, 0)),
             )
         except Exception:
             _LOGGER.exception("HAGHS: update cycle failed — keeping last result")
