@@ -41,16 +41,16 @@ class Integrations:
 
 
 def _waits_for_ignored(context: Context, entry: ConfigEntry) -> bool:
-    """The entry tries again by itself, and the user ignores every entity it has for good."""
+    """The entry tries again by itself, and the user ignores every entity it has for good: those that can count as
+    missing (HAGHS offers no way to ignore the others), or all of them when it has no such entity."""
     if entry.state is not ConfigEntryState.SETUP_RETRY:
         return False
     mine = [
         item
         for item in context.system.entities
-        if item.config_entry_id == entry.entry_id
-        and item.disabled_by is None
-        and zombie_domain(item.domain)
+        if item.config_entry_id == entry.entry_id and item.disabled_by is None
     ]
+    mine = [item for item in mine if zombie_domain(item.domain)] or mine
     return bool(mine) and all(context.ignored(item.entity_id, item, for_good=True) for item in mine)
 
 

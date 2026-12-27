@@ -145,6 +145,29 @@ async def test_a_printer_somebody_ignores_does_not_cost_points_while_its_entry_w
     assert coord._count_unhealthy_integrations() == 1
 
 
+async def test_a_waiting_entry_whose_entities_never_count_as_missing(hass) -> None:
+    """One that has only such entities (a voice service) does not count once all are ignored; next to a sensor they do
+    not matter, HAGHS offers no way to ignore them."""
+    voice = _entry(hass, "wyoming", "Voice", ConfigEntryState.SETUP_RETRY)
+    make_labels(hass, "haghs_ignore")
+    registry = er.async_get(hass)
+    speech, firmware = (
+        registry.async_get_or_create(domain, "wyoming", domain, config_entry=voice)
+        for domain in ("tts", "update")
+    )
+    coord = make_coordinator(hass, options={"ignore_labels": ["haghs_ignore"]})
+    registry.async_update_entity(speech.entity_id, labels={"haghs_ignore"})
+    assert coord._count_unhealthy_integrations() == 1
+    registry.async_update_entity(firmware.entity_id, labels={"haghs_ignore"})
+    assert coord._count_unhealthy_integrations() == 0
+
+    registry.async_update_entity(firmware.entity_id, labels=set())
+    sensor = registry.async_get_or_create("sensor", "wyoming", "s", config_entry=voice)
+    assert coord._count_unhealthy_integrations() == 1
+    registry.async_update_entity(sensor.entity_id, labels={"haghs_ignore"})
+    assert coord._count_unhealthy_integrations() == 0
+
+
 async def test_an_entry_without_entities_that_waits_still_counts(hass) -> None:
     _entry(hass, "ipp", "Printer", ConfigEntryState.SETUP_RETRY)
     assert make_coordinator(hass)._count_unhealthy_integrations() == 1
