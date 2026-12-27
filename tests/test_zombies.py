@@ -19,11 +19,9 @@ from custom_components.haghs.const import (
     DATA_BOOT_TIME,
     DOMAIN,
 )
-from custom_components.haghs.coordinator import (
-    HaghsDataUpdateCoordinator,
-    _compile_patterns,
-)
+from custom_components.haghs.exclusions import compile_patterns
 from tests.factories import make_labels
+from tests.one_check import HaghsDataUpdateCoordinator
 
 
 def _set_unavailable(
@@ -509,20 +507,20 @@ async def test_unregistered_warning_logged_per_distinct_entity(hass: HomeAssista
 
 def test_compile_patterns_returns_empty_for_none_or_empty() -> None:
     """An absent or empty pattern list compiles to an empty list."""
-    assert _compile_patterns(None) == []
-    assert _compile_patterns([]) == []
-    assert _compile_patterns([""]) == []
+    assert compile_patterns(None) == []
+    assert compile_patterns([]) == []
+    assert compile_patterns([""]) == []
 
 
 def test_compile_patterns_translates_glob() -> None:
     """Valid glob patterns compile to regex objects that match entity ids."""
-    compiled = _compile_patterns(["sensor.docker_*", "binary_sensor.test_?"])
+    compiled = compile_patterns(["sensor.docker_*", "binary_sensor.test_?"])
     assert len(compiled) == 2
-    assert compiled[0].match("sensor.docker_cpu")
-    assert compiled[0].match("sensor.docker_mem")
-    assert not compiled[0].match("sensor.other_cpu")
-    assert compiled[1].match("binary_sensor.test_1")
-    assert not compiled[1].match("binary_sensor.test_12")
+    assert compiled[0].regex.match("sensor.docker_cpu")
+    assert compiled[0].regex.match("sensor.docker_mem")
+    assert not compiled[0].regex.match("sensor.other_cpu")
+    assert compiled[1].regex.match("binary_sensor.test_1")
+    assert not compiled[1].regex.match("binary_sensor.test_12")
 
 
 async def test_pattern_match_excludes_zombie(hass: HomeAssistant) -> None:
@@ -610,8 +608,8 @@ async def test_boot_time_persists_across_coordinator_reloads(
     first = HaghsDataUpdateCoordinator(hass, entry)
     second = HaghsDataUpdateCoordinator(hass, entry)
 
-    assert first._boot_time == second._boot_time
-    assert hass.data[DOMAIN][DATA_BOOT_TIME] == first._boot_time
+    assert first.boot_time == second.boot_time
+    assert hass.data[DOMAIN][DATA_BOOT_TIME] == first.boot_time
 
 
 # ============================================================================

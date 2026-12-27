@@ -121,7 +121,7 @@ async def test_settings_of_an_entry_that_is_not_loaded(
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.runtime_data.stale_threshold_hours == 48
+    assert entry.runtime_data.settings["stale_threshold_hours"] == 48
 
 
 @pytest.mark.parametrize("state", list(STATES))

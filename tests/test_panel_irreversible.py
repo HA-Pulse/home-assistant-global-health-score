@@ -48,7 +48,7 @@ async def setup(
     entry = await _loaded_entry(hass)
     coord = entry.runtime_data
     coord._registries_ready = True
-    coord._boot_time = dt_util.utcnow() - timedelta(hours=3)
+    coord.boot_time = dt_util.utcnow() - timedelta(hours=3)
     MockConfigEntry(domain="test_platform", entry_id=SOURCE, title="Test platform").add_to_hass(
         hass
     )
@@ -158,7 +158,7 @@ async def test_delete_entity_ok(hass: HomeAssistant, hass_ws_client, measured) -
     assert (
         hass.states.get("sensor.old_plug_power") is None
     )  # HA drops the restored state with the entry
-    assert "sensor.old_plug_power" not in entry.runtime_data.cycle_zombies
+    assert "sensor.old_plug_power" not in entry.runtime_data.cycle.zombies
     (record,) = await log_entries(hass, entry)
     assert (record["action"], record["target"], record["result"]) == (
         "delete_entity",
@@ -482,7 +482,7 @@ async def test_delete_device_refused_when_an_entity_works_again_since_the_cycle(
     assert dr.async_get(hass).async_get(plug.id) is not None
     assert er.async_get(hass).async_get("switch.old_plug") is not None
     assert er.async_get(hass).async_get("sensor.old_plug_power") is not None
-    assert removal.device_removable(hass, plug.id, entry.runtime_data.cycle_zombies) is False
+    assert removal.device_removable(hass, plug.id, entry.runtime_data.cycle.zombies) is False
 
 
 async def test_delete_device_refused_unsupported(

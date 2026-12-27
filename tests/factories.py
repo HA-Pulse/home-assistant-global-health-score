@@ -19,12 +19,10 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs import coordinator as coordinator_module
+from custom_components.haghs.checks import hardware
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.const import CONF_BACKUP_OUTSIDE_HA, DATA_BOOT_TIME, DOMAIN
-from custom_components.haghs.coordinator import (
-    HaghsDataUpdateCoordinator,
-    _PsiData,
-)
+from tests.one_check import HaghsDataUpdateCoordinator
 
 GB = 1024**3
 
@@ -95,26 +93,18 @@ def make_coordinator(
 
 
 def patch_psi(**values: float | None) -> Any:
-    """Patch the coordinator PSI reader.
+    """Patch the PSI reader.
 
     Missing keys default to None, so patch_psi() simulates a system without
     any PSI support and patch_psi(cpu=1.0, memory=1.0, io=None) a system with
     CPU/memory PSI but no I/O pressure file.
     """
-    psi = _PsiData(
-        cpu=values.get("cpu"),
-        memory=values.get("memory"),
-        io=values.get("io"),
-    )
+    psi = Psi(cpu=values.get("cpu"), memory=values.get("memory"), io=values.get("io"))
 
-    async def _fake_read_psi(_self: HaghsDataUpdateCoordinator) -> _PsiData:
+    async def _fake_read_psi(_hass: HomeAssistant) -> Psi:
         return psi
 
-    return patch.object(
-        HaghsDataUpdateCoordinator,
-        "_async_read_psi",
-        _fake_read_psi,
-    )
+    return patch.object(hardware, "async_read_psi", _fake_read_psi)
 
 
 def patch_disk(
@@ -123,12 +113,12 @@ def patch_disk(
     free: float = 500 * GB,
     percent: float = 0.0,
 ) -> Any:
-    """Patch psutil.disk_usage for the coordinator."""
+    """Patch psutil.disk_usage."""
 
     def _fake_disk_usage(_path: str) -> DiskUsage:
         return DiskUsage(total=total, used=total - free, free=free, percent=percent)
 
-    return patch.object(coordinator_module.psutil, "disk_usage", _fake_disk_usage)
+    return patch.object(hardware.psutil, "disk_usage", _fake_disk_usage)
 
 
 # Home Assistant before 2026.11 (the minimum-version CI job, #237): iterating ``devices`` yields ids, ``via_device_id``

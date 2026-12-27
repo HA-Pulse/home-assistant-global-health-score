@@ -132,7 +132,9 @@ async def test_bulk_undo_of_ignore_run_removes_the_runs_own_label(
     registry.async_update_entity(target, labels={"run_b", "user_a"})
     await entry.runtime_data.async_refresh()
     # HAGHS reports the user's own label first: the single Undo of the row would remove that one.
-    assert entry.runtime_data.exclusion_for(target, registry.async_get(target)).label_id == "user_a"
+    assert (
+        entry.runtime_data.exclusions.find(target, registry.async_get(target)).label_id == "user_a"
+    )
     found = await preview(client, entry, "undo", None, undo_of_bulk=done["bulk_id"])
     assert [(row["entity_id"], row["action"], row["label_id"]) for row in found["eligible"]] == [
         (target, "unignore", "run_b")

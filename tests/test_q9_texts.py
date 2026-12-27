@@ -15,9 +15,9 @@ from string import Formatter
 
 import pytest
 
-from custom_components.haghs.const import CONFIG_AUDIT_MAX_BONUS, REC_TEMPLATES
-from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult, _StaleResult
+from custom_components.haghs.const import CONFIG_AUDIT_MAX_BONUS
 from tests.factories import make_coordinator
+from tests.one_check import REC_TEMPLATES, _ApplicationResult, _HardwareResult, _StaleResult
 
 ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "haghs"
 LANGUAGES = ("en", "de", "pt-BR", "ja")

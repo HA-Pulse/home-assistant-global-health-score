@@ -40,13 +40,16 @@ def _assert_texts(keys: set[str]) -> None:
 
 
 def test_every_coverage_reason_and_detail_has_its_words() -> None:
-    """The reasons and details `snapshot.coverage` can send: the hardware checks not measured, power, the start,
+    """The reasons and details the checks can send: the hardware checks not measured, power, the start,
     no watch label; the storage types, the backup sources and the database size source."""
-    source = (COMPONENT / "panel/snapshot.py").read_text(encoding="utf-8")
-    hardware = re.findall(r'hardware\("(\w+)"', source)
-    assert hardware == ["cpu", "ram", "io", "disk"]
-    literal = set(re.findall(r'tile\(\s*"?\w+"?,\s*"\w+",\s*[\w.]+,\s*"(\w+)"\)', source))
-    assert literal == {"start", "power_not_measured", "no_watch_labels"}
+    reasons_sent = {
+        key
+        for path in (COMPONENT / "checks").rglob("*.py")
+        for key in re.findall(r'Tile\("\w+",\s*\w+,\s*"(\w+)"\)', path.read_text(encoding="utf-8"))
+    }
+    assert reasons_sent == {"start", "no_watch_labels"}
+    hardware = ("cpu", "ram", "io", "disk")
+    literal = {*reasons_sent, "power_not_measured"}
     reasons = {f"panel_coverage_reason_{name}_not_measured" for name in hardware}
     reasons |= {f"panel_coverage_reason_{key}" for key in literal}
     details = {f"panel_coverage_detail_{kind.replace('-', '_')}" for kind in STORAGE_TYPES}

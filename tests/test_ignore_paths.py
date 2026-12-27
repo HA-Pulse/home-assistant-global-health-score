@@ -19,6 +19,8 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import coordinator as coordinator_module
+from custom_components.haghs import exclusions
+from custom_components.haghs.checks.hardware import HardwareCheck
 from tests.factories import make_coordinator, make_labels
 
 
@@ -106,7 +108,7 @@ async def test_stale_device_reference_is_not_ignored(hass, monkeypatch) -> None:
     )
     # Emulate a desynced registry read: entity id set, device lookup empty.
     monkeypatch.setattr(
-        coordinator_module.dr,
+        dr,
         "async_get",
         lambda _hass: SimpleNamespace(async_get=lambda _device_id: None),
     )
@@ -138,37 +140,42 @@ async def test_integration_health_entities_are_never_zombies(hass) -> None:
     assert zombie_list == [control.entity_id]
 
 
-async def test_safe_calc_timeout_returns_fallback(hass, caplog, monkeypatch) -> None:
+async def test_a_check_that_hangs_makes_its_pillar_neutral(hass, caplog, monkeypatch) -> None:
     coord = make_coordinator(hass)
     monkeypatch.setattr(coordinator_module, "PILLAR_TIMEOUT", 0.01)
 
-    async def _slow() -> str:
+    async def _slow(*_args) -> None:
         await asyncio.sleep(0.5)
-        return "never"
 
+    monkeypatch.setattr(HardwareCheck, "async_measure", _slow)
+    fallbacks = set()
     with caplog.at_level(logging.WARNING):
-        result = await coord._safe_calc("demo", _slow(), "fallback")
-    assert result == "fallback"
+        await coord._async_measure("hardware", fallbacks)
+    assert fallbacks == {"hardware"}
     assert "timed out" in caplog.text
 
 
-async def test_safe_calc_exception_returns_fallback(hass, caplog) -> None:
+async def test_a_check_that_fails_to_measure_makes_its_pillar_neutral(
+    hass, caplog, monkeypatch
+) -> None:
     coord = make_coordinator(hass)
 
-    async def _broken() -> str:
+    async def _broken(*_args) -> None:
         raise ValueError("boom")
 
+    monkeypatch.setattr(HardwareCheck, "async_measure", _broken)
+    fallbacks = set()
     with caplog.at_level(logging.WARNING):
-        result = await coord._safe_calc("demo", _broken(), "fallback")
-    assert result == "fallback"
+        await coord._async_measure("hardware", fallbacks)
+    assert fallbacks == {"hardware"}
     assert "calculation failed" in caplog.text
 
 
 async def test_invalid_ignore_pattern_is_skipped(hass, caplog, monkeypatch) -> None:
     """A pattern that cannot be compiled is dropped with a warning."""
-    monkeypatch.setattr(coordinator_module.fnmatch, "translate", lambda _pattern: "(")
+    monkeypatch.setattr(exclusions.fnmatch, "translate", lambda _pattern: "(")
     with caplog.at_level(logging.WARNING):
-        patterns = coordinator_module._compile_patterns(["broken["])
+        patterns = exclusions.compile_patterns(["broken["])
     assert patterns == []
     assert "Invalid ignore pattern" in caplog.text
 

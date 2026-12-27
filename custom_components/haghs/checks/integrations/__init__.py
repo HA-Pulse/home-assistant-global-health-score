@@ -70,7 +70,7 @@ class IntegrationsCheck(Check[Integrations]):
         return Integrations(
             tuple(
                 FailedEntry(entry.entry_id, entry.domain, entry.title)
-                for entry in context.system.config_entries
+                for entry in context.system.integration_entries
                 if (
                     entry.state in FAILED_STATES
                     or (

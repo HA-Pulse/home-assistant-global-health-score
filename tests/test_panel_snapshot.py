@@ -9,20 +9,23 @@ from unittest.mock import Mock, patch
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
+from custom_components.haghs.checks.devices import DevicesCheck, Named
+from custom_components.haghs.checks.zombies import Zombie, ZombiesCheck
 from custom_components.haghs.const import CONF_IGNORED_INTEGRATION_ENTRIES
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
 from custom_components.haghs.exclusions import Exclusion
 from custom_components.haghs.panel import actions, snapshot
-from custom_components.haghs.scoring import AppTerms, Component, ScoreInputs
+from custom_components.haghs.scoring import Component, ScoreInputs
 from tests import panel_fixtures as pf
 from tests.factories import deduction
+from tests.one_check import HaghsDataUpdateCoordinator, app_terms, changed
 
 
 def _inputs(**app: Any) -> ScoreInputs:
     return ScoreInputs(
         components=(Component("cpu", 90.0), Component("ram", 100.0), Component("disk", 100.0)),
-        app=AppTerms(**app),
+        app=app_terms(**app),
     )
 
 
@@ -42,7 +45,7 @@ def test_formula_line() -> None:
 
 
 def test_gains_skip_the_formula_terms_and_hold_the_bonus() -> None:
-    inputs = _inputs(repair_count=1, backup_penalty=10, config_bonus=5)
+    inputs = _inputs(repair_count=1, backup_missing_penalty=10, config_bonus=5)
     found = snapshot.gains(
         inputs,
         [
@@ -125,8 +128,16 @@ async def test_zombie_items_and_groups(hass: HomeAssistant, freezer) -> None:
     }
     assert [(g["name"], g["count"]) for g in found["groups"]["device"]] == [("Plug", 2), ("Hub", 1)]
 
-    coord.cycle_zombies["sensor.gone"] = {"since": None, "reason": "unavailable"}
-    coord.cycle_zombies["sensor.unknown_reason"] = {"since": None, "reason": None}
+    now = dt_util.utcnow()
+    coord.cycle = changed(
+        coord,
+        ZombiesCheck,
+        found=(
+            *coord.cycle.zombies.values(),
+            Zombie("sensor.gone", "test", None, now, "unavailable"),
+            Zombie("sensor.unknown_reason", "test", None, now),
+        ),
+    )
     coord.score_inputs = ScoreInputs(complete=False)
     found = snapshot.zombies(hass, coord)
     by_id = {item["entity_id"]: item for item in found["items"]}
@@ -222,7 +233,7 @@ async def test_coverage_tiles(hass: HomeAssistant, freezer) -> None:
 
     with patch_psi(cpu=0.0, memory=0.0, io=None), patch_disk():
         coord.data = await coord._async_update_data()
-    tiles = {tile["check"]: tile for tile in snapshot.coverage(hass, coord)}
+    tiles = {tile["check"]: tile for tile in snapshot.coverage(coord)}
     assert tiles["io"] == {
         "check": "io",
         "status": "not_measured",
@@ -230,10 +241,9 @@ async def test_coverage_tiles(hass: HomeAssistant, freezer) -> None:
         "reason_key": "io_not_measured",
     }
     assert tiles["power"]["status"] == "measured"
-    coord._failed_informational.add(
-        "dead devices"
-    )  # an informational check that failed in this cycle
-    assert snapshot.coverage(hass, coord)[-3] == {
+    # an informational check that failed in this cycle
+    coord.cycle = changed(coord, DevicesCheck, dead=Named(ok=False))
+    assert snapshot.coverage(coord)[-3] == {
         "check": "dead_devices",
         "status": "failed",
         "detail": None,
@@ -245,7 +255,7 @@ async def test_coverage_tiles(hass: HomeAssistant, freezer) -> None:
     coord._registries_ready = False
     with patch_psi(cpu=0.0, memory=0.0, io=None), patch_disk():
         coord.data = await coord._async_update_data()
-    tiles = {tile["check"]: tile for tile in snapshot.coverage(hass, coord)}
+    tiles = {tile["check"]: tile for tile in snapshot.coverage(coord)}
     assert tiles["cpu"]["status"] == "measured"
     assert tiles["zombies"] == {
         "check": "zombies",
@@ -264,7 +274,7 @@ async def test_coverage_tiles(hass: HomeAssistant, freezer) -> None:
         ),
     ):
         coord.data = await coord._async_update_data()
-    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(coord)}
     assert {
         status[c] for c in ("zombies", "integrations", "backup", "updates", "database", "repairs")
     } == {"failed"}
@@ -279,13 +289,13 @@ async def test_coverage_tiles(hass: HomeAssistant, freezer) -> None:
         ),
     ):
         coord.data = await coord._async_update_data()
-    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(coord)}
     assert {status[c] for c in ("cpu", "ram", "io", "disk")} == {"failed"}
     assert status["integrations"] == "measured"
 
     # No result yet: everything that needs one is deferred.
     coord.data = None
-    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(coord)}
     assert {status[c] for c in ("cpu", "zombies", "integrations")} == {"deferred"}
 
 
@@ -297,7 +307,7 @@ async def test_coverage_follows_the_result_shown(hass: HomeAssistant, freezer) -
     coord.stale_watch_labels = {"watch"}
     hass.states.async_set("binary_sensor.rpi_power_status", "on")
     await pf.cycle(coord)
-    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(coord)}
     late = ("stale", "dead_devices", "empty_devices", "zombie_reasons")
     assert {status[c] for c in (*late, "power")} == {"measured"}
 
@@ -305,7 +315,7 @@ async def test_coverage_follows_the_result_shown(hass: HomeAssistant, freezer) -
         HaghsDataUpdateCoordinator, "_calc_config_audit", side_effect=RuntimeError("pillar")
     ):
         await pf.cycle(coord)
-    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(coord)}
     assert {status[c] for c in late} == {"failed"}
     assert status["power"] == "measured"
 
@@ -313,7 +323,7 @@ async def test_coverage_follows_the_result_shown(hass: HomeAssistant, freezer) -
         HaghsDataUpdateCoordinator, "_async_calc_hardware", side_effect=RuntimeError("pillar")
     ):
         await pf.cycle(coord)
-    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(coord)}
     assert status["power"] == "failed"
     assert {status[c] for c in late} == {"measured"}
 
@@ -321,13 +331,13 @@ async def test_coverage_follows_the_result_shown(hass: HomeAssistant, freezer) -
         HaghsDataUpdateCoordinator, "_build_rec_flags", side_effect=RuntimeError("late failure")
     ):
         await pf.cycle(coord)
-    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(hass, coord)}
+    status = {tile["check"]: tile["status"] for tile in snapshot.coverage(coord)}
     assert {status[c] for c in (*late, "power")} == {"failed"}
 
     coord._registries_ready = False
     await pf.cycle(coord)
     coord._registries_ready = True  # ready now, but the result shown still waited for the start
-    tiles = {tile["check"]: tile for tile in snapshot.coverage(hass, coord)}
+    tiles = {tile["check"]: tile for tile in snapshot.coverage(coord)}
     assert tiles["zombies"] == {
         "check": "zombies",
         "status": "deferred",
@@ -335,7 +345,7 @@ async def test_coverage_follows_the_result_shown(hass: HomeAssistant, freezer) -
         "reason_key": "start",
     }
     await pf.cycle(coord)
-    tiles = {tile["check"]: tile for tile in snapshot.coverage(hass, coord)}
+    tiles = {tile["check"]: tile for tile in snapshot.coverage(coord)}
     assert tiles["zombies"]["status"] == "measured"
 
 

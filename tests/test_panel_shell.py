@@ -18,8 +18,10 @@ from homeassistant.core import HomeAssistant, callback
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import panel
+from custom_components.haghs.checks.base import Context
+from custom_components.haghs.checks.hardware.psi import Psi
+from custom_components.haghs.checks.zombies import ZombiesCheck
 from custom_components.haghs.const import DOMAIN
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator, _PsiData
 from custom_components.haghs.panel import (
     actions_api,
     actions_bulk,
@@ -34,6 +36,7 @@ from custom_components.haghs.panel import (
     snapshot,
 )
 from tests import panel_fixtures as pf
+from tests.one_check import HaghsDataUpdateCoordinator
 from tests.test_panel import _patches
 from tests.test_panel_api import _client, _loaded_entry
 
@@ -573,21 +576,21 @@ async def test_registries_ready_during_an_attempt_still_defers_the_gains(
     coord = await pf._instance(hass, healthy=60)
     pf.zombie(hass, "sensor.plug_power")
     coord._registries_ready = False
-    original = HaghsDataUpdateCoordinator._calc_zombies
+    original = ZombiesCheck.look
 
-    def zombies_then_ready(self: HaghsDataUpdateCoordinator) -> Any:
-        found = original(self)
-        self._registries_ready = True  # EVENT_HOMEASSISTANT_STARTED arrives mid-attempt
+    def zombies_then_ready(self: ZombiesCheck, context: Context, measured: Any) -> Any:
+        found = original(self, context, measured)
+        coord._registries_ready = True  # EVENT_HOMEASSISTANT_STARTED arrives mid-attempt
         return found
 
-    with patch.object(HaghsDataUpdateCoordinator, "_calc_zombies", zombies_then_ready):
+    with patch.object(ZombiesCheck, "look", zombies_then_ready):
         await pf.cycle(coord)
     assert coord._registries_ready is True
-    assert coord.cycle_zombies == {}
-    assert coord.cycle_zombies_deferred is True
+    assert coord.cycle.zombies == {}
+    assert coord.cycle.found(ZombiesCheck).deferred is True
     assert coord.score_inputs.complete is False
     await pf.cycle(coord)
-    assert set(coord.cycle_zombies) == {"sensor.plug_power"}
+    assert set(coord.cycle.zombies) == {"sensor.plug_power"}
     assert coord.score_inputs.complete is True
 
 
@@ -637,7 +640,7 @@ async def test_the_first_failed_cycle_shows_the_neutral_hardware(hass: HomeAssis
         AsyncMock(side_effect=RuntimeError("first")),
     ):
         await pf.cycle(coord)
-    assert coord.result_hardware == 100.0
+    assert coord.cycle.inputs.hardware == 100.0
 
 
 # --- Links into the panel --------------------------------------------------------------------------------------
@@ -647,7 +650,7 @@ async def test_the_options_dialog_links_the_panel_with_the_entry_param(hass: Hom
     """`?entry=`: a bare `?config_entry=` is Home Assistant's gear link, which the panel opens as Settings."""
     entry = MockConfigEntry(domain=DOMAIN, data={})
     entry.add_to_hass(hass)
-    psi = _PsiData(cpu=0.5, memory=0.5, io=0.5)
-    with patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", Mock(return_value=psi)):
+    psi = Psi(cpu=0.5, memory=0.5, io=0.5)
+    with patch("custom_components.haghs.checks.hardware.psi.read_psi", Mock(return_value=psi)):
         form = await hass.config_entries.options.async_init(entry.entry_id)
     assert form["description_placeholders"] == {"panel_url": f"/haghs?entry={entry.entry_id}"}

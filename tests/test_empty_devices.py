@@ -20,11 +20,12 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs import coordinator as coordinator_module
+from custom_components.haghs import system
+from custom_components.haghs.checks import devices as devices_check
 from custom_components.haghs.const import CONF_IGNORE_LABELS, DOMAIN
-from custom_components.haghs.coordinator import _HardwareResult
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import device_check, make_coordinator, via
+from tests.one_check import _HardwareResult
 
 CAP = 100  # EMPTY_DEVICE_LIST_CAP, same as DEAD_DEVICE_LIST_CAP
 
@@ -112,18 +113,18 @@ async def test_every_config_entry_of_the_device_must_be_loaded(hass, monkeypatch
     second = _owner(hass, ConfigEntryState.SETUP_RETRY)
     _device(hass, "shared", owner=first)
     monkeypatch.setattr(
-        coordinator_module, "_device_config_entry_ids", lambda _: {first.entry_id, second.entry_id}
+        devices_check, "device_config_entry_ids", lambda _: {first.entry_id, second.entry_id}
     )
 
     assert device_check(_coordinator(hass)._calc_empty_devices()) == ([], 0)
     object.__setattr__(second, "state", ConfigEntryState.LOADED)
     assert device_check(_coordinator(hass)._calc_empty_devices()) == (["shared"], 1)
-    monkeypatch.setattr(coordinator_module, "_device_config_entry_ids", lambda _: set())
+    monkeypatch.setattr(devices_check, "device_config_entry_ids", lambda _: set())
     assert device_check(_coordinator(hass)._calc_empty_devices()) == ([], 0)
 
 
 def test_config_entry_ids_across_ha_versions() -> None:
-    ids = coordinator_module._device_config_entry_ids
+    ids = system.device_config_entry_ids
     assert ids(SimpleNamespace(config_entry_id="a")) == {"a"}
     assert ids(SimpleNamespace(config_entry_id=None)) == set()
     assert ids(SimpleNamespace(config_entries={"a", "b"})) == {"a", "b"}
@@ -138,7 +139,7 @@ async def test_registries_not_ready_and_boot_grace_defer_the_check(hass) -> None
 
     coord = _coordinator(hass, boot_age_minutes=2)  # below the 5-minute zombie grace
     assert device_check(coord._calc_empty_devices()) == ([], 0)
-    coord._boot_time = dt_util.utcnow() - timedelta(minutes=6)
+    coord.boot_time = dt_util.utcnow() - timedelta(minutes=6)
     assert device_check(coord._calc_empty_devices()) == (["leftover"], 1)
 
 

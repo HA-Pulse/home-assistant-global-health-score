@@ -16,7 +16,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import frame
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs import coordinator as coordinator_module
+from custom_components.haghs import system
 from custom_components.haghs.const import DOMAIN
 from tests.factories import HAS_CHILD_DEVICES, device_check, device_entries, make_coordinator
 
@@ -70,7 +70,9 @@ async def test_parent_ids_of_child_devices_log_no_via_device_warning(hass, caplo
     dev_reg, parent = _setup(hass)
     caplog.set_level(logging.WARNING)
 
-    assert coordinator_module._parent_device_ids(dev_reg, device_entries(dev_reg)) == {parent.id}
+    assert system.parent_device_ids(
+        device_entries(dev_reg), system.child_device_entries(dev_reg)
+    ) == {parent.id}
     assert _child_warnings(caplog) == []
 
 

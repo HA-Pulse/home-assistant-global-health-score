@@ -214,7 +214,7 @@ async def test_the_one_deliberate_difference_null_for_a_field_with_a_default(
 def test_every_option_and_every_flow_error_has_a_case() -> None:
     """A new option or a new error key of the options flow needs a case here."""
     covered = {key for case in CASES for key in case}
-    assert {spec.key for spec in options_schema.OPTIONS} <= covered
+    assert {spec.key for spec in options_schema.options()} <= covered
     strings = json.loads((Path(options_schema.__file__).parent / "strings.json").read_text("utf-8"))
     raised = {
         error for case in CASES for error in options_schema.validate_options(case, [])[1].values()

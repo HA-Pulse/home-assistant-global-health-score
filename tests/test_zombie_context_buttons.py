@@ -27,12 +27,13 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs import coordinator as coordinator_module
+from custom_components.haghs import missing, scoring
 from custom_components.haghs.const import CONF_IGNORE_LABELS
 from custom_components.haghs.panel import actions_api, snapshot
 from custom_components.haghs.panel.actions import ActionError
 from tests import panel_fixtures as pf
 from tests.factories import BACKUP_CONFIRMED_OPTIONS, make_coordinator
+from tests.one_check import past_every_grace
 
 PAUSE = "button.litter_box_pause"
 
@@ -123,7 +124,7 @@ async def test_button_of_a_working_device_is_no_zombie(
     zombie_list, penalty, count, per_domain = _zombies(coord)
     assert (zombie_list, count, per_domain) == (["sensor.gone"], 1, {"sensor": 1})
     assert coord._zombie_denominator == 3
-    assert penalty == coordinator_module.zombie_penalty(1, 3)
+    assert penalty == scoring.zombie_penalty(1, 3)
     assert PAUSE not in coord._attempt_zombies
 
 
@@ -239,11 +240,11 @@ async def test_only_the_zombie_values_differ_from_dev(hass: HomeAssistant, freez
     follow; every other attribute is equal."""
     freezer.move_to(pf.FROZEN)
     with_rule = await _full_cycle(hass, STATE_UNAVAILABLE)
-    with patch.object(coordinator_module, "context_button", Mock(return_value=False)):
+    with patch.object(missing, "context_button", Mock(return_value=False)):
         dev = await _full_cycle(hass, STATE_UNAVAILABLE)
     # The denominator is 63 both times (60 healthy, the button, the weight, sensor.gone).
-    assert coordinator_module.zombie_penalty(1, 63) == 12
-    assert coordinator_module.zombie_penalty(2, 63) == 20
+    assert scoring.zombie_penalty(1, 63) == 12
+    assert scoring.zombie_penalty(2, 63) == 20
     assert with_rule["application_score"] == 100 - 12
     since = with_rule["zombie_since"]["sensor.gone"]
     expected_dev = {
@@ -340,9 +341,7 @@ async def test_excluded_rows_and_the_preview_say_would_not_count(
 
 async def test_the_preview_is_a_zombie_again_once_the_device_stops(hass: HomeAssistant) -> None:
     """The preview reads the device now: once the weight sensor is unavailable too, the button would count."""
-    coord = Mock(
-        _past_grace=Mock(return_value=True), _within_regular_grace=Mock(return_value=False)
-    )
+    coord = past_every_grace(hass)
     _litter_box(hass, "4.2")
     assert actions_api._would_count(hass, coord, PAUSE) is False
     hass.states.async_set("sensor.litter_box_weight", STATE_UNAVAILABLE)
@@ -440,8 +439,8 @@ async def test_a_bulk_preview_builds_the_device_set_once(
             config_entry=hass.config_entries.async_get_entry(pf.SOURCE_ENTRY),
         )
         hass.states.async_set("sensor.litter_box_weight", "4.2")
-        devices = Mock(wraps=coordinator_module.devices_with_available_entity)
-        with patch.object(coordinator_module, "devices_with_available_entity", devices):
+        devices = Mock(wraps=missing.devices_with_available_entity)
+        with patch.object(missing, "devices_with_available_entity", devices):
             found = await preview(client, entry, "undo", buttons)
     assert [(row["entity_id"], row["action"], row["would_count"]) for row in found["eligible"]] == [
         (button, "unignore", False) for button in buttons
@@ -623,8 +622,6 @@ async def test_a_restored_button_of_a_working_device_stays_a_zombie(hass: HomeAs
     )
     assert coord._attempt_zombies[PAUSE]["reason"] == "not_provided"
     assert "button.litter_box_continue" not in coord._attempt_zombies
-    preview_coord = Mock(
-        _past_grace=Mock(return_value=True), _within_regular_grace=Mock(return_value=False)
-    )
+    preview_coord = past_every_grace(hass)
     assert actions_api._would_count(hass, preview_coord, PAUSE) is True
     assert actions_api._would_count(hass, preview_coord, "button.litter_box_continue") is False

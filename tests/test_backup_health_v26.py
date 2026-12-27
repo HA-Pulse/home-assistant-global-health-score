@@ -27,6 +27,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.haghs import async_remove_entry, async_unload_entry
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.config_flow import HaghsOptionsFlowHandler
 from custom_components.haghs.const import (
     BACKUP_ADDON_ENTITY,
@@ -39,27 +40,25 @@ from custom_components.haghs.const import (
     CONF_IGNORE_LABELS,
     CONF_IGNORE_PATTERNS,
     CONF_STORAGE_TYPE,
-    DATA_BACKUP_MISSING_LOADED,
-    DATA_BACKUP_MISSING_SAVE_BLOCKED,
-    DATA_BACKUP_MISSING_SINCE,
-    DATA_BACKUP_MISSING_UNREADABLE,
+    DATA_KEPT,
     DOMAIN,
-    REC_BACKUP_MISSING,
-    REC_BACKUP_NO_SCHEDULE,
-    REC_BACKUP_STALE,
-    REC_BACKUP_UNKNOWN,
     IssueIds,
     backup_missing_store_key,
     entry_issue_id,
 )
-from custom_components.haghs.coordinator import (
+from custom_components.haghs.sensor import HaghsSensor
+from tests.factories import deduction, make_coordinator, patch_disk, patch_psi
+from tests.one_check import (
+    REC_BACKUP_MISSING,
+    REC_BACKUP_NO_SCHEDULE,
+    REC_BACKUP_STALE,
+    REC_BACKUP_UNKNOWN,
     HaghsDataUpdateCoordinator,
     _ApplicationResult,
     _HardwareResult,
-    _PsiData,
+    backup_missing,
+    set_backup_missing,
 )
-from custom_components.haghs.sensor import HaghsSensor
-from tests.factories import deduction, make_coordinator, patch_disk, patch_psi
 from tests.test_backup_health_core import ENTITY_IDS, _core
 
 NOW = "2026-11-27T12:00:00+00:00"
@@ -146,7 +145,7 @@ async def test_a_detected_backup_ends_the_lead_time(hass) -> None:
     ok = coord._calc_backup()
     assert _summary(ok) == (0, "core", "ok", False)
     assert ok.missing_since is None
-    assert ENTRY not in hass.data[DOMAIN][DATA_BACKUP_MISSING_SINCE]
+    assert backup_missing(hass, ENTRY) is None
 
 
 async def test_nothing_starts_in_the_first_5_minutes(hass) -> None:
@@ -154,7 +153,7 @@ async def test_nothing_starts_in_the_first_5_minutes(hass) -> None:
     starting = coord._calc_backup()
     assert _summary(starting) == (0, "none", "no_source", False)
     assert starting.missing_since is None
-    assert ENTRY not in hass.data[DOMAIN][DATA_BACKUP_MISSING_SINCE]
+    assert backup_missing(hass, ENTRY) is None
     with patch.object(dt_util, "utcnow", return_value=dt_util.utcnow() + timedelta(minutes=2)):
         early = coord._calc_backup()  # the start is over, the silence lasts from here
     assert (early.unverified, early.missing_since) == (False, None)
@@ -183,7 +182,7 @@ async def test_a_short_silence_raises_no_repair(hass) -> None:
         coord._sync_backup_issue(_ApplicationResult(backup=blip))
     assert (_summary(blip), blip.missing_since) == ((0, "core", "unknown", True), None)
     assert _issue(hass) is None
-    assert ENTRY not in hass.data[DOMAIN][DATA_BACKUP_MISSING_SINCE]
+    assert backup_missing(hass, ENTRY) is None
     with patch.object(
         dt_util,
         "utcnow",
@@ -213,7 +212,7 @@ async def test_a_silence_that_ends_in_time_starts_nothing(hass) -> None:
 
 async def test_a_due_deduction_keeps_counting_during_the_start(hass) -> None:
     since = dt_util.utcnow() - timedelta(days=20)
-    hass.data.setdefault(DOMAIN, {})[DATA_BACKUP_MISSING_SINCE] = {ENTRY: since}
+    set_backup_missing(hass, ENTRY, since)
     missing = _coordinator(hass, boot_age_minutes=4)._calc_backup()
     assert _summary(missing) == (30, "none", "no_source", True)  # no jump of 30 points on a restart
     assert (missing.missing_since, missing.missing_due) == (since.isoformat(), True)
@@ -221,7 +220,7 @@ async def test_a_due_deduction_keeps_counting_during_the_start(hass) -> None:
     found = _coordinator(hass, boot_age_minutes=4)._calc_backup()
     assert (_summary(found), found.missing_since) == ((0, "core", "ok", False), None)
     # A working backup seen during the start ends the stored time at once.
-    assert hass.data[DOMAIN][DATA_BACKUP_MISSING_SINCE] == {}
+    assert backup_missing(hass, ENTRY) is None
     _core(hass, success="unavailable", next_run="unavailable")
     silent = _settled(_coordinator(hass, boot_age_minutes=6))
     assert (silent.p_backup, silent.missing_since) == (0, NOW)  # the 14 days start anew
@@ -229,7 +228,7 @@ async def test_a_due_deduction_keeps_counting_during_the_start(hass) -> None:
 
 async def test_the_switch_ends_a_due_deduction_during_the_start(hass) -> None:
     since = dt_util.utcnow() - timedelta(days=20)
-    hass.data.setdefault(DOMAIN, {})[DATA_BACKUP_MISSING_SINCE] = {ENTRY: since}
+    set_backup_missing(hass, ENTRY, since)
     result = _coordinator(
         hass, options={CONF_BACKUP_OUTSIDE_HA: True}, boot_age_minutes=4
     )._calc_backup()
@@ -238,7 +237,7 @@ async def test_the_switch_ends_a_due_deduction_during_the_start(hass) -> None:
 
 async def test_a_switched_off_source_does_not_end_the_time_while_the_others_load(hass) -> None:
     since = dt_util.utcnow() - timedelta(days=20)
-    hass.data.setdefault(DOMAIN, {})[DATA_BACKUP_MISSING_SINCE] = {ENTRY: since}
+    set_backup_missing(hass, ENTRY, since)
     hass.states.async_set(BACKUP_ADDON_ENTITY, "off")
     _core(hass, success=None, next_run=None)  # registered, still loading
     options = {CONF_IGNORE_PATTERNS: ["binary_sensor.backups_*"]}
@@ -248,7 +247,7 @@ async def test_a_switched_off_source_does_not_end_the_time_while_the_others_load
         (30, "none", "unknown", True),
         since.isoformat(),  # no reset on a restart, and no jump of 30 points
     )
-    assert hass.data[DOMAIN][DATA_BACKUP_MISSING_SINCE] == {ENTRY: since}
+    assert backup_missing(hass, ENTRY) == since
     _core(hass, success=-900, next_run="unknown")  # loaded: no schedule
     with patch.object(dt_util, "utcnow", return_value=dt_util.utcnow() + timedelta(minutes=2)):
         loaded = coord._calc_backup()
@@ -260,7 +259,7 @@ async def test_a_switched_off_source_does_not_end_the_time_while_the_others_load
 
 async def test_a_switched_off_source_alone_still_confirms_after_the_start(hass) -> None:
     since = dt_util.utcnow() - timedelta(days=20)
-    hass.data.setdefault(DOMAIN, {})[DATA_BACKUP_MISSING_SINCE] = {ENTRY: since}
+    set_backup_missing(hass, ENTRY, since)
     hass.states.async_set(BACKUP_ADDON_ENTITY, "off")
     options = {CONF_IGNORE_PATTERNS: ["binary_sensor.backups_*"]}
     result = _coordinator(hass, options=options)._calc_backup()
@@ -269,7 +268,7 @@ async def test_a_switched_off_source_alone_still_confirms_after_the_start(hass) 
 
 async def test_a_time_not_yet_due_does_not_deduct_during_the_start(hass) -> None:
     since = dt_util.utcnow() - timedelta(days=3)
-    hass.data.setdefault(DOMAIN, {})[DATA_BACKUP_MISSING_SINCE] = {ENTRY: since}
+    set_backup_missing(hass, ENTRY, since)
     coord = _coordinator(hass, boot_age_minutes=4)
     result = coord._calc_backup()
     # The stored time is known: the repair and the dated recommendation show during the start too.
@@ -496,7 +495,7 @@ async def test_a_conditional_label_counts_like_a_sensor_not_read(hass) -> None:
         CONF_CONDITIONAL_IGNORE_ENTITY: helper,
     }
     since = dt_util.utcnow() - timedelta(days=3)
-    hass.data.setdefault(DOMAIN, {})[DATA_BACKUP_MISSING_SINCE] = {ENTRY: since}
+    set_backup_missing(hass, ENTRY, since)
     hass.states.async_set(helper, "on")
     coord = _coordinator(hass, options=options)
     coord._apply_conditional_labels()
@@ -594,7 +593,7 @@ async def test_an_external_sensor_that_cannot_say_counts_toward_the_14_days(hass
 async def test_the_switch_wins_over_an_external_sensor_that_cannot_say(hass) -> None:
     hass.states.async_set(EXTERNAL, "unknown")
     since = dt_util.utcnow() - timedelta(days=20)
-    hass.data.setdefault(DOMAIN, {})[DATA_BACKUP_MISSING_SINCE] = {ENTRY: since}
+    set_backup_missing(hass, ENTRY, since)
     options = {CONF_BACKUP_EXTERNAL_SENSOR: EXTERNAL, CONF_BACKUP_OUTSIDE_HA: True}
     result = _coordinator(hass, options=options)._calc_backup()
     assert (_summary(result), result.missing_since) == (
@@ -721,7 +720,7 @@ async def test_a_detected_backup_clears_the_store(hass, hass_storage, freezer) -
     hass.data.pop(DOMAIN)
     coord = _coordinator(hass)
     await coord._async_load_backup_missing()
-    assert hass.data[DOMAIN][DATA_BACKUP_MISSING_SINCE] == {}
+    assert backup_missing(hass, ENTRY) is None
 
 
 @pytest.mark.parametrize(
@@ -753,7 +752,7 @@ async def test_invalid_stored_data_starts_the_lead_time_anew(
 
 async def test_a_time_known_in_this_run_wins_over_the_store(hass, hass_storage) -> None:
     known = dt_util.utcnow() - timedelta(days=3)
-    hass.data.setdefault(DOMAIN, {})[DATA_BACKUP_MISSING_SINCE] = {ENTRY: known}
+    set_backup_missing(hass, ENTRY, known)
     hass_storage[KEY] = _stored({"since": "2026-11-01T00:00:00+00:00"})
     coord = _coordinator(hass)
     await coord._async_load_backup_missing()
@@ -789,7 +788,7 @@ async def test_an_unreadable_store_warns_and_is_never_overwritten(
         False,
         False,
     )
-    assert ENTRY in hass.data[DOMAIN][DATA_BACKUP_MISSING_SAVE_BLOCKED]
+    assert coord.memory.backup.blocked is True
     assert _settled(coord).missing_since == NOW  # the 14 days start again
     await _flush(hass, freezer)
     assert hass_storage[KEY]["data"] == {"since": "2026-11-20T00:00:00+00:00"}
@@ -810,7 +809,6 @@ async def test_a_seen_backup_ends_the_unreadable_repair(hass, hass_storage) -> N
     _core(hass, success=-10, next_run=14)
     assert coord._calc_backup().status == "ok"
     assert _unreadable_issue(hass) is None
-    assert ENTRY not in hass.data[DOMAIN][DATA_BACKUP_MISSING_UNREADABLE]
 
 
 async def test_a_readable_store_raises_no_unreadable_repair(hass, hass_storage) -> None:
@@ -836,13 +834,11 @@ async def test_removing_the_entry_removes_its_store(hass, hass_storage, freezer)
     _settled(coord)
     await _flush(hass, freezer)
     assert KEY in hass_storage
-    coord._report_backup_missing_unreadable()
+    coord.memory.backup._report_unreadable()
     await async_remove_entry(hass, hass.config_entries.async_get_entry(ENTRY))
     assert KEY not in hass_storage
     assert _unreadable_issue(hass) is None
-    assert ENTRY not in hass.data[DOMAIN][DATA_BACKUP_MISSING_UNREADABLE]
-    assert ENTRY not in hass.data[DOMAIN][DATA_BACKUP_MISSING_SINCE]
-    assert ENTRY not in hass.data[DOMAIN][DATA_BACKUP_MISSING_LOADED]
+    assert ENTRY not in hass.data[DOMAIN][DATA_KEPT]
 
 
 # --- the repair -------------------------------------------------------------------------------------------------
@@ -887,7 +883,7 @@ async def test_a_reload_after_the_switch_removes_the_repair(hass) -> None:
 
 async def test_a_new_time_zone_rewrites_the_dates_of_the_repair(hass) -> None:
     since = dt_util.parse_datetime("2026-11-26T23:30:00+00:00")
-    hass.data.setdefault(DOMAIN, {})[DATA_BACKUP_MISSING_SINCE] = {ENTRY: since}
+    set_backup_missing(hass, ENTRY, since)
     coord = _coordinator(hass)
     await hass.config.async_set_time_zone("UTC")
     coord._sync_backup_issue(_ApplicationResult(backup=coord._calc_backup()))
@@ -900,7 +896,7 @@ async def test_a_new_time_zone_rewrites_the_dates_of_the_repair(hass) -> None:
 async def test_disabling_the_entry_removes_its_repair(hass) -> None:
     coord = _coordinator(hass)
     coord._sync_backup_issue(_ApplicationResult(backup=_settled(coord)))
-    coord._report_backup_missing_unreadable()
+    coord.memory.backup._report_unreadable()
     entry = hass.config_entries.async_get_entry(ENTRY)
     with patch.object(hass.config_entries, "async_unload_platforms", return_value=True) as unload:
         assert await async_unload_entry(hass, entry) is True  # a reload (options saved)
@@ -924,7 +920,8 @@ async def test_a_failing_issue_registry_warns_once_and_retries(hass, caplog) -> 
     with patch.object(ir, "async_create_issue", side_effect=RuntimeError("registry")):
         coord._sync_backup_issue(app)
         coord._sync_backup_issue(app)
-    assert caplog.text.count("Could not update its backup repair") == 1
+    warned = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert sum("Could not update its repair backup_missing" in text for text in warned) == 1
     coord._sync_backup_issue(app)
     assert _issue(hass) is not None
 
@@ -979,7 +976,7 @@ async def test_a_silent_external_sensor_does_not_blame_home_assistant(hass) -> N
 async def test_no_reason_line_while_the_sensors_may_still_load(hass) -> None:
     _core(hass, success="unavailable", next_run="unavailable")
     since = dt_util.utcnow() - timedelta(days=3)
-    hass.data.setdefault(DOMAIN, {})[DATA_BACKUP_MISSING_SINCE] = {ENTRY: since}
+    set_backup_missing(hass, ENTRY, since)
     coord = _coordinator(hass, boot_age_minutes=4)
     backup = coord._calc_backup()
     assert (backup.status, backup.reason, backup.unverified) == ("unknown", None, True)
@@ -1005,7 +1002,7 @@ async def test_a_stale_backup_keeps_its_recommendation(hass) -> None:
 async def _cycle(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator | None = None) -> dict:
     coord = coord or _coordinator(hass)
     with patch_psi(cpu=1.0, memory=1.0, io=1.0), patch_disk():
-        return await coord._async_update_data_inner()
+        return await coord._async_update_data()
 
 
 async def test_score_deductions_name_the_missing_backup(hass, freezer) -> None:
@@ -1035,7 +1032,7 @@ async def test_the_new_attributes_of_a_full_cycle(hass) -> None:
     options = {CONF_BACKUP_EXTERNAL_SENSOR: EXTERNAL, CONF_BACKUP_EXTERNAL_MAX_AGE_DAYS: 3}
     coord = _coordinator(hass, options=options)
     with patch_psi(cpu=1.0, memory=1.0, io=1.0), patch_disk():
-        result = await coord._async_update_data_inner()
+        result = await coord._async_update_data()
     assert {key: result[key] for key in result if key.startswith("backup_")} == {
         "backup_source": "external",
         "backup_status": "ok",
@@ -1065,8 +1062,8 @@ def test_lists_and_times_stay_out_of_the_recorder() -> None:
 async def _submit(hass: HomeAssistant, values: dict):
     entry = MockConfigEntry(domain=DOMAIN, data={})
     entry.add_to_hass(hass)
-    with patch.object(
-        HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=_PsiData(0.5, 0.5, 0.5)
+    with patch(
+        "custom_components.haghs.checks.hardware.psi.read_psi", return_value=Psi(0.5, 0.5, 0.5)
     ):
         flow = HaghsOptionsFlowHandler(entry)
         flow.hass = hass

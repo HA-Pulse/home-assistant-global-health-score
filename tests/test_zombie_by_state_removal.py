@@ -67,7 +67,7 @@ async def test_an_unknown_sensor_keeps_a_dead_device(
     plug = _dead_plug(hass)
     _entity(hass, "sensor.old_plug_power", STATE_UNKNOWN, plug.id)
     await cycle(entry)
-    zombies = entry.runtime_data.cycle_zombies
+    zombies = entry.runtime_data.cycle.zombies
     assert "switch.old_plug" in zombies
     assert "sensor.old_plug_power" not in zombies
     assert removal.device_removable(hass, plug.id, zombies) is False
@@ -93,7 +93,7 @@ async def test_a_never_pressed_button_and_a_quiet_event_keep_a_working_device(
     _entity(hass, "button.garden_node_restart", STATE_UNKNOWN, node.id)
     _entity(hass, "event.garden_node_input", STATE_UNKNOWN, node.id)
     await cycle(entry)
-    zombies = entry.runtime_data.cycle_zombies
+    zombies = entry.runtime_data.cycle.zombies
     assert "sensor.garden_node_temperature" in zombies
     assert removal.device_removable(hass, node.id, zombies) is False
     response = await ask(
@@ -120,7 +120,7 @@ async def test_a_device_of_zombies_only_is_still_offered_and_deleted(
         platform="removable_platform",
     )
     await cycle(entry)
-    assert removal.device_removable(hass, plug.id, entry.runtime_data.cycle_zombies) is True
+    assert removal.device_removable(hass, plug.id, entry.runtime_data.cycle.zombies) is True
     shown = (await ask(client, entry, "delete_device", device_id=plug.id))["result"]["preview"]
     response = await ask(
         client,
@@ -146,7 +146,7 @@ async def test_uncounted_unknown_entities_alone_never_make_a_device_deletable(
     _entity(hass, "sensor.quiet_plug_power", STATE_UNKNOWN, plug.id)
     _entity(hass, "button.quiet_plug_identify", STATE_UNKNOWN, plug.id)
     await cycle(entry)
-    assert removal.device_removable(hass, plug.id, entry.runtime_data.cycle_zombies) is False
+    assert removal.device_removable(hass, plug.id, entry.runtime_data.cycle.zombies) is False
     response = await ask(
         client, entry, "delete_device", device_id=plug.id, confirm="delete", expected="x"
     )
@@ -166,7 +166,7 @@ async def test_a_working_entity_still_keeps_the_device(
     _entity(hass, "sensor.old_plug_power", STATE_UNKNOWN, plug.id)
     _entity(hass, "sensor.old_plug_energy", "12.5", plug.id)
     await cycle(entry)
-    assert removal.device_removable(hass, plug.id, entry.runtime_data.cycle_zombies) is False
+    assert removal.device_removable(hass, plug.id, entry.runtime_data.cycle.zombies) is False
     response = await ask(
         client, entry, "delete_device", device_id=plug.id, confirm="delete", expected="x"
     )
@@ -186,7 +186,7 @@ async def test_unknown_where_it_counts_or_in_an_excluded_domain_keeps_the_device
     plug = _dead_plug(hass)
     _entity(hass, "update.old_plug_firmware", STATE_UNKNOWN, plug.id)
     await cycle(entry)
-    zombies = entry.runtime_data.cycle_zombies
+    zombies = entry.runtime_data.cycle.zombies
     assert removal.device_removable(hass, plug.id, zombies) is False
 
     lamp = _dead_plug_with(hass, "old lamp", "switch.old_lamp")
@@ -195,7 +195,7 @@ async def test_unknown_where_it_counts_or_in_an_excluded_domain_keeps_the_device
     hass.states.async_set(
         "light.old_lamp", STATE_UNKNOWN
     )  # after the cycle: not in its zombie list
-    zombies = entry.runtime_data.cycle_zombies
+    zombies = entry.runtime_data.cycle.zombies
     assert "light.old_lamp" not in zombies
     assert removal.device_removable(hass, lamp.id, zombies) is False
     response = await ask(

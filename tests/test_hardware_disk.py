@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from custom_components.haghs import coordinator as coordinator_module
+from custom_components.haghs.checks import hardware
 from tests.factories import GB, make_coordinator, patch_disk, patch_psi
 
 NEUTRAL_PSI = {"cpu": 1.0, "memory": 1.0, "io": 1.0}
@@ -66,7 +66,7 @@ async def test_disk_usage_failure_is_neutral(hass, monkeypatch) -> None:
     def _broken_disk_usage(_path: str):
         raise OSError("no such device")
 
-    monkeypatch.setattr(coordinator_module.psutil, "disk_usage", _broken_disk_usage)
+    monkeypatch.setattr(hardware.psutil, "disk_usage", _broken_disk_usage)
     with patch_psi(**NEUTRAL_PSI):
         result = await coord._async_calc_hardware()
     assert result.hardware_score == pytest.approx(100.0)

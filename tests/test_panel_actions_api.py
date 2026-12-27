@@ -24,6 +24,7 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs.checks.zombies import ZombiesCheck
 from custom_components.haghs.const import (
     _CONFIG_VERSION,
     CONF_IGNORE_LABELS,
@@ -43,6 +44,7 @@ from custom_components.haghs.panel import (
 )
 from tests import panel_fixtures as pf
 from tests.factories import make_labels
+from tests.one_check import changed, past_every_grace
 from tests.test_panel import _patches
 from tests.test_panel_api import _client
 
@@ -100,7 +102,7 @@ async def _setup(
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert set(zombies) <= set(entry.runtime_data.cycle_zombies)
+    assert set(zombies) <= set(entry.runtime_data.cycle.zombies)
     return entry
 
 
@@ -165,7 +167,7 @@ async def test_action_ignore_roundtrip(hass: HomeAssistant, client: Any) -> None
     assert (
         _score(entry) == preview["gain"]["score_after"] > start_score
     )  # the gain the dialog showed
-    assert ZOMBIE not in entry.runtime_data.cycle_zombies
+    assert ZOMBIE not in entry.runtime_data.cycle.zombies
     row = next(
         item
         for item in (await _snapshot(client, entry))["exclusions"]["items"]
@@ -190,7 +192,7 @@ async def test_action_ignore_roundtrip(hass: HomeAssistant, client: Any) -> None
     assert undone["ok"] is True
     assert _labels(hass) == start_labels
     assert _score(entry) == start_score
-    assert ZOMBIE in entry.runtime_data.cycle_zombies
+    assert ZOMBIE in entry.runtime_data.cycle.zombies
     unignore_log = _log(hass, entry)[-1]
     assert (unignore_log["action"], unignore_log["undo_of"]) == ("unignore", ignore_log["id"])
     jsonschema.Draft202012Validator(pf.load_schema("actions")).validate(
@@ -216,7 +218,7 @@ async def test_action_ignore_creates_label(hass: HomeAssistant, client: Any) -> 
     assert label.name == "haghs_ignore"
     assert entry.options[CONF_IGNORE_LABELS] == [label.label_id]
     assert _labels(hass) == {label.label_id}
-    assert ZOMBIE not in entry.runtime_data.cycle_zombies  # the new coordinator ignores it
+    assert ZOMBIE not in entry.runtime_data.cycle.zombies  # the new coordinator ignores it
     record = _log(hass, entry)[-1]
     assert (record["before"], record["after"]) == (
         {"labels": [], "ignore_labels": []},
@@ -233,7 +235,7 @@ async def test_action_ignore_creates_label(hass: HomeAssistant, client: Any) -> 
     assert _labels(hass) == set()
     assert lr.async_get(hass).async_get_label(label.label_id) is not None
     assert entry.options[CONF_IGNORE_LABELS] == [label.label_id]
-    assert ZOMBIE in entry.runtime_data.cycle_zombies
+    assert ZOMBIE in entry.runtime_data.cycle.zombies
 
 
 async def test_action_ignore_reuses_an_existing_haghs_ignore_label(
@@ -274,7 +276,7 @@ async def test_action_ignore_takes_the_label_back_when_the_ignore_labels_cannot_
     assert response["error"]["code"] == code
     assert _labels(hass) == {kitchen.label_id}  # exactly the labels from before
     assert entry.options[CONF_IGNORE_LABELS] == []
-    assert ZOMBIE in entry.runtime_data.cycle_zombies
+    assert ZOMBIE in entry.runtime_data.cycle.zombies
     record = _log(hass, entry)[-1]
     assert (record["action"], record["result"], record["error_code"]) == ("ignore", result, code)
     assert (record["before"], record["after"]) == (
@@ -418,7 +420,7 @@ async def test_excluded_undo_manual_label(hass: HomeAssistant, client: Any) -> N
     await _do(client, "unignore", entry, entity_id=ZOMBIE, label_id="haghs_ignore")
     assert _labels(hass) == {"unrelated"}  # exactly that label
     assert _log(hass, entry)[-1]["undo_of"] is None
-    assert ZOMBIE in entry.runtime_data.cycle_zombies
+    assert ZOMBIE in entry.runtime_data.cycle.zombies
 
 
 async def test_unignore_of_the_core_lag_row(hass: HomeAssistant, client: Any) -> None:
@@ -539,7 +541,10 @@ async def test_incomplete_cycle_refuses_ignore_and_disable(
     hass: HomeAssistant, client: Any
 ) -> None:
     entry = await _setup(hass)
-    entry.runtime_data.cycle_zombies_deferred = True  # the zombie check waited for the start
+    coord = entry.runtime_data
+    coord.cycle = changed(
+        coord, ZombiesCheck, deferred=True
+    )  # the zombie check waited for the start
     for command in ("ignore", "disable"):
         response = await _call(client, command, entry, entity_id=ZOMBIE, confirm=True)
         assert response["error"]["code"] == "incomplete"
@@ -853,7 +858,7 @@ async def test_a_zombie_without_a_registry_entry_is_refused_without_english_text
     """Home Assistant keeps no labels or settings for it: `ha_refused`, the code only (round 2, 3 and 4d)."""
     entry = await _setup(hass)
     er.async_get(hass).async_remove(ZOMBIE)
-    assert ZOMBIE in entry.runtime_data.cycle_zombies
+    assert ZOMBIE in entry.runtime_data.cycle.zombies
     response = await _call(client, command, entry, entity_id=ZOMBIE, confirm=True)
     assert response["error"] == {"code": "ha_refused", "message": "ha_refused"}
     assert _log(hass, entry)[-1]["error_code"] == "ha_refused"
@@ -892,7 +897,7 @@ async def test_a_pending_update_never_counts_as_a_zombie_again(hass: HomeAssista
     """`_would_count` is False outside the zombie domains, whatever the state (round 2, 4e).
 
     The zombie is unavailable: since variant B an unknown sensor is no zombie (Q1d)."""
-    coord = Mock(_past_grace=Mock(return_value=True))
+    coord = past_every_grace(hass)
     hass.states.async_set("update.home_assistant_core_update", "unknown")
     hass.states.async_set(ZOMBIE, "unavailable")
     assert actions_api._would_count(hass, coord, "update.home_assistant_core_update") is False

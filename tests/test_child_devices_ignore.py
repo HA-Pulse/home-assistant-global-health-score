@@ -20,7 +20,7 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs import coordinator as coordinator_module
+from custom_components.haghs import exclusions, system
 from custom_components.haghs.const import DOMAIN, UPDATE_GRACE_DAYS
 from tests.factories import HAS_CHILD_DEVICES, device_check, make_coordinator
 
@@ -179,18 +179,16 @@ async def test_main_device_without_parent_link_is_ignored_as_before(hass) -> Non
     entity = SimpleNamespace(disabled_by=None, labels=set(), device_id="own", area_id=None)
 
     with (
-        patch.object(coordinator_module.dr, "async_get", return_value=registry),
-        patch.object(
-            coordinator_module.er, "async_get_effective_area_id", return_value=None, create=True
-        ),
+        patch.object(dr, "async_get", return_value=registry),
+        patch.object(er, "async_get_effective_area_id", return_value=None, create=True),
     ):
         assert coord._is_ignored("sensor.own", entity)
         assert not coord._is_ignored(
             "sensor.plain",
             SimpleNamespace(disabled_by=None, labels=set(), device_id="plain", area_id=None),
         )
-    assert coordinator_module._parent_of(registry, own) is None
-    assert coordinator_module._child_device_entries(SimpleNamespace(devices=[])) == []
+    assert exclusions.parent_of(registry, own) is None
+    assert system.child_device_entries(SimpleNamespace(devices=[])) == []
 
 
 async def test_empty_devices_on_main_device_registry_shape_as_before(hass) -> None:
@@ -242,7 +240,7 @@ async def test_empty_devices_on_main_device_registry_shape_as_before(hass) -> No
     assert not any(hasattr(d, "parent_device_id") for d in devices)
 
     class _OldDeviceRegistryModule:
-        """``dr`` as the coordinator sees it: the old registry, every other name from the real module."""
+        """``dr`` as `system.py` sees it: the old registry, every other name from the real module."""
 
         def __getattr__(self, name):
             return getattr(dr, name)
@@ -252,7 +250,7 @@ async def test_empty_devices_on_main_device_registry_shape_as_before(hass) -> No
             return old_registry
 
     coord = _coordinator(hass, [label])
-    with patch.object(coordinator_module, "dr", _OldDeviceRegistryModule()):
+    with patch.object(system, "dr", _OldDeviceRegistryModule()):
         result = coord._calc_empty_devices()
     assert device_check(result) == (["leftover"], 1)
     assert result.ids == [leftover.id]

@@ -18,14 +18,10 @@ import yaml
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
-from custom_components.haghs.const import (
-    CONFIG_AUDIT_MAX_BONUS,
-    DOMAIN,
-    REC_TEMPLATES,
-)
-from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
+from custom_components.haghs.const import CONFIG_AUDIT_MAX_BONUS, DOMAIN
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import make_coordinator
+from tests.one_check import REC_TEMPLATES, _ApplicationResult, _HardwareResult
 from tests.test_cards_v14_rendering import _attributes, _render
 
 ROOT = Path(__file__).resolve().parents[1]

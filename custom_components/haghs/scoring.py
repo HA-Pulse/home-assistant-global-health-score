@@ -367,7 +367,10 @@ class Change:
 
     @classmethod
     def all_of(cls, names: Iterable[str]) -> Change:
-        return cls(sources=frozenset(names))
+        sources = frozenset(names)
+        if sources & set(FORMULA_SOURCES):
+            raise ValueError(f"unknown sources {sorted(sources & set(FORMULA_SOURCES))!r}")
+        return cls(sources=sources)
 
     @classmethod
     def zombie_subset(cls, count: int, entry_zombies: Iterable[tuple[str, int]] = ()) -> Change:

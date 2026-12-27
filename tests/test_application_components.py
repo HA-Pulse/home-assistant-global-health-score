@@ -10,12 +10,14 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs.coordinator import _RecorderInfo
+from custom_components.haghs.checks.recorder import Recorder, RecorderCheck
+from custom_components.haghs.checks.stale import StaleCheck
 from custom_components.haghs.scoring import integration_points
 from tests.factories import make_coordinator
 
@@ -53,7 +55,7 @@ async def test_stale_failure_uses_visible_application_fallback(hass, monkeypatch
     def fail():
         raise RuntimeError("stale calculation failed")
 
-    monkeypatch.setattr(coord, "_calc_stale_entities", fail)
+    monkeypatch.setattr(StaleCheck, "look", Mock(side_effect=fail))
     result = await coord._async_update_data()
     assert result["application_score"] == 100
     assert result["pillar_fallbacks"] == ["application"]
@@ -211,28 +213,26 @@ async def test_missing_sqlite_file_returns_zero(hass, clean_local_db) -> None:
 
 
 def _audit_coordinator(hass, **recorder_info):
-    coord = make_coordinator(hass)
-    coord.recorder_info = _RecorderInfo(**recorder_info)
-    return coord
+    return Recorder(**recorder_info)
 
 
 def test_config_audit_zero_without_recorder(hass) -> None:
-    assert _audit_coordinator(hass)._calc_config_audit() == 0
+    assert _audit_coordinator(hass).bonus == 0
 
 
 def test_config_audit_five_for_keep_days(hass) -> None:
     coord = _audit_coordinator(hass, available=True, keep_days=10)
-    assert coord._calc_config_audit() == 5
+    assert coord.bonus == 5
 
 
 def test_config_audit_five_for_entity_filter(hass) -> None:
-    coord = _audit_coordinator(hass, available=True, entity_filter_active=True)
-    assert coord._calc_config_audit() == 5
+    coord = _audit_coordinator(hass, available=True, filtered=True)
+    assert coord.bonus == 5
 
 
 def test_config_audit_ten_for_both(hass) -> None:
-    coord = _audit_coordinator(hass, available=True, keep_days=10, entity_filter_active=True)
-    assert coord._calc_config_audit() == 10
+    coord = _audit_coordinator(hass, available=True, keep_days=10, filtered=True)
+    assert coord.bonus == 10
 
 
 # ----------------------------------------------------------------------------
@@ -240,35 +240,35 @@ def test_config_audit_ten_for_both(hass) -> None:
 # ----------------------------------------------------------------------------
 
 
-def test_recorder_info_is_read_from_hass_data(hass) -> None:
+async def test_recorder_info_is_read_from_hass_data(hass) -> None:
     hass.data["recorder_instance"] = SimpleNamespace(
         keep_days=10,
         entity_filter=object(),
     )
-    coord = make_coordinator(hass)
-    info = coord._read_recorder_info()
+    make_coordinator(hass)
+    info = await RecorderCheck().async_measure(hass, {})
     assert info.available is True
     assert info.keep_days == 10
-    assert info.entity_filter_active is True
+    assert info.filtered is True
 
 
-def test_recorder_info_missing_instance(hass) -> None:
-    coord = make_coordinator(hass)
-    info = coord._read_recorder_info()
+async def test_recorder_info_missing_instance(hass) -> None:
+    make_coordinator(hass)
+    info = await RecorderCheck().async_measure(hass, {})
     assert info.available is False
     assert info.keep_days is None
 
 
-def test_recorder_info_failure_is_logged(hass, caplog) -> None:
+async def test_recorder_info_failure_is_logged(hass, caplog) -> None:
     class _BrokenRecorder:
         @property
         def keep_days(self):
             raise RuntimeError("boom")
 
     hass.data["recorder_instance"] = _BrokenRecorder()
-    coord = make_coordinator(hass)
+    make_coordinator(hass)
     with caplog.at_level(logging.WARNING):
-        info = coord._read_recorder_info()
+        info = await RecorderCheck().async_measure(hass, {})
     assert info.available is False
     assert "Failed to read recorder info" in caplog.text
 

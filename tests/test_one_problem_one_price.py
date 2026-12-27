@@ -21,7 +21,6 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.scoring import (
-    AppTerms,
     Component,
     ScoreInputs,
     application_parts,
@@ -29,11 +28,12 @@ from custom_components.haghs.scoring import (
     zombie_penalty,
 )
 from tests.factories import make_coordinator
+from tests.one_check import app_terms
 
 
 def score(zombies: dict[str, int], failed: set[str], total: int, bonus: int = 0) -> int:
     """The score of a system whose only problems are these. ``zombies``: per integration entry."""
-    terms = AppTerms(
+    terms = app_terms(
         zombie_count=sum(zombies.values()),
         zombie_denominator=total,
         integration_count=len(failed),
@@ -129,7 +129,7 @@ def test_the_rule_never_costs_more_than_before() -> None:
     for _ in range(20_000):
         zombies, failed, total = _system(rng)
         parts = application_parts(
-            AppTerms(
+            app_terms(
                 zombie_count=sum(zombies.values()),
                 zombie_denominator=total,
                 integration_count=len(failed),

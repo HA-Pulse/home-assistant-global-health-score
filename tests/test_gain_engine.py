@@ -7,18 +7,26 @@ import random
 import pytest
 
 from custom_components.haghs.scoring import (
-    APPLICATION_SOURCES,
-    HARDWARE_SOURCES,
     AppTerms,
     Change,
     Component,
     ScoreInputs,
+    Term,
     apply_change,
     gain,
 )
+from tests.one_check import APPLICATION_SOURCES, HARDWARE_SOURCES, app_terms
+
+
+def power(points: int) -> tuple[Term, ...]:
+    return (Term("power", flat=points),) if points else ()
+
 
 _TIERS = (100, 90, 75, 50, 20)
-_SOURCES = HARDWARE_SOURCES + APPLICATION_SOURCES
+# The bonus is no problem anybody could solve.
+_SOURCES = tuple(
+    source for source in HARDWARE_SOURCES + APPLICATION_SOURCES if source != "config_bonus"
+)
 
 
 def _random_inputs(rng: random.Random) -> ScoreInputs:
@@ -39,8 +47,8 @@ def _random_inputs(rng: random.Random) -> ScoreInputs:
             Component("io", rng.choice(_TIERS), rng.random() < 0.7),
             Component("disk", disk),
         ),
-        power_penalty=rng.choice((0, 0, 0, 20)),
-        app=AppTerms(
+        flat=power(rng.choice((0, 0, 0, 20))),
+        app=app_terms(
             zombie_count=zombies,
             zombie_denominator=denominator,
             integration_count=failed,
@@ -92,7 +100,7 @@ def test_gain_invariant_property() -> None:
 
 
 def _clean(**app: int) -> ScoreInputs:
-    return ScoreInputs(components=(Component("disk", 100.0),), app=AppTerms(**app))
+    return ScoreInputs(components=(Component("disk", 100.0),), app=app_terms(**app))
 
 
 def test_gain_cap_99() -> None:
@@ -138,8 +146,8 @@ def test_floor_0_when_the_pillar_stays_at_0() -> None:
     result = gain(inputs, Change.source("database"))
     assert (result.points, result.blocked_by) == (0, "floor_0")
     # A full disk (0 points) is already at the hardware floor: the power penalty costs nothing on top
-    power = ScoreInputs(components=(Component("disk", 0.0),), power_penalty=20)
-    result = gain(power, Change.source("power"))
+    full = ScoreInputs(components=(Component("disk", 0.0),), flat=power(20))
+    result = gain(full, Change.source("power"))
     assert (result.points, result.blocked_by) == (0, "floor_0")
 
 

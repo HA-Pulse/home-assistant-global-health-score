@@ -10,11 +10,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs.checks.recorder import Recorder
 from custom_components.haghs.const import DATA_BOOT_TIME, DOMAIN
-from custom_components.haghs.coordinator import (
-    HaghsDataUpdateCoordinator,
-    _RecorderInfo,
-)
+from tests.one_check import HaghsDataUpdateCoordinator
 
 
 def _make_zombie(hass: HomeAssistant, entity_id: str, age_minutes: int = 30) -> None:
@@ -49,9 +47,9 @@ def _coordinator_with_recorder_bonus(
         minutes=boot_age_minutes
     )
     coordinator = HaghsDataUpdateCoordinator(hass, entry)
-    coordinator.recorder_info = _RecorderInfo(
+    coordinator.recorder_info = Recorder(
         keep_days=10 if bonus_full else None,
-        entity_filter_active=bonus_full,
+        filtered=bonus_full,
         available=True,
     )
     return coordinator

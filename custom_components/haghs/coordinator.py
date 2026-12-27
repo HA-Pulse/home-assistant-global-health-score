@@ -189,22 +189,14 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         fallbacks.add(pillar)
         _LOGGER.warning("HAGHS: %s calculation failed — using neutral score", pillar, exc_info=True)
 
-    def _look(self, fallbacks: set[Pillar]) -> Cycle:
-        """Every check looks at the same moment, in one step without a break."""
+    def _context(self) -> Context:
+        """What the checks may look at, all of the same moment."""
         system = System.of(self.hass)
-        grace = self.grace(system.entity)
-        if self.ready:
-            self._guarded(
-                "outages",
-                lambda: follow(self.memory.outages, system, grace),
-                None,
-                "HAGHS: Could not keep what is missing for the next restart; the score is not affected",
-            )
-        context = Context(
+        return Context(
             system=system,
             settings=self.settings,
             memory=self.memory,
-            grace=grace,
+            grace=self.grace(system.entity),
             ready=self.ready,
             ignored=self.exclusions.ignored,
             ignore_labels=self.exclusions.labels,
@@ -212,6 +204,17 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             counted_before=self.cycle.counted,
             guarded=self._guarded,
         )
+
+    def _look(self, fallbacks: set[Pillar]) -> Cycle:
+        """Every check looks at the same moment, in one step without a break."""
+        context = self._context()
+        if self.ready:
+            self._guarded(
+                "outages",
+                lambda: follow(self.memory.outages, context.system, context.grace),
+                None,
+                "HAGHS: Could not keep what is missing for the next restart; the score is not affected",
+            )
         looks: dict[str, Look] = {}
         for pillar in PILLARS:
             if pillar not in fallbacks:
@@ -275,10 +278,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._published()
         result.update(failure_attributes(pillars, cycle_failed=True))
         try:
-            lines = _failure_lines(self._texts, pillars)
+            advice = recommendation_attributes(_failure_lines(self._texts, pillars))
         except Exception:  # the texts themselves may be what failed
-            lines = _failure_lines(Texts(), pillars)
-        result.update(recommendation_attributes(lines))
+            advice = recommendation_attributes(_failure_lines(Texts(), pillars))
+        result.update(advice)
         return result
 
 

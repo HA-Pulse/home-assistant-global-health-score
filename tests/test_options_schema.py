@@ -12,6 +12,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import options_schema
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.config_flow import HaghsOptionsFlowHandler
 from custom_components.haghs.const import (
     CONF_BACKUP_EXTERNAL_MAX_AGE_DAYS,
@@ -24,9 +25,8 @@ from custom_components.haghs.const import (
     CONF_STORAGE_TYPE,
     DOMAIN,
 )
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator, _PsiData
 
-_PSI = _PsiData(cpu=0.5, memory=0.5, io=0.5)
+_PSI = Psi(cpu=0.5, memory=0.5, io=0.5)
 
 CASES: list[dict[str, Any]] = [
     {CONF_STORAGE_TYPE: "ssd"},
@@ -73,7 +73,7 @@ async def test_flow_and_validate_options_agree(hass: HomeAssistant, case: dict[s
     entry_ids = [e.entry_id for e in hass.config_entries.async_entries()]
     values, errors = options_schema.validate_options(dict(submitted), entry_ids)
 
-    with patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=_PSI):
+    with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=_PSI):
         flow = HaghsOptionsFlowHandler(entry)
         flow.hass = hass
         result = await flow.async_step_init(dict(submitted))

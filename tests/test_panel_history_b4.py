@@ -24,15 +24,15 @@ FAILED = {"integrations": (-5.0, 1)}
 
 
 def test_integrations_join_the_debounced_sources_and_load_stays_load() -> None:
-    """`DEBOUNCED_SOURCES` = CPU, RAM, I/O and integrations; `VOLATILE_SOURCES` (load, also the panel's "changes with
-    load" rows) is unchanged (RED on dev: no DEBOUNCED_SOURCES)."""
-    assert history.DEBOUNCED_SOURCES == frozenset({"cpu", "ram", "io", "integrations"})
-    assert history.VOLATILE_SOURCES == frozenset({"cpu", "ram", "io"})
+    """What waits = CPU, RAM, I/O and integrations; the volatile ones (load, also the panel's "changes with
+    load" rows) are only those three."""
+    assert history.sources_with("volatile", "settles") == {"cpu", "ram", "io", "integrations"}
+    assert history.sources_with("volatile") == {"cpu", "ram", "io"}
     integrations = [{"source": "integrations"}]
     assert history.volatile_only(integrations) is True
     assert history.volatile_only([*integrations, {"source": "cpu"}, {"source": "cap_99"}]) is True
     assert history.volatile_only([*integrations, {"source": "zombies"}]) is False
-    assert history.volatile_only(integrations, history.VOLATILE_SOURCES) is False
+    assert history.volatile_only(integrations, ("volatile",)) is False
 
 
 @pytest.mark.parametrize(

@@ -11,9 +11,13 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from custom_components.haghs.checks import CHECKS
+from custom_components.haghs.checks.stale import SETTLING_MAX
 from custom_components.haghs.panel import history
 from custom_components.haghs.panel.actions import DATA_ACTION_LOGS
 from custom_components.haghs.panel.history import Cycle, EntryHistory, Settling
+from custom_components.haghs.scoring import ScoreInputs
+from tests.one_check import given_cycle
 
 ENTRY = "history_entry"
 T0 = datetime(2026, 12, 1, 12, 0, tzinfo=dt_util.UTC)
@@ -377,10 +381,10 @@ async def test_an_incomplete_cycle_is_not_recorded(
 
     coord = Mock(
         data=data,
-        score_inputs=Mock(complete=complete, hardware=100.0),
-        cycle_zombies=[],
-        cycle_updates={},
+        score_inputs=ScoreInputs(complete=complete),
+        cycle=given_cycle(),
         result_at=T0,
+        result_started_at=None,
         result_rev=1,
     )
     assert history.cycle_of(coord) is None
@@ -388,27 +392,28 @@ async def test_an_incomplete_cycle_is_not_recorded(
     with patch.object(history, "settling_of", Mock(return_value=SETTLED)):
         history._async_observe(hass, found, coord)
     assert (found.points, found.moves) == ([], [])
-    coord.data, coord.score_inputs.complete, coord.result_rev = {"global_score": 80}, True, 2
+    coord.data, coord.score_inputs, coord.result_rev = {"global_score": 80}, ScoreInputs(), 2
     assert history.cycle_of(coord) == Cycle(
-        t=T0, score=80, hardware=100.0, application=100, deductions={}, counted=frozenset()
+        t=T0,
+        score=80,
+        hardware=100.0,
+        application=100,
+        deductions={},
+        items={source: {} for source in history.sources_with("named")},
+        measured=frozenset({"hardware"}),
     )
 
 
 def test_settling_windows_follow_the_options() -> None:
     from unittest.mock import Mock
 
-    coord = Mock(
-        _zombie_grace_seconds=300,
-        _battery_grace_seconds=3600,
-        stale_watch_labels=set(),
-        stale_threshold_hours=24,
-        _boot_time=BOOT,
-    )
+    settings: dict[str, Any] = {"zombie_grace_minutes": 5, "battery_grace_minutes": 60}
+    coord = Mock(settings=settings, checks=[check() for check in CHECKS], boot_time=BOOT)
     assert history.settling_of(coord) == Settling(BOOT, timedelta(hours=1))
-    coord.stale_watch_labels = {"watch"}
+    settings["stale_watch_labels"] = ["watch"]
     # The stale threshold (24 h) counts at most STALE_SETTLE_MAX (review round 1, finding 1).
     assert history.settling_of(coord).until == BOOT + timedelta(hours=1)
-    coord.stale_watch_labels, coord._battery_grace_seconds = set(), 0
+    settings.update(stale_watch_labels=[], battery_grace_minutes=0)
     assert history.settling_of(coord).window == timedelta(
         minutes=5
     )  # zombie grace and backup start grace
@@ -423,14 +428,17 @@ async def test_a_long_stale_threshold_holds_the_history_back_for_at_most_the_bou
 
     boot = T0 + timedelta(hours=2)
     coord = Mock(
-        _zombie_grace_seconds=300,
-        _battery_grace_seconds=0,
-        stale_watch_labels={"watch"},
-        stale_threshold_hours=720,
-        _boot_time=boot,
+        settings={
+            "zombie_grace_minutes": 5,
+            "battery_grace_minutes": 0,
+            "stale_watch_labels": ["watch"],
+            "stale_threshold_hours": 720,
+        },
+        checks=[check() for check in CHECKS],
+        boot_time=boot,
     )
     settling = history.settling_of(coord)
-    assert history.STALE_SETTLE_MAX == timedelta(minutes=60)
+    assert SETTLING_MAX == timedelta(minutes=60)
     assert settling == Settling(boot, timedelta(minutes=60))
     found = await fresh(hass)
     found.observe(cycle(0, 86), SETTLED, excluded=False)

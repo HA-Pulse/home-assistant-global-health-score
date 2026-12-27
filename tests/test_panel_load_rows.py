@@ -1,7 +1,7 @@
 """Which rows of "What helps most" say "changes with load" (v2.6.1 list 86-4, maintainer decision).
 
 Only CPU, RAM and I/O change with load: the same three sources the history debounces as load
-(`history.VOLATILE_SOURCES`). The disk (free storage) and the power penalty do not, and neither does any row of the
+(marked `volatile` in their check). The disk (free storage) and the power penalty do not, and neither does any row of the
 application pillar. The flag only picks the label in the panel; scores and gains stay as they are.
 """
 
@@ -9,14 +9,14 @@ from __future__ import annotations
 
 from custom_components.haghs.panel import history, snapshot
 from custom_components.haghs.scoring import (
-    HARDWARE_SOURCES,
-    AppTerms,
     Change,
     Component,
     ScoreInputs,
+    Term,
     gain,
 )
 from tests.factories import deduction
+from tests.one_check import HARDWARE_SOURCES, app_terms
 
 _INPUTS = ScoreInputs(
     components=(
@@ -25,8 +25,8 @@ _INPUTS = ScoreInputs(
         Component("io", 90.0),
         Component("disk", 50.0),
     ),
-    power_penalty=20,
-    app=AppTerms(update_count=1),
+    flat=(Term("power", flat=20),),
+    app=app_terms(update_count=1),
 )
 _DEDUCTIONS = [
     deduction("cpu", "hardware", -6.25),
@@ -63,6 +63,5 @@ def test_the_load_rows_are_the_sources_the_history_debounces() -> None:
     )["rows"]
     assert sorted(row["source"] for row in rows) == sorted(HARDWARE_SOURCES)
     for row in rows:
-        assert row["volatile"] is (row["source"] in history.VOLATILE_SOURCES), row["source"]
-    assert history.VOLATILE_SOURCES == frozenset({"cpu", "ram", "io"})
-    assert snapshot._LOAD_SOURCES == history.VOLATILE_SOURCES
+        assert row["volatile"] is (row["source"] in {"cpu", "ram", "io"}), row["source"]
+    assert history.sources_with("volatile") == {"cpu", "ram", "io"}

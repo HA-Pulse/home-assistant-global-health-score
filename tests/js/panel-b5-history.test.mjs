@@ -618,15 +618,6 @@ test("the words exist for every source with names, in every language file", () =
     for (const step of ["start", "worse", "better", "clear"]) keys.push(`panel_event_${source}_${step}`);
   }
   assert.equal("panel_move_fluctuating_names" in EN, false);
-  // Every source of `score_deductions` (const.py) is either the formula's, counted with names, or measured with words.
-  const constPy = readFileSync(new URL("../../custom_components/haghs/const.py", import.meta.url), "utf8");
-  const sources = new Set([...constPy.matchAll(/SCORE_DEDUCTION_SOURCES_\w+ = \(([^)]*)\)/g)]
-    .flatMap((found) => [...found[1].matchAll(/"(\w+)"/g)].map((name) => name[1])));
-  for (const source of sources) {
-    if (["cap_100", "cap_99", "floor_0"].includes(source)) continue;
-    assert.ok(`panel_event_${source}_start` in EN || `panel_event_${source}_more_one` in EN, source);
-  }
-  assert.equal(sources.size, 18); // floor_0 is in both pillars
   const de = JSON.parse(readFileSync(new URL("../../custom_components/haghs/translations/de.json", import.meta.url))).common;
   for (const key of keys) {
     assert.ok(key in EN, key);

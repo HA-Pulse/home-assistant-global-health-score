@@ -154,18 +154,6 @@ def test_option_field_without_description_fails(sources: gen_docs.Sources) -> No
         gen_docs.render_options(dataclasses.replace(sources, strings=strings))
 
 
-@pytest.mark.parametrize(
-    "source",
-    [
-        "class S:\n    def other(self):\n        return {}\n",
-        "class S:\n    def extra_state_attributes(self):\n        return None\n",
-    ],
-)
-def test_sensor_without_attribute_dict_fails(source: str) -> None:
-    with pytest.raises(gen_docs.GenDocsError, match="extra_state_attributes"):
-        gen_docs.published_attribute_keys(source, ())
-
-
 def test_changed_recommendation_text_changes_the_table(sources: gen_docs.Sources) -> None:
     before = gen_docs.render_recommendations(sources)
     common = {**sources.strings["common"], "rec_core_lag": "Core is old."}

@@ -8,10 +8,9 @@ from unittest.mock import AsyncMock
 import pytest
 
 from custom_components.haghs import coordinator as coordinator_module
-from custom_components.haghs.const import REC_ALL_CLEAR
-from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import make_coordinator
+from tests.one_check import REC_ALL_CLEAR, _ApplicationResult, _HardwareResult
 
 
 async def test_stale_defaults_in_application_fallback(hass, monkeypatch):
@@ -125,10 +124,18 @@ async def test_failure_matrix_and_recovery(hass, monkeypatch, pillars, failure):
 
 
 async def test_cancellation_propagates(hass, monkeypatch):
+    """Home Assistant stops the entry while a check still measures: no neutral result, the cycle just ends."""
     coord = make_coordinator(hass)
-    monkeypatch.setattr(
-        coord, "_async_calc_hardware", AsyncMock(side_effect=asyncio.CancelledError)
-    )
+    started = asyncio.Event()
+
+    async def hang():
+        started.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(coord, "_async_calc_hardware", hang)
+    cycle = hass.async_create_task(coord._async_update_data())
+    await started.wait()
+    cycle.cancel()
     with pytest.raises(asyncio.CancelledError):
-        await coord._async_update_data()
-    assert coord._failure_attributes()["pillar_fallbacks"] == []
+        await cycle
+    assert coord.result_rev == 0

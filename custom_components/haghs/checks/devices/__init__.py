@@ -102,10 +102,11 @@ class DevicesCheck(Check[Devices]):
         )
         for rank, (kind, named, cap) in enumerate(kinds, start=200):
             count = len(named.devices)
+            listed = list(named.devices)[:cap]
             attributes[f"{kind}_device_count"] = count
-            attributes[f"{kind}_devices"] = [name for name, _id in named.devices[:cap]]
+            attributes[f"{kind}_devices"] = [name for name, _id in listed]
             # In the same order, so a dashboard card can link each name.
-            attributes[f"{kind}_device_ids"] = [device for _name, device in named.devices[:cap]]
+            attributes[f"{kind}_device_ids"] = [device for _name, device in listed]
             if count:
                 advice.append(Advice(rank, f"rec_{kind}_devices", count))
         return Report(

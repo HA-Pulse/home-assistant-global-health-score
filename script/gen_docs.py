@@ -11,7 +11,6 @@ Run it with the test environment (`requirements_test.txt`): it imports the integ
 from __future__ import annotations
 
 import argparse
-import ast
 import json
 import sys
 from collections.abc import Callable, Mapping
@@ -66,26 +65,6 @@ class Sources:
     )
 
 
-def published_attribute_keys(sensor_source: str, rec_flag_keys: tuple[str, ...]) -> tuple[str, ...]:
-    """Keys of `HaghsSensor.extra_state_attributes`, in order, with `**REC_FLAG_KEYS` expanded."""
-    for node in ast.walk(ast.parse(sensor_source)):
-        if isinstance(node, ast.FunctionDef) and node.name == "extra_state_attributes":
-            returned = [n.value for n in ast.walk(node) if isinstance(n, ast.Return)]
-            mapping = next((v for v in returned if isinstance(v, ast.Dict)), None)
-            if mapping is None:
-                raise GenDocsError("extra_state_attributes returns no dict literal")
-            keys: list[str] = []
-            for key in mapping.keys:
-                if key is None:  # **{k: data[k] for k in REC_FLAG_KEYS}
-                    keys.extend(rec_flag_keys)
-                elif isinstance(key, ast.Constant) and isinstance(key.value, str):
-                    keys.append(key.value)
-                else:
-                    raise GenDocsError(f"unsupported attribute key in sensor.py: {ast.dump(key)}")
-            return tuple(keys)
-    raise GenDocsError("sensor.py has no extra_state_attributes")
-
-
 def _option_field(marker: Any, field_selector: Any) -> OptionField:
     from homeassistant.helpers import selector
 
@@ -129,13 +108,12 @@ def option_fields() -> tuple[OptionField, ...]:
 def load_sources(root: Path = ROOT) -> Sources:
     """Read every source of the generated blocks from the integration."""
     from custom_components.haghs import const
+    from custom_components.haghs.cycle import published
     from custom_components.haghs.sensor import HaghsSensor
 
     package = root / "custom_components" / "haghs"
     return Sources(
-        attribute_keys=published_attribute_keys(
-            (package / "sensor.py").read_text(encoding="utf-8"), const.REC_FLAG_KEYS
-        ),
+        attribute_keys=tuple(attribute.name for attribute in published()),
         unrecorded=frozenset(HaghsSensor._unrecorded_attributes),
         constants={name: getattr(const, name) for name in dir(const) if name.isupper()},
         strings=json.loads((package / "strings.json").read_text(encoding="utf-8")),

@@ -12,9 +12,9 @@ from homeassistant.config_entries import ConfigEntryState
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.const import DOMAIN
-from custom_components.haghs.coordinator import _HardwareResult
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import make_coordinator
+from tests.one_check import _HardwareResult
 
 CAP = 50  # INTEGRATION_UNHEALTHY_LIST_CAP, same size as REPAIR_LIST_CAP
 COUNTED = (

@@ -11,11 +11,8 @@ from __future__ import annotations
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs.const import DOMAIN, REC_POWER_UNSTABLE
-from custom_components.haghs.coordinator import (
-    HaghsDataUpdateCoordinator,
-    _ApplicationResult,
-)
+from custom_components.haghs.const import DOMAIN
+from tests.one_check import REC_POWER_UNSTABLE, HaghsDataUpdateCoordinator, _ApplicationResult
 
 POWER_ENTITY = "binary_sensor.rpi_power_status"
 

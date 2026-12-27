@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.const import (
     CONF_CPU_SENSOR,
     CONF_RAM_SENSOR,
@@ -24,21 +25,20 @@ from custom_components.haghs.const import (
     IssueIds,
     entry_issue_id,
 )
-from custom_components.haghs.coordinator import _PsiData
 from tests.factories import patch_disk
 
-_PSI_SYNC_PATH = "custom_components.haghs.coordinator.HaghsDataUpdateCoordinator._read_psi_sync"
-_PSI_ASYNC_PATH = "custom_components.haghs.coordinator.HaghsDataUpdateCoordinator._async_read_psi"
+_PSI_SYNC_PATH = "custom_components.haghs.checks.hardware.psi.read_psi"
+_PSI_ASYNC_PATH = "custom_components.haghs.checks.hardware.async_read_psi"
 
-_PSI_NONE = _PsiData(cpu=None, memory=None, io=None)
-_PSI_AVAILABLE = _PsiData(cpu=1.0, memory=1.0, io=1.0)
+_PSI_NONE = Psi(cpu=None, memory=None, io=None)
+_PSI_AVAILABLE = Psi(cpu=1.0, memory=1.0, io=1.0)
 
 
 async def _setup_entry(
     hass: HomeAssistant,
     *,
     data: dict[str, Any],
-    psi: _PsiData,
+    psi: Psi,
     options: dict[str, Any] | None = None,
 ) -> ConfigEntry:
     """Run the real config entry setup against a patched PSI source."""
@@ -51,7 +51,7 @@ async def _setup_entry(
     )
     entry.add_to_hass(hass)
 
-    async def _fake_async_read(_self: Any) -> _PsiData:
+    async def _fake_async_read(_self: Any) -> Psi:
         return psi
 
     with (

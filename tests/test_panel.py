@@ -25,13 +25,14 @@ from pytest_homeassistant.common import MockConfigEntry
 
 import custom_components.haghs as haghs_init
 from custom_components.haghs import panel
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.const import (
     _CONFIG_VERSION,
     CONF_SHOW_PANEL_IN_SIDEBAR,
     CONF_STORAGE_TYPE,
     DOMAIN,
 )
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator, _PsiData
+from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
 from custom_components.haghs.sensor import HaghsSensor
 from tests import test_score_deductions_unchanged as unchanged
 from tests.factories import patch_disk
@@ -39,7 +40,7 @@ from tests.factories import patch_disk
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).parent / "fixtures" / "panel"
 FRONTEND = ROOT / "custom_components" / "haghs" / "panel" / "frontend"
-_PSI = _PsiData(cpu=0.5, memory=0.5, io=0.5)
+_PSI = Psi(cpu=0.5, memory=0.5, io=0.5)
 
 
 def _web(hass: HomeAssistant) -> MagicMock:
@@ -64,12 +65,12 @@ def _entry(hass: HomeAssistant, title: str = "Home", **options: Any) -> MockConf
 
 
 def _patches():
-    async def _fake_psi(_self: HaghsDataUpdateCoordinator) -> _PsiData:
+    async def _fake_psi(_self: HaghsDataUpdateCoordinator) -> Psi:
         return _PSI
 
     return (
-        patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=_PSI),
-        patch.object(HaghsDataUpdateCoordinator, "_async_read_psi", _fake_psi),
+        patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=_PSI),
+        patch("custom_components.haghs.checks.hardware.async_read_psi", _fake_psi),
         patch_disk(),
     )
 
@@ -572,7 +573,7 @@ def test_every_text_key_the_view_model_builds_exists() -> None:
 
 
 def unchanged_sources() -> tuple[str, ...]:
-    from custom_components.haghs.const import (
+    from tests.one_check import (
         SCORE_DEDUCTION_SOURCES_APPLICATION,
         SCORE_DEDUCTION_SOURCES_HARDWARE,
     )

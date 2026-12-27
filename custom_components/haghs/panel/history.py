@@ -14,9 +14,8 @@ per-source difference of `score_deductions` as its reasons and a kind:
 - ``setting``: the entry's options changed since the cycle before (panel or options flow; the reload marks it);
 - ``move``: anything else.
 
-A plain move caused only by CPU, RAM, I/O and failed integrations (`DEBOUNCED_SOURCES`: the volatile hardware sources
-and integrations that fail for a moment; a cap or floor of the formula may come along) is debounced: it is recorded
-only once the score has stayed away from the last point for longer than 10 minutes, with the score and reasons of the
+A plain move caused only by CPU, RAM, I/O and failed integrations (marked `volatile` or `settles` in their check; a
+cap or floor of the formula may come along) is debounced: it is recorded only once the score has stayed away from the last point for longer than 10 minutes, with the score and reasons of the
 cycle that passed the 10 minutes; a flip back before that records nothing. A score that keeps changing for these
 reasons without any value holding is recorded once it stayed away from the last point for longer than one hour
 (`DEBOUNCE_MAX`), with that cycle's score and reasons. Any other reason (also mixed with debounced ones), an exclusion
@@ -32,7 +31,7 @@ reload is no restart (Home Assistant's start time is unchanged). A recalculation
 decision 10): it only shows a change that already happened. Plus one keep-alive point a day, so the chart reaches
 today. Newest 500 moves, nothing older than 365 days; the Store version carries migrations.
 
-Names (b5, store minor version 2): a reason of a source that lists what it counts (`NAMED_SOURCES`: zombies, failed
+Names (b5, store minor version 2): a reason of a source that lists what it counts (marked `named`: zombies, failed
 integrations, counted updates, repairs, watched stale entities) also says what changed for it between the last point
 and this cycle: ``added`` and ``removed``, the display names of what came and went (at most `NAMES_CAP` each, sorted
 by name) with ``added_count`` and ``removed_count``, the full numbers. A field is there only when its count is above 0
@@ -169,7 +168,7 @@ class Cycle:
     counted: frozenset[str] = frozenset()
     # when the cycle of this result started (None: unknown, its end ``t`` stands in)
     started: datetime | None = None
-    # b5: source -> {item key: display name} for the sources of `NAMED_SOURCES` whose complete list is known
+    # b5: source -> {item key: display name} for the `named` sources whose complete list is known
     items: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     # b5: the hardware components that were measured (averaged); None: unknown
     measured: frozenset[str] | None = None
@@ -236,7 +235,7 @@ def _with_components(
 ) -> None:
     """Mark an averaged hardware reason (b5): ``components_unknown`` when the measured components are known on one
     side only: on the first move after the update to b5 (a minor-1 store has no ``baseline_measured``), and whenever
-    a complete cycle carries no measured components (`cycle_of` gives None for an empty ``cycle_measured``) after a
+    a complete cycle carries no measured components (`cycle_of` gives None without any measured component) after a
     point that knew them, or the other way round; ``components_changed`` when they differ, then with ``load`` ("worse"/"better") when the component's own gap to 100 moved too. Nothing
     when they are the same or unknown on both sides."""
     if before == after:

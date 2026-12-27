@@ -160,7 +160,7 @@ async def test_devices_list_dead_and_empty_devices_with_name_and_area(
 ) -> None:
     freezer.move_to(pf.FROZEN)
     coord = await pf._instance(hass, healthy=10)
-    coord._boot_time = dt_util.utcnow() - timedelta(
+    coord.boot_time = dt_util.utcnow() - timedelta(
         hours=2
     )  # past the start grace of the empty-device check
     garage = ar.async_get(hass).async_create("Garage")
@@ -269,14 +269,13 @@ async def test_the_lists_change_no_score_count_or_attribute(hass: HomeAssistant,
     coord = await pf.scenario_sample(hass)
     entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
     before = copy.deepcopy(coord.data)
-    zombies_before = copy.deepcopy(coord.cycle_zombies)
-    updates_before = dict(coord.cycle_updates)
+    cycle = copy.deepcopy(coord.cycle)
     found = snapshot.build_snapshot(hass, entry, coord)
     assert {"repairs", "devices"} <= found.keys()
     assert found["repairs"]["total"] == 1
     assert found["devices"]["dead"]["total"] == 2
     assert coord.data == before
-    assert (coord.cycle_zombies, coord.cycle_updates) == (zombies_before, updates_before)
+    assert (coord.cycle.zombies, coord.cycle.updates) == (cycle.zombies, cycle.updates)
 
 
 def _common(name: str) -> dict[str, str]:

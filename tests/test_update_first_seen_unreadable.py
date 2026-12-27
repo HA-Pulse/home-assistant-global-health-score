@@ -21,7 +21,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import async_fire_time_changed
 
-from custom_components.haghs import coordinator as coordinator_module
+from custom_components.haghs import memory
 from custom_components.haghs import repairs as repairs_module
 from custom_components.haghs.const import DOMAIN, IssueIds, entry_issue_id, entry_store_key
 from custom_components.haghs.repairs import async_create_fix_flow
@@ -130,7 +130,7 @@ async def test_without_a_copy_saving_is_paused_and_the_repair_says_so(
     def no_copy(*_args) -> None:
         raise copy_error
 
-    monkeypatch.setattr(coordinator_module.shutil, "copy2", no_copy)
+    monkeypatch.setattr(memory.shutil, "copy2", no_copy)
     saves: list[tuple] = []
     monkeypatch.setattr(
         coordinator._first_seen_store, "async_delay_save", lambda *args: saves.append(args)
@@ -145,7 +145,7 @@ async def test_without_a_copy_saving_is_paused_and_the_repair_says_so(
 
     assert saves == []
     assert _read(path) == ORIGINAL
-    assert hass.data[DOMAIN]["_update_first_seen_save_blocked"] == {ENTRY}
+    assert coordinator.memory.updates.blocked is True
     records = _records(caplog)
     assert len(records) == 1
     assert records[0].levelno == logging.WARNING
@@ -181,7 +181,7 @@ async def test_a_missing_file_is_named_as_the_reason_the_copy_failed(
     issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE)
     assert issue.translation_key == "update_first_seen_unreadable_no_backup"
     assert issue.translation_placeholders == {"store_path": str(path)}
-    assert hass.data[DOMAIN]["_update_first_seen_save_blocked"] == {ENTRY}
+    assert coordinator.memory.updates.blocked is True
 
 
 async def test_the_incident_changes_no_score_or_attribute(
@@ -251,10 +251,12 @@ async def test_the_read_error_is_attached_when_the_copy_error_has_no_context(
     def no_copy(*_args) -> None:
         raise copy_error
 
-    monkeypatch.setattr(coordinator_module.shutil, "copy2", no_copy)
+    monkeypatch.setattr(memory.shutil, "copy2", no_copy)
     caplog.set_level(logging.DEBUG, logger=LOGGER)
 
-    await coordinator._async_report_unreadable_first_seen_store(read_error)
+    await memory.async_report_unreadable_first_seen_store(
+        hass, ENTRY, coordinator._first_seen_store.path, read_error
+    )
 
     records = _records(caplog)
     assert len(records) == 1

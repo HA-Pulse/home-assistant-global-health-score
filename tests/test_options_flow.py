@@ -20,6 +20,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.config_flow import HaghsOptionsFlowHandler
 from custom_components.haghs.const import (
     CONF_CPU_SENSOR,
@@ -30,16 +31,16 @@ from custom_components.haghs.const import (
     CONF_STORAGE_TYPE,
     DOMAIN,
 )
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator, _PsiData
+from tests.one_check import HaghsDataUpdateCoordinator
 
-_PSI_AVAILABLE = _PsiData(cpu=0.5, memory=0.5, io=0.5)
-_PSI_UNAVAILABLE = _PsiData()
+_PSI_AVAILABLE = Psi(cpu=0.5, memory=0.5, io=0.5)
+_PSI_UNAVAILABLE = Psi()
 
 
 async def test_stale_options_defaults_and_clearing(hass):
     entry = MockConfigEntry(domain=DOMAIN, data={"stale_watch_labels": ["old_watch"]})
     entry.add_to_hass(hass)
-    with patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=_PSI_AVAILABLE):
+    with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=_PSI_AVAILABLE):
         form = await hass.config_entries.options.async_init(entry.entry_id)
         schema = form["data_schema"]
         defaults = schema({CONF_STORAGE_TYPE: "sd-card"})
@@ -63,7 +64,7 @@ async def test_stale_options_defaults_and_clearing(hass):
 async def test_stale_threshold_invalid_submission(hass, value):
     entry = MockConfigEntry(domain=DOMAIN, data={})
     entry.add_to_hass(hass)
-    with patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=_PSI_AVAILABLE):
+    with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=_PSI_AVAILABLE):
         flow = HaghsOptionsFlowHandler(entry)
         flow.hass = hass
         result = await flow.async_step_init(
@@ -101,11 +102,11 @@ async def _run_options_flow(
     entry: MockConfigEntry,
     user_input: dict,
     *,
-    psi: _PsiData = _PSI_AVAILABLE,
+    psi: Psi = _PSI_AVAILABLE,
 ) -> None:
     """Open the options flow and submit ``user_input``."""
     with patch(
-        "custom_components.haghs.coordinator.HaghsDataUpdateCoordinator._read_psi_sync",
+        "custom_components.haghs.checks.hardware.psi.read_psi",
         return_value=psi,
     ):
         result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -224,7 +225,7 @@ async def test_entry_exclusion_selector_includes_failed_duplicate_entries(hass) 
     entry = MockConfigEntry(domain=DOMAIN, data={CONF_STORAGE_TYPE: "sd-card"})
     entry.add_to_hass(hass)
     with patch(
-        "custom_components.haghs.coordinator.HaghsDataUpdateCoordinator._read_psi_sync",
+        "custom_components.haghs.checks.hardware.psi.read_psi",
         return_value=_PSI_AVAILABLE,
     ):
         result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -241,7 +242,7 @@ async def test_entry_exclusion_selector_includes_failed_duplicate_entries(hass) 
 
 async def _open_exclusion_options(hass, entry) -> dict:
     with patch(
-        "custom_components.haghs.coordinator.HaghsDataUpdateCoordinator._read_psi_sync",
+        "custom_components.haghs.checks.hardware.psi.read_psi",
         return_value=_PSI_AVAILABLE,
     ):
         return await hass.config_entries.options.async_init(entry.entry_id)

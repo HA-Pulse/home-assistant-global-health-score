@@ -12,7 +12,8 @@ import math
 import pytest
 
 from custom_components.haghs import scoring
-from custom_components.haghs.scoring import AppTerms, ScoreInputs
+from custom_components.haghs.scoring import ScoreInputs
+from tests.one_check import app_terms
 
 _TIERS = (100, 90, 75, 50, 20)
 _DISK = (0.0, 50.0, 100.0, 12.5, 37.0, 99.9)
@@ -58,10 +59,12 @@ def test_zombie_penalty_matches_the_inline_formula() -> None:
 @pytest.mark.parametrize("count", range(0, 12))
 def test_count_penalties_match_the_inline_formulas(count: int) -> None:
     assert scoring.integration_penalty(count) == min(15, count * 5)
-    assert scoring.repair_penalty(count) == min(10, count * 5)
-    assert scoring.stale_penalty(count) == min(10, 5 * count)
+    points = scoring.term_points(app_terms(repair_count=count, stale_watch_count=count).terms)
+    assert points.get("repairs", 0) == min(10, count * 5)
+    assert points.get("stale", 0) == min(10, 5 * count)
     for core_lag in (0, 20):
-        assert scoring.update_penalty(count, core_lag) == min(35, (count * 5) + core_lag)
+        terms = app_terms(update_count=count, core_lag_penalty=core_lag).terms
+        assert sum(scoring.term_points(terms).values()) == min(35, (count * 5) + core_lag)
 
 
 def test_application_totals_match_the_inline_formula() -> None:
@@ -70,13 +73,13 @@ def test_application_totals_match_the_inline_formula() -> None:
     ):
         penalties = (zombie, integ, backup, updates, db, repairs, stale)
         for capped in (False, True):
-            assert scoring.application_totals(penalties, bonus, capped) == _old_application(
+            assert scoring.application_totals((*penalties, -bonus), capped) == _old_application(
                 zombie, integ, backup, updates, db, repairs, stale, bonus, capped
             )
 
 
 def test_application_parts_from_terms() -> None:
-    terms = AppTerms(
+    terms = app_terms(
         zombie_count=3,
         zombie_denominator=200,
         integration_count=1,
@@ -92,9 +95,9 @@ def test_application_parts_from_terms() -> None:
     assert (
         parts.p_zombie,
         parts.p_integration,
-        parts.p_updates,
-        parts.p_repairs,
-        parts.p_stale,
+        parts.points["updates"] + parts.points["core_lag"],
+        parts.points["repairs"],
+        parts.points["stale"],
     ) == (
         11,
         5,
@@ -115,8 +118,7 @@ def test_score_inputs_reproduce_the_scores() -> None:
             scoring.Component("io", 100, measured=False),
             scoring.Component("disk", 100.0),
         ),
-        power_penalty=0,
-        app=AppTerms(zombie_count=1, zombie_denominator=100, config_bonus=5),
+        app=app_terms(zombie_count=1, zombie_denominator=100, config_bonus=5),
     )
     assert inputs.hardware == pytest.approx(88.33333333333333)
     assert inputs.application == 98

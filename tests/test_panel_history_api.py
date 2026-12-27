@@ -82,7 +82,7 @@ async def test_the_entry_history_starts_with_the_setup_and_follows_every_cycle(
         entry.runtime_data.data["global_score"]
     ]
     # A zombie appears; boot time is the setup here, so the grace window must pass first.
-    entry.runtime_data._boot_time -= timedelta(hours=2)
+    entry.runtime_data.boot_time -= timedelta(hours=2)
     _zombie(hass, "sensor.garage_door")
     assert history.DATA_HISTORY in hass.data
     await _refresh(hass, entry)
@@ -243,7 +243,7 @@ async def test_a_new_entry_right_after_the_start_waits_for_the_settling(
         hass.states.async_set(f"sensor.ok_{index}", "1")
     entry = await _loaded_entry(hass)
     assert (await _list(client, entry.entry_id))["result"]["points"] == []
-    entry.runtime_data._boot_time -= timedelta(hours=2)  # the windows are over
+    entry.runtime_data.boot_time -= timedelta(hours=2)  # the windows are over
     await _refresh(hass, entry)
     payload = (await _list(client, entry.entry_id))["result"]
     assert [point["global"] for point in payload["points"]] == [

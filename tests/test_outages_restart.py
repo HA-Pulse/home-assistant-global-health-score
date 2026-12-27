@@ -24,9 +24,9 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.haghs import async_remove_entry
 from custom_components.haghs.const import DOMAIN
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
 from custom_components.haghs.outages import SAVE_DELAY, Outages, outages_store_key
 from tests.factories import make_coordinator, make_labels
+from tests.one_check import HaghsDataUpdateCoordinator
 
 ENTRY = "haghs_outage_entry"
 KEY = outages_store_key(ENTRY)

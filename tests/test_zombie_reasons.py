@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
@@ -16,6 +17,7 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs.checks.zombies import zombie_reason
 from custom_components.haghs.const import (
     CONF_IGNORE_LABELS,
     DOMAIN,
@@ -23,6 +25,7 @@ from custom_components.haghs.const import (
     ZOMBIE_REASONS,
 )
 from custom_components.haghs.sensor import HaghsSensor
+from custom_components.haghs.system import System
 from tests.factories import (
     BACKUP_CONFIRMED_ELSEWHERE,
     BACKUP_CONFIRMED_OPTIONS,
@@ -201,11 +204,13 @@ async def _scenario_result(hass, monkeypatch, extra=0, *, long_ids=False):
     )
     for index in range(extra):  # capped case
         registered(live, f"{prefix}{index:03d}", domain="light")
-    original = hass.config_entries.async_get_entry
+    original = hass.config_entries.async_entries
     monkeypatch.setattr(
         hass.config_entries,
-        "async_get_entry",
-        lambda entry_id: None if entry_id == removed.entry_id else original(entry_id),
+        "async_entries",
+        lambda *args, **kwargs: [
+            entry for entry in original(*args, **kwargs) if entry.entry_id != removed.entry_id
+        ],
     )
     hass.states.async_set("sensor.healthy", "21")
     with patch_psi(cpu=1.0, memory=1.0, io=1.0), patch_disk():
@@ -299,7 +304,7 @@ def test_ranking_is_fixed_and_documented() -> None:
 async def test_highest_applicable_rank_wins(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, entry_state, restored, expected
 ) -> None:
-    coord = make_coordinator(hass)
+    make_coordinator(hass)
     entry = None
     if entry_state is not None:
         entry = MockConfigEntry(domain="someint", data={})
@@ -314,8 +319,8 @@ async def test_highest_applicable_rank_wins(
         entity.entity_id, STATE_UNAVAILABLE, {"restored": True} if restored else {}
     )
     if entry_state == "missing":
-        monkeypatch.setattr(hass.config_entries, "async_get_entry", lambda entry_id: None)
-    assert coord._zombie_reason(hass.states.get(entity.entity_id), entity) == expected
+        monkeypatch.setattr(hass.config_entries, "async_entries", Mock(return_value=[]))
+    assert zombie_reason(System.of(hass), hass.states.get(entity.entity_id), entity) == expected
     if entry is not None:
         object.__setattr__(entry, "state", ConfigEntryState.NOT_LOADED)
 

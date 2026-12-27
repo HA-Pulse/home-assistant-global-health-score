@@ -24,8 +24,10 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
+from custom_components.haghs.checks.updates import UpdatesCheck
 from custom_components.haghs.panel import actions, api
 from custom_components.haghs.panel import actions_irreversible as irr
+from tests.one_check import FirstSeen, changed
 from tests.test_panel import _patches
 from tests.test_panel_irreversible import ask, cycle, log_entries, setup, zombie
 
@@ -91,10 +93,11 @@ async def add_update(hass: HomeAssistant, entry: Any, update: FakeUpdate) -> Fak
     await hass.data["update"].async_add_entities([update])
     await hass.async_block_till_done()
     coord = entry.runtime_data
-    coord._update_first_seen[update.entity_id] = dt_util.utcnow() - timedelta(days=30)
-    coord._update_seen_version[update.entity_id] = update.latest_version
+    FirstSeen(hass, coord.entry_id).set(
+        update.entity_id, dt_util.utcnow() - timedelta(days=30), update.latest_version
+    )
     await cycle(entry)
-    assert update.entity_id in coord.cycle_updates
+    assert update.entity_id in coord.cycle.updates
     return update
 
 
@@ -350,8 +353,9 @@ async def test_install_only_for_updates_haghs_lists(
 ) -> None:
     client, entry = await setup(hass, hass_ws_client)
     update = await add_update(hass, entry, FakeUpdate("update.zigbee_firmware"))
-    entry.runtime_data.cycle_updates.pop(
-        update.entity_id
+    coord = entry.runtime_data
+    coord.cycle = changed(
+        coord, UpdatesCheck, pending=()
     )  # e.g. ignored by label since the last cycle
     response = await ask(
         client, entry, "install_update", entity_id=update.entity_id, version="1.3.0", confirm=True

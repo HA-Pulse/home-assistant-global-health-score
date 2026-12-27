@@ -13,6 +13,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
+from custom_components.haghs.checks.stale import StaleCheck
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import make_coordinator, make_labels, patch_disk, patch_psi
 
@@ -223,7 +224,7 @@ async def test_complete_counts_sorted_bounded_lists(hass):
     started = perf_counter()
     result = coord._calc_stale_entities()
     elapsed = perf_counter() - started
-    attributes = coord._stale_attributes(result)
+    attributes = coord._run(StaleCheck).report.attributes
     print(
         json.dumps(
             {

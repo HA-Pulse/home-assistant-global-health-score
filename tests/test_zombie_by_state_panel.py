@@ -8,7 +8,6 @@ as the zombie check.
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import Mock
 
 import pytest
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -20,6 +19,7 @@ from custom_components.haghs.const import CONF_IGNORE_LABELS
 from custom_components.haghs.panel import actions_api, snapshot
 from custom_components.haghs.panel.actions import ActionError
 from tests import panel_fixtures as pf
+from tests.one_check import past_every_grace
 
 # (entity_id, state, counts as a zombie in variant B)
 MIXED = [
@@ -84,7 +84,7 @@ async def test_excluded_rows_and_would_count_follow_the_rule(hass: HomeAssistant
 
 async def test_the_action_preview_uses_the_same_rule(hass: HomeAssistant) -> None:
     """`would_count` of the Unignore and Enable previews, for every case at once."""
-    coord = Mock(_past_grace=Mock(return_value=True))
+    coord = past_every_grace(hass)
     for entity_id, state, _counts in MIXED:
         hass.states.async_set(entity_id, state)
     assert {

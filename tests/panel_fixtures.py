@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from tests.one_check import FirstSeen
+
 FIXTURES = Path(__file__).parent / "fixtures" / "panel"
 SCHEMAS = FIXTURES / "schema"
 FROZEN = "2026-12-09T12:00:00+00:00"
@@ -147,8 +149,7 @@ def pending_update(
             "release_url": f"https://example.invalid/{entity_id}",
         },
     )
-    coord._update_first_seen[entity_id] = dt_util.utcnow() - timedelta(days=days)
-    coord._update_seen_version[entity_id] = latest
+    FirstSeen(hass, coord.entry_id).set(entity_id, dt_util.utcnow() - timedelta(days=days), latest)
 
 
 async def scenario_healthy(hass: Any) -> Any:
@@ -187,7 +188,7 @@ async def scenario_sample(hass: Any) -> Any:
 
 async def scenario_cap99(hass: Any) -> Any:
     """One zombie among many and the full config bonus: the application pillar is held at 99."""
-    from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
+    from tests.one_check import HaghsDataUpdateCoordinator
 
     coord = await _instance(hass, healthy=700)
     zombie(hass, "sensor.lonely_sensor")
@@ -198,7 +199,7 @@ async def scenario_cap99(hass: Any) -> Any:
 
 async def scenario_incomplete(hass: Any) -> Any:
     """The first cycle failed: neutral result, no gains."""
-    from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
+    from tests.one_check import HaghsDataUpdateCoordinator
 
     coord = await _instance(hass, healthy=10)
     with patch.object(

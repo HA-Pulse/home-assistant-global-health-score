@@ -8,6 +8,7 @@ import voluptuous as vol
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.const import (
     CONF_CPU_SENSOR,
     CONF_RAM_SENSOR,
@@ -15,7 +16,6 @@ from custom_components.haghs.const import (
     IssueIds,
     entry_issue_id,
 )
-from custom_components.haghs.coordinator import _PsiData
 from custom_components.haghs.repairs import MissingFallbackSensorRepairFlow
 from tests.factories import patch_disk
 from tests.test_cpu_ram_source_update import (
@@ -26,7 +26,7 @@ from tests.test_cpu_ram_source_update import (
     _update,
 )
 
-CPU_ONLY = _PsiData(cpu=1.0, memory=None, io=None)  # memory not measured: partial
+CPU_ONLY = Psi(cpu=1.0, memory=None, io=None)  # memory not measured: partial
 
 
 async def _submit(hass: HomeAssistant, entry, user_input: dict):

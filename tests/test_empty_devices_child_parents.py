@@ -17,7 +17,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs import coordinator as coordinator_module
+from custom_components.haghs import system
+from custom_components.haghs.checks import devices
 from custom_components.haghs.const import DOMAIN
 from tests.factories import HAS_CHILD_DEVICES, device_check, device_entries, make_coordinator, via
 
@@ -107,15 +108,9 @@ async def test_via_device_of_a_child_is_never_read(hass) -> None:
     _entity(hass, lamp.id, "lamp_light")
     child = _ChildWithoutVia(parent_device_id=lamp.id)
 
-    assert coordinator_module._parent_device_ids(SimpleNamespace(child_devices=[child]), []) == {
-        lamp.id
-    }
-    real = coordinator_module._parent_device_ids
-    with patch.object(
-        coordinator_module,
-        "_parent_device_ids",
-        lambda dev_reg, devices: real(SimpleNamespace(child_devices=[child]), devices),
-    ):
+    assert system.parent_device_ids([], [child]) == {lamp.id}
+    real = system.parent_device_ids
+    with patch.object(devices, "parent_device_ids", lambda entries, _none: real(entries, [child])):
         assert _empty(hass) == (["bridge"], 1)
     assert _empty(hass) == (["bridge"], 1)  # the bridge has no entity of its own either way
 
@@ -135,7 +130,7 @@ async def test_composite_and_split_devices_are_not_empty(hass, changes) -> None:
     composite = attr.evolve(device, **changes)
     leftover = _device(hass, owner, "leftover")
 
-    with patch.object(coordinator_module, "_device_entries", return_value=[composite, leftover]):
+    with patch.object(system, "device_entries", return_value=[composite, leftover]):
         assert _empty(hass) == (["leftover"], 1)
 
 
@@ -144,19 +139,19 @@ def test_child_collection_yielding_ids_is_resolved() -> None:
     child = SimpleNamespace(parent_device_id="parent", via_device_id=None)
     registry = SimpleNamespace(child_devices=["child", "gone"], async_get={"child": child}.get)
 
-    assert coordinator_module._parent_device_ids(registry, []) == {"parent"}
+    assert system.parent_device_ids([], system.child_device_entries(registry)) == {"parent"}
 
 
 def test_is_composite_reads_every_marker_and_defaults_to_false() -> None:
-    assert not coordinator_module._is_composite(SimpleNamespace())
-    assert not coordinator_module._is_composite(
+    assert not system.is_composite(SimpleNamespace())
+    assert not system.is_composite(
         SimpleNamespace(
             composite_device_id=None, has_composite_identifiers=False, is_composite_device=False
         )
     )
-    assert coordinator_module._is_composite(SimpleNamespace(composite_device_id="x"))
-    assert coordinator_module._is_composite(SimpleNamespace(has_composite_identifiers=True))
-    assert coordinator_module._is_composite(SimpleNamespace(is_composite_device=True))
+    assert system.is_composite(SimpleNamespace(composite_device_id="x"))
+    assert system.is_composite(SimpleNamespace(has_composite_identifiers=True))
+    assert system.is_composite(SimpleNamespace(is_composite_device=True))
 
 
 async def test_ha_without_child_devices_behaves_as_before(hass) -> None:
@@ -186,15 +181,12 @@ async def test_ha_without_child_devices_behaves_as_before(hass) -> None:
 
     old_registry = SimpleNamespace(devices=[old(d) for d in device_entries(dr.async_get(hass))])
     assert not hasattr(old_registry, "child_devices")
-    assert coordinator_module._parent_device_ids(old_registry, old_registry.devices) == {hub.id}
-    assert not any(coordinator_module._is_composite(d) for d in old_registry.devices)
-    real = coordinator_module._parent_device_ids
+    assert system.parent_device_ids(
+        old_registry.devices, system.child_device_entries(old_registry)
+    ) == {hub.id}
+    assert not any(system.is_composite(d) for d in old_registry.devices)
     with (
-        patch.object(coordinator_module, "_device_entries", return_value=old_registry.devices),
-        patch.object(
-            coordinator_module,
-            "_parent_device_ids",
-            lambda dev_reg, devices: real(old_registry, devices),
-        ),
+        patch.object(system, "device_entries", return_value=old_registry.devices),
+        patch.object(system, "child_device_entries", return_value=[]),
     ):
         assert _empty(hass) == (["leftover"], 1)

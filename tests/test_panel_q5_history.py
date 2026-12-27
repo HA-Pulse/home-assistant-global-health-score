@@ -312,17 +312,17 @@ async def test_only_a_device_or_entry_disabled_by_the_user_is_an_exclusion(
     through_entry = entity_on("hub", off, dr.DeviceEntryDisabler.CONFIG_ENTRY)
     device_kind = Exclusion("disabled_device", disabled_by="device")
     entry_kind = Exclusion("disabled_config_entry", disabled_by="config_entry")
-    coord = Mock(exclusion_for=Mock(return_value=device_kind))
+    coord = Mock(exclusions=Mock(find=Mock(return_value=device_kind)))
     assert history._excluded_now(hass, coord, by_integration) is False
     assert history._excluded_now(hass, coord, by_user) is True
     assert history._excluded_now(hass, coord, through_entry) is True
-    coord.exclusion_for = Mock(return_value=entry_kind)
+    coord.exclusions.find = Mock(return_value=entry_kind)
     assert history._excluded_now(hass, coord, through_entry) is True
     assert history._excluded_now(hass, coord, by_integration) is False  # its entry is not disabled
 
     # The whole way: the integration's device leaves the counted set and the score rises.
     found = await fresh(hass)
-    coord = Mock(result_rev=0, exclusion_for=Mock(return_value=device_kind))
+    coord = Mock(result_rev=0, exclusions=Mock(find=Mock(return_value=device_kind)))
     cycles = [replace(cycle(0, 86, {}), counted=frozenset({by_integration})), cycle(1, 90, {})]
     with (
         patch.object(history, "cycle_of", Mock(side_effect=cycles)),

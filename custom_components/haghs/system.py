@@ -93,7 +93,7 @@ class System:
         return self._read("child_devices")
 
     @cached_property
-    def config_entries(self) -> list[ConfigEntry]:
+    def integration_entries(self) -> list[ConfigEntry]:
         return self._read("config_entries")
 
     @cached_property
@@ -126,7 +126,7 @@ class System:
 
     @cached_property
     def _config_entries(self) -> Mapping[str, ConfigEntry]:
-        return {entry.entry_id: entry for entry in self.config_entries}
+        return {entry.entry_id: entry for entry in self.integration_entries}
 
     def state(self, entity_id: str | None) -> State | None:
         if not entity_id:

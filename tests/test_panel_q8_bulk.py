@@ -21,9 +21,11 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
+from custom_components.haghs.checks.zombies import ZombiesCheck
 from custom_components.haghs.panel import actions, actions_bulk, api, history
 from custom_components.haghs.scoring import Change, gain
 from tests import panel_fixtures as pf
+from tests.one_check import changed
 from tests.test_panel import _patches
 from tests.test_panel_api import _client
 from tests.test_panel_q8_support import (
@@ -171,7 +173,7 @@ async def test_bulk_disable_roundtrip_undo_of_bulk(hass: HomeAssistant, client: 
     assert (done["ok"], done["skipped"], done["not_run"], done["stopped"]) == (3, 0, 0, None)
     assert done["rev"] == entry.runtime_data.result_rev
     assert entry.runtime_data.data["global_score"] > start_score
-    assert set(entry.runtime_data.cycle_zombies).isdisjoint(ZOMBIES)
+    assert set(entry.runtime_data.cycle.zombies).isdisjoint(ZOMBIES)
     for event in events:
         jsonschema.Draft202012Validator(events_schema()).validate(event)
     undo = await preview(client, entry, "undo", None, undo_of_bulk=done["bulk_id"])
@@ -187,7 +189,7 @@ async def test_bulk_disable_roundtrip_undo_of_bulk(hass: HomeAssistant, client: 
     assert _disabled(hass) == start
     await entry.runtime_data.async_refresh()
     assert entry.runtime_data.data["global_score"] == start_score
-    assert set(ZOMBIES) <= set(entry.runtime_data.cycle_zombies)
+    assert set(ZOMBIES) <= set(entry.runtime_data.cycle.zombies)
     disables = [e["id"] for e in log_of(hass, entry) if e["action"] == "disable"]
     assert [e["undo_of"] for e in log_of(hass, entry) if e["action"] == "enable"] == disables
 
@@ -275,7 +277,9 @@ async def test_bulk_stops_on_incomplete_and_unloaded(hass: HomeAssistant, client
 
     async def incomplete_after_first(bulk_self: Any, context: Any) -> None:
         await execute(bulk_self, context)
-        coord.cycle_zombies_deferred = True  # the cycle waits for the start again: incomplete
+        coord.cycle = changed(
+            coord, ZombiesCheck, deferred=True
+        )  # the cycle waits for the start again: incomplete
 
     with patch.object(actions_bulk._Bulk, "execute", incomplete_after_first):
         done, _ = await run(client, entry, "disable", None, found=found)
@@ -290,7 +294,7 @@ async def test_bulk_stops_on_incomplete_and_unloaded(hass: HomeAssistant, client
         (ZOMBIES[1], "incomplete"),
     ]
     assert _disabled(hass)[ZOMBIES[2]] is None
-    coord.cycle_zombies_deferred = False
+    coord.cycle = changed(coord, ZombiesCheck, deferred=False)
 
     found = await preview(client, entry, "disable", ZOMBIES[1:])
     unloaded = patch.object(api, "_loaded_coordinator", Mock(return_value=None))

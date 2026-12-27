@@ -160,7 +160,7 @@ async def test_set_saves_reloads_and_logs(
     # The update listener reloaded the entry: a new coordinator with the new option.
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data is not old_coordinator
-    assert entry.runtime_data.stale_threshold_hours == 48
+    assert entry.runtime_data.settings["stale_threshold_hours"] == 48
     (logged,) = _log(hass, entry)
     assert logged["action"] == "options"
     assert logged["target"] is None
