@@ -6,7 +6,7 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
-### [v2.6.1] - 2026-12-28
+### [v2.6.1] - 2026-12-27
 
 **Highlights**
 
