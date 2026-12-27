@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.const import DOMAIN
 from custom_components.haghs.sensor import HaghsSensor
-from tests.factories import make_coordinator
+from tests.factories import make_coordinator, make_labels
 from tests.one_check import _HardwareResult
 
 CAP = 50  # INTEGRATION_UNHEALTHY_LIST_CAP, same size as REPAIR_LIST_CAP
@@ -113,3 +114,37 @@ async def test_sensor_attribute_unrecorded_and_neutral_default(hass) -> None:
     sensor = HaghsSensor(coord, hass.config_entries.async_entries(DOMAIN)[0])
     assert sensor.extra_state_attributes["integration_unhealthy_entries"] == ["mqtt: Broker"]
     assert "integration_unhealthy_entries" in HaghsSensor._unrecorded_attributes
+
+
+async def test_a_printer_somebody_ignores_does_not_cost_points_while_its_entry_waits(hass) -> None:
+    """ "It only reports when I use it" is true after a restart too: the entry of a printer that is off tries again."""
+    printer = _entry(hass, "ipp", "Printer", ConfigEntryState.SETUP_RETRY)
+    make_labels(hass, "haghs_ignore")
+    registry = er.async_get(hass)
+    entities = [
+        registry.async_get_or_create("sensor", "ipp", name, config_entry=printer)
+        for name in ("toner", "state")
+    ]
+    registry.async_get_or_create(  # disabled: says nothing
+        "sensor",
+        "ipp",
+        "uptime",
+        config_entry=printer,
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+    coord = make_coordinator(hass, options={"ignore_labels": ["haghs_ignore"]})
+    assert coord._count_unhealthy_integrations() == 1
+
+    registry.async_update_entity(entities[0].entity_id, labels={"haghs_ignore"})
+    assert coord._count_unhealthy_integrations() == 1, "the other one still counts"
+    registry.async_update_entity(entities[1].entity_id, labels={"haghs_ignore"})
+    assert coord._count_unhealthy_integrations() == 0
+
+    # Something is broken: that does not mend itself when the printer is switched on.
+    object.__setattr__(printer, "state", ConfigEntryState.SETUP_ERROR)
+    assert coord._count_unhealthy_integrations() == 1
+
+
+async def test_an_entry_without_entities_that_waits_still_counts(hass) -> None:
+    _entry(hass, "ipp", "Printer", ConfigEntryState.SETUP_RETRY)
+    assert make_coordinator(hass)._count_unhealthy_integrations() == 1

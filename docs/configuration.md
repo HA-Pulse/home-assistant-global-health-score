@@ -71,7 +71,7 @@ If an integration entry is expected to fail while a device is powered off, selec
 
 Excluded entries no longer contribute to Integration Health's unhealthy count, penalty, recommendation or rec_integration_health flag. Other entries still cost up to 5 points each, capped at 15 (less what their own zombie entities already cost, see [Scoring](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md)). Clear the entire selection to include all entries again; the empty selection persists after restart. Removed entries do not cause errors.
 
-This exclusion only affects Integration Health. Zombie and device detection, update checks and Repairs are separate. Area, device and entity ignore labels are not automatically applied to integration entries. HAGHS does not detect intentional power-off or test network reachability.
+This exclusion only affects Integration Health. Zombie and device detection, update checks and Repairs are separate. Ignore labels do not apply to integration entries, with one exception (since v2.7.0): an entry that waits for its device does not count when you ignore every enabled entity it has. HAGHS does not detect intentional power-off or test network reachability.
 
 <details>
 <summary><b>External Database (MariaDB / PostgreSQL)</b> - full SQL-sensor walkthrough</summary>

@@ -20,6 +20,9 @@ Every change per release, newest first. A short summary per release with upgrade
   integrations that name their members (Zigbee, Hue, MQTT, WLED). Previously only the old `group.*` entities were left
   out. Example: 2 lamps without power and their group among 300 entities took the score from 100 to 95; now to 97.
   A group whose members no longer exist still counts, because nothing else says so.
+- **A device you ignore costs nothing after a restart either.** When its integration waits for it and you ignore every
+  entity it has, the waiting integration does not count. Previously it cost up to 5 points of the application score.
+  Example: an ignored printer that is off took the score from 100 to 97 after every restart; now it stays at 100.
 - **A backup in progress costs no points.** While Home Assistant writes a backup (and one minute after), waiting for the
   disk costs nothing: copying a large file keeps every disk busy, a healthy one too. Previously the score fell for as
   long as the backup ran. Example: tasks wait for the disk 27 % of the time during the nightly backup, the score went

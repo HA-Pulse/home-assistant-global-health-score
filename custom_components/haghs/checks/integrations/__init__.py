@@ -5,10 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 
 from ...const import INTEGRATION_UNHEALTHY_LIST_CAP
 from ...exclusions import IGNORED_ENTRIES
+from ...missing import zombie_domain
 from ...options import Settings
 from ...scoring import INTEGRATIONS
 from ..base import Advice, Attribute, Check, Context, Report, Source, Tile
@@ -39,6 +40,20 @@ class Integrations:
     failed: tuple[FailedEntry, ...] = ()
 
 
+def _waits_for_ignored(context: Context, entry: ConfigEntry) -> bool:
+    """The entry tries again by itself, and the user ignores every entity it has for good."""
+    if entry.state is not ConfigEntryState.SETUP_RETRY:
+        return False
+    mine = [
+        item
+        for item in context.system.entities
+        if item.config_entry_id == entry.entry_id
+        and item.disabled_by is None
+        and zombie_domain(item.domain)
+    ]
+    return bool(mine) and all(context.ignored(item.entity_id, item, for_good=True) for item in mine)
+
+
 class IntegrationsCheck(Check[Integrations]):
     name = "integrations"
     sources = (
@@ -65,7 +80,10 @@ class IntegrationsCheck(Check[Integrations]):
     def look(self, context: Context, measured: Any) -> Integrations:
         """Home Assistant sets an entry to SETUP_IN_PROGRESS for every retry and back when it fails again. An entry the
         last result counted that is in progress now is such a retry and keeps counting, so a cycle during it does not
-        lower the count for a moment (#330). An entry not counted before does not count while it sets up."""
+        lower the count for a moment (#330). An entry not counted before does not count while it sets up.
+
+        A device that answers only while somebody uses it (a printer, a television) makes its entry wait after a restart.
+        Who ignores all its entities has said that this is fine, so waiting costs nothing either (#361)."""
         ignored = set(IGNORED_ENTRIES.of(context.settings) or [])
         before = context.counted_before.get(INTEGRATIONS, ())
         return Integrations(
@@ -81,6 +99,7 @@ class IntegrationsCheck(Check[Integrations]):
                 )
                 and entry.entry_id not in ignored
                 and not context.paused("entry", entry.entry_id)
+                and not _waits_for_ignored(context, entry)
             )
         )
 
