@@ -156,6 +156,9 @@ function darkOf(ctx) {
   }
 }
 
+// A preview is on its way.
+let asking = false;
+
 // One action from click to result: preview, dialog, confirmed call, refresh. Resolves with the command's result,
 // or null when nothing was done (refused preview, cancelled). The dialog stays on "working" until the snapshot after
 // the action is read, so the row's button comes back only with the new result.
@@ -163,10 +166,14 @@ export async function runAction(ctx, action, params, { doc = globalThis.document
   const t = textOf(ctx);
   const type = COMMANDS[action];
   const options = { doc, dark: darkOf(ctx) };
+  if (asking) return null; // a second tap while the first preview is on its way: one dialog, not two
   let first;
   try {
+    asking = true;
     first = await ctx.call(type, { ...params, confirm: false });
+    asking = false;
   } catch (error) {
+    asking = false;
     await openErrorDialog(t(`panel_action_${action === "unignore" ? "resume" : action}`), errorText(error, t),
       t("panel_close"), options).done;
     return null;

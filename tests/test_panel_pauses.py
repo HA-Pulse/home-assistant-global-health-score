@@ -559,12 +559,8 @@ async def test_the_preview_counts_what_other_causes_lose_with_the_pause(
     notes = MockConfigEntry(domain="battery_notes", entry_id="notes", title="Battery notes")
     notes.add_to_hass(hass)
     notes.mock_state(hass, ConfigEntryState.SETUP_RETRY, "timeout")
-    ent_reg = er.async_get(hass)
     for index in range(3):
-        note = ent_reg.async_get_or_create(
-            "sensor", "battery_notes", f"note{index}", config_entry=notes, device_id=device_id
-        )
-        pf.zombie(hass, note.entity_id, device_id)
+        pf.zombie(hass, f"sensor.note_{index}", device_id, config_entry_id="notes")
     await _refresh(entry)
     snapshot = await _snapshot(client, entry)
     assert _cause(snapshot, "integration")["entity_ids"]

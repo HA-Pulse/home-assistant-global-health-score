@@ -247,3 +247,26 @@ test("a row button stays disabled while its preview or dialog runs: no stacked d
   await settle();
   assert.equal(ctx.calls.length, 2);
 });
+
+test("a second tap while the preview is on its way opens no second dialog", async () => {
+  const doc = fakeDocument();
+  let answer;
+  let calls = 0;
+  const ctx = {
+    call: () => {
+      calls += 1;
+      return new Promise((resolve) => { answer = resolve; });
+    },
+    texts: EN, hass: {}, refresh: async () => {},
+  };
+  const first = runAction(ctx, "ignore", { entity_id: ITEM.entity_id }, { doc });
+  assert.equal(await runAction(ctx, "ignore", { entity_id: ITEM.entity_id }, { doc }), null);
+  assert.equal(calls, 1);
+  answer({ code: "nothing" });
+  assert.equal(await first, null);
+  // The next one asks again.
+  const next = runAction(ctx, "ignore", { entity_id: ITEM.entity_id }, { doc });
+  assert.equal(calls, 2);
+  answer({ code: "nothing" });
+  await next;
+});
