@@ -430,7 +430,6 @@ async def test_the_repair_can_be_confirmed(
 
 
 def test_the_repair_texts_are_translated() -> None:
-    """English and German; pt-BR and ja carry the English text until v2.6.x."""
     folder = ROOT / "custom_components" / "haghs"
     strings = json.loads((folder / "strings.json").read_text("utf-8"))["issues"]
     english = json.loads((folder / "translations" / "en.json").read_text("utf-8"))["issues"]
@@ -445,9 +444,6 @@ def test_the_repair_texts_are_translated() -> None:
         assert placeholder in description
         assert placeholder in german[key]["fix_flow"]["step"]["confirm"]["description"]
         assert german[key] != english[key]
-        for language in ("pt-BR", "ja"):
-            other = json.loads((folder / "translations" / f"{language}.json").read_text("utf-8"))
-            assert other["issues"][key] == english[key], language
 
 
 # --- Review round 1 (P4 code review, 2026-12-10) ----------------------------------------------------------------

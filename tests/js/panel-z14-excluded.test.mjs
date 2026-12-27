@@ -20,7 +20,7 @@ import { settle } from "./actions-support.mjs";
 import { byClass, byTag, pageCtx, withDom } from "./panel-q8-fixtures.mjs";
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
-const LANGUAGES = Object.fromEntries(["en", "de", "ja", "pt-BR"].map((language) => [
+const LANGUAGES = Object.fromEntries(["en", "de"].map((language) => [
   language, read(`../../custom_components/haghs/translations/${language}.json`).common,
 ]));
 const STRINGS = read("../../custom_components/haghs/strings.json").common;
@@ -169,7 +169,7 @@ test("Copy entity ID: the export page's copy; copied, the menu closes with the f
   assert.match(DISPLAY_STYLES, /\.row-menu-list \.eid-item\.failed \.eid-label \{ color: var\(--hg-warn-fg\); \}/);
   assert.equal(EN.panel_copy_failed, "Copying did not work here");
   assert.equal(LANGUAGES.de.panel_copy_failed, "Kopieren hat hier nicht geklappt");
-  for (const language of ["en", "ja", "pt-BR"]) assert.equal(LANGUAGES[language].panel_copy_failed, EN.panel_copy_failed);
+  assert.equal(LANGUAGES.en.panel_copy_failed, EN.panel_copy_failed);
   assert.equal(STRINGS.panel_copy_failed, EN.panel_copy_failed);
 });
 

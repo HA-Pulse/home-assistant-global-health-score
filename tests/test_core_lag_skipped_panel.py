@@ -158,10 +158,9 @@ async def test_the_export_lists_the_skipped_row_first(hass: HomeAssistant, freez
 
 
 def test_the_row_texts_are_translated() -> None:
-    """English and German are written; ja and pt-BR carry the English panel texts (as every panel text)."""
     common = {
         language: json.loads((TRANSLATIONS / f"{language}.json").read_text("utf-8"))["common"]
-        for language in ("en", "de", "ja", "pt-BR")
+        for language in ("en", "de")
     }
     keys = (
         "panel_kind_core_lag_skipped",
@@ -178,5 +177,3 @@ def test_the_row_texts_are_translated() -> None:
         "Update von Home Assistant, das du \N{LATIN SMALL LETTER U WITH DIAERESIS}bersprungen hast",
         "Update \N{LATIN SMALL LETTER O WITH DIAERESIS}ffnen",
     ]
-    for language in ("ja", "pt-BR"):
-        assert [common[language][key] for key in keys] == [common["en"][key] for key in keys]

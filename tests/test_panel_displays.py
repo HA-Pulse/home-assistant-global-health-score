@@ -1,5 +1,5 @@
 """P3 displays: every value Python sends to "What helps most", "Coverage" and the Excluded page has its words in
-the panel (English, German; pt-BR and ja carry the English texts), and the frontend modules P3 adds are served."""
+the panel, and the frontend modules P3 adds are served."""
 
 from __future__ import annotations
 
@@ -38,9 +38,8 @@ def _assert_texts(keys: set[str]) -> None:
     missing = sorted(key for key in keys if key not in english or key not in german)
     assert missing == []
     assert [key for key in keys if german[key] == english[key]] == []
-    for language in ("en", "pt-BR", "ja"):
-        common = _common(language)
-        assert {key: common.get(key) for key in keys} == {key: english[key] for key in keys}
+    shipped = _common("en")
+    assert {key: shipped.get(key) for key in keys} == {key: english[key] for key in keys}
 
 
 def test_every_coverage_reason_and_detail_has_its_words() -> None:

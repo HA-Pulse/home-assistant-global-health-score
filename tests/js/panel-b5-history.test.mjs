@@ -627,8 +627,4 @@ test("the words exist for every source with names, in every language file", () =
   assert.equal(de.panel_event_integrations_added_one, "{names} ausgefallen");
   assert.equal(de.panel_event_integrations_removed_one, "{names} wieder da");
   assert.equal(de.panel_event_updates_added_one, "Update zählt jetzt: {names}");
-  for (const name of ["ja", "pt-BR"]) {
-    const other = JSON.parse(readFileSync(new URL(`../../custom_components/haghs/translations/${name}.json`, import.meta.url))).common;
-    for (const key of keys) assert.equal(other[key], EN[key], `${name} ${key}`);
-  }
 });

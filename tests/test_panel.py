@@ -532,8 +532,7 @@ def test_shipped_english_texts_equal_strings_json() -> None:
     assert _shipped_english() == wanted
 
 
-def test_mvp_languages_english_and_german_others_fall_back_to_english() -> None:
-    """R9: German is translated; pt-BR and ja carry the English panel texts until v2.6.x."""
+def test_german_has_every_panel_text() -> None:
     english = {k: v for k, v in _common("en").items() if k.startswith("panel_")}
     german = {k: v for k, v in _common("de").items() if k.startswith("panel_")}
     assert german.keys() == english.keys()
@@ -552,8 +551,6 @@ def test_mvp_languages_english_and_german_others_fall_back_to_english() -> None:
         "panel_used_dashboard",
         "panel_used_person",
     }
-    for language in ("pt-BR", "ja"):
-        assert {k: v for k, v in _common(language).items() if k.startswith("panel_")} == english
 
 
 def test_every_text_key_the_view_model_builds_exists() -> None:

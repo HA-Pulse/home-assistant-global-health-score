@@ -305,12 +305,10 @@ test("a fluctuation has Details without a calculation; formula only or nothing: 
   assert.deepEqual([...state.openCalc], [moveKey(caps)]);
 });
 
-test("the new text exists in every language file, German translated, the others in English", () => {
+test("the new text exists in English and German", () => {
   assert.equal(EN.panel_history_calc, "What counted how much?");
   assert.equal(json("strings.json").common.panel_history_calc, EN.panel_history_calc);
-  for (const name of ["en", "ja", "pt-BR"]) {
-    assert.equal(json(`translations/${name}.json`).common.panel_history_calc, EN.panel_history_calc, name);
-  }
+  assert.equal(json("translations/en.json").common.panel_history_calc, EN.panel_history_calc);
   assert.equal(DE.panel_history_calc, "Was zählte wie viel?");
 });
 

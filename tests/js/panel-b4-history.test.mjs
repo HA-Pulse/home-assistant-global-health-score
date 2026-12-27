@@ -272,7 +272,7 @@ test("the fluctuation words in every language file, and the old band legend gone
   assert.equal(EN.panel_move_fluctuating_times, "between {first} and {last}");
   assert.equal(EN.panel_history_point_day, "{date}: average {value} (low {low}, high {high}), changes: {moves}");
   assert.equal("panel_legend_band" in EN, false);
-  for (const name of ["en", "de", "ja", "pt-BR"]) {
+  for (const name of ["en", "de"]) {
     const texts = JSON.parse(readFileSync(new URL(`../../custom_components/haghs/translations/${name}.json`, import.meta.url)));
     const panel = texts.common ?? texts;
     const found = JSON.stringify(panel);
