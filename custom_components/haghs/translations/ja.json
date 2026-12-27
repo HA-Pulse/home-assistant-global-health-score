@@ -1042,7 +1042,7 @@
     "step": {
       "user": {
         "title": "HAGHS のセットアップ",
-        "description": "HAGHS は Home Assistant の問題を見つけ、0 から 100 のスコアで示し、解決を手伝います。ほとんどのことは自動で検出します。確認が必要なのはこの項目だけです。ほかの設定はあとから HAGHS で変更できます。",
+        "description": "HAGHS は Home Assistant の問題を見つけ、0 から 100 のスコアで示し、解決を手伝います。ほとんどのことは自動で検出します。確認が必要なのはここにある項目だけです。ほかの設定はあとから HAGHS で変更できます。",
         "data": {
           "cpu_sensor": "CPU 使用率センサー",
           "ram_sensor": "RAM 使用率センサー",

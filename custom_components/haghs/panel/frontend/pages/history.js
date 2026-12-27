@@ -210,14 +210,15 @@ function chartNode(chart, label, state) {
     deco.append(text({ class: "lbl", x: label.x, y: chart.bottom + 14, "text-anchor": label.anchor }, label.text));
   }
   svg.append(deco);
-  for (const action of apart(chart.actions)) {
+  const marks = apart(chart.actions);
+  for (const action of marks) {
     const mark = svgEl("path", {
       class: "act", d: `M${action.x.toFixed(1)} ${chart.bottom - 7} l4 7 h-8 z`,
     });
     mark.append(titleOf(action.label));
     svg.append(mark);
   }
-  svg.append(pointsNode(chart, state));
+  svg.append(pointsNode({ ...chart, actions: marks }, state));
   box.append(svg, summary);
   return box;
 }
@@ -250,8 +251,8 @@ function pointsNode({ points: drawn, top, bottom, restarts, actions }, state) {
     if (state) state.point = points[to].key;
   };
   // The area of a point lies above the marks for restarts and actions, so its title names those inside it.
-  const inside = ({ x, hit }) => [...restarts, ...actions]
-    .filter((mark) => mark.x >= x - hit.left && mark.x <= x + hit.right).map((mark) => mark.label);
+  const inside = ({ x, hit }) => [...restarts, ...actions.map((mark) => ({ ...mark, side: 4 }))]
+    .filter(({ x: at, side = 0 }) => at + side >= x - hit.left && at - side <= x + hit.right).map((mark) => mark.label);
   const shapes = ({ x, y, hit, label }) => [
     svgEl("rect", { class: "hit", x: x - hit.left, y: top, width: hit.left + hit.right, height: bottom - top }),
     svgEl("circle", { class: "ring", cx: x, cy: y, r: 4.5 }),

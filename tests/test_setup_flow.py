@@ -73,6 +73,16 @@ def test_a_volume_or_raid_is_what_lies_below_it(tmp_path, monkeypatch, below, ex
     assert storage.storage_type(config) == expected
 
 
+def test_a_partition_of_a_raid(tmp_path, monkeypatch) -> None:
+    config = _device(tmp_path, monkeypatch, "md0", None)
+    [part] = tmp_path.rglob("md0p2")
+    (part / "partition").write_text("2\n", encoding="ascii")
+    (part.parent / "slaves").mkdir()
+    (tmp_path / "sda1").mkdir()
+    (part.parent / "slaves" / "sda1").symlink_to(tmp_path / "sda1")
+    assert storage.storage_type(config) == "ssd"
+
+
 def test_no_device_of_its_own_is_no_answer(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(storage, "DEVICES", tmp_path)
     assert storage.storage_type(str(tmp_path)) is None

@@ -156,8 +156,9 @@ function darkOf(ctx) {
   }
 }
 
-// A preview is on its way.
-let asking = false;
+// The last preview asked for: only its answer opens a dialog. A double tap, or a tap on another row while the first
+// answer is on its way, gives one dialog, the one tapped last.
+let asked = 0;
 
 // One action from click to result: preview, dialog, confirmed call, refresh. Resolves with the command's result,
 // or null when nothing was done (refused preview, cancelled). The dialog stays on "working" until the snapshot after
@@ -166,14 +167,14 @@ export async function runAction(ctx, action, params, { doc = globalThis.document
   const t = textOf(ctx);
   const type = COMMANDS[action];
   const options = { doc, dark: darkOf(ctx) };
-  if (asking) return null; // a second tap while the first preview is on its way: one dialog, not two
+  asked += 1;
+  const mine = asked;
   let first;
   try {
-    asking = true;
     first = await ctx.call(type, { ...params, confirm: false });
-    asking = false;
+    if (mine !== asked) return null;
   } catch (error) {
-    asking = false;
+    if (mine !== asked) return null;
     await openErrorDialog(t(`panel_action_${action === "unignore" ? "resume" : action}`), errorText(error, t),
       t("panel_close"), options).done;
     return null;

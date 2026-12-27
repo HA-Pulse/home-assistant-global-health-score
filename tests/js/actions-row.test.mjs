@@ -248,25 +248,21 @@ test("a row button stays disabled while its preview or dialog runs: no stacked d
   assert.equal(ctx.calls.length, 2);
 });
 
-test("a second tap while the preview is on its way opens no second dialog", async () => {
-  const doc = fakeDocument();
-  let answer;
-  let calls = 0;
-  const ctx = {
-    call: () => {
-      calls += 1;
-      return new Promise((resolve) => { answer = resolve; });
-    },
-    texts: EN, hass: {}, refresh: async () => {},
-  };
-  const first = runAction(ctx, "ignore", { entity_id: ITEM.entity_id }, { doc });
-  assert.equal(await runAction(ctx, "ignore", { entity_id: ITEM.entity_id }, { doc }), null);
-  assert.equal(calls, 1);
-  answer({ code: "nothing" });
-  assert.equal(await first, null);
-  // The next one asks again.
-  const next = runAction(ctx, "ignore", { entity_id: ITEM.entity_id }, { doc });
-  assert.equal(calls, 2);
-  answer({ code: "nothing" });
-  await next;
+test("two taps while a preview is on its way give one dialog, the one tapped last", async () => {
+  for (const other of [ITEM.entity_id, "sensor.other"]) {
+    const doc = fakeDocument();
+    const answers = [];
+    const ctx = {
+      call: (_type, params) => new Promise((resolve) => { answers.push([params.entity_id, resolve]); }),
+      texts: EN, hass: {}, refresh: async () => {},
+    };
+    const first = runAction(ctx, "ignore", { entity_id: ITEM.entity_id }, { doc });
+    const last = runAction(ctx, "ignore", { entity_id: other }, { doc });
+    assert.deepEqual(answers.map(([entity]) => entity), [ITEM.entity_id, other]);
+    answers[0][1](asked("ignore"));
+    assert.equal(await first, null);
+    assert.equal(doc.body.children.length, 0);
+    answers[1][1]({ code: "nothing" });
+    assert.equal(await last, null);
+  }
 });

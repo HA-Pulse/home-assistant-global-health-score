@@ -73,6 +73,8 @@ Every change per release, newest first. A short summary per release with upgrade
 
 - The HAGHS item in the sidebar no longer blinks while HAGHS reloads, for example after you saved a setting.
 - A double tap on Ignore or Disable no longer opens two dialogs over a slow connection.
+- The settings page names the storage types like the setup ("SSD or hard disk"). Previously it said `ssd` in every
+  language.
 - Long installs and backups are followed to their end. Previously HAGHS stopped after one hour (a backup: two hours),
   and a restart in the middle of an update could leave the entry in the action log pending or without a result.
 - If a newer version comes out while the dialog of an update is open, the dialog starts over with that one. Previously

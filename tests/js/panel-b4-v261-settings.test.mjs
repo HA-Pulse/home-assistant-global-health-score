@@ -141,14 +141,14 @@ test("5-13: a failed translation load is tried again at the next drawing", async
   const ctx = context(fake, { hass: { language: "en", states: {}, callWS } });
   render(ctx);
   await tick();
-  assert.equal(fake.reads("frontend/get_translations"), 1);
+  assert.equal(fake.reads("frontend/get_translations"), 2, "the options and the words for the choices");
   render(ctx);
   await tick();
-  assert.equal(fake.reads("frontend/get_translations"), 2);
+  assert.equal(fake.reads("frontend/get_translations"), 4);
   assert.equal(pageState(ctx).texts.labels.stale_threshold_hours, "Stale threshold (hours)");
   render(ctx);
   await tick();
-  assert.equal(fake.reads("frontend/get_translations"), 2, "loaded once it worked");
+  assert.equal(fake.reads("frontend/get_translations"), 4, "loaded once it worked");
 });
 
 // --- Review of #314 -----------------------------------------------------------------------------------------------

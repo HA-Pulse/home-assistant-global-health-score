@@ -25,6 +25,8 @@ const MIN_SPAN = HOUR;
 const END_GAP = 40;
 // The score axis: the room above and below the values, the step its ends are rounded to, its smallest height.
 const AXIS_PAD = 2;
+// How far a tap beside a point still finds it, at most (half of a comfortable target).
+const HIT_SIDE = 22;
 const AXIS_STEP = 5;
 const AXIS_MIN_SPAN = 10;
 
@@ -215,8 +217,6 @@ function daySlots(firstDay, lastDay, timeZone) {
 
 // For each position: the distance to the nearest position further left and further right (Infinity without one;
 // equal positions do not count as neighbours). The positions may come in any order.
-const HIT_SIDE = 22;
-
 function sideGaps(xs) {
   const gaps = xs.map(() => ({ left: Infinity, right: Infinity }));
   const distinct = [...new Set(xs)].sort((a, b) => a - b);

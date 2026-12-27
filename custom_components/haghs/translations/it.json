@@ -1042,7 +1042,7 @@
     "step": {
       "user": {
         "title": "Configura HAGHS",
-        "description": "HAGHS cerca cosa non va nel tuo Home Assistant, lo mostra con un punteggio da 0 a 100 e ti aiuta a risolverlo. Trova quasi tutto da solo. Controlla solo questo punto: tutte le altre impostazioni possono aspettare e le troverai poi in HAGHS.",
+        "description": "HAGHS cerca cosa non va nel tuo Home Assistant, lo mostra con un punteggio da 0 a 100 e ti aiuta a risolverlo. Trova quasi tutto da solo. Controlla solo quello che trovi qui: tutte le altre impostazioni possono aspettare e le troverai poi in HAGHS.",
         "data": {
           "cpu_sensor": "Sensore utilizzo CPU",
           "ram_sensor": "Sensore utilizzo RAM",

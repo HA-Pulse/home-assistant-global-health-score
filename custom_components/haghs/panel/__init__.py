@@ -68,7 +68,8 @@ class _PanelState:
     icon: str = PANEL_ICON_FALLBACK  # the sidebar icon: the logo once the icon set is loaded
     # entry_id -> show the sidebar item, in setup order
     entries: dict[str, bool] = field(default_factory=dict)
-    in_sidebar: bool = False  # what the last loaded entry wanted
+    # entry_id -> the same, kept while an entry reloads (its item must not blink), until it is disabled or deleted
+    sidebar: dict[str, bool] = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -93,8 +94,6 @@ def _score_entity_id(hass: HomeAssistant, entry_id: str) -> str | None:
 @callback
 def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
     """(Re-)register the panel with the current entries; the sidebar shows it if any entry wants it."""
-    if state.entries:  # none: the only entry reloads, and its item must not blink
-        state.in_sidebar = any(state.entries.values())
     entries = []
     # In the order of the integration page, so a reload of one entry never changes which entry opens first.
     rank = {entry.entry_id: n for n, entry in enumerate(hass.config_entries.async_entries(DOMAIN))}
@@ -129,7 +128,7 @@ def _async_register(hass: HomeAssistant, state: _PanelState) -> None:
         config_panel_domain=DOMAIN,
         # The first registration never takes over a panel someone else put at /haghs (it raises instead).
         update=state.registered,
-        show_in_sidebar=state.in_sidebar,
+        show_in_sidebar=any(state.sidebar.values()),
     )
     state.registered = True
 
@@ -194,7 +193,7 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
             )
             state.watching_entries = True
     options = {**entry.data, **entry.options}
-    state.entries[entry.entry_id] = bool(
+    state.entries[entry.entry_id] = state.sidebar[entry.entry_id] = bool(
         options.get(CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR)
     )
     _async_register(hass, state)
@@ -232,6 +231,10 @@ def async_unload_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     state = hass.data.get(DATA_PANEL)
     if state is None or state.entries.pop(entry.entry_id, None) is None:
         return
+    if (
+        entry.disabled_by is not None
+    ):  # Home Assistant 2026.6 does not announce it (_async_entry_changed)
+        state.sidebar.pop(entry.entry_id, None)
     if not state.registered:  # the registration failed: nothing of HAGHS's at /haghs to update
         return
     # The last entry leaving keeps the page: saving options reloads the entry, and an open /haghs page must not
@@ -268,30 +271,30 @@ async def async_remove_entry_data(hass: HomeAssistant, entry: ConfigEntry) -> No
 
 @callback
 def async_entry_removed(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """The last enabled HAGHS entry was deleted: the panel goes with it (a disabled entry shows nothing)."""
-    if _other_enabled_entry(hass, entry):
-        return
+    """A HAGHS entry was deleted: with the last enabled one the panel goes (a disabled entry shows nothing)."""
     state = hass.data.get(DATA_PANEL)
-    if state is None or not state.registered:
+    if state is None:
         return
-    _async_remove(hass, state)
+    state.sidebar.pop(entry.entry_id, None)
+    if not state.registered:
+        return
+    if _other_enabled_entry(hass, entry):
+        _async_register(hass, state)
+    else:
+        _async_remove(hass, state)
 
 
 @callback
 def _async_entry_changed(
     hass: HomeAssistant, change: ConfigEntryChange, entry: ConfigEntry
 ) -> None:
-    """A HAGHS entry was disabled: without another enabled entry the panel goes (enabling brings it back)."""
+    """A HAGHS entry was disabled: it goes like a deleted one (enabling brings it back)."""
     if (
-        entry.domain != DOMAIN
-        or change is not ConfigEntryChange.UPDATED
-        or entry.disabled_by is None
+        entry.domain == DOMAIN
+        and change is ConfigEntryChange.UPDATED
+        and entry.disabled_by is not None
     ):
-        return
-    state = hass.data.get(DATA_PANEL)
-    if state is None or not state.registered or _other_enabled_entry(hass, entry):
-        return
-    _async_remove(hass, state)
+        async_entry_removed(hass, entry)
 
 
 def _other_enabled_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

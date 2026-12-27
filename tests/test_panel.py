@@ -272,6 +272,17 @@ async def test_several_entries_share_one_panel(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     registered = _panel(hass)
     assert registered is not None
+    assert registered["show_in_sidebar"] is True  # it may only reload: the item does not blink
+    assert [e["entry_id"] for e in registered["config"]["entries"]] == [first.entry_id]
+
+    psi_sync, psi_async, disk = _patches()
+    with psi_sync, psi_async, disk:
+        assert await hass.config_entries.async_setup(second.entry_id)
+        await hass.async_block_till_done()
+    await hass.config_entries.async_set_disabled_by(second.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    registered = _panel(hass)
+    assert registered is not None
     assert registered["show_in_sidebar"] is False
     assert [e["entry_id"] for e in registered["config"]["entries"]] == [first.entry_id]
 

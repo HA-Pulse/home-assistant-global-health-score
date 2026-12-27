@@ -238,12 +238,16 @@ test("texts: the options translations, the flow's error texts, a number's range,
     "component.haghs.options.error.invalid_stale_threshold": "Enter hours",
     "component.haghs.options.step.init.title": "HAGHS Options",
     "component.haghs.common.panel_tab_settings": "Settings",
+    "component.haghs.selector.storage_type.options.ssd": "SSD or hard disk",
   });
   assert.deepEqual(texts, {
     labels: { update_interval: "Update interval" },
     descriptions: { update_interval: "How often" },
     errors: { invalid_stale_threshold: "Enter hours" },
+    choices: { storage_type: { ssd: "SSD or hard disk" } },
   });
+  const storage = fixture("options-default").schema.find((field) => field.name === "storage_type");
+  assert.deepEqual(selectChoices(storage.selector, texts).map((choice) => choice.label), ["sd-card", "SSD or hard disk", "emmc"]);
   const number = fixture("options-default").schema.find((field) => field.name === "update_interval");
   assert.equal(errorText(t, texts, number, "invalid_stale_threshold"), "Enter hours");
   assert.equal(errorText(t, texts, number, "invalid_format"), "Enter a number from 10 to 3600.");

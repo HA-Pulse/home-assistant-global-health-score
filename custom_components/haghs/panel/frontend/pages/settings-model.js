@@ -128,19 +128,23 @@ export function entityChoices(states, selector, current) {
   return choices;
 }
 
-// The choices of a select field: plain strings or {value, label}.
-export function selectChoices(selector) {
+// The choices of a select field: plain strings (with the words the setup has for them, `optionTexts`) or {value, label}.
+export function selectChoices(selector, texts) {
+  const words = texts?.choices?.[selector?.select?.translation_key] ?? {};
   return (selector?.select?.options ?? []).map((option) => (typeof option === "object" && option !== null
     ? { value: String(option.value), label: String(option.label ?? option.value) }
-    : { value: String(option), label: String(option) }));
+    : { value: String(option), label: words[option] ?? String(option) }));
 }
 
-// The options translations of `frontend/get_translations` as {labels, descriptions, errors}.
+// The options and selector translations of `frontend/get_translations` as {labels, descriptions, errors, choices}.
 export function optionTexts(resources) {
-  const texts = { labels: {}, descriptions: {}, errors: {} };
+  const texts = { labels: {}, descriptions: {}, errors: {}, choices: {} };
   const parts = [["step.init.data.", "labels"], ["step.init.data_description.", "descriptions"], ["error.", "errors"]];
   for (const [key, value] of Object.entries(resources ?? {})) {
-    if (!key.startsWith(PREFIX) || typeof value !== "string") continue;
+    if (typeof value !== "string") continue;
+    const [, field, choice] = key.match(/^component\.haghs\.selector\.([^.]+)\.options\.([^.]+)$/) ?? [];
+    if (field) (texts.choices[field] ??= {})[choice] = value;
+    if (!key.startsWith(PREFIX)) continue;
     const rest = key.slice(PREFIX.length);
     for (const [part, name] of parts) {
       const name2 = rest.slice(part.length);

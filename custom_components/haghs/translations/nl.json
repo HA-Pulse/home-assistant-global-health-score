@@ -1042,7 +1042,7 @@
     "step": {
       "user": {
         "title": "HAGHS instellen",
-        "description": "HAGHS zoekt wat er mis is in je Home Assistant, toont het als een score van 0 tot 100 en helpt je om het op te lossen. Het vindt bijna alles zelf. Controleer alleen dit ene punt. Alle andere instellingen kunnen wachten en vind je later in HAGHS.",
+        "description": "HAGHS zoekt wat er mis is in je Home Assistant, toont het als een score van 0 tot 100 en helpt je om het op te lossen. Het vindt bijna alles zelf. Controleer alleen wat hier staat. Alle andere instellingen kunnen wachten en vind je later in HAGHS.",
         "data": {
           "cpu_sensor": "Sensor voor processorgebruik",
           "ram_sensor": "Sensor voor geheugengebruik",

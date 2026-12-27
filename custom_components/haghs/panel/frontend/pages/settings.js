@@ -62,10 +62,13 @@ function load(ctx, state) {
   if (state.textsFor !== lang) {
     state.textsFor = lang;
     state.texts ??= optionTexts({});
-    state.callWS({ type: "frontend/get_translations", language: lang, category: "options", integration: ["haghs"] })
-      .then((result) => {
+    const read = (category) =>
+      state.callWS({ type: "frontend/get_translations", language: lang, category, integration: ["haghs"] });
+    // Without the words for the choices they stay as their values.
+    Promise.all([read("options"), read("selector").catch(() => null)])
+      .then(([result, choices]) => {
         if (state.textsFor !== lang) return;
-        state.texts = optionTexts(result?.resources);
+        state.texts = optionTexts({ ...result?.resources, ...choices?.resources });
         state.redraw?.();
       }, () => {
         // Field names stay as keys and saving works all the same; the next drawing of the page tries again.
@@ -338,7 +341,7 @@ function fieldControl(ctx, state, field, bad) {
     case "select": return selectControl(ctx, state, field, bad);
     case "entity": return entityControl(ctx, state, field, bad);
     case "labels": return chipsControl(ctx, state, field, bad, labelChoices(state));
-    case "chips-select": return chipsControl(ctx, state, field, bad, selectChoices(field.selector));
+    case "chips-select": return chipsControl(ctx, state, field, bad, selectChoices(field.selector, state.texts));
     case "chips-text": return chipsControl(ctx, state, field, bad, null);
     default: return textControl(state, field, bad);
   }
@@ -377,7 +380,7 @@ function selectControl(ctx, state, field, bad) {
   const key = field.name;
   const select = described(el("select", "input"), key, bad);
   const current = String(shownValue(state, key) ?? "");
-  const choices = selectChoices(field.selector);
+  const choices = selectChoices(field.selector, state.texts);
   if (!choices.some((choice) => choice.value === current)) {
     const option = el("option", null, current === ""
       ? ctx.t("panel_settings_none") : ctx.t("panel_settings_not_listed", { value: current }));

@@ -28,6 +28,8 @@ def storage_type(path: str) -> str | None:
 
 def _kind(device: Path) -> str | None:
     if device.name.startswith(("dm-", "md")):
+        if (device / "partition").exists():
+            device = device.parent
         # A volume (LVM), an encrypted disk or a RAID: what lies below it, if that is one kind.
         below = {_kind(part.resolve(strict=True)) for part in (device / "slaves").iterdir()}
         return below.pop() if len(below) == 1 else None

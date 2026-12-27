@@ -491,6 +491,19 @@ test("the mouse still reads the marks for restarts and actions, which lie below 
   }
 });
 
+test("an action is named under the whole width of its triangle, two in one triangle both", async () => {
+  const week = history([point(NOW - 10 * DAY, 90)]);
+  week.actions = [0, 1].map((n) => (
+    { id: `a${n}`, ts: iso(NOW - 3 * DAY + n * HOUR), action: ["ignore", "disable"][n], result: "ok" }));
+  const chart = chartView(week, 7, NOW, EN, { timeZone: "UTC" });
+  assert.equal(chart.actions.length, 2);
+  const root = await atNow(() => renderPage(7, week));
+  const named = all(root, (node) => /^pt/.test(node.getAttribute?.("class") ?? ""))
+    .map((node) => all(node, (child) => child.tagName === "TITLE")[0].textContent)
+    .filter((title) => chart.actions.every((mark) => title.includes(mark.label)));
+  assert.ok(named.length >= 2, String(named.length));
+});
+
 test("a finger between two points finds the nearer one: no gap between the areas of a full week", () => {
   const week = chartView(history([point(NOW - 10 * DAY, 90)]), 7, NOW, EN, { timeZone: "UTC" });
   assert.equal(week.points.length, 168);
