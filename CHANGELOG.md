@@ -20,6 +20,12 @@ Every change per release, newest first. A short summary per release with upgrade
   integrations that name their members (Zigbee, Hue, MQTT, WLED). Previously only the old `group.*` entities were left
   out. Example: 2 lamps without power and their group among 300 entities took the score from 100 to 95; now to 97.
 
+### Fixed
+
+- A pause of a whole integration no longer ends while a conditional label hides everything that integration has.
+  Previously it ended as soon as the integration loaded, although its device was still away, so everything counted at
+  once when the holiday mode was over.
+
 ## v2.6.1 - 2026-12-27 (beta v2.6.1b1 2026-12-27)
 
 ### Behavior changes

@@ -621,6 +621,38 @@ async def test_an_integration_entry_that_never_counts_again_has_nothing_to_wait_
     assert entry.runtime_data.pauses.all() == []
 
 
+async def test_a_conditional_label_leaves_the_pause_of_an_integration_entry(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+) -> None:
+    """The integration loads again without its device while holiday mode hides everything it has: nobody knows yet
+    whether it is back. When the holiday is over, the entities decide."""
+    entry = await _setup(hass)
+    broken = MockConfigEntry(domain="fully", entry_id="tab", title="Kitchen tablet")
+    broken.add_to_hass(hass)
+    broken.mock_state(hass, ConfigEntryState.SETUP_RETRY, "timeout")
+    pf.zombie(hass, "sensor.fully_battery", config_entry_id="tab")
+    await _refresh(entry)
+    await _pause(client, entry, _cause(await _snapshot(client, entry), "integration")["id"])
+    broken.mock_state(hass, ConfigEntryState.LOADED)
+    coord = entry.runtime_data
+
+    def end(counts: Any) -> list[str]:
+        ended = coord.pauses.end_returned(
+            dt_util.utcnow(), 0, lambda _state: False, lambda _state: True, counts, lambda _: set()
+        )
+        return [pause.name for pause in ended]
+
+    lr.async_get(hass).async_create("holiday")
+    er.async_get(hass).async_update_entity("sensor.fully_battery", labels={"holiday"})
+    with patch.object(coord.exclusions, "labels", ["haghs_ignore", "holiday"]):
+        assert end(coord.exclusions.counts_without_pause) == []
+    assert end(coord.exclusions.counts_without_pause) == [], "it counts again and is still away"
+    assert end(lambda _entity: None) == ["Kitchen tablet"], (
+        "nothing to read: a loaded entry is all there is"
+    )
+
+
 async def test_a_device_without_a_state_yet_is_not_back(
     hass: HomeAssistant,
     client: Any,  # noqa: F811
