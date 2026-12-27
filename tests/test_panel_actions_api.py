@@ -922,6 +922,7 @@ async def test_the_ignore_result_says_whether_the_entry_reloads(
     fresh = await _setup_second(hass)
     done = await _do(client, "ignore", fresh, entity_id=ZOMBIE)
     assert (done["rev"], done["reloading"]) == (None, True)
+    await hass.async_block_till_done()  # the reload runs in the background
 
 
 async def test_ignore_says_no_reload_when_the_ignore_labels_stay_the_same(
