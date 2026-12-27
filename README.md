@@ -49,6 +49,8 @@ HAGHS's own page at `/haghs`, no card needed: one wall tablet that is off is one
 - **"It is off on purpose":** pauses a cause; it counts again by itself once it is back.
 - **History:** what moved the score, day by day.
 - **All:** every list and measured value, updates, the settings, a report for a forum or an AI assistant.
+- **Updates:** Before an update of Home Assistant, HAGHS shows what speaks against it. After the update it lists what was fine before and is missing since.
+- **Languages:** The panel, the card and all texts are in English, German, French, Dutch, Spanish, Italian, Portuguese (Brazil) and Japanese.
 
 **Safety:** administrators only. Ignoring, disabling, deleting, installing and backing up need confirmation after a preview. Ignoring restart repairs is one tap; a pause changes nothing in Home Assistant. Only a delete, an installed update and a backup cannot be undone. Everything runs locally.
 
@@ -132,18 +134,18 @@ Measures waiting maintenance. Every missing point prints a recommendation line a
 
 > **Short version.** Every option, the integration-entry exclusion and the external database setup are in [docs/configuration.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md).
 
-HAGHS needs Home Assistant 2026.6 or newer. It is installed via the **Marketplace** (Home Assistant 2026.11 and later) or **HACS** (2026.6 to 2026.10) and configured via the **UI**.
+HAGHS needs Home Assistant 2026.6 or newer. It is installed via the **Marketplace** (Home Assistant 2026.11 and later) or **HACS** (2026.6 to 2026.10).
 
 ### 1. Prerequisites
 
-Where the Linux kernel provides PSI, nothing is needed. Otherwise add the built-in [**System Monitor**](https://www.home-assistant.io/integrations/systemmonitor/) integration and enable its processor and memory usage entities (disabled by default). Database size and disk usage are detected automatically.
+Where the Linux kernel provides PSI, nothing is needed. Otherwise add the built-in [**System Monitor**](https://www.home-assistant.io/integrations/systemmonitor/) integration and enable its processor and memory usage entities (disabled by default).
 
 ### 2. Installation & Setup
 1.  **Home Assistant 2026.11 and later:** open **Settings > Marketplace**, search for **HAGHS** and select **Install**; the setup opens right away, no restart needed (continue with step 3). **2026.6 to 2026.10:** download **HAGHS** in **HACS** and **Restart Home Assistant**.
 2.  Go to **Settings > Devices & Services > Integrations > Add Integration** and search for **HAGHS**.
-3.  Follow the setup mask: CPU and RAM sensors (only used without PSI), storage type, ignore labels and patterns, optionally a database size sensor for an external database.
+3.  Confirm the storage type, that is the only question. HAGHS preselects what it recognises. Everything else has a default and is in the settings of HAGHS. (Without PSI the setup also offers the CPU and RAM sensors.)
 
-Change any of it later in **Settings > Devices & Services > Integrations > HAGHS**; since v2.6.0 the gear opens the [Settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings) while it is registered; otherwise, or for an entry with a setup problem, the options dialog. Changes apply immediately, no restart required.
+Change it later in the [settings of the HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#settings), also behind the gear of the HAGHS entry. No restart required.
 
 [All configuration options →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/configuration.md)
 
@@ -156,7 +158,7 @@ Change any of it later in **Settings > Devices & Services > Integrations > HAGHS
 Three ways keep an entity out of the score:
 
 1. **Disable the entity**; disabled entities never count.
-2. **Apply an ignore label** to an area, device, entity or update entity. The `haghs_ignore` label is created during setup; list further labels under **Ignore labels** in the HAGHS settings (the gear of the HAGHS entry).
+2. **Apply an ignore label** to an area, device, entity or update entity. The `haghs_ignore` label is created during setup; list further labels under **Ignore labels** in the HAGHS settings.
 3. **Use a glob pattern** for entities without a unique ID, which cannot carry a label.
 
 Off on purpose for a while? **Pause** it in the [HAGHS panel](#the-haghs-panel).
@@ -193,7 +195,7 @@ The most used attributes for dashboard cards, automations, and templates:
 
 ## Roadmap
 
-Planned features, declined items, and completed milestones live in [`ROADMAP.md`](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/ROADMAP.md). The roadmap follows the HAGHS philosophy: local-only, system-health focus, HA Core compatibility.
+Planned features, declined items, and completed milestones live in [`ROADMAP.md`](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/ROADMAP.md).
 
 ---
 
