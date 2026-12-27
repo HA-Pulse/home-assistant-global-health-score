@@ -263,7 +263,7 @@ async def test_only_the_zombie_values_differ_from_dev(hass: HomeAssistant, freez
             {"source": "zombies", "pillar": "application", "points": -20, "count": 2},
         ],
         "recommendations": with_rule["recommendations"].replace(
-            "1 zombie detected", "2 zombies detected"
+            "1 entity does not answer", "2 entities do not answer"
         ),
     }
     assert with_rule["global_score"] == 91
@@ -271,7 +271,7 @@ async def test_only_the_zombie_values_differ_from_dev(hass: HomeAssistant, freez
         {"source": "cpu", "pillar": "hardware", "points": -2.5, "count": None},
         {"source": "zombies", "pillar": "application", "points": -12, "count": 1},
     ]
-    assert "1 zombie detected" in with_rule["recommendations"]
+    assert "1 entity does not answer" in with_rule["recommendations"]
     assert dev == expected_dev
 
 

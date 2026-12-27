@@ -31,6 +31,12 @@ Every change per release, newest first. A short summary per release with upgrade
 - The score sensor says how much is paused: `paused_count` (devices, integrations and entities you paused) and
   `paused_entity_count` (entities that do not count because of it), for cards and automations.
 
+### Changed
+
+- The word "zombie" is left for the list of zombie entities itself. Everywhere else the texts say what is going on:
+  "3 entities are missing", in the history "Missing: Kitchen tablet". The recommendation reads "Entities: 3 entities do
+  not answer. ..." instead of "Hygiene: 3 zombies detected. ..."; its key `rec_zombies` and all attribute names stay.
+
 ### Fixed
 
 - A pause of a whole integration no longer ends while a conditional label hides everything that integration has.

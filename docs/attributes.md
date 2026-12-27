@@ -105,7 +105,7 @@ Each `rec_*` flag adds its line to `recommendations` while it is set (`rec_backu
 | `rec_disk_low` | `Disk Space: Only {free_gb:.1f} GB free on {storage_type}!`<br>`Disk Space: Less than 10% free ({free_gb:.1f} GB)!` |
 | `rec_power_unstable` | `Power: Under-voltage detected: unstable power supply!` |
 | `rec_cpu_ram_unmeasured` | `Hardware: CPU and/or RAM are not measured (no PSI, no sensor selected); the hardware score uses the other components.` |
-| `rec_zombie` | `Hygiene: {count} zombie detected. Check before deleting: unavailable is not the same as unused.`<br>`Hygiene: {count} zombies detected. Check before deleting: unavailable is not the same as unused.` |
+| `rec_zombie` | `Entities: {count} entity does not answer. Check before deleting: unavailable is not the same as unused.`<br>`Entities: {count} entities do not answer. Check before deleting: unavailable is not the same as unused.` |
 | `rec_integration_health` | `Integrations: {count} integration entry failed to set up.`<br>`Integrations: {count} integration entries failed to set up.` |
 | `rec_backup_stale` | `Security: Stale backup detected!` |
 | `rec_backup_unverified` | `Backups: No automatic backup schedule is set up in Home Assistant.`<br>`Backups: Home Assistant reports no successful automatic backup (none yet, or the backup sensors are unavailable).`<br>`Backups: Backup source silent since {date}; {points} points from {due}. Set up automatic backups in Home Assistant, or confirm backups made elsewhere in the HAGHS options (external backup sensor, or the switch for backups outside Home Assistant).` |

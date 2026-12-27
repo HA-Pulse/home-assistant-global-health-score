@@ -81,7 +81,7 @@ REWORDED_LINES = {
     ),
     **{
         f"🧟 Hygiene: {count} zombie(s) detected. Check before deleting: unavailable is not the same as unused.": (
-            f"Hygiene: {count - 1} zombies detected. Check before deleting: unavailable is not the same as unused."
+            f"Entities: {count - 1} entities do not answer. Check before deleting: unavailable is not the same as unused."
         )
         for count in (
             8,

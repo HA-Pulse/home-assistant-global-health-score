@@ -31,9 +31,7 @@ CARDS = ROOT / "tests" / "fixtures" / "cards"
 HEALTHY = "System optimized"
 UPDATES_1 = "Maintenance: 1 update pending."
 UPDATES_3 = "Maintenance: 3 updates pending."
-ZOMBIES_1 = (
-    "Hygiene: 1 zombie detected. Check before deleting: unavailable is not the same as unused."
-)
+ZOMBIES_1 = "Entities: 1 entity does not answer. Check before deleting: unavailable is not the same as unused."
 POWER = "Power: Under-voltage detected: unstable power supply!"
 CONFIG_AUDIT_10 = "Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / no entity filter)."
 FALLBACK = (

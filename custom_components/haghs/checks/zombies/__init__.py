@@ -88,11 +88,11 @@ class ZombiesCheck(Check[Zombies]):
     late_tiles = ("zombie_reasons",)
     texts: ClassVar = {
         "rec_zombies": (
-            "Hygiene: {count} zombies detected. "
+            "Entities: {count} entities do not answer. "
             "Check before deleting: unavailable is not the same as unused."
         ),
         "rec_zombies_one": (
-            "Hygiene: {count} zombie detected. "
+            "Entities: {count} entity does not answer. "
             "Check before deleting: unavailable is not the same as unused."
         ),
     }

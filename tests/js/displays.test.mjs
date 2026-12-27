@@ -28,7 +28,7 @@ test("coverage: one tile per check with its status and detail, and what is not m
     ["io", "ok", "I/O", "PSI"],
     ["disk", "ok", "Disk", "SD card"],
     ["power", "no", "Power", "no Raspberry Pi power sensor"],
-    ["zombies", "ok", "Zombie entities", "64 entries"],
+    ["zombies", "ok", "Missing entities", "64 entries"],
     ["integrations", "ok", "Integrations", "measured"],
     ["backup", "ok", "Backup", "no backup found"],
     ["updates", "ok", "Updates", "measured"],
@@ -37,7 +37,7 @@ test("coverage: one tile per check with its status and detail, and what is not m
     ["stale", "no", "Stale reporting", "no watch label"],
     ["dead_devices", "ok", "Dead devices", "measured"],
     ["empty_devices", "ok", "Empty devices", "measured"],
-    ["zombie_reasons", "ok", "Reasons for zombie entities", "measured"],
+    ["zombie_reasons", "ok", "Reasons for missing entities", "measured"],
   ]);
   assert.deepEqual(model.lines, [
     "Not measured: Power (no Raspberry Pi power sensor), Stale reporting (no watch label). "
@@ -72,7 +72,7 @@ test("coverage: a hardware check not measured explains the average; waiting and 
   assert.deepEqual(model.lines, [
     "Not measured: I/O (this kernel gives no /proc/pressure/io). "
       + "The hardware pillar is the average of the measured components.",
-    "Still waiting: Zombie entities (waiting for the start of Home Assistant).",
+    "Still waiting: Missing entities (waiting for the start of Home Assistant).",
     "Failed in the last cycle: Dead devices, Repairs.",
   ]);
   assert.deepEqual(coverageModel({}, EN), { tiles: [], lines: [] });
@@ -207,7 +207,7 @@ test("excluded: filters with the full counts, the sections in their order, every
   const byEntity = rows["label:entity:sensor.labelled_entity"];
   assert.equal(byEntity.origin, "Label “Ignore”");
   assert.equal(byEntity.id, "sensor.labelled_entity");
-  assert.equal(byEntity.wouldCount, "counts as a zombie otherwise");
+  assert.equal(byEntity.wouldCount, "counts as missing otherwise");
   assert.deepEqual(byEntity.undo, { kind: "button" });
   // One list per label, wherever it sits; what is excluded as a whole is one row and says so.
   const whole = (via) => view.sections[0].rows.find((row) => row.row.via === via);

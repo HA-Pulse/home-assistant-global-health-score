@@ -58,7 +58,7 @@ test("a device that went or came back is one thing; several are counted; a part 
     [devices("added", [out("Tablet", 25), out("Plug", 4)]), "2 devices failed: Tablet, Plug"],
     [devices("added", [out("A", 3), out("B", 3), out("C", 3)], 7), "7 devices failed: A, B, C, +4 more"],
     [devices("added", [out("Tablet", 3, false)]), "Tablet: 3 values missing"],
-    [devices("added", [out("Terrace Battery", 1, false)]), "Zombie entity: Terrace Battery"],
+    [devices("added", [out("Terrace Battery", 1, false)]), "Missing: Terrace Battery"],
     [devices("removed", [back("Tablet", 3, false), back("Lamp", 1, false)]), "Tablet: 3 values back · Lamp back"],
     // Ignored or deleted: nothing came back, so the line does not say so.
     [devices("removed", [{ name: "Tablet", count: 25, whole: false, back: false }]), "Tablet: 25 values no longer count"],

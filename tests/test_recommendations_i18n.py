@@ -185,7 +185,7 @@ async def test_failure_translation_lookup_and_placeholders(hass, language):
 
 
 ZOMBIE_EN = (
-    "Hygiene: {count} zombies detected. "
+    "Entities: {count} entities do not answer. "
     "Check before deleting: unavailable is not the same as unused."
 )
 ZOMBIE_PT_BR = (
