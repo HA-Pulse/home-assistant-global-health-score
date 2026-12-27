@@ -71,8 +71,6 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ### Fixed
 
-- The preview of a pause counts everything that stops costing points with it, also entities of another integration on the
-  same device. Previously it could promise less than the pause brought.
 - The HAGHS item in the sidebar no longer blinks while HAGHS reloads, for example after you saved a setting.
 - A double tap on Ignore or Disable no longer opens two dialogs over a slow connection.
 - Long installs and backups are followed to their end. Previously HAGHS stopped after one hour (a backup: two hours),

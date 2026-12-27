@@ -67,8 +67,12 @@ def test_a_language_has_every_text_with_its_placeholders(language: str) -> None:
 def test_nothing_is_left_in_english(language: str) -> None:
     """Only words that are the same in both, like "Backup" (v2.7)."""
     english, translated = _texts(_load("en")), _texts(_load(language))
-    same = {key: text for key, text in english.items() if translated[key] == text}
-    assert {key: text for key, text in same.items() if len(text) > 24} == {}
+    same = {
+        key: words
+        for key, text in english.items()
+        if translated[key] == text and (words := re.sub(r"\{[^}]*\}", "", text)).strip()
+    }
+    assert {key: words for key, words in same.items() if len(words) > 24} == {}
     assert len(same) < 60
 
 

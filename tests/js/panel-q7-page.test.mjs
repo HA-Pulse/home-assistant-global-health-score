@@ -163,16 +163,14 @@ test("the CSV preview hint says rows and counts rows; the report's says lines an
   assert.ok(!texts.some((text) => /\b42 lines\b/.test(text)), "no 'lines' for records");
 });
 
-test("the hint texts agree with their counts in every language file", () => {
+test("the hint texts agree with their counts", () => {
   const read = (name) => JSON.parse(readFileSync(new URL(name, COMPONENT), "utf8")).common;
   const strings = read("strings.json");
-  for (const name of ["translations/en.json", "translations/pt-BR.json", "translations/ja.json"]) {
-    const texts = read(name);
-    for (const key of ["panel_export_preview_cut", "panel_export_preview_cut_report", "panel_export_manual",
-      "panel_export_select_all", "panel_back"]) {
-      assert.equal(texts[key], strings[key], `${name} ${key}`);
-      assert.equal(EN[key], strings[key], `texts.js ${key}`);
-    }
+  const texts = read("translations/en.json");
+  for (const key of ["panel_export_preview_cut", "panel_export_preview_cut_report", "panel_export_manual",
+    "panel_export_select_all", "panel_back"]) {
+    assert.equal(texts[key], strings[key], `translations/en.json ${key}`);
+    assert.equal(EN[key], strings[key], `texts.js ${key}`);
   }
   assert.match(strings.panel_export_preview_cut, /\{count\} rows\.$/);
   assert.match(strings.panel_export_preview_cut_report, /\{count\} lines\.$/);

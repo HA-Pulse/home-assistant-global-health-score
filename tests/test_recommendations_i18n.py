@@ -57,10 +57,9 @@ def _app_with_full_bonus() -> _ApplicationResult:
         ),
         (
             ("config", "step", "user", "description"),
-            "HAGHS monitors your Home Assistant instance and calculates a health "
-            "score from 0 to 100. Database size, disk usage, and update status are "
-            "detected automatically; only the storage type is required, all other "
-            "fields are optional.",
+            "HAGHS looks for what is wrong in your Home Assistant, shows it as a score "
+            "from 0 to 100 and helps you fix it. It finds almost everything by itself. "
+            "Check this one point, all other settings can wait and are in HAGHS later.",
         ),
     ],
     ids=["power", "setup"],

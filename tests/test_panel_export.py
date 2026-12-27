@@ -560,14 +560,14 @@ async def test_notes_for_ai_follow_the_instance_language(hass: HomeAssistant, fr
     english = await export.async_notes(hass)
     hass.config.language = "de"
     german = await export.async_notes(hass)
-    hass.config.language = "ja"
-    japanese = await export.async_notes(hass)
+    hass.config.language = "fi"
+    finnish = await export.async_notes(hass)
     keys = (*export_markdown.NOTE_KEYS, export_markdown.NOTE_KEY_PSEUDONYMS)
     for key in keys:
         assert english[key]
         assert german[key]
         assert german[key] != english[key]
-        assert japanese[key] == english[key]
+        assert finnish[key] == english[key]
     hass.config.language = "de"
     markdown = (await build(hass, coord))["markdown"]
     notes = markdown.split("## Notes for AI\n\n", 1)[1].split("\n\n## Data", 1)[0]

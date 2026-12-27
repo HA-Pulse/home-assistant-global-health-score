@@ -58,7 +58,8 @@
       "ssd",
       "emmc"
      ],
-     "sort": false
+     "sort": false,
+     "translation_key": "storage_type"
     }
    }
   },
