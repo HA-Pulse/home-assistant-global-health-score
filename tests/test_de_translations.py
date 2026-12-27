@@ -7,7 +7,7 @@ import json
 import pytest
 
 from tests.factories import make_coordinator
-from tests.test_pt_br_translations import TRANSLATIONS, _assert_translation_matches
+from tests.test_translations import TRANSLATIONS, _assert_translation_matches
 
 # Proper names that read the same in German, and (owner decision B-20261216-104400) the page title "Updates".
 SAME_AS_ENGLISH = {
