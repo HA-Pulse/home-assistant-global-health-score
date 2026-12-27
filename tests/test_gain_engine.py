@@ -24,6 +24,14 @@ _SOURCES = HARDWARE_SOURCES + APPLICATION_SOURCES
 def _random_inputs(rng: random.Random) -> ScoreInputs:
     denominator = rng.randint(1, 2000)
     disk = rng.choice((0.0, 50.0, 100.0, round(rng.uniform(0, 100), 1)))
+    zombies = rng.choice((0, rng.randint(0, denominator), rng.randint(0, min(denominator, 40))))
+    failed = rng.randint(0, 4)
+    entry_zombies = []
+    left = zombies
+    for index in range(failed):
+        if own := rng.randint(0, left):
+            entry_zombies.append((f"entry_{index}", own))
+            left -= own
     return ScoreInputs(
         components=(
             Component("cpu", rng.choice(_TIERS), rng.random() < 0.9),
@@ -33,9 +41,10 @@ def _random_inputs(rng: random.Random) -> ScoreInputs:
         ),
         power_penalty=rng.choice((0, 0, 0, 20)),
         app=AppTerms(
-            zombie_count=rng.choice((0, rng.randint(0, denominator))),
+            zombie_count=zombies,
             zombie_denominator=denominator,
-            integration_count=rng.randint(0, 4),
+            integration_count=failed,
+            entry_zombies=tuple(entry_zombies),
             backup_penalty=rng.choice((0, 0, 15, 30)),
             update_count=rng.randint(0, 10),
             core_lag_penalty=rng.choice((0, 0, 20)),
@@ -52,7 +61,10 @@ def _random_change(rng: random.Random, inputs: ScoreInputs) -> Change:
     if kind < 0.6:
         return Change.source(rng.choice(_SOURCES))
     if kind < 0.8:
-        return Change.zombie_subset(rng.randint(0, inputs.app.zombie_count))
+        own = [(entry_id, rng.randint(0, count)) for entry_id, count in inputs.app.entry_zombies]
+        of_entries = sum(count for _entry_id, count in own)
+        others = inputs.app.zombie_count - sum(count for _, count in inputs.app.entry_zombies)
+        return Change.zombie_subset(of_entries + rng.randint(0, others), own)
     return Change.all_of(rng.sample(_SOURCES, rng.randint(1, len(_SOURCES))))
 
 
@@ -69,7 +81,14 @@ def test_gain_invariant_property() -> None:
         if result.points > 0 or after == inputs:
             assert result.blocked_by is None
         else:
-            assert result.blocked_by in ("cap_99", "cap_100", "floor_0", "penalty_cap", "rounding")
+            assert result.blocked_by in (
+                "cap_99",
+                "cap_100",
+                "floor_0",
+                "penalty_cap",
+                "rounding",
+                "integrations",
+            )
 
 
 def _clean(**app: int) -> ScoreInputs:
@@ -166,6 +185,14 @@ def test_zombie_subset_keeps_the_denominator() -> None:
     tiny = _clean(zombie_count=2, zombie_denominator=10_000)
     result = gain(tiny, Change.zombie_subset(1))
     assert (result.points, result.blocked_by) == (0, "rounding")
+
+
+def test_an_integration_that_takes_over_the_points_of_its_zombies_says_so() -> None:
+    inputs = _clean(
+        zombie_count=6, zombie_denominator=900, integration_count=1, entry_zombies=(("tablet", 6),)
+    )
+    result = gain(inputs, Change.zombie_subset(6, (("tablet", 6),)))
+    assert (result.points, result.blocked_by) == (0, "integrations")
 
 
 def test_core_lag_held_by_the_update_cap_is_a_penalty_cap() -> None:

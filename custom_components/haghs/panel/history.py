@@ -79,6 +79,8 @@ if TYPE_CHECKING:
 
 # Reading the names of a result failed before in this run (cycle_of): the first failure warns, repeats log at DEBUG.
 _NAMES_FAILED: set[bool] = set()
+# The same for the devices behind a move (`_name_devices`).
+_DEVICES_FAILED: set[bool] = set()
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -122,7 +124,7 @@ NAMES_CAP = 3
 # A source with more items than this at the last point is not kept with the baseline (its next reason has no names).
 BASELINE_ITEMS_CAP = 100
 # Panel actions that exclude something (P4) and the panel's options change (P5), as the action log names them.
-_EXCLUDING_ACTIONS = frozenset({"ignore", "disable", "pause"})
+_EXCLUDING_ACTIONS = frozenset({"ignore", "disable", "pause", "ignore_restart"})
 _SETTING_ACTIONS = frozenset({"options"})
 # What the history list passes on of an action log entry (no user, no before/after lists).
 _ACTION_FIELDS = ("id", "ts", "action", "target", "result")
@@ -316,6 +318,12 @@ def reasons(
         items_after = (after_items or {}).get(source)
         if items_before is not None and items_after is not None:
             _with_names(reason, items_before, items_after)
+            # A source without points has no deduction and so no count, but it can count something all the same: a
+            # failed integration whose zombies cover its points (v2.6.1). Its points came or went, not the failure.
+            if source not in before and items_before:
+                reason["count_before"] = len(items_before)
+            if source not in after and items_after:
+                reason["count_after"] = len(items_after)
         if source in AVERAGED_SOURCES:
             _with_components(reason, measured_before, measured_after)
         found.append(reason)
@@ -786,7 +794,10 @@ class EntryHistory:
                 found, self._baseline_items.get("zombies"), cycle.items.get("zombies"), places
             )
         except Exception:
-            _LOGGER.warning(
+            level = logging.DEBUG if _DEVICES_FAILED else logging.WARNING
+            _DEVICES_FAILED.add(True)
+            _LOGGER.log(
+                level,
                 "HAGHS: The panel history could not read the devices of a move; it is recorded without them",
                 exc_info=True,
             )
@@ -1167,7 +1178,8 @@ async def async_report_history(
 def history_payload(
     history: EntryHistory, log: ActionLog | None, days: int, now: datetime
 ) -> dict[str, Any]:
-    """What `haghs/history/list` answers: points, moves and the panel actions of the window as markers."""
+    """What `haghs/history/list` answers: points, moves and the panel actions of the window as markers. `read_only`
+    only when the stored history could not be read, so the panel does not announce a history that will not start."""
     cutoff = now - timedelta(days=days)
     actions = [
         {key: entry.get(key) for key in _ACTION_FIELDS}
@@ -1175,7 +1187,13 @@ def history_payload(
         for entry in (log.entries() if log is not None else [])
         if (when := _parse(entry.get("ts"))) is not None and when >= cutoff
     ]
-    return {"format": HISTORY_FORMAT, "days": days, **history.window(days, now), "actions": actions}
+    return {
+        "format": HISTORY_FORMAT,
+        "days": days,
+        **history.window(days, now),
+        "actions": actions,
+        **({"read_only": True} if history.read_only else {}),
+    }
 
 
 @websocket_api.websocket_command(

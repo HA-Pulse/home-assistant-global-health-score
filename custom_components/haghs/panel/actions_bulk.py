@@ -335,7 +335,7 @@ async def _preview(bulk: _Bulk, targets: list[tuple[str, bool]]) -> dict[str, An
         "confirm": CONFIRM_DELETE if action == "delete_entity" else True,
         "eligible": eligible,
         "skipped": skipped,
-        "gain": _gain(coord, len(eligible)) if reversible_gain else None,
+        "gain": _gain(coord, [row["entity_id"] for row in eligible]) if reversible_gain else None,
         "label": _label_info(hass, chosen) if action == "ignore" else None,
         "labels": [_label_info(hass, label) for label in configured],
         "would_count": sum(1 for row in eligible if row["would_count"])

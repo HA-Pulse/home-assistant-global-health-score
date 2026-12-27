@@ -3,15 +3,16 @@
 // The backend fills a missing title with the manifest name, so one `frontend/get_translations` request with the
 // category "title" gives both, in the user's language. Names are display only: no group, count or order changes.
 
-// language -> Map(domain -> title, null when HA has none, undefined while the request runs). Kept for the session.
+// language -> Map(domain -> title, null when HA has none, the Set of who waits while the request runs). Kept for the
+// session.
 const cache = new Map();
 
 export function resetIntegrationTitles() {
   cache.clear();
 }
 
-// The titles known so far for `domains` ({domain: title}); asks HA once for the ones not asked yet and calls
-// `redraw` when the answer is there. A failed request forgets those domains (the domain shows), so the next drawing
+// The titles known so far for `domains` ({domain: title}); asks HA once for the ones not asked yet and calls the
+// `redraw` of everybody who wanted one of them when the answer is there. A failed request forgets those domains (the domain shows), so the next drawing
 // asks again; a failure does not redraw by itself, so nothing asks in a loop.
 export function integrationTitles(hass, language, domains, redraw) {
   const lang = language || "en";
@@ -22,7 +23,8 @@ export function integrationTitles(hass, language, domains, redraw) {
   }
   const missing = [...new Set(domains ?? [])].filter((domain) => typeof domain === "string" && domain && !known.has(domain));
   if (missing.length && typeof hass?.callWS === "function") {
-    for (const domain of missing) known.set(domain, undefined);
+    const waiting = new Set();
+    for (const domain of missing) known.set(domain, waiting);
     Promise.resolve()
       .then(() => hass.callWS({ type: "frontend/get_translations", language: lang, category: "title", integration: missing }))
       .then((result) => {
@@ -31,10 +33,10 @@ export function integrationTitles(hass, language, domains, redraw) {
           const title = resources[`component.${domain}.title`];
           known.set(domain, typeof title === "string" && title.trim() ? title : null);
         }
-        redraw?.();
+        for (const draw of waiting) draw();
       }, () => {
         for (const domain of missing) {
-          if (known.get(domain) === undefined) known.delete(domain);
+          if (known.get(domain) === waiting) known.delete(domain);
         }
       });
   }
@@ -42,6 +44,7 @@ export function integrationTitles(hass, language, domains, redraw) {
   for (const domain of domains ?? []) {
     const title = known.get(domain);
     if (typeof title === "string") titles[domain] = title;
+    else if (title instanceof Set && redraw) title.add(redraw);
   }
   return titles;
 }

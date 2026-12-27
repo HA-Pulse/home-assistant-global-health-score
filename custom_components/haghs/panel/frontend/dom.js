@@ -34,7 +34,7 @@ export const ICONS = {
   // (mdi-checkbox-marked-outline) and the database tile's chevron (mdi-chevron-right).
   magnify: "M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5z",
   checkbox: "M19 19H5V5h10V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8h-2zM7.91 10.08 6.5 11.5 11 16 21 6l-1.41-1.42L11 13.17z",
-  // v2.6: the start page's tab (mdi-pulse), "All" (mdi-format-list-bulleted) and closing the walk-through (mdi-close).
+  // v2.6: the start page's tab (mdi-pulse), "All" (mdi-format-list-bulleted) and closing the check-up (mdi-close).
   pulse: "M3 13h5.79l1.42-5.68L13.3 19h1.6l2.5-6H21v-2h-4.94l-1.6 3.9L11 3H9.4L7.21 11H3z",
   list: "M7 5h14v2H7zm0 8v-2h14v2zM4 4.5A1.5 1.5 0 0 1 5.5 6 1.5 1.5 0 0 1 4 7.5 1.5 1.5 0 0 1 2.5 6 1.5 1.5 0 0 1 4 4.5m0 6A1.5 1.5 0 0 1 5.5 12 1.5 1.5 0 0 1 4 13.5 1.5 1.5 0 0 1 2.5 12 1.5 1.5 0 0 1 4 10.5M7 19v-2h14v2zm-3-2.5A1.5 1.5 0 0 1 5.5 18 1.5 1.5 0 0 1 4 19.5 1.5 1.5 0 0 1 2.5 18 1.5 1.5 0 0 1 4 16.5z",
   close: "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",

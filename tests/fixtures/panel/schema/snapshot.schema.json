@@ -536,6 +536,9 @@
       },
       "paused": {
        "type": "integer"
+      },
+      "ignored_restart": {
+       "type": "integer"
       }
      },
      "required": [],
@@ -557,7 +560,8 @@
          "ignored_integration_entry",
          "core_lag_ignored",
          "core_lag_skipped",
-         "paused"
+         "paused",
+         "ignored_restart"
         ]
        },
        "via": {
@@ -634,7 +638,8 @@
            "enable_entity",
            "none",
            "more_info",
-           "resume"
+           "resume",
+           "count_restart"
           ]
          },
          "label_id": {
@@ -661,6 +666,25 @@
          },
          "target": {
           "type": "string"
+         },
+         "repairs": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "domain": {
+             "type": "string"
+            },
+            "issue_id": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "domain",
+            "issue_id"
+           ],
+           "additionalProperties": false
+          }
          }
         },
         "required": [
@@ -1082,15 +1106,23 @@
     },
     "resume": {
      "type": "boolean"
+    },
+    "ignore_restart": {
+     "type": "boolean"
+    },
+    "count_restart": {
+     "type": "boolean"
     }
    },
    "required": [
     "bulk",
+    "count_restart",
     "delete_device",
     "delete_entity",
     "disable",
     "enable",
     "ignore",
+    "ignore_restart",
     "install_update",
     "pause",
     "recalculate",
@@ -1139,6 +1171,7 @@
          "partial",
          "leftover",
          "entity",
+         "restart",
          "repair",
          "repairs_more",
          "backup",

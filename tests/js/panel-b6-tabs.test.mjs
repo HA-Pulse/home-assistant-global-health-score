@@ -300,7 +300,7 @@ test("phone: the bottom bar holds the three (icon above label); no second row", 
   });
 });
 
-test("the walk-through draws without toolbar and tabs; without a snapshot they stay", async () => {
+test("the check-up draws without toolbar and tabs; without a snapshot they stay", async () => {
   await withDocument(async () => {
     const panel = await shell({ narrow: true, path: "/tour", snapshot: counted() });
     assert.equal(navOf(panel), null);

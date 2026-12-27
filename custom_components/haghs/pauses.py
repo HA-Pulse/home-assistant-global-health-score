@@ -171,10 +171,6 @@ class Pauses:
             k: v for k, v in self._back_since.items() if before.get(k) is pauses.get(k)
         }
 
-    async def async_remove(self) -> None:
-        self._pauses.clear()
-        await self._store.async_remove()
-
     def _data(self) -> dict[str, Any]:
         return {"pauses": [pause.as_dict() for pause in self.all()]}
 

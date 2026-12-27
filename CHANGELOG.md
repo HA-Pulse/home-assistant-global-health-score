@@ -3,6 +3,120 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
+## v2.6.1 (beta v2.6.1b1 2026-12-27)
+
+### Behavior changes
+
+- **A device that is off costs its points once.** An integration that cannot load because
+  its device is off no longer costs 5 points on top of its missing entities: it costs 5
+  points or what these cost, whichever is more. Previously both counted, so the same tablet
+  cost more after a restart than before it. Example: a wall tablet with 24 entities among 900
+  took the score from 100 to 88 while it was off and to 85 after a restart; now it stays at
+  88. An integration that cannot load and misses no entities still costs 5 points (100 to 97),
+  several still at most 15.
+- The score rises or stays, it never falls through this change: by up to 9 points (three
+  such integrations). Where the missing entities of other devices, whose integration still
+  loads, already reach the limit of 20 points, nothing changes.
+- Ignoring or pausing something never lowers the score any more, and restarting Home
+  Assistant while a device stays off does not improve it. Both are fixed as tests over random
+  systems (`tests/test_one_problem_one_price.py`).
+- **A restart no longer hides what is missing.** What already counted before a restart of Home
+  Assistant and is still missing counts again as soon as Home Assistant has started.
+  Previously everything got a new grace period (5 minutes, batteries 60), so the score rose
+  after every restart and fell again some minutes later. Example: a system at 88 because of a
+  wall tablet that is off showed 97 for five minutes after a restart; now it stays at 88.
+- "Since" in the panel, on the card and in `zombie_since` is the real time for these
+  entities. Previously it was the time of the last restart.
+- What is missing only since the restart gets the full grace period as before, and what has a
+  value again is forgotten. The first start after the update has nothing to remember yet and
+  works as before. The times are kept in `.storage/haghs.outages.<entry id>`.
+- `integrations` in `score_deductions` shows the points that are left for the integrations;
+  the entry is missing when nothing is left. `integration_unhealthy_count` is unchanged.
+
+### Dashboard card
+
+- **HAGHS has its own dashboard card.** Add card > HAGHS, with a preview of your own score;
+  Home Assistant also suggests it for the HAGHS score under "By entity". Previously a card had
+  to be copied as YAML. Three displays: **Today** (score, one sentence, the two biggest causes,
+  **Start check-up**), **Arc** and **Tile**. Settings: display, check-up button, hide when all
+  is well, and which HAGHS when there are several.
+- Every user who may see the score sensor can read the card. Links into the panel and the
+  check-up button are only there for administrators; the panel and every action stay with them.
+  New read-only command `haghs/card/subscribe`.
+- **A card you copied as YAML keeps working**: the sensor attributes are unchanged. Its YAML is
+  no longer in the documentation. A copy from v2.5 or older shows some lines twice since
+  v2.6.0: add the new card and delete the old one.
+
+### Panel: the check-up
+
+- The walk-through is now called **Check-up** and has a green card on Today as soon as two
+  things cost points. Previously it was a text link ("Solve all 6, one after the other").
+  Below the card every cause is a row, each with since when and what is missing. With a
+  single cause Today still shows that one as a card, except on a quiet day (at most five
+  points missing). The address `/haghs/tour` stays.
+
+### Panel: one line for everything that waits for a restart
+
+- "Restart required" repairs of HACS and of Home Assistant's Marketplace are one cause,
+  "Home Assistant needs a restart", with the names of what waits. Previously each was a cause
+  of its own. What they cost is unchanged (5 points each, at most 10).
+- The cause has **Ignore**: one tap, with Undo. It uses Home Assistant's own Ignore for all of
+  them and leaves every other repair alone. They are one row under Excluded with
+  **Count again**. After the restart the Ignore ends, so the next change counts again. New
+  commands `haghs/action/ignore_restart` and `haghs/action/count_restart`.
+- The Repairs page says what each repair is about when several have the same title.
+  Previously "Restart required" stood there several times without a difference.
+
+### Panel: easier to read
+
+- What belongs together lies on one card, with its name above it, on every page: Today, all
+  readings, updates, repairs, devices, zombies, excluded and history. Previously headings and
+  rows stood on the bare page and were hard to tell apart.
+- The text is one to two sizes smaller throughout, so more fits on a phone. Buttons and rows
+  keep their size for the thumb, and fields keep their text size, because an iPhone zooms in
+  on smaller ones.
+
+### Panel: smaller corrections
+
+- In a light theme the buttons of the selection (**Ignore** and others) are readable.
+  Previously their text was white on light grey.
+- Tapping **Back** or **Close** twice in quick succession goes back once. Previously the second
+  tap could lead out of HAGHS to the page before it.
+- Who answers a cause ("It is off on purpose") and opens a dashboard before HAGHS has finished
+  stays there. Previously the panel came back by itself.
+- On a very narrow phone a name such as "Zigbee2MQTT" no longer breaks in the middle.
+- The dialog that deletes or disables several entries shows its whole list on a phone and
+  scrolls as one, with the buttons always in view. Previously a list of five showed three.
+- History says "Kitchen tablet failed" once when the integration and its device have the same
+  name.
+- A **⋯** menu stays open for up to 10 seconds while new values arrive. Previously every
+  calculation closed it at once.
+- A line of details no longer ends with a loose "·" where it breaks on a phone.
+- When the devices behind a history entry cannot be read, the log warns once per start.
+  Previously it warned with every entry.
+
+### Documentation
+
+- New pictures of the panel and the card: one invented house whose score, causes and history fit together.
+  Previously the start page and the history gave different numbers and times for the same
+  tablet.
+
+### Panel: the History page says correctly when the history starts
+
+- **History** no longer ends with "The history starts with HAGHS v2.6.". On an installation
+  that began with a later version the sentence was wrong. The chart already names the start
+  of your own history ("History since ...").
+- Until the first point is recorded, usually about an hour after HAGHS has started,
+  the page now says that there is no history yet and when it starts. Previously it said
+  "Nothing has changed yet.".
+- A range without a change says "No change was recorded in this period.". Previously it said
+  "Nothing has changed yet." there too, also when the history before it has entries.
+- **Today** leaves out "Nothing has changed since yesterday." until the history reaches back to
+  yesterday. Previously a new installation said so on its first day.
+- When the stored history cannot be read, the page now says so, that nothing is recorded and that
+  HAGHS tries again at the next start of Home Assistant (`haghs/history/list` answers with
+  `read_only`).
+
 ## v2.6.0 - 2026-12-24 (betas v2.6.0b1 2026-12-10, v2.6.0b2 2026-12-11, v2.6.0b3 2026-12-14, v2.6.0b4 2026-12-14, v2.6.0b5 2026-12-16, v2.6.0b6 2026-12-18)
 
 ### Panel: a new start page that names causes and asks what applies (stable)

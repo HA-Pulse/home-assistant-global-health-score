@@ -192,7 +192,7 @@ async def test_entry_exclusion_does_not_change_zombies_devices_repairs_or_caps(h
     assert results[0] == results[1]
 
 
-def test_entity_and_device_ignore_labels_do_not_exclude_config_entries(hass) -> None:
+async def test_entity_and_device_ignore_labels_do_not_exclude_config_entries(hass) -> None:
     entry = MockConfigEntry(domain="androidtv", data={})
     entry.add_to_hass(hass)
     object.__setattr__(entry, "state", ConfigEntryState.SETUP_ERROR)
@@ -210,4 +210,7 @@ def test_entity_and_device_ignore_labels_do_not_exclude_config_entries(hass) -> 
         coord._is_ignored(entity.entity_id, er.async_get(hass).async_get(entity.entity_id)) is True
     )
     assert coord._count_unhealthy_integrations() == 1
-    assert coord._calc_integration_health() == 5
+    app = await coord._async_calc_application()
+    assert app.terms is not None
+    assert app.terms.integration_count == 1
+    assert {row["source"]: row["points"] for row in app.deductions}["integrations"] == -5

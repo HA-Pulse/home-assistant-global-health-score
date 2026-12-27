@@ -74,8 +74,7 @@ HAGHS's own page at `/haghs`, no card needed: one wall tablet that is off is one
 - [Scoring](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md): every component, threshold, penalty and cap of both pillars
 - [Sensor attributes](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/attributes.md): every attribute with type and meaning
 - [The HAGHS panel](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md): every page, action and setting
-- [Dashboard card](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md): installation, entity ID, what it shows
-  - [Lite card YAML](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml)
+- [Dashboard card](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md): displays, settings, who sees what
 - [FAQ](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/faq.md): every question with its full answer
 - [Release summaries](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md): one summary per release
 
@@ -111,13 +110,13 @@ The hardware score is the average of the measured components: CPU, RAM, I/O (whe
 
 > **Short version.** Every rule, cap and exception is in [docs/scoring.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md#pillar-2-application-hygiene-60).
 
-Measures maintenance that is waiting to be done. Every missing point prints a recommendation line and sets a matching `rec_*` flag.
+Measures waiting maintenance. Every missing point prints a recommendation line and sets a matching `rec_*` flag.
 
 | Factor | Points | Rule |
 |---|---|---|
 | Zombie entities | up to −20, caps at 99 | Entities `unavailable` (device domains also `unknown`) past the grace period (5 min, battery 60 min), scaled by their share. An availability signal, not a deletion list. |
 | Updates and Core age | −5 per update, −20 Core lag, at most −35 | An update counts after HAGHS has seen that version pending for 7 days, also across restarts. |
-| Integration health | −5 per entry, at most −15 | Config entries stuck in setup error, setup retry or failed unload. |
+| Integration health | up to −5 per entry, at most −15 | Entries stuck in setup error, setup retry or failed unload, less what their zombies cost. |
 | Repairs | −5 each, at most −10, caps at 99 | Open repairs of other integrations; Home Assistant's "Ignore" takes one out. |
 | Watched entities | −5 each, at most −10, caps at 99 | Opt-in: entities labelled directly with a stale watch label that have not reported for longer than the stale threshold (default 24 h). |
 | Database | −10, or −30 | Above `1000 MB + 2.5 MB × entities`, or above 2.5 times that limit. |
@@ -200,13 +199,15 @@ Planned features, declined items, and completed milestones live in [`ROADMAP.md`
 
 ## UI Integration
 
-> **Short version.** Installation, entity ID and what the card shows are in [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
+> **Short version.** Displays, settings and who sees what are in [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
 
-HAGHS provides all data as sensor attributes; a ready-to-use dashboard card shows them, wired to `sensor.system_ha_global_health_score`.
+HAGHS brings its own dashboard card, without any YAML:
 
-**HAGHS Lite v1.5 (Quick Check):** a compact card for a fast overview: score, sub-scores, status lines and links into the HAGHS panel. Configuration: [docs/cards/lite.yaml](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards/lite.yaml).
+1. Open your dashboard and choose **Edit dashboard**, then **Add card**.
+2. Under **By card** search for **HAGHS**; the preview shows your own score.
+3. Choose **Today**, **Arc** or **Tile** and save.
 
-<img width="492" height="439" alt="HAGHS Lite v1.5 dashboard card" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-lite.png" />
+<img width="816" height="398" alt="The HAGHS card as Today, Arc and Tile" src="https://raw.githubusercontent.com/HA-Pulse/home-assistant-global-health-score/main/docs/images/dashboard-card.png" />
 
 [All card details →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md)
 

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { BULK_DIALOG_STYLES } from "../../custom_components/haghs/panel/frontend/bulk-dialog.js";
 import { DIALOG_STYLES, DialogError, openDialog, openErrorDialog } from "../../custom_components/haghs/panel/frontend/dialogs.js";
 import {
   dialogContent, doneNote, errorText, gainLine, runAction,
@@ -238,4 +239,17 @@ test("an unreadable action log pauses the actions with a clear text", async () =
   assert.deepEqual(byTag(doc.body, "button").map((item) => item.textContent), ["Close"]);
   await button(doc.body, "Close").click();
   assert.equal(await running, null);
+});
+
+test("no list in a dialog is cut: the dialog scrolls and its buttons stay in view", () => {
+  // Found on a phone (2026-12-25): a delete of five entries showed three of them and no sign of the others.
+  const styles = DIALOG_STYLES + BULK_DIALOG_STYLES;
+  const rule = (selector) => styles.split("}").find((part) => part.trimStart().split("\n").at(-1).trimStart().startsWith(`${selector} {`)
+    || part.includes(`\n${selector} {`)) ?? "";
+  for (const selector of [".box ul", ".list"]) {
+    assert.ok(rule(selector).includes(selector), selector);
+    assert.ok(!/max-height|overflow:/.test(rule(selector)), `${selector} has no height of its own`);
+  }
+  assert.match(rule("dialog"), /max-height: calc\(100dvh - 32px\); overflow: auto/);
+  assert.match(rule(".buttons"), /position: sticky; bottom: -24px/);
 });

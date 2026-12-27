@@ -19,7 +19,7 @@ export function render(ctx) {
   const box = el("section", "section");
   box.dataset.list = "repairs";
   box.append(...listBody(ctx, model, "panel_repairs_empty",
-    (row) => linkRow(ctx, { key: row.key, name: row.title, details: [row.integration, row.severity], href: row.href })));
+    (row) => linkRow(ctx, { key: row.key, name: row.title, details: [row.about, row.integration, row.severity], href: row.href })));
   page.append(el("style", null, PAGE_STYLES), pageHead(ctx.t("panel_repairs_title"), sub), box);
   return page;
 }

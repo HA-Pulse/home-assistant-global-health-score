@@ -1,12 +1,14 @@
-// HAGHS panel: one cause on the screen (v2.6), shared by the start page, the cause's own page and the walk-through:
+// HAGHS panel: one cause on the screen (v2.6), shared by the start page, the cause's own page and the check-up:
 // its text, its answers and what a tap on an answer does. Every answer that writes goes through the panel's action
 // layer: a pause directly (one tap, with Undo, because it changes nothing in Home Assistant), everything else through
 // the dialogs with their preview.
+import { causeAnswers, decides } from "./cause-answers.js";
+import { arcNode, costMark, sinceText } from "./cause-parts.js";
 import {
-  DIRECT, causeAnswers, causeDomains, causeEffect, causeItems, causeName, causeTitle, causeWhy, costText, decides,
-  entityDomain, findCause, pauses, riseText, sinceDate, valueName, valueNames,
+  DIRECT, causeDomains, causeItems, causeName, causeTitle, causeWhy, costText,
+  entityDomain, findCause, ignoredRestarts, pauses, restartNames, riseText, valueName, valueNames,
 } from "./causes-model.js";
-import { el, icon, svgEl } from "./dom.js";
+import { el } from "./dom.js";
 import { integrationName, integrationTitles } from "./integration-names.js";
 import { issueTexts } from "./issue-titles.js";
 import { language } from "./list-pages.js";
@@ -14,19 +16,17 @@ import { entityHref } from "./overview-lists.js";
 import { bulkHooks, hookContext, rowHooks } from "./row-hooks.js";
 import { timeLeft } from "./timed.js";
 import { placeOf, usageOf } from "./usage.js";
-import { band, statusWordColor } from "./view-model.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout, toError } from "./ws.js";
 
 export const PAUSE = "haghs/action/pause";
 export const RESUME = "haghs/action/resume";
+export const IGNORE_RESTART = "haghs/action/ignore_restart";
+export const COUNT_RESTART = "haghs/action/count_restart";
 // How long the note after an answer stays: longer where it can be undone or says what went wrong. After that a pause
 // ends under Excluded. A note nobody was shown in time (UNSEEN_MS) is dropped.
 export const FLASH_MS = 6_000;
 export const FLASH_LONG_MS = 10_000;
 const UNSEEN_MS = 120_000;
-export const BAND_COLOR = Object.freeze({
-  healthy: "var(--hg-accent)", attention: "var(--hg-warn)", critical: "var(--hg-crit)",
-});
 
 // What outlives one page: the short note after an answer (with its Undo), the running answer, the last failure and the
 // score the arc moves on from. Per HAGHS entry, in memory only.
@@ -71,41 +71,12 @@ export function causeHref(ctx, id) {
   return withParam(ctx.href("cause"), "cause", id);
 }
 
-export function sinceText(ctx, cause) {
-  const date = sinceDate(cause.since, language(ctx), ctx.hass?.config?.time_zone);
-  return date ? ctx.t("panel_cause_since", { date }) : null;
-}
-
 // The score as an arc. On the first drawing after a change it moves from the last score to the new one.
 export function scoreArc(ctx, score) {
-  const now = band(score);
-  const box = el("div", "arc");
-  box.style.setProperty("--band", BAND_COLOR[now]);
-  const svg = svgEl("svg", { viewBox: "0 0 236 132", role: "img" });
-  svg.setAttribute("aria-label", ctx.t("panel_today_score_label", { score, status: ctx.t(`panel_status_${now}`) }));
-  const d = "M14 122 A104 104 0 0 1 222 122";
   const kept = session(ctx);
-  const from = typeof kept.score === "number" ? kept.score : score;
+  const from = kept.score;
   kept.score = score;
-  const dash = (value) => `${Math.max(0, Math.min(100, value))} 200`;
-  // Score 0 draws nothing: a dash of length 0 would still show its round cap.
-  const value = svgEl("path", { class: "value", d, pathLength: "100", "stroke-dasharray": dash(from) });
-  if (score <= 0) value.setAttribute("visibility", "hidden");
-  svg.append(svgEl("path", { class: "ground", d, pathLength: "100" }), value);
-  if (from !== score) {
-    const frame = globalThis.requestAnimationFrame ?? ((fn) => fn());
-    frame(() => frame(() => value.setAttribute("stroke-dasharray", dash(score))));
-  }
-  const number = el("div", "n", String(score));
-  number.setAttribute("aria-hidden", "true");
-  box.append(svg, number);
-  return box;
-}
-
-export function stateWord(ctx, score) {
-  const word = el("span", "word", ctx.t(`panel_status_${band(score)}`));
-  word.style.setProperty("--band-text", statusWordColor(band(score)));
-  return word;
+  return arcNode(ctx, score, from);
 }
 
 // --- Running an answer --------------------------------------------------------------------------------------------
@@ -163,11 +134,37 @@ export async function pauseCause(ctx, cause, name) {
   return done;
 }
 
-export async function resumePauses(ctx, items, name) {
+const repairKey = (item) => `${item.domain}/${item.issue_id}`;
+
+// Ignores the repairs that ask for a restart, the way Home Assistant's repairs page does.
+export async function ignoreRestart(ctx, cause) {
+  const before = new Set(ignoredRestarts(ctx.snapshot).map(repairKey));
+  const score = ctx.snapshot.causes?.score;
+  const done = await write(ctx, cause.id, () => ctx.call(IGNORE_RESTART, { confirm: true }));
+  if (done) {
+    const next = ctx.latest?.() ?? ctx.snapshot;
+    const rise = findCause(next, cause.id) ? null : riseText(cause, score, next.causes?.score, ctx.texts);
+    const text = [ctx.t("panel_flash_restart_ignored"), rise].filter(Boolean).join(" ");
+    session(ctx).flash = { text, before, restart: true, at: Date.now() };
+  }
+  ctx.redraw();
+  return done;
+}
+
+export function countRestart(ctx, items) {
+  const repairs = items.map(({ domain, issue_id }) => ({ domain, issue_id }));
+  return takeBack(ctx, () => ctx.call(COUNT_RESTART, { repairs }), ctx.t("panel_flash_restart_counts"));
+}
+
+export function resumePauses(ctx, items, name) {
   const targets = items.map(({ kind, target }) => ({ kind, target }));
-  const done = await write(ctx, "resume", () => ctx.call(RESUME, { pauses: targets }));
+  return takeBack(ctx, () => ctx.call(RESUME, { pauses: targets }), ctx.t("panel_flash_resumed", { name }));
+}
+
+async function takeBack(ctx, call, text) {
+  const done = await write(ctx, "resume", call);
   const kept = session(ctx);
-  if (done) kept.flash = { text: ctx.t("panel_flash_resumed", { name }), before: null, at: Date.now() };
+  if (done) kept.flash = { text, before: null, at: Date.now() };
   else if (kept.failed?.key === "resume") {
     // The button that failed may be gone (Undo): the note says it on every page.
     kept.flash = { text: kept.failed.text, before: null, failed: true, at: Date.now() };
@@ -189,6 +186,11 @@ export async function runAnswer(ctx, cause, answer, env, after = () => {}) {
   }
   if (type === "pause") {
     if (await pauseCause(ctx, cause, name)) after("decided");
+    else ctx.redraw();
+    return;
+  }
+  if (type === "ignore_restart") {
+    if (await ignoreRestart(ctx, cause)) after("decided");
     else ctx.redraw();
     return;
   }
@@ -237,7 +239,7 @@ export function answerNodes(ctx, cause, env, after) {
       node.addEventListener("click", () => void runAnswer(ctx, cause, answer, env, after));
     }
     node.dataset.focusKey = `answer-${answer.id}`;
-    const working = kept.busy === cause.id && run.type === "pause";
+    const working = kept.busy === cause.id && (run.type === "pause" || run.type === "ignore_restart");
     const text = el("span", "t", answer.title);
     text.append(el("small", null, working ? ctx.t("panel_dialog_working") : answer.sub));
     node.append(text);
@@ -270,11 +272,13 @@ export function causeNodes(ctx, cause, env, state, after) {
 }
 
 // What a person needs to decide: where the thing is, exactly what is missing (a few entries right here, more on
-// request) and whether anything in Home Assistant uses it. The walk-through and the cause's page show the same.
+// request) and whether anything in Home Assistant uses it. The check-up and the cause's page show the same.
 export function factNodes(ctx, cause, env, state) {
   const nodes = [];
   const place = placeOf(ctx.hass, cause, cause.integration ? integrationName(env.titles, cause.integration) : null);
   if (place) nodes.push(el("p", "place", place));
+  const waiting = restartNames(cause, ctx.snapshot, ctx.texts);
+  if (waiting) nodes.push(el("p", "place", waiting));
   nodes.push(...affectedNodes(ctx, cause, env, state), ...usageNodes(ctx, cause));
   if (!nodes.length) return [];
   const box = el("div", "facts");
@@ -356,8 +360,9 @@ export function flashNode(ctx) {
   const kept = session(ctx);
   const { flash } = kept;
   if (!flash) return null;
-  const added = flash.before ? pauses(ctx.snapshot)
-    .filter((item) => !flash.before.has(`${item.kind}|${item.target}`) && isFrom(flash.cause, item)) : [];
+  const added = !flash.before ? []
+    : flash.restart ? ignoredRestarts(ctx.snapshot).filter((item) => !flash.before.has(repairKey(item)))
+      : pauses(ctx.snapshot).filter((item) => !flash.before.has(`${item.kind}|${item.target}`) && isFrom(flash.cause, item));
   const unseen = !flash.node && Date.now() - flash.at > UNSEEN_MS;
   const left = unseen ? 0 : timeLeft(ctx, flash, flash.before || flash.failed ? FLASH_LONG_MS : FLASH_MS);
   if (!left) {
@@ -379,23 +384,11 @@ export function flashNode(ctx) {
     undo.dataset.focusKey = "flash-undo";
     undo.addEventListener("click", () => {
       kept.flash = null;
-      void resumePauses(ctx, added, flash.name);
+      void (flash.restart ? countRestart(ctx, added) : resumePauses(ctx, added, flash.name));
     });
     box.append(undo);
   }
   return box;
-}
-
-function costMark(ctx, cause) {
-  if (cause.cost > 0) return `−${cause.cost}`;
-  return ctx.snapshot.causes?.score === 100 ? "0" : "< 1";
-}
-
-export function minusNode(ctx, cause) {
-  const node = el("span", "cost", costMark(ctx, cause));
-  node.setAttribute("aria-label", costText(cause, ctx.texts, ctx.snapshot.causes?.score));
-  node.setAttribute("role", "img");
-  return node;
 }
 
 // The bill: 100, every cause with its share, the score. The shares always add up (panel/causes.py).
@@ -413,17 +406,8 @@ export function billNode(ctx, env) {
     const title = causeTitle(cause, ctx.texts, env);
     const label = ctx.link(null, causeHref(ctx, cause.id), title, ctx.backState ?? null);
     label.dataset.focusKey = `bill-${cause.id}`;
-    line(label, costMark(ctx, cause), "minus");
+    line(label, costMark(cause, score), "minus");
   }
   line(ctx.t("panel_why_total"), String(score), null, "sum");
   return list;
 }
-
-export function chevron() {
-  return icon("chevron_right");
-}
-
-export function effectText(ctx, cause) {
-  return causeEffect(cause, ctx.texts);
-}
-

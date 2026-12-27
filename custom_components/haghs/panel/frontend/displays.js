@@ -324,6 +324,7 @@ export const SECTIONS = Object.freeze([
     kinds: ["ignored_integration_entry", "core_lag_ignored", "core_lag_skipped"],
     label: "panel_section_integrations",
   },
+  { id: "restart", kinds: ["ignored_restart"], label: "panel_kind_ignored_restart" },
 ]);
 // Undo kinds the panel offers as a button through P4's optional hook (one entity each, SPEC §14 decision 3).
 export const BUTTON_UNDO = new Set(["remove_label", "enable_entity"]);
@@ -365,6 +366,9 @@ export function undoOf(row, texts, settingsHref) {
   if (BUTTON_UNDO.has(undo.kind)) return { kind: "button" };
   if (undo.kind === "resume") {
     return { kind: "resume", label: format(texts, "panel_action_resume"), pause: { kind: undo.pause, target: undo.target } };
+  }
+  if (undo.kind === "count_restart") {
+    return { kind: "count_restart", label: format(texts, "panel_action_resume"), repairs: undo.repairs };
   }
   if (undo.kind === "link" && typeof undo.path === "string") {
     const label = undo.path.startsWith("/config/devices/") ? "panel_undo_open_device"

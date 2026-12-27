@@ -23,8 +23,8 @@ import * as updates from "./pages/updates.js";
 import * as why from "./pages/why.js";
 import * as zombies from "./pages/zombies.js";
 import {
-  PAGES, availablePages, backState, backTarget, entryOptions, entryParam, pageHref, pageOf, resolveRoute, sameEntryUrl,
-  tabs, unlistedEntry, withoutBackState,
+  PAGES, availablePages, backState, backTarget, entryOptions, entryParam, oneStep, pageHref, pageOf, resolveRoute,
+  sameEntryUrl, tabs, unlistedEntry, withoutBackState,
 } from "./router.js";
 import { STYLES } from "./styles.js";
 import { EN } from "./texts.js";
@@ -38,6 +38,10 @@ const MODULES = Object.freeze({
 });
 
 const SELECT_HOLD_MS = 10_000;
+// An open ⋯ menu belongs to the drawn rows, so a new drawing closes it: new data waits for it, at most this long.
+const OPEN_MENU = '[aria-haspopup="menu"][aria-expanded="true"]';
+const MENU_HOLD_MS = 10_000;
+const MENU_CHECK_MS = 250;
 // How long the page keeps an entry that left the panel's list: a reload (options saved) brings it back within
 // seconds; a deleted entry does not come back, then the page moves on.
 const RELOAD_HOLD_MS = 60_000;
@@ -81,6 +85,8 @@ class HaghsPanel extends HTMLElement {
     this._redrawOnBlur = false;
     this._selectBusyUntil = 0;
     this._holdTimer = null;
+    this._menuTimer = null; // new data waits for an open ⋯ menu (_dataUpdate)
+    this._menuSince = null;
     this._drawn = null;
     this._drawnPage = null; // the page last drawn: another one starts at the top (scrollToTop)
     this._pageStates = new Map();
@@ -95,6 +101,8 @@ class HaghsPanel extends HTMLElement {
     this._resize = null;
     this._wakeTimer = null; // the next redraw a page asked for (ctx.later)
     this._wakeAt = 0;
+    this._redraw = () => this._update(true); // one function: who shares a request is called once
+    this._step = oneStep(globalThis); // a double tap on Back or Close is one step (router.js)
     this._source = new SnapshotSource(() => this._queueUpdate());
     // Development only (the browser harness sets it): also show the pages whose package is not shipped yet.
     this.showAllPages = false;
@@ -107,7 +115,7 @@ class HaghsPanel extends HTMLElement {
       this._language = language;
       void this._loadTexts(hass, language); // errors fall back to English inside
     }
-    this._update();
+    this._dataUpdate();
   }
 
   set narrow(value) {
@@ -144,6 +152,9 @@ class HaghsPanel extends HTMLElement {
     this._resize = null;
     clearTimeout(this._wakeTimer);
     this._wakeTimer = null;
+    clearTimeout(this._menuTimer);
+    this._menuTimer = null;
+    this._menuSince = null;
     this._source.close();
   }
 
@@ -160,8 +171,25 @@ class HaghsPanel extends HTMLElement {
     this._queued = true;
     queueMicrotask(() => {
       this._queued = false;
-      this._update(true);
+      this._dataUpdate(true);
     });
+  }
+
+  // A redraw because of new data, not of something the user did. It never closes a ⋯ menu under the finger: it waits
+  // until the menu is closed, at the latest until MENU_HOLD_MS. What the user does (_update, ctx.redraw) draws at once.
+  _dataUpdate(force = false) {
+    if (this._root.querySelector?.(OPEN_MENU)) {
+      this._menuSince ??= Date.now();
+      if (Date.now() - this._menuSince < MENU_HOLD_MS) {
+        this._menuTimer ??= setTimeout(() => {
+          this._menuTimer = null;
+          this._dataUpdate(true);
+        }, MENU_CHECK_MS);
+        return;
+      }
+    }
+    this._menuSince = null;
+    this._update(force);
   }
 
   // One redraw after `ms`, for what goes with the time (a note, "Just checked"). The earliest wish counts: every drawing
@@ -354,15 +382,23 @@ class HaghsPanel extends HTMLElement {
   }
 
   _leave() {
+    if (this._step.busy()) return;
     const target = backTarget(
       window.history.state, this._route?.prefix, window.location.search, this._available(), this._drawnPage,
     );
     if (target.pop) {
-      window.history.back();
+      this._step.back();
       return;
     }
+    this._step.replaced();
     window.history.replaceState(withoutBackState(window.history.state), "", target.href);
     window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } }));
+  }
+
+  // Leaving as an answer does, which may take seconds (the write, then the recalculation): only while the page it was
+  // given on still shows. Who went on to a dashboard or another page meanwhile stays there.
+  _leaveFrom(page, search) {
+    if (this.isConnected && this._drawnPage === page && window.location.search === search) this._leave();
   }
 
   // One state object per page (bounded by the routes); the page itself resets what belongs to an entry when
@@ -401,13 +437,13 @@ class HaghsPanel extends HTMLElement {
         follow: (event) => this._back(event),
       },
       // v2.6: the state a link to another page of the panel carries, so Back there returns here; leaving this page as
-      // Back does (an answered cause, the end of the walk-through); the snapshot as it is now, for code that waited.
+      // Back does (an answered cause, the end of the check-up); the snapshot as it is now, for code that waited.
       backState: backState(view.page, search),
-      leave: () => this._leave(),
+      leave: () => this._leaveFrom(view.page, search),
       latest: () => this._source.state.snapshot,
       call: (type, params) => this._source.call(type, params),
       refresh: () => this._source.refresh(),
-      redraw: () => this._update(true),
+      redraw: this._redraw,
       later: (ms) => this._later(ms),
     };
   }
@@ -432,7 +468,7 @@ class HaghsPanel extends HTMLElement {
     const nodes = [el("style", null, STYLES), ...(bare ? [] : [this._toolbar(view)]), ...(nav && !bottom ? [nav] : []), main];
     main.className = bare ? "tour-main" : bottom ? "above-bar" : "";
     if (bottom) nodes.push(nav);
-    const flash = bare || !view.entry ? null : flashNode(ctx); // the walk-through says its score at the top itself
+    const flash = bare || !view.entry ? null : flashNode(ctx); // the check-up says its score at the top itself
     if (flash) {
       const box = this.getBoundingClientRect();
       flash.style.setProperty("--hg-left", `${box.left}px`);

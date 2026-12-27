@@ -2,7 +2,7 @@
 // parts of the score. The points are those of the part, so they add up to its number. Below, what costs no points and
 // is still good to know. Drawn from the score sensor and the snapshot's coverage; without a snapshot only from the
 // sensor.
-import { chevron } from "../cause-view.js";
+import { chevron } from "../cause-parts.js";
 import { CAUSE_STYLES } from "../causes-styles.js";
 import { checkLabel, coverageModel } from "../displays.js";
 import { el } from "../dom.js";

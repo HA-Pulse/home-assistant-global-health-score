@@ -6,6 +6,26 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
+### [v2.6.1b1] - 2026-12-27 (beta)
+
+**Highlights**
+
+* **HAGHS has its own dashboard card.** Add card > HAGHS, no YAML: score, one sentence, the biggest causes and **Start check-up**, or a small arc or tile. Every user who may see the score can read it. Details: [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md).
+* **One problem costs once.** An integration that cannot load because its device is off no longer costs points on top of its missing entities.
+* **A restart no longer hides what is missing.** What already counted before a restart of Home Assistant counts again as soon as it has started, with the real "since".
+* **Check-up.** The walk-through has a green card on Today and asks one question per cause.
+* **Restarts are one line.** Everything that only waits for a restart of Home Assistant is one cause, with **Ignore** and Undo.
+* **Easier to read.** What belongs together lies on one card with its name above it, and the text is smaller, so more fits on a phone. The delete dialog shows its whole list.
+
+**Upgrade notes:**
+- **Score:** it rises or stays where an integration cannot load because its device is off, by up to 9 points. Example: a system at 85 with a wall tablet that is off and could not load after a restart now shows 88.
+- **After a restart** the score no longer rises for some minutes while a device stays off. The first start after the update has nothing to remember yet and works as before.
+- **`zombie_since`** and "since" in the panel keep the time from before the restart. Previously they showed the time of the restart.
+- **`score_deductions`:** the entry `integrations` shows the points that are left for the integrations and is missing when nothing is left. `integration_unhealthy_count` is unchanged.
+- **Cards:** a card you copied as YAML keeps working. Its YAML is no longer in the documentation; a copy from v2.5 or older shows some lines twice, so add the HAGHS card and delete the old one.
+- **Stores:** each entry gets `haghs.outages.<entry_id>`, removed with the entry.
+- **Attributes:** none added, renamed or removed.
+
 ### [v2.6.0] - 2026-12-24
 
 The biggest release of HAGHS so far: the new **HAGHS panel** names what costs points, asks what applies and lets you fix it. Summary of v2.6.0b1 to v2.6.0b6 and the fixes after b6; every change in detail: [CHANGELOG.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/CHANGELOG.md).
@@ -31,11 +51,11 @@ The biggest release of HAGHS so far: the new **HAGHS panel** names what costs po
 - **Global score:** computed as `(hardware × 4 + application × 6) // 10`; it rises by 1 for some pairs with a hardware score of 16 or below (for example hardware 3 and application 48 give 30 instead of 29).
 - **Settings:** the gear of a HAGHS entry under Settings > Devices & services opens the panel's Settings while the panel is registered (otherwise, and for an entry with a setup problem, the options dialog).
 - **Recommendations:** without emoji and with real plurals ("1 update", "2 updates"); templates that match a line by its emoji or text stop matching, use the new attribute `recommendation_keys`.
-- **Cards:** copy the Lite card v1.5 again; a Lite card v1.4 or older shows the linked lines twice and no longer says "System healthy". A copied Pro card keeps working but is no longer maintained.
+- **Cards:** copy the Lite card v1.5 again (from v2.6.1 on add the HAGHS card instead, see [docs/cards.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/cards.md)); a Lite card v1.4 or older shows the linked lines twice and no longer says "System healthy". A copied Pro card keeps working but is no longer maintained.
 - **Attributes:** none renamed or removed. New: `score_deductions`, `recommendation_keys`, `backup_missing_since`, `backup_external_last_success`, `backup_external_age_hours`, `backup_external_max_age_hours`, flags `rec_core_lag_ignored` and `rec_core_lag_skipped`; `backup_status` can read `user_confirmed`.
 - **Stores:** each entry gets the action log `haghs.actions.<entry_id>`, the score history `haghs.history.<entry_id>`, the pauses `haghs.pauses.<entry_id>` and the backup watch `haghs.backup_missing.<entry_id>`, all removed with the entry. The history starts with the update.
 - **Coming from a beta:** three tabs instead of eight; the addresses of the lists stay valid, and the history is kept.
-- **Known behaviour:** while an integration cannot load because its device is off (for example a wall tablet after a restart), HAGHS counts the integration (−5) and its entities as zombies. The panel shows both as one cause, and "It is off on purpose" pauses both. A fix for the double counting is planned for v2.6.1.
+- **Known behaviour:** while an integration cannot load because its device is off (for example a wall tablet after a restart), HAGHS counts the integration (−5) and its entities as zombies. The panel shows both as one cause, and "It is off on purpose" pauses both. v2.6.1 counts it once.
 
 ### [v2.6.0b6] - 2026-12-18 (beta)
 

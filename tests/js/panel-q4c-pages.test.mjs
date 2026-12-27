@@ -212,3 +212,14 @@ test("updates without P7's module show the list without buttons", async () => {
   });
   await loadP7();
 });
+
+test("repairs that share a title say what each is about; a repair with its own title does not", () => {
+  const repair = (id, key, name) => ({ domain: "hacs", issue_id: id, translation_key: key, severity: "warning",
+    translation_placeholders: name ? { name } : {} });
+  const texts = { "component.hacs.issues.restart_required.title": "Restart required",
+    "component.hacs.issues.removed.title": "{name} was removed" };
+  const model = repairsModel({ repairs: { total: 3, items: [repair("restart_required_1", "restart_required", "Browser Mod"),
+    repair("restart_required_2", "restart_required", "Waste calendar"), repair("removed_3", "removed", "Old card")] } }, EN, {}, texts);
+  assert.deepEqual(model.rows.map((row) => [row.title, row.about]), [["Restart required", "Browser Mod"],
+    ["Restart required", "Waste calendar"], ["Old card was removed", null]]);
+});

@@ -223,12 +223,28 @@ async def scenario_many_zombies(hass: Any) -> Any:
     return coord
 
 
+def restart_repair(hass: Any, issue_id: str, name: str, domain: str = "hacs") -> None:
+    """The repair HACS and the Marketplace raise for an integration that waits for a restart."""
+    from homeassistant.helpers import issue_registry as ir
+
+    ir.async_create_issue(
+        hass,
+        domain,
+        issue_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="restart_required",
+        translation_placeholders={"name": name},
+    )
+
+
 async def scenario_exclusions(hass: Any) -> Any:
     """Every exclusion kind the snapshot lists (the parent-device label needs HA 2026.11 and has its unit test)."""
     from homeassistant.config_entries import ConfigEntryDisabler
     from homeassistant.helpers import area_registry as ar
     from homeassistant.helpers import device_registry as dr
     from homeassistant.helpers import entity_registry as er
+    from homeassistant.helpers import issue_registry as ir
     from homeassistant.helpers import label_registry as lr
     from pytest_homeassistant.common import MockConfigEntry
 
@@ -299,6 +315,9 @@ async def scenario_exclusions(hass: Any) -> Any:
     )
     er.async_get(hass).async_update_entity("update.ignored_firmware", labels={ignore})
     pending_update(hass, "update.ignored_firmware", "1.0", "2.0", coord)
+    for number, name in enumerate(("Browser Mod", "Mushroom", "Old Card")):
+        restart_repair(hass, f"restart_required_{number}_v1", name)
+    ir.async_ignore_issue(hass, "hacs", "restart_required_2_v1", True)
     await cycle(coord)
     return coord
 

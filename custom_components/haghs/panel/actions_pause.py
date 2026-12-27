@@ -83,7 +83,7 @@ def _writable(coord: HaghsDataUpdateCoordinator) -> None:
         raise ActionError("ha_refused", Path(coord.pauses.path).name)
 
 
-async def _handle(
+async def async_handle(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
@@ -91,6 +91,7 @@ async def _handle(
     target: str,
     build: Callable[[HaghsDataUpdateCoordinator], Any],
 ) -> None:
+    """One write of a cause's answer through the write layer; `build` gives its check, preview and execution."""
     found = await async_entry_context(hass, connection, msg)
     if found is None or (coord := found.coordinator) is None:
         return
@@ -174,7 +175,7 @@ async def ws_pause(
 
         return check, preview, execute
 
-    await _handle(hass, connection, msg, "pause", msg["cause"], build)
+    await async_handle(hass, connection, msg, "pause", msg["cause"], build)
 
 
 @websocket_api.websocket_command(
@@ -210,7 +211,7 @@ async def ws_resume(
 
         return check, lambda _context: {}, execute
 
-    await _handle(hass, connection, msg, "resume", keys[0][1], build)
+    await async_handle(hass, connection, msg, "resume", keys[0][1], build)
 
 
 COMMANDS: tuple[Callable[..., Any], ...] = (ws_pause, ws_resume)

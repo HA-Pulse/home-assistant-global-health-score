@@ -1,4 +1,4 @@
-"""Render the unchanged dashboard card YAML (docs/cards/) with actual coordinator results."""
+"""Render the unchanged dashboard card YAML (tests/fixtures/cards/) with actual coordinator results."""
 
 from __future__ import annotations
 
@@ -16,8 +16,10 @@ from tests.factories import make_coordinator
 
 @pytest.fixture
 def readme_text():
-    """Read the card configuration (docs/cards/lite.yaml) outside the asynchronous template evaluation."""
-    return (Path(__file__).resolve().parents[1] / "docs" / "cards" / "lite.yaml").read_text()
+    """Read the card configuration (tests/fixtures/cards/lite.yaml) outside the asynchronous template evaluation."""
+    return (
+        Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "cards" / "lite.yaml"
+    ).read_text()
 
 
 @pytest.mark.parametrize("scenario", ["healthy", "old", "hardware", "application", "both", "outer"])

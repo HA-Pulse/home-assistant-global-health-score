@@ -245,8 +245,3 @@ def test_readme_attribute_rows_match_the_full_table() -> None:
     assert too_long == []
     more_sentences = [r for r in rows if re.search(r"[.!?]\s+[A-Z`]", _cells(r)[2].rstrip(". "))]
     assert more_sentences == []
-
-
-def test_card_yaml_files_carry_their_version_line() -> None:
-    first = {p.name: _read(p).splitlines()[0] for p in sorted((DOCS / "cards").glob("*.yaml"))}
-    assert first == {"lite.yaml": "# HAGHS Lite v1.5 (Quick Check)"}

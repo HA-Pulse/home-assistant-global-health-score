@@ -90,11 +90,13 @@ test("integration names: one title request per new domain, the domain until HA a
       return { resources: { "component.mobile_app.title": "Mobile App" } };
     },
   };
-  assert.deepEqual(integrationTitles(hass, "de", ["mobile_app", "gone", "mobile_app"], () => redraw.push(1)), {});
-  assert.deepEqual(integrationTitles(hass, "de", ["mobile_app", "gone"], () => redraw.push(1)), {}); // no second request
+  const page = () => redraw.push("page");
+  assert.deepEqual(integrationTitles(hass, "de", ["mobile_app", "gone", "mobile_app"], page), {});
+  assert.deepEqual(integrationTitles(hass, "de", ["mobile_app", "gone"], page), {}); // no second request
+  assert.deepEqual(integrationTitles(hass, "de", ["gone"], () => redraw.push("other")), {});
   await settle();
   assert.deepEqual(calls, [{ type: "frontend/get_translations", language: "de", category: "title", integration: ["mobile_app", "gone"] }]);
-  assert.equal(redraw.length, 1);
+  assert.deepEqual(redraw, ["page", "other"], "everybody who waits, each once");
   const titles = integrationTitles(hass, "de", ["mobile_app", "gone"], () => redraw.push(1));
   assert.deepEqual(titles, { mobile_app: "Mobile App" });
   assert.equal(integrationName(titles, "mobile_app"), "Mobile App");

@@ -94,7 +94,9 @@ _INFORMATIONAL = (
 )
 # Exclusion kinds whose row names a device or an integration entry instead of one entity.
 _DEVICE_ROWS = frozenset({"disabled_device"})
-_INTEGRATION_ROWS = frozenset({"disabled_config_entry", "ignored_integration_entry"})
+_INTEGRATION_ROWS = frozenset(
+    {"disabled_config_entry", "ignored_integration_entry", "ignored_restart"}
+)
 _HISTORY_MODULE = "history"
 # What a history module (P3) offers the report: ``async_report_history(hass, entry_id, days)`` returning
 # ``{"points": [...], "moves": [...]}`` of `haghs-history/1`, or None.
@@ -355,6 +357,7 @@ _SPECIAL_EXCLUSION_KINDS = frozenset(
         "core_lag_ignored",
         "core_lag_skipped",
         "paused",
+        "ignored_restart",
     }
 )
 

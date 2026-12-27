@@ -537,6 +537,9 @@ async def test_an_unreadable_history_is_never_written_over(
     delayed.assert_not_called()
     assert found.read_only is True
     assert (found.points, found.moves) == ([], [])
+    # The panel learns it, so it does not announce a history that will not start in this run.
+    assert history.history_payload(found, None, 7, T0)["read_only"] is True
+    assert "read_only" not in history.history_payload(EntryHistory(hass, ENTRY), None, 7, T0)
     assert hass_storage[key] == original
     assert caplog.text.count("panel history could not be read") == 1
 

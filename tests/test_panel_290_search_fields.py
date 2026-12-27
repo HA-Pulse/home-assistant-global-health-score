@@ -33,6 +33,8 @@ async def test_every_exclusion_row_names_its_device_and_integration(
         "sensor.away_sensor": (None, "test_platform"),
         "sensor.in_garage": (None, "test_platform"),
         "sensor.labelled_entity": (None, "test_platform"),
+        # The ignored restarts: found by their name.
+        "Old Card": (None, None),
         # A single entity on a device: the device's name.
         "sensor.on_labelled_device": ("Labelled Device", "test_platform"),
         "sensor.temp_kitchen": (None, "test_platform"),

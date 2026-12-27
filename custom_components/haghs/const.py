@@ -51,6 +51,8 @@ STORAGE_TYPES: list[str] = ["sd-card", "ssd", "emmc"]
 # Internal hass.data key holding the boot-time baseline used by zombie
 # detection to ignore last_changed values restored from the recorder.
 DATA_BOOT_TIME = "_boot_time"
+# The outages each HAGHS entry counts, kept across reloads and restarts (outages.py).
+DATA_OUTAGES = "_outages"
 
 # Grace periods (minutes) before an unavailable / unknown entity becomes a
 # zombie.  Both values are user-configurable in the OptionsFlow; the values

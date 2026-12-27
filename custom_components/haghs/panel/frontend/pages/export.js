@@ -26,22 +26,23 @@ const STYLE = `${PAGE_STYLES}
 .export-card .part { margin-top: 12px; }
 .export-card .part-sub { margin: -10px 0 0; }
 .export-card .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px;
-                           font-size: 16px; line-height: 1.35; cursor: pointer; }
+                           font-size: 14px; line-height: 1.35; cursor: pointer; }
 .export-card pre { margin: 0; padding: 14px 16px; max-height: 240px; overflow: auto; border-radius: 14px; background: var(--hg-card);
   font-family: var(--hg-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
   color: var(--hg-fg-2); }
 .export-card pre:focus-visible, .export-card textarea.manual:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 2px; }
 .export-card .state { padding: 10px 0; color: var(--hg-fg-2); }
 .export-card .state .btn { margin-left: 8px; }
-.export-card .cut { margin-top: 6px; font-size: 14px; color: var(--hg-fg-2); }
+.export-card .cut { margin-top: 6px; font-size: 13px; color: var(--hg-fg-2); }
 .export-card .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.export-card .actions .btn { flex: 1 1 140px; min-height: 48px; font-size: 16px; }
-.export-card .actions .hint { flex: 1 1 100%; font-size: 14px; }
+.export-card .actions .btn { flex: 1 1 140px; min-height: 48px; font-size: 14px; }
+.export-card .actions .hint { flex: 1 1 100%; font-size: 13px; }
 .export-card textarea.manual { display: block; box-sizing: border-box; width: 100%; height: 240px; margin: 0; padding: 14px 16px;
   border: 1px solid var(--hg-line); border-radius: 14px; resize: vertical; background: var(--hg-card);
   color: var(--primary-text-color); font-family: var(--hg-mono); font-size: 12px; line-height: 1.5; white-space: pre; overflow: auto; }
+.export-card .state .btn { display: flex; width: max-content; margin: 10px 0 0; }
 @media (pointer: coarse) { .export-card textarea.manual { font-size: 16px; } }
-.export-card .manual-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 14px; }
+.export-card .manual-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; }
 .export-card .manual-row .btn { margin-left: auto; flex: none; }
 `;
 

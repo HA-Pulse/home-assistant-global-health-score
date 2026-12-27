@@ -66,7 +66,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "zombie_since": (
         "dict",
-        "Since when each listed zombie is unavailable/unknown (ISO timestamps, same ${ZOMBIE_LIST_CAP} entries and order as `zombie_entities`); counted at the earliest from the first HAGHS start in the current Home Assistant run (usually the last restart), because an earlier time is not reliably known; $unrecorded; informational, no score impact",
+        "Since when each listed zombie is unavailable/unknown (ISO timestamps, same ${ZOMBIE_LIST_CAP} entries and order as `zombie_entities`); since v2.6.1 also across restarts of Home Assistant, for everything that already counted before the restart; for the rest counted at the earliest from the first HAGHS start in the current run, because an earlier time is not reliably known; $unrecorded; informational, no score impact",
     ),
     "zombie_count_per_reason": (
         "dict",
@@ -171,7 +171,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "integration_unhealthy_count": (
         "int",
-        "Number of config entries in `SETUP_ERROR`, `SETUP_RETRY`, or `FAILED_UNLOAD` (source of the Integration Health penalty); an entry counted in the previous update keeps counting while Home Assistant retries it (`SETUP_IN_PROGRESS`)",
+        "Number of config entries in `SETUP_ERROR`, `SETUP_RETRY`, or `FAILED_UNLOAD` (source of the Integration Health penalty, which leaves out what the zombies of these entries already cost); an entry counted in the previous update keeps counting while Home Assistant retries it (`SETUP_IN_PROGRESS`)",
     ),
     "integration_unhealthy_entries": (
         "list",

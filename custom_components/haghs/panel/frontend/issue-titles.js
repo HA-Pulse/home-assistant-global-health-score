@@ -4,7 +4,7 @@
 // come from one `frontend/get_translations` request with the category "issues", as the repairs page loads them
 // (`loadBackendTranslation("issues", domains)`). Titles are display only: no row, count or order changes.
 
-// "<language>\n<domains>" -> the issue texts HA sent ({resource key: text}); null while the request runs.
+// "<language>\n<domains>" -> {texts: the issue texts HA sent ({resource key: text}), waiting: who wants to know}.
 const asked = new Map();
 
 export function resetIssueTexts() {
@@ -12,7 +12,7 @@ export function resetIssueTexts() {
 }
 
 // The issue texts of `domains` in `language` ({} until HA answered); asks once per language and set of domains and
-// calls `redraw` with the answer. A failed request is forgotten (the fallback titles show), so the next drawing asks
+// calls the `redraw` of everybody who asked with the answer. A failed request is forgotten (the fallback titles show), so the next drawing asks
 // again; a failure does not redraw by itself, so nothing asks in a loop.
 export function issueTexts(hass, language, domains, redraw) {
   const list = [...new Set((domains ?? []).filter((domain) => typeof domain === "string" && domain))]
@@ -20,15 +20,20 @@ export function issueTexts(hass, language, domains, redraw) {
   if (list.length === 0) return {};
   const lang = language || "en";
   const key = `${lang}\n${list.join(",")}`;
-  if (asked.has(key)) return asked.get(key) ?? {};
+  const known = asked.get(key);
+  if (known) {
+    if (known.waiting && redraw) known.waiting.add(redraw);
+    return known.texts;
+  }
   if (typeof hass?.callWS !== "function") return {};
-  asked.set(key, null);
+  const waiting = new Set(redraw ? [redraw] : []);
+  asked.set(key, { texts: {}, waiting });
   Promise.resolve()
     .then(() => hass.callWS({ type: "frontend/get_translations", language: lang, category: "issues", integration: list }))
     .then((result) => {
       const resources = result?.resources && typeof result.resources === "object" ? result.resources : {};
-      asked.set(key, { ...resources });
-      redraw?.();
+      asked.set(key, { texts: { ...resources }, waiting: null });
+      for (const draw of waiting) draw();
     }, (error) => {
       // The fallback titles stay; the next drawing asks again. Logged, so a refused request is not silent.
       console.warn("HAGHS: Home Assistant did not give the repair titles", error);

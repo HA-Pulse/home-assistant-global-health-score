@@ -30,7 +30,7 @@ from tests.test_cards_v14_rendering import _attributes, _render
 
 ROOT = Path(__file__).resolve().parents[1]
 INTEGRATION = ROOT / "custom_components" / "haghs"
-CARDS = ROOT / "docs" / "cards"
+CARDS = ROOT / "tests" / "fixtures" / "cards"
 # The English lines, written out: no emoji, real singular and plural.
 HEALTHY = "System optimized"
 UPDATES_1 = "Maintenance: 1 update pending."
@@ -61,7 +61,7 @@ def _emoji(text: str) -> list[str]:
 
 @pytest.fixture
 def cards():
-    """The card configuration (docs/cards/lite.yaml), read outside the event loop."""
+    """The card configuration (tests/fixtures/cards/lite.yaml), read outside the event loop."""
     return {"Lite": yaml.safe_load((CARDS / "lite.yaml").read_text(encoding="utf-8"))}
 
 

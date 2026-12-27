@@ -16,6 +16,7 @@ from homeassistant.config_entries import ConfigEntryState
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.coordinator import _RecorderInfo
+from custom_components.haghs.scoring import integration_points
 from tests.factories import make_coordinator
 
 
@@ -63,15 +64,20 @@ async def test_stale_failure_uses_visible_application_fallback(hass, monkeypatch
     assert result["rec_stale"] is False
 
 
+def _integration_points(coord) -> int:
+    """What the counted entries cost while none of them has a zombie."""
+    return integration_points(coord._count_unhealthy_integrations(), (), 0, 0)
+
+
 def test_integration_health_zero_without_entries(hass) -> None:
     coord = make_coordinator(hass)
-    assert coord._calc_integration_health() == 0
+    assert _integration_points(coord) == 0
 
 
 def test_integration_health_five_per_entry(hass) -> None:
     _unhealthy_entry(hass, 0, ConfigEntryState.SETUP_ERROR)
     coord = make_coordinator(hass)
-    assert coord._calc_integration_health() == 5
+    assert _integration_points(coord) == 5
 
 
 def test_integration_health_counts_all_three_states(hass) -> None:
@@ -79,14 +85,14 @@ def test_integration_health_counts_all_three_states(hass) -> None:
     _unhealthy_entry(hass, 1, ConfigEntryState.SETUP_RETRY)
     _unhealthy_entry(hass, 2, ConfigEntryState.FAILED_UNLOAD)
     coord = make_coordinator(hass)
-    assert coord._calc_integration_health() == 15
+    assert _integration_points(coord) == 15
 
 
 def test_integration_health_is_capped_at_15(hass) -> None:
     for index in range(4):
         _unhealthy_entry(hass, index, ConfigEntryState.SETUP_ERROR)
     coord = make_coordinator(hass)
-    assert coord._calc_integration_health() == 15
+    assert _integration_points(coord) == 15
 
 
 @pytest.mark.parametrize(
@@ -105,7 +111,7 @@ def test_integration_health_excludes_only_selected_adb_entry(hass, state, exclud
         options={"ignored_integration_entries": [entries[excluded_index].entry_id]},
     )
     assert coord._count_unhealthy_integrations() == 1
-    assert coord._calc_integration_health() == 5
+    assert _integration_points(coord) == 5
 
 
 @pytest.mark.parametrize("selection", [None, [], ["removed-entry"]])
@@ -113,7 +119,7 @@ def test_empty_or_stale_exclusions_preserve_integration_health(hass, selection) 
     _unhealthy_entry(hass, 0, ConfigEntryState.SETUP_ERROR)
     coord = make_coordinator(hass, options={"ignored_integration_entries": selection})
     assert coord._count_unhealthy_integrations() == 1
-    assert coord._calc_integration_health() == 5
+    assert _integration_points(coord) == 5
 
 
 def test_integration_health_exclusion_preserves_cap_and_full_count(hass) -> None:
@@ -123,7 +129,7 @@ def test_integration_health_exclusion_preserves_cap_and_full_count(hass) -> None
         object.__setattr__(entry, "state", ConfigEntryState.SETUP_ERROR)
     coord = make_coordinator(hass, options={"ignored_integration_entries": [entries[0].entry_id]})
     assert coord._count_unhealthy_integrations() == 4
-    assert coord._calc_integration_health() == 15
+    assert _integration_points(coord) == 15
 
 
 def test_excluding_all_failed_entries_leaves_healthy_states_unchanged(hass) -> None:
@@ -147,7 +153,7 @@ def test_excluding_all_failed_entries_leaves_healthy_states_unchanged(hass) -> N
             object.__setattr__(other, "state", ConfigEntryState.NOT_LOADED)
     coord = make_coordinator(hass, options={"ignored_integration_entries": [excluded.entry_id]})
     assert coord._count_unhealthy_integrations() == 0
-    assert coord._calc_integration_health() == 0
+    assert _integration_points(coord) == 0
 
 
 # ----------------------------------------------------------------------------

@@ -15,7 +15,7 @@ import { render as renderToday } from "../../custom_components/haghs/panel/front
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { settle } from "./actions-support.mjs";
 import { withPageDom as withDom } from "./panel-q4c-fixtures.mjs";
-import { byClass, byTag, pageCtx, snapshotOf } from "./panel-q8-fixtures.mjs";
+import { byClass, byFocus, byTag, pageCtx, snapshotOf } from "./panel-q8-fixtures.mjs";
 
 const entry = (id) => ({ entity_id: id });
 
@@ -128,7 +128,8 @@ function quiet(moves, more = []) {
   ctx.status = "ok";
   ctx.stateObj = { state: "98", attributes: {} };
   ctx.hass.config.time_zone = "UTC";
-  ctx.call = mock.fn(async () => ({ days: 7, points: [], actions: [], moves }));
+  const points = [{ t: "2026-12-20T10:00:00+00:00", global: 98 }]; // a running history has at least its first point
+  ctx.call = mock.fn(async () => ({ days: 7, points, actions: [], moves }));
   return ctx;
 }
 
@@ -154,11 +155,14 @@ test("a quiet start page: no card that asks for something, and what happened sin
   });
 });
 
-test("a quiet start page keeps the way through two open things, and offers none for one", async () => {
+test("a quiet start page offers the check-up for two open things, and none for one", async () => {
   await withDom(() => {
     const two = quiet([], [{ ...snapshotOf("snapshot-sample").causes.items[2], cost: 0 }]);
-    assert.ok(renderToday(two).textContent.includes(EN.panel_today_tour_two));
-    assert.ok(!renderToday(quiet([])).textContent.includes(EN.panel_today_tour_two));
+    const page = renderToday(two);
+    assert.equal(byClass(page, "checkup").length, 1, "the same green card as on every other day");
+    assert.equal(byClass(page, "lead").length, 0, "no single cause asks for attention");
+    assert.equal(byFocus(page, "tour").textContent, EN.panel_checkup_start);
+    assert.ok(!renderToday(quiet([])).textContent.includes(EN.panel_checkup_start));
   });
 });
 

@@ -12,6 +12,7 @@ from homeassistant.helpers import entity_registry as er
 from ..coordinator import zombie_domain
 from .causes import DeviceFacts, Facts, FailedEntry, Lost, Repair, causes_payload, find_causes
 from .removal import device_removable, entity_removable
+from .restarts import is_restart_repair
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
@@ -109,7 +110,10 @@ def collect(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> Facts:
         lost=lost,
         devices=devices,
         failed=_failed(hass, coord),
-        repairs=[Repair(domain, issue_id) for domain, _, issue_id in repairs],
+        repairs=[
+            Repair(domain, issue_id, is_restart_repair(domain, issue_id))
+            for domain, _, issue_id in repairs
+        ],
         entry_devices=entry_devices,
         domain_entries=Counter(entry.domain for entry in hass.config_entries.async_entries()),
         backup_missing=any(
@@ -128,11 +132,16 @@ def causes(
     return causes_payload(collect(hass, coord), inputs)
 
 
+def current_causes(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[Cause] | None:
+    """The causes as they are now, the most expensive first; None while no complete result has them."""
+    if not coord.score_inputs.complete:
+        return None
+    return find_causes(collect(hass, coord), coord.score_inputs)
+
+
 def current_cause(
     hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, cause_id: str
 ) -> Cause | None:
     """The cause with this ID as it is now, for an action on it."""
-    if not coord.score_inputs.complete:
-        return None
-    found = find_causes(collect(hass, coord), coord.score_inputs)
+    found = current_causes(hass, coord) or []
     return next((cause for cause in found if cause.id == cause_id), None)

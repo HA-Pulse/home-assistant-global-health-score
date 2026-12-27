@@ -39,6 +39,7 @@ from ..scoring import (
 )
 from .cause_facts import causes
 from .removal import device_removable, entity_removable
+from .restarts import restart_name, restart_repairs
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
@@ -206,25 +207,29 @@ def zombies(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict[str,
         "denominator": coord.cycle_zombie_denominator,
         "items": items,
         "groups": {
-            "device": _groups(coord.score_inputs, items, "device_id", "device_name"),
-            "integration": _groups(coord.score_inputs, items, "integration", "integration"),
-            "area": _groups(coord.score_inputs, items, "area_id", "area_name"),
+            "device": _groups(coord, items, "device_id", "device_name"),
+            "integration": _groups(coord, items, "integration", "integration"),
+            "area": _groups(coord, items, "area_id", "area_name"),
         },
     }
 
 
 def _groups(
-    inputs: ScoreInputs, items: list[dict[str, Any]], key: str, name: str
+    coord: HaghsDataUpdateCoordinator, items: list[dict[str, Any]], key: str, name: str
 ) -> list[dict[str, Any]]:
     """Zombies grouped by one key (None = without one), each with the gain of making the whole group go away."""
+    inputs = coord.score_inputs
     groups: dict[str | None, dict[str, Any]] = {}
+    members: dict[str | None, list[str]] = {}
     for item in items:
         group = groups.setdefault(item[key], {"key": item[key], "name": item[name], "count": 0})
         group["count"] += 1
+        members.setdefault(item[key], []).append(item["entity_id"])
     result = []
-    for group in groups.values():
+    for value, group in groups.items():
         if inputs.complete:
-            found = gain(inputs, Change.zombie_subset(group["count"]))
+            entries = coord.zombies_per_failed_entry(members[value], coord.cycle_failed_entries)
+            found = gain(inputs, Change.zombie_subset(group["count"], entries))
             group.update(
                 gain=found.points, blocked_by=found.blocked_by, blockers=list(found.blockers)
             )
@@ -264,8 +269,8 @@ def exclusions(
     log: ActionLog | None,
 ) -> dict[str, Any]:
     """What is not counted and why (SPEC B): entities of the zombie domains and pending updates that ignore labels
-    or patterns exclude, what the user disabled, ignored integration entries and an ignored Core lag. Disabled by an
-    integration and hidden entities are not listed."""
+    or patterns exclude, what the user disabled, ignored integration entries, ignored restart repairs and an ignored
+    Core lag. Disabled by an integration and hidden entities are not listed."""
     ent_reg = er.async_get(hass)
     label_reg = lr.async_get(hass)
     now = dt_util.utcnow()
@@ -455,6 +460,29 @@ def exclusions(
                 entry_id,
                 None,
                 config_entry.domain,
+            )
+        )
+    # v2.6.1: the ignored restart repairs, one row for all of them like the one cause they are while they count.
+    if ignored := restart_repairs(hass, ignored=True):
+        if log is not None and not log.ignored_restarts().isdisjoint(
+            (issue.domain, issue.issue_id) for issue in ignored
+        ):
+            set_by_haghs.add("restart")
+        special.append(
+            row(
+                None,
+                "ignored_restart",
+                ", ".join(dict.fromkeys(restart_name(issue) for issue in ignored)),
+                [],
+                "restart",
+                {
+                    "kind": "count_restart",
+                    "repairs": [
+                        {"domain": issue.domain, "issue_id": issue.issue_id} for issue in ignored
+                    ],
+                },
+                False,
+                "restart",
             )
         )
     if core_lag_ignored and core is not None:
@@ -709,6 +737,9 @@ ACTIONS: tuple[str, ...] = (
     # v2.6: "off on purpose, until it is back" for one cause, and its end.
     "pause",
     "resume",
+    # v2.6.1: the repairs that only ask for a restart, ignored the way Home Assistant does it, and shown again.
+    "ignore_restart",
+    "count_restart",
 )
 
 

@@ -112,8 +112,9 @@ def test_well_formed_devices_stay() -> None:
 
 
 async def test_a_failed_read_costs_the_devices_not_the_move(
-    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(history, "_DEVICES_FAILED", set())
     found = await fresh(hass)
 
     def broken(_keys: Any) -> Any:
@@ -127,6 +128,12 @@ async def test_a_failed_read_costs_the_devices_not_the_move(
     assert found.moves[-1]["reasons"][0]["added_count"] == 4
     assert "added_devices" not in found.moves[-1]["reasons"][0]
     assert "could not read the devices of a move" in caplog.text
+    # It fails at every move then: the log says so once.
+    caplog.clear()
+    found.observe(
+        replace(cycle(10, 95, {}), items={"zombies": {}}), SETTLED, excluded=False, places=broken
+    )
+    assert not [record for record in caplog.records if record.levelname == "WARNING"]
 
 
 async def test_a_tablet_that_goes_and_comes_back(hass: HomeAssistant) -> None:

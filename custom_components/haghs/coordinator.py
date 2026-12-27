@@ -8,7 +8,7 @@ import logging
 import os
 import re
 import shutil
-from collections.abc import Callable, Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -79,6 +79,7 @@ from .const import (
     DATA_BACKUP_MISSING_STORE,
     DATA_BACKUP_MISSING_UNREADABLE,
     DATA_BOOT_TIME,
+    DATA_OUTAGES,
     DATA_UPDATE_FIRST_SEEN,
     DATA_UPDATE_FIRST_SEEN_LOADED,
     DATA_UPDATE_FIRST_SEEN_SAVE_BLOCKED,
@@ -112,6 +113,7 @@ from .const import (
 )
 from .exclusions import Exclusion, ExclusionContext, IgnorePattern, exclusion_for
 from .exclusions import parent_of as _parent_of
+from .outages import Outage, Outages
 from .pauses import Pauses
 from .scoring import (
     AppTerms,
@@ -120,7 +122,7 @@ from .scoring import (
     application_totals,
     global_score,
     hardware_score,
-    integration_penalty,
+    integration_points,
     repair_penalty,
     stale_penalty,
     update_penalty,
@@ -926,6 +928,11 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # than the latest reload. setdefault preserves an existing value.
         hass_data = hass.data.setdefault(DOMAIN, {})
         self._boot_time = hass_data.setdefault(DATA_BOOT_TIME, dt_util.utcnow())
+        # What was missing before the restart goes on with its old time (v2.6.1).
+        outages = hass_data.setdefault(DATA_OUTAGES, {})
+        if entry.entry_id not in outages:
+            outages[entry.entry_id] = Outages(hass, entry.entry_id)
+        self._outages: Outages = outages[entry.entry_id]
 
         # First-seen timestamps for pending update entities (#26). Kept per
         # HAGHS config entry (#217) in hass.data, so they survive reloads of the
@@ -1045,8 +1052,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def _async_registries_ready(self, _event: Event) -> None:
-        """Mark registries as loaded once HA finishes startup."""
+        """Mark registries as loaded once HA finishes startup, and calculate at once: what was missing before the
+        restart counts from here on, not up to one update interval later."""
         self._registries_ready = True
+        self.hass.async_create_task(self.async_request_refresh(), "haghs first cycle after start")
 
     def _is_ignored(
         self,
@@ -1195,6 +1204,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._async_load_update_first_seen()
         await self._async_load_backup_missing()
         await self.pauses.async_load()
+        await self._outages.async_load(reports_a_reading)
         if self._registries_ready:  # before that, nothing has a state yet that could say "back"
             self.pauses.end_returned(
                 dt_util.utcnow(),
@@ -1791,6 +1801,10 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_calc_application(self) -> _ApplicationResult:
         """Calculate the application pillar score."""
+        if (
+            self._registries_ready
+        ):  # in the same step as the checks: the start may end during the hardware pillar
+            self._update_outages()
         stale = self._calc_stale_entities()
         # A. ZOMBIES + UNREGISTERED ENTITIES (#98)
         (
@@ -1814,7 +1828,16 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
         integration_unhealthy_count = self._count_unhealthy_integrations()
         integration_unhealthy_list = self._list_unhealthy_integrations()
-        p_integration = self._calc_integration_health(integration_unhealthy_count)
+        # One problem, one price: an entry's zombies are set against its own points.
+        entry_zombies = self.zombies_per_failed_entry(
+            self._attempt_zombies, self._attempt_failed_entries
+        )
+        p_integration = integration_points(
+            integration_unhealthy_count,
+            [own for _entry_id, own in entry_zombies],
+            zombie_count,
+            self._zombie_denominator,
+        )
 
         # C. MAINTENANCE — DB size auto-detected (blocking I/O → executor)
         db_mb, p_db, db_limit_mb = await self._async_calc_maintenance()
@@ -1913,6 +1936,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 repair_count=repair_count,
                 stale_watch_count=stale.watch_count,
                 config_bonus=config_bonus,
+                entry_zombies=entry_zombies,
             ),
         )
 
@@ -1955,12 +1979,74 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             penalty=stale_penalty(len(watched)),
         )
 
+    def _update_outages(self) -> None:
+        """Bring the outages that outlive a restart up to date with the states of this cycle.
+
+        Registered entities only. An excluded one counts here as well: a device is dead only when all its entities
+        are. A context button or setting (`context_entity`) does not: it gets the full grace period should it count
+        one day. A failure leaves the grace periods as they were before v2.6.1 and never touches the calculation.
+        """
+        try:
+            ent_reg = er.async_get(self.hass)
+            now = dt_util.utcnow()
+            silent = {
+                entry.id: (state, entry)
+                for state in self.hass.states.async_all()
+                if zombie_domain(state.domain)
+                and not reports_a_reading(state)
+                and (entry := ent_reg.async_get(state.entity_id)) is not None
+            }
+            self._outages.resume({key: state for key, (state, _entry) in silent.items()})
+            available_devices = available_devices_once(
+                self.hass, ent_reg, lambda state: self._within_regular_grace(state, now)
+            )
+            outages: dict[str, Outage] = {}
+            for key, (state, entry) in silent.items():
+                if (
+                    zombie_state(state.domain, state.state)
+                    and self._past_grace(state, now)
+                    and not context_entity(state, entry, available_devices)
+                ):
+                    outages[key] = Outage(self._effective_seen(state), True, state.last_changed)
+                elif (
+                    state.domain != "button"
+                    and entry.device_id is not None
+                    and not self._within_regular_grace(state, now)
+                ):
+                    outages[key] = Outage(self._silent_since(state), False, state.last_changed)
+            self._outages.keep(outages)
+        except Exception:
+            level = logging.DEBUG if "outages" in self._failed_informational else logging.WARNING
+            self._failed_informational.add("outages")
+            _LOGGER.log(
+                level,
+                "HAGHS: Could not keep what is missing for the next restart; the score is not affected",
+                exc_info=True,
+            )
+        else:
+            self._failed_informational.discard("outages")
+
     def _effective_seen(self, state: State) -> datetime:
-        """Unavailable/unknown at least since: last_changed, floored at the boot time.
+        """Unavailable/unknown at least since: last_changed, floored at the boot time, unless HAGHS knows from before
+        the restart that it counted already (`Outages`).
 
         Shared by the grace period and the zombie_since attribute (#154), so
         both always use the same baseline.
         """
+        entity_entry = er.async_get(self.hass).async_get(state.entity_id)
+        if entity_entry is not None and (
+            since := self._outages.counted_since(entity_entry.id, state)
+        ):
+            return since
+        return max(state.last_changed, self._boot_time)
+
+    def _silent_since(self, state: State) -> datetime:
+        """Without a reading at least since, for the question whether the entity still vouches for its device (#316)."""
+        entity_entry = er.async_get(self.hass).async_get(state.entity_id)
+        if entity_entry is not None and (
+            since := self._outages.silent_since(entity_entry.id, state)
+        ):
+            return since
         return max(state.last_changed, self._boot_time)
 
     def _past_grace(self, state: State, now: datetime) -> bool:
@@ -1969,8 +2055,9 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Grace period: skip entities that changed less than the window ago.
         last_changed values older than the recorded boot time were restored
         from the recorder and are not a reliable baseline, so treat boot
-        time as the floor. Battery-class entities use a separate, typically
-        longer window (configurable in the Options Flow).
+        time as the floor; an outage HAGHS counted before the restart goes on.
+        Battery-class entities use a separate, typically longer window
+        (configurable in the Options Flow).
         """
         effective_seen = self._effective_seen(state)
         grace_seconds = (
@@ -1983,7 +2070,7 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _within_regular_grace(self, state: State, now: datetime) -> bool:
         """The state changed less than the regular zombie grace period ago, with the boot floor of
         `_past_grace` and never the battery window: a sibling that still vouches for its device (#316)."""
-        return (now - self._effective_seen(state)).total_seconds() < self._zombie_grace_seconds
+        return (now - self._silent_since(state)).total_seconds() < self._zombie_grace_seconds
 
     def _calc_zombies(
         self,
@@ -2414,17 +2501,18 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         return labels[:INTEGRATION_UNHEALTHY_LIST_CAP]
 
-    def _calc_integration_health(self, unhealthy_count: int | None = None) -> int:
-        """Count unhealthy integrations via native ConfigEntry states.
-
-        Checks for integrations stuck in SETUP_ERROR, SETUP_RETRY, or
-        FAILED_UNLOAD (a retry attempt in progress keeps counting, see
-        _unhealthy_entries), excluding individually selected entry IDs.
-        Penalty: 5 pts per unhealthy integration, capped at 15.
-        """
-        if unhealthy_count is None:
-            unhealthy_count = self._count_unhealthy_integrations()
-        return integration_penalty(unhealthy_count)
+    def zombies_per_failed_entry(
+        self, entity_ids: Iterable[str], failed: Iterable[str]
+    ) -> tuple[tuple[str, int], ...]:
+        """How many of these zombies belong to each of the failed integration entries, without entries that have
+        none (`scoring.integration_points`)."""
+        ent_reg = er.async_get(self.hass)
+        counts = dict.fromkeys(failed, 0)
+        for entity_id in entity_ids:
+            entry = ent_reg.async_get(entity_id)
+            if entry is not None and entry.config_entry_id in counts:
+                counts[entry.config_entry_id] += 1
+        return tuple((entry_id, own) for entry_id, own in counts.items() if own)
 
     async def _async_calc_maintenance(self) -> tuple[float, int, float]:
         """Calculate DB penalty with dynamic limit based on entity count."""

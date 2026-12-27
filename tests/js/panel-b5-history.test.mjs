@@ -32,6 +32,13 @@ const back = (t, from = 85, to = 90, names = ["Tuya"]) =>
   move(t, from, to, [reason("integrations", -5, 0, removed(names))]);
 const rows = (moves) => moveRows({ moves }, EN, "en", "UTC");
 
+test("points that move to a failed integration do not say that it failed", () => {
+  const same = { count_before: 1, count_after: 1 };
+  const [row] = rows([move(at("10:00"), 90, 88, [reason("integrations", 0, -5, same)])]);
+  assert.ok(!JSON.stringify(row).includes("ntegration failed"));
+  assert.ok(JSON.stringify(row).includes(EN.panel_source_integrations));
+});
+
 // --- Wording ----------------------------------------------------------------------------------------------------------
 
 test("a named move says what happened, per source and direction, the count when more than one", () => {
@@ -185,6 +192,19 @@ test("a swap of names with the same count (its own field) says both in one line"
   assert.equal(brief.length, 1);
   assert.equal(brief[0].title, "Tuya briefly failed (4 min) · Zombie entity: Hall light · No longer missing: Kitchen light");
   assert.equal(brief[0].detail, "10:00 Tuya failed · 10:04 Tuya back");
+});
+
+test("a failed integration that comes along without points of its own is not said a second time", () => {
+  const entry = (side) => reason("integrations", 0, 0, { count_before: null, count_after: null, ...side(["Kitchen tablet"]) });
+  const tablet = { added_devices: [{ name: "Kitchen tablet", count: 24, whole: true }], added_devices_count: 1 };
+  const gone = { ...move(at("10:00"), 89, 79, [reason("zombies", -3, -20, { ...added(["Battery"]), added_count: 24, ...tablet })]),
+    swaps: [entry(added)] };
+  const [row] = rows([gone]);
+  assert.equal(row.title, "Kitchen tablet failed");
+  assert.equal(row.detail, "");
+  // An integration of another name still is.
+  const hub = reason("integrations", 0, 0, { count_before: null, count_after: null, ...added(["Fully Kiosk hub"]) });
+  assert.equal(rows([{ ...gone, swaps: [hub] }])[0].title, "Kitchen tablet failed · Fully Kiosk hub failed");
 });
 
 test("a fluctuation over 90 minutes counts hours, over 48 hours days", () => {

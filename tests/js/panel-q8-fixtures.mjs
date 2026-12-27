@@ -110,7 +110,7 @@ export async function loadBulk(importer = null) {
 }
 
 const ALL_ON = {
-  bulk: true, pause: true, resume: true, delete_device: true, delete_entity: true, disable: true, enable: true, ignore: true,
+  bulk: true, pause: true, resume: true, ignore_restart: true, count_restart: true, delete_device: true, delete_entity: true, disable: true, enable: true, ignore: true,
   install_update: true, recalculate: true, start_backup: true, unignore: true,
 };
 
