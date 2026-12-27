@@ -39,6 +39,7 @@ test("one sentence per check, and what to do when it asks for something", () => 
     `${EN.panel_check_backup_none} ${EN.panel_check_backup_with}`);
   assert.equal(say(row("backup", "stop", { last: null, with_update: false })),
     `${EN.panel_check_backup_none} ${EN.panel_check_backup_first}`);
+  assert.equal(say(row("backup", "unknown", { last: "x", elsewhere: true, with_update: true })), EN.panel_check_backup_elsewhere);
   assert.equal(say(row("repairs", "ok", { breaks: [], restart: 0, open: 0 })), EN.panel_check_repairs_ok);
   assert.equal(say(row("repairs", "stop", { breaks: [{}], restart: 1, open: 2 })),
     [EN.panel_check_repairs_stop_one, EN.panel_check_repairs_restart, t("panel_check_repairs_open_other", { count: 2 })].join(" "));

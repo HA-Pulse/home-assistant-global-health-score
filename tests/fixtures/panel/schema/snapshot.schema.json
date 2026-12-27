@@ -1483,6 +1483,9 @@
          "null"
         ]
        },
+       "elsewhere": {
+        "type": "boolean"
+       },
        "with_update": {
         "type": "boolean"
        },

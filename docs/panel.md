@@ -117,19 +117,22 @@ Since v2.7.0, at the top of the page Updates. Both only inform: neither changes 
 
 | Point | Good | Unknown | Check | Stop |
 |---|---|---|---|---|
-| Backup | the last one is at most 26 hours old | | older, or none is known but the update offers to make one | none is known and the update makes none |
-| Repairs | none is open | | some are open, or Home Assistant waits for a restart | one says that something no longer works with this version (Home Assistant's `breaks_in_ha_version`), also one you ignored |
+| Backup | the last one is at most 26 hours old | another tool makes them and does not say when: the Google Drive Backup add-on, or [backups made outside Home Assistant](configuration.md) | older, or none is known but the update offers to make one | none is known and the update makes none |
+| Repairs | none is open | | some are open, or Home Assistant waits for a restart | one says that something no longer works with this version (Home Assistant's `breaks_in_ha_version`, later than the version you have), also one you ignored |
 | Custom integrations | none is in use | some are in use: only their authors know whether they are ready | one of them has an update waiting: install it first | |
-| Changes that can break something | none is about your integrations | HAGHS has not checked a version in between | the ones about your integrations, each with a sentence and a link | |
+| Changes that can break something | none is about your integrations | HAGHS has not checked this version, or one in between | the ones about your integrations, each with a sentence and a link | |
 
 The changes come from a list that is part of HAGHS (`breaking_changes.json`): somebody read the release notes of each monthly version since 2026.7 and wrote down which integrations a change is about. It grows with the updates of HAGHS, so a version that came out after your HAGHS is "not checked". The sentences are in English and German; other languages show the English one. The dialog of the update names the same points in short, only those that ask for something.
 
 **Since the update** appears after a restart with another version of Home Assistant or of a custom integration (HAGHS itself does not count) and shows what has been missing since: the causes, as on Today, that were fine before.
 
 - HAGHS waits first until the grace periods are over, with **still watching**. Today shows it as one line. With nothing missing it says so for a day; what is missing stays for a week or until it works again.
-- What was missing at some time in the 7 days before is not listed, nor what was added since. Whatever answers once is taken off for good. After an update of custom integrations only their own entities are looked at.
+- Only what is gone at the first look after the restart can be listed, except repairs: they have an hour to come up. What goes later went by itself, and whatever answers once is taken off for good.
+- What was missing at some time in the 7 days before is not listed, nor what was still missing 10 minutes after the start before (a light that says nothing until somebody uses it), nor what was added since. After an update of custom integrations only their own entities are looked at. Repairs of the Supervisor are left out: it raises them anew at each start.
+- A device of which more was missing before than is new is not listed either. When there is nothing else to tell, the section stays away.
+- HAGHS must have been there when Home Assistant started with the new version. Switched on later, it cannot tell what went when.
 - It is a comparison, no proof: a device can have lost its battery on the same day. The page says so.
-- The way back is the last backup from before the update, as Home Assistant's backup sensor knows it. Whether restoring it also brings back the old version depends on the installation: with Home Assistant OS it does; in a container the version comes from the image.
+- The way back is the last backup from before the update, as Home Assistant's backup sensor or your external one knows it, or the one the panel had made with the update. After several updates within a week it is the one from before the first. Whether restoring it also brings back the old version depends on the installation: with Home Assistant OS it does; in a container the version comes from the image.
 - The versions link to their release notes where there is an address for them.
 - The first comparison is possible with the first update after HAGHS v2.7.0 has run once.
 

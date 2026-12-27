@@ -348,6 +348,7 @@ def before_update(coord: Any, versions: dict[str, str], missing: list[str] | Non
             "picture": {
                 "versions": {**watch._running, **versions},
                 "missing": {(now - timedelta(days=1)).date().isoformat(): missing or []},
+                "after_start": [],
                 "at": (now - timedelta(hours=3)).isoformat(),
                 "backup_at": (now - timedelta(hours=9)).isoformat(),
             },

@@ -97,6 +97,7 @@ export function afterNodes(ctx) {
 // --- Before an update of Home Assistant -------------------------------------------------------------------------------
 
 function backupText(row, t, whenText) {
+  if (row.elsewhere) return t("panel_check_backup_elsewhere");
   const said = [row.last ? t("panel_check_backup_from", { when: whenText }) : t("panel_check_backup_none")];
   if (row.status !== "ok") said.push(t(row.with_update ? "panel_check_backup_with" : "panel_check_backup_first"));
   return said.join(" ");

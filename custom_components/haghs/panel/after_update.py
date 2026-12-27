@@ -37,12 +37,15 @@ def after_update(
     causes: Mapping[str, Any],
     log: ActionLog | None,
 ) -> dict[str, Any] | None:
-    """The last update and the causes that came with it; None without a recent one, or while no complete result says
-    what counts. ``causes``: the snapshot's."""
+    """The last update and the causes that came with it. None without a recent one, while no complete result says what
+    counts, or when all that is missing since belongs to something that was mostly gone before: HAGHS can neither
+    say that nothing is missing nor name what the update did. ``causes``: the snapshot's."""
     found = coord.memory.update_watch.comparison()
     if found is None or not causes["complete"]:
         return None
     ids = [cause["id"] for cause in causes["items"] if _came_with(hass, cause, found)]
+    if not ids and (found.entities or found.entries or _own_repairs(found)):
+        return None
     return {
         "at": found.at.isoformat(),
         "versions": [
@@ -61,8 +64,10 @@ def after_update(
         "until": None if found.settled else found.settled_from.isoformat(),
         "causes": ids,
         "backup_at": found.backup_at.isoformat() if found.backup_at is not None else None,
-        "backup_with_update": _backed_up(log, found.at),
-        "restores_version": is_hassio(hass),
+        "backup_with_update": CORE in found.versions
+        and _backed_up(log, core_update_entity(System.of(hass)), found.first_at),
+        # Custom integrations are part of every backup, Home Assistant itself only where the Supervisor makes it.
+        "restores_version": is_hassio(hass) or CORE not in found.versions,
     }
 
 
@@ -96,11 +101,8 @@ def _came_with(hass: HomeAssistant, cause: Mapping[str, Any], found: Comparison)
     before did not go with the update."""
     if cause["kind"] == "integration" and cause["entry_id"] in found.entries:
         return True
-    if any(
-        f"{repair['domain']}/{repair['issue_id']}" in found.repairs
-        and not is_restart_repair(repair["domain"], repair["issue_id"])
-        for repair in cause["repairs"]
-    ):
+    repairs = _own_repairs(found)
+    if any(f"{repair['domain']}/{repair['issue_id']}" in repairs for repair in cause["repairs"]):
         return True
     registry = er.async_get(hass)
     entries = map(registry.async_get, cause["entity_ids"])
@@ -108,14 +110,22 @@ def _came_with(hass: HomeAssistant, cause: Mapping[str, Any], found: Comparison)
     return new * 2 > len(cause["entity_ids"])
 
 
-def _backed_up(log: ActionLog | None, at: datetime) -> bool:
-    """The panel installed an update right before the restart, with the backup ticked."""
+def _own_repairs(found: Comparison) -> list[str]:
+    """Without those that only wait for a restart."""
+    return [name for name in found.repairs if not is_restart_repair(*name.split("/", 1))]
+
+
+def _backed_up(log: ActionLog | None, entity_id: str | None, at: datetime) -> bool:
+    """The panel installed the update of Home Assistant right before the restart, with the backup ticked. The last try
+    counts: when Home Assistant cannot make the backup, it does not update either."""
+    last: tuple[datetime, bool] | None = None
     for record in log.entries() if log is not None else ():
-        if record.get("action") != "install_update" or not (record.get("before") or {}).get(
-            "backup"
-        ):
+        if record.get("action") != "install_update" or record.get("target") != entity_id:
             continue
         started = dt_util.parse_datetime(str(record.get("ts")))
-        if started is not None and at - INSTALL_BEFORE <= started <= at:
-            return True
-    return False
+        if started is None or not at - INSTALL_BEFORE <= started <= at:
+            continue
+        if last is None or started >= last[0]:
+            backup = bool((record.get("before") or {}).get("backup"))
+            last = started, backup and record.get("result") != "error"
+    return last is not None and last[1]

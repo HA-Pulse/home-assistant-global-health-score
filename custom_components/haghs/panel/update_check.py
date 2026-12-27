@@ -16,6 +16,7 @@ from homeassistant.const import STATE_ON
 from homeassistant.core import HomeAssistant
 
 from ..breaking_changes import Month, changes_for, month_of
+from ..checks.backup import Backup, BackupCheck
 from ..checks.updates import core_update_entity
 from ..const import DOMAIN
 from ..system import System
@@ -50,8 +51,8 @@ def update_check(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict
         int(state.attributes.get("supported_features") or 0) & UpdateEntityFeature.BACKUP
     )
     rows = [
-        _backup(system.now, coord.cycle.last_backup, can_back_up),
-        _repairs(system, after),
+        _backup(system.now, coord.cycle.last_backup, coord.cycle.found(BackupCheck), can_back_up),
+        _repairs(system, before, after),
         _custom(system, coord),
         _changes(hass, before, after),
     ]
@@ -68,27 +69,40 @@ def worst(found: Iterable[Status]) -> Status:
     return max(found, key=ORDER.index)
 
 
-def _backup(now: datetime, last: datetime | None, can_back_up: bool) -> dict[str, Any]:
-    """Without a backup there is no way back; Home Assistant may offer one with the update."""
-    if last is None:
-        status: Status = "attention" if can_back_up else "stop"
+def _backup(
+    now: datetime, last: datetime | None, found: Backup, can_back_up: bool
+) -> dict[str, Any]:
+    """Without a backup there is no way back; Home Assistant may offer one with the update. ``elsewhere``: another tool
+    makes them and does not say when, or the user said so."""
+    status: Status
+    elsewhere = False
+    if last is not None and now - last <= BACKUP_FRESH:
+        status = "ok"
+    elif found.status == "user_confirmed" or (
+        found.status == "ok" and found.source in ("addon", "both")
+    ):
+        status, elsewhere = "unknown", True
+    elif last is not None or can_back_up:
+        status = "attention"
     else:
-        status = "ok" if now - last <= BACKUP_FRESH else "attention"
+        status = "stop"
     return {
         "check": "backup",
         "status": status,
         "last": last.isoformat() if last is not None else None,
+        "elsewhere": elsewhere,
         "with_update": can_back_up,
     }
 
 
-def _repairs(system: System, after: Month) -> dict[str, Any]:
-    """An ignored repair costs no points, but what it warns of breaks all the same."""
+def _repairs(system: System, before: Month, after: Month) -> dict[str, Any]:
+    """An ignored repair costs no points, but what it warns of breaks all the same. One that names a version you already
+    have is an open repair like any other."""
     active = [issue for issue in system.issues if issue.active and issue.domain != DOMAIN]
     breaks = [
         issue
         for issue in active
-        if (month := month_of(issue.breaks_in_ha_version)) is not None and month <= after
+        if (month := month_of(issue.breaks_in_ha_version)) is not None and before < month <= after
     ]
     others = [issue for issue in active if issue.dismissed_version is None and issue not in breaks]
     restart = [issue for issue in others if is_restart_repair(issue.domain, issue.issue_id)]

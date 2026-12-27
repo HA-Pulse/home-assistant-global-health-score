@@ -79,9 +79,11 @@ def months_between(installed: Month, offered: Month) -> list[Month]:
 def changes_for(
     installed: Month, offered: Month, domains: Collection[str]
 ) -> tuple[list[BreakingChange], list[Month]]:
-    """The changes between two versions that are about one of the integrations, and the versions nobody checked."""
+    """The changes between two versions that are about one of the integrations, and the versions nobody checked: also the
+    installed one, when only a patch of it is waiting."""
     checked = checked_changes()
-    changes, unchecked = [], []
+    changes: list[BreakingChange] = []
+    unchecked = [] if offered in checked or offered > installed else [offered]
     for month in months_between(installed, offered):
         if month not in checked:
             unchecked.append(month)

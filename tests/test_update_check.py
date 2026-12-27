@@ -17,6 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.haghs import breaking_changes, update_watch
 from custom_components.haghs.breaking_changes import changes_for, checked_changes, month_of
+from custom_components.haghs.checks.backup import Backup
 from custom_components.haghs.cycle import Cycle
 from custom_components.haghs.panel import after_update, update_check
 from custom_components.haghs.panel.snapshot import build_snapshot
@@ -87,8 +88,33 @@ async def test_the_backup(
     assert (row["status"], row["with_update"]) == (status, features > 1)
 
 
+@pytest.mark.parametrize(
+    ("source", "status", "elsewhere"),
+    [
+        ("addon", "ok", True),
+        ("both", "ok", True),
+        ("none", "user_confirmed", True),
+        ("core", "ok", False),
+        ("addon", "stale", False),
+    ],
+)
+@pytest.mark.parametrize("last", [None, timedelta(days=5)])
+async def test_a_backup_made_elsewhere(
+    hass: HomeAssistant, source: str, status: str, elsewhere: bool, last: timedelta | None
+) -> None:
+    """The add-on says that it works, or the user that they take care: HAGHS does not know when, and claims nothing."""
+    now = dt_util.utcnow()
+    row = update_check._backup(
+        now, None if last is None else now - last, Backup(source, status), True
+    )
+    assert (row["elsewhere"], row["status"]) == (elsewhere, "unknown" if elsewhere else "attention")
+    fresh = update_check._backup(now, now - timedelta(hours=1), Backup(source, status), True)
+    assert (fresh["elsewhere"], fresh["status"]) == (False, "ok")
+
+
 async def test_the_repairs(hass: HomeAssistant) -> None:
-    """One that names the version stops the update, also when the user ignored it. A later version is only open."""
+    """One that names the version stops the update, also when the user ignored it. One that names a later version, or one
+    you already have, is only open."""
     coord, _ = await _check(hass, latest="2027.1.0")
 
     def issue(name: str, breaks_in: str | None = None) -> None:
@@ -102,12 +128,16 @@ async def test_the_repairs(hass: HomeAssistant) -> None:
             translation_key=name,
         )
 
+    issue("ignored", "2022.10.0")
+    ir.async_ignore_issue(hass, "mqtt", "ignored", True)
+    assert _rows(hass, coord)["repairs"]["status"] == "ok"
     issue("later", "2027.2.0")
+    issue("past", "2026.12.0")
     row = _rows(hass, coord)["repairs"]
-    assert (row["status"], row["breaks"], row["open"]) == ("attention", [], 1)
+    assert (row["status"], row["breaks"], row["open"]) == ("attention", [], 2)
     pf.restart_repair(hass, "restart_required_1", "Browser Mod")
     row = _rows(hass, coord)["repairs"]
-    assert (row["open"], row["restart"]) == (1, 1)
+    assert (row["open"], row["restart"]) == (2, 1)
     issue("now", "2027.1")
     ir.async_ignore_issue(hass, "mqtt", "now", True)
     row = _rows(hass, coord)["repairs"]
@@ -149,6 +179,8 @@ async def test_changes_of_the_versions_in_between(hass: HomeAssistant, monkeypat
     pf.pending_update(hass, CORE, "2026.12.3", "2027.2.0", _coord, days=1)
     row = _rows(hass, _coord)["changes"]
     assert (row["status"], row["unchecked"]) == ("unknown", ["2027.1", "2027.2"])
+    assert changes_for((2027, 1), (2027, 1), ["hue"]) == ([], [(2027, 1)]), "only a patch"
+    assert changes_for((2026, 12), (2026, 12), ["hue"]) == ([], [])
 
 
 def test_the_file_with_the_changes_is_complete() -> None:
@@ -197,6 +229,7 @@ async def test_what_came_with_the_update_leads_to_its_cause(hass: HomeAssistant)
 async def test_a_device_that_was_half_gone_before_did_not_go_with_the_update(
     hass: HomeAssistant,
 ) -> None:
+    """HAGHS does not name it, and does not say either that nothing is missing."""
     coord = await pf._instance(hass, healthy=60)
     device = pf._device(hass, "robot")
     for name in ("one", "two"):
@@ -205,8 +238,34 @@ async def test_a_device_that_was_half_gone_before_did_not_go_with_the_update(
     old = er.async_get(hass).async_get("sensor.one").id
     pf.before_update(coord, {"core": "2026.11.4"}, [f"entity|{old}"])
     await pf.cycle(coord)
-    assert coord.memory.update_watch.comparison().found == 1
+    assert len(coord.memory.update_watch.comparison().entities) == 1
+    assert _snapshot(hass, coord)["after_update"] is None
+
+
+async def test_a_repair_that_waits_for_a_restart_is_no_finding(hass: HomeAssistant) -> None:
+    coord = await pf._instance(hass, healthy=60)
+    pf.restart_repair(hass, "restart_required_1", "Browser Mod")
+    pf.before_update(coord, {"core": "2026.11.4"})
+    await pf.cycle(coord)
     assert _snapshot(hass, coord)["after_update"]["status"] == "ok"
+
+
+@pytest.mark.parametrize(
+    ("before", "supervisor", "restores"),
+    [
+        ({"core": "2026.11.4"}, True, True),
+        ({"core": "2026.11.4"}, False, False),
+        ({"hacs": "2.0.4"}, False, True),
+    ],
+)
+async def test_whether_a_backup_brings_back_the_version(
+    hass: HomeAssistant, before: dict[str, str], supervisor: bool, restores: bool
+) -> None:
+    coord = await pf._instance(hass, healthy=60)
+    pf.before_update(coord, before)
+    await pf.cycle(coord)
+    with patch.object(after_update, "is_hassio", return_value=supervisor):
+        assert _snapshot(hass, coord)["after_update"]["restores_version"] is restores
 
 
 async def test_an_update_is_told_while_it_is_checked(hass: HomeAssistant) -> None:
@@ -216,7 +275,7 @@ async def test_an_update_is_told_while_it_is_checked(hass: HomeAssistant) -> Non
     await pf.cycle(coord)
     found = _snapshot(hass, coord)["after_update"]
     assert (found["status"], found["causes"]) == ("checking", [])
-    assert found["until"] == (coord.boot_time + timedelta(minutes=65)).isoformat()
+    assert found["until"] == (coord.boot_time + timedelta(minutes=70)).isoformat()
     assert [(row["domain"], row["before"], row["now"]) for row in found["versions"]] == [
         ("hacs", "2.0.4", "2.0.5")
     ]
@@ -234,19 +293,30 @@ async def test_the_backup_the_panel_had_made_with_the_update(hass: HomeAssistant
 
     def record(minutes: int, **fields: Any) -> dict[str, Any]:
         ts = (at - timedelta(minutes=minutes)).isoformat()
-        return {"action": "install_update", "ts": ts, "before": {"backup": True}, **fields}
+        made = {"action": "install_update", "target": CORE, "ts": ts, "result": "ok"}
+        return {**made, "before": {"backup": True}, **fields}
 
-    backed_up = after_update._backed_up
-    assert backed_up(Log(record(20)), at)
-    assert not backed_up(None, at)
+    def backed_up(*records: dict[str, Any]) -> bool:
+        return after_update._backed_up(Log(*records), CORE, at)
+
+    assert backed_up(record(20))
+    assert backed_up(record(20, result="unknown"))
+    assert not after_update._backed_up(None, CORE, at)
     for other in (
         record(20, before={"backup": False}),
         record(20, before=None),
         record(20, action="ignore"),
+        record(20, target="update.some_app"),
+        record(20, result="error"),
         record(-5),
         record(60 * 7),
     ):
-        assert not backed_up(Log(other), at)
+        assert not backed_up(other)
+    failed = record(30, result="error")
+    without = record(20, before={"backup": False})
+    assert not backed_up(failed, without), "the backup failed, then without one"
+    assert not backed_up(without, record(25)), "the last try counts, whatever the order"
+    assert backed_up(failed, record(20))
 
 
 async def test_the_release_notes_of_what_runs_now(hass: HomeAssistant) -> None:
@@ -295,5 +365,5 @@ async def test_the_versions_of_this_run(hass: HomeAssistant) -> None:
         await watch.async_versions()
     before = json.dumps(watch.data())
     now = dt_util.utcnow()
-    watch.follow(now, now, timedelta(), update_watch.Seen(frozenset(), {}), None)
+    watch.follow(now, now, timedelta(), update_watch.Seen(frozenset(), {}, frozenset()), None)
     assert json.dumps(watch.data()) == before, "without the versions nothing is compared"
