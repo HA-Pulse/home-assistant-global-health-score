@@ -44,3 +44,12 @@ def test_what_only_assumes_its_state_is_not_missing_while_nobody_used_it(entity_
     assert not missing(entity_id, "unknown", assumed_state=True)
     assert missing(entity_id, "unknown")
     assert missing(entity_id, "unavailable", assumed_state=True)
+
+
+def test_a_group_does_not_count_next_to_its_members() -> None:
+    """Three lamps that are gone are three, not four. A group that names no member has nobody who counts for it."""
+    members = {"group_entities": ["light.one", "light.two"]}
+    assert not missing("light.kitchen", "unavailable", platform="group")
+    assert not missing("light.kitchen", "unavailable", platform="zha", **members)
+    assert missing("light.kitchen", "unavailable", platform="zha")
+    assert missing("light.kitchen", "unavailable", platform="zha", group_entities=[])

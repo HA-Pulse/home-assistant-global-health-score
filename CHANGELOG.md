@@ -14,6 +14,10 @@ Every change per release, newest first. A short summary per release with upgrade
   Assistant they only assume their state (`assumed_state`) no longer count while they read `unknown`: they never report
   back, so that is no failure. `unavailable` still counts. Previously they counted after every restart until somebody
   used them. Example: 6 radio blinds among 200 entities, none moved since the restart, cost 9 points; now none.
+- **A group does not count next to its members.** A group of lights, switches, covers, sensors and so on is unavailable
+  only because its members are, and those count themselves. That holds for groups made in Home Assistant and for those of
+  integrations that name their members (Zigbee, Hue, MQTT, WLED). Previously only the old `group.*` entities were left
+  out. Example: 4 lamps and their group among 100 entities cost 15 points while the lamps had no power; now 12.
 
 ## v2.6.1 - 2026-12-27 (beta v2.6.1b1 2026-12-27)
 

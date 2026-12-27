@@ -10,7 +10,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from ..checks.integrations import IntegrationsCheck
-from ..missing import zombie_domain
+from ..missing import mirrors_members, zombie_domain
 from .causes import DeviceFacts, Facts, FailedEntry, Lost, Repair, causes_payload, find_causes
 from .removal import device_removable, entity_removable
 from .restarts import is_restart_repair
@@ -52,10 +52,12 @@ def _lost(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[Lost]:
 
 
 def counted_entity(coord: HaghsDataUpdateCoordinator, entry: er.RegistryEntry) -> bool:
-    """An entity HAGHS looks at: enabled, in a zombie domain and not excluded."""
+    """An entity HAGHS looks at: enabled, in a zombie domain, no group and not excluded."""
+    state = coord.hass.states.get(entry.entity_id)
     return (
         entry.disabled_by is None
         and zombie_domain(entry.domain)
+        and not (state is not None and mirrors_members(state, entry))
         and not coord.exclusions.ignored(entry.entity_id, entry)
     )
 

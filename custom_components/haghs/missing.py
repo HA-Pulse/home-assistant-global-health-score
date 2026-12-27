@@ -12,6 +12,7 @@ from typing import Protocol
 
 from homeassistant.const import (
     ATTR_ASSUMED_STATE,
+    ATTR_GROUP_ENTITIES,
     STATE_OFF,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
@@ -109,6 +110,8 @@ ZOMBIE_UNKNOWN_DOMAINS: frozenset[str] = frozenset(
         "water_heater",
     ]
 )
+
+GROUP_PLATFORM = "group"
 
 
 def zombie_domain(domain: str) -> bool:
@@ -270,25 +273,40 @@ def context_config_entity(
     return (device_id, config_entry_id) in devices
 
 
+def mirrors_members(state: State, entity_entry: er.RegistryEntry | None) -> bool:
+    """A group: it is unavailable only because its members are, and those count themselves.
+
+    Groups made in Home Assistant belong to the `group` integration, whatever domain they have. A group of another
+    integration (Zigbee, Hue, MQTT, WLED) names its members, also while it is unavailable; one that names none counts.
+    """
+    if entity_entry is not None and entity_entry.platform == GROUP_PLATFORM:
+        return True
+    return bool(state.attributes.get(ATTR_GROUP_ENTITIES))
+
+
 def context_entity(
     state: State,
     entity_entry: er.RegistryEntry | None,
     available_devices: Collection[DeviceEntry] | Callable[[], Collection[DeviceEntry]],
 ) -> bool:
-    """A zombie state that is context of a working device, not a zombie: an unavailable button (`context_button`,
-    #316) or a configuration entity reading `unknown` (`context_config_entity`, b6). The one check the sensor, the
-    panel's zombie and Excluded lists and the actions' previews share; an entity without a registry entry is
-    neither."""
+    """A zombie state that something else explains: a group (`mirrors_members`), or context of a working device, an
+    unavailable button (`context_button`, #316) or a configuration entity reading `unknown` (`context_config_entity`,
+    b6). The one check the sensor, the panel's zombie and Excluded lists and the actions' previews share; an entity
+    without a registry entry is none of these."""
     if entity_entry is None:
         return False
-    return context_button(
-        state, entity_entry.device_id, entity_entry.config_entry_id, available_devices
-    ) or context_config_entity(
-        state,
-        entity_entry.entity_category,
-        entity_entry.device_id,
-        entity_entry.config_entry_id,
-        available_devices,
+    return (
+        mirrors_members(state, entity_entry)
+        or context_button(
+            state, entity_entry.device_id, entity_entry.config_entry_id, available_devices
+        )
+        or context_config_entity(
+            state,
+            entity_entry.entity_category,
+            entity_entry.device_id,
+            entity_entry.config_entry_id,
+            available_devices,
+        )
     )
 
 
