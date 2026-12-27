@@ -20,7 +20,8 @@ The parts several checks share:
 
 - `missing.py`: when an entity counts as missing, and the grace periods.
 - `exclusions.py` and `pauses.py`: what the user does not want counted, for good or for a while.
-- `memory.py`: what outlasts a restart. Checks read it; what they want remembered is in their report. `kept_file.py` is one value in a file of its own, `exclusion_days.py` one that counts how long each exclusion was not needed.
+- `memory.py`: what outlasts a restart. Checks read it; what they want remembered is in their report. `kept_file.py` is one value in a file of its own, `exclusion_days.py` one that counts how long each exclusion was not needed, `update_watch.py` one that compares before and after an update.
+- `breaking_changes.py` with `breaking_changes.json`: the changes of Home Assistant that can break something, checked by hand and shipped with HAGHS. `tests/test_update_check.py` guards its form.
 - `options.py` and `options_schema.py`: how an option is written, and the forms built from all of them.
 - `recommendations.py` and `own_repairs.py`: the sentences and repairs, from what the checks advise.
 

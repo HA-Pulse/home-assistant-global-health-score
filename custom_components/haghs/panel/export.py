@@ -326,6 +326,20 @@ def report_data(
         "updates": [_update(row, names) for row in updates],
         "backup": {"status": snapshot["backup"]["status"]},
     }
+    if (update := snapshot["after_update"]) is not None:
+        result["after_update"] = {
+            "at": _local_iso(update["at"]),
+            "status": update["status"],
+            "versions": [
+                {
+                    "name": row["domain"] or "home_assistant",
+                    "before": row["before"],
+                    "now": row["now"],
+                }
+                for row in update["versions"]
+            ],
+            "missing_since": len(update["causes"]),
+        }
     if history is not None:
         result["history"] = {"days": HISTORY_DAYS, **_history_fields(history)}
     return result

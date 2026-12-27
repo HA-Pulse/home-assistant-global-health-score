@@ -1,0 +1,864 @@
+{
+ "versions": {
+  "2026.7": [
+   {
+    "domains": [
+     "automation"
+    ],
+    "text": {
+     "en": "Some of the new triggers and conditions have other names, for example “battery.low” is now “battery.became_low”. Automations that use an old name stop working until you choose it again.",
+     "de": "Einige der neuen Auslöser und Bedingungen heißen anders, zum Beispiel „battery.low“ jetzt „battery.became_low“. Automationen mit einem alten Namen laufen erst wieder, wenn du ihn neu auswählst."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/07/01/release-20267/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "bsblan"
+    ],
+    "text": {
+     "en": "Devices with very old firmware (version 1 of the interface) need a firmware update.",
+     "de": "Geräte mit sehr alter Firmware (Version 1 der Schnittstelle) brauchen ein Firmware-Update."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/07/01/release-20267/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "icloud",
+     "starline",
+     "tractive"
+    ],
+    "text": {
+     "en": "The battery level is no longer an attribute of the device tracker. Use the battery sensor instead.",
+     "de": "Der Akkustand ist kein Attribut des Geräte-Trackers mehr. Nimm stattdessen den Akku-Sensor."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/07/01/release-20267/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "rabbitair"
+    ],
+    "text": {
+     "en": "The fan presets are now written in lower case: “auto”, “manual”, “pollen”.",
+     "de": "Die Voreinstellungen des Lüfters werden jetzt klein geschrieben: „auto“, „manual“, „pollen“."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/07/01/release-20267/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "reolink"
+    ],
+    "text": {
+     "en": "Each lens of a dual-lens camera is now a device of its own. Automations that target the camera device need the new ones.",
+     "de": "Jedes Objektiv einer Kamera mit zwei Objektiven ist jetzt ein eigenes Gerät. Automationen, die das Kamera-Gerät ansprechen, brauchen die neuen Geräte."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/07/01/release-20267/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "tesla_fleet",
+     "teslemetry"
+    ],
+    "text": {
+     "en": "The route tracker no longer shows the name of the destination. There is a new sensor for it, which is disabled at first.",
+     "de": "Der Routen-Tracker zeigt den Namen des Ziels nicht mehr. Dafür gibt es einen neuen Sensor, der zuerst deaktiviert ist."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/07/01/release-20267/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "zone"
+    ],
+    "text": {
+     "en": "A person can now count in several zones at once, and a tracker shows the smallest zone it is in. Check automations that count people in a zone.",
+     "de": "Eine Person kann jetzt in mehreren Zonen zugleich zählen, und ein Tracker zeigt die kleinste Zone, in der er ist. Prüfe Automationen, die Personen in einer Zone zählen."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/07/01/release-20267/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "zwave_js"
+    ],
+    "text": {
+     "en": "Z-Wave needs a newer server: Z-Wave JS app 1.4.0, Z-Wave JS UI 11.19.1 or zwave-js-server 3.9.0.",
+     "de": "Z-Wave braucht einen neueren Server: Z-Wave JS App 1.4.0, Z-Wave JS UI 11.19.1 oder zwave-js-server 3.9.0."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/07/01/release-20267/#backward-incompatible-changes"
+   }
+  ],
+  "2026.8": [
+   {
+    "domains": [
+     "gardena_bluetooth"
+    ],
+    "text": {
+     "en": "The activation reason of a valve now has fixed values. Adjust automations that compare the old text.",
+     "de": "Der Aktivierungsgrund eines Ventils hat jetzt feste Werte. Passe Automationen an, die den alten Text vergleichen."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/08/05/release-20268/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "edifier_infrared"
+    ],
+    "text": {
+     "en": "Swapped buttons of the R2000DB and R2730DB are corrected. Adjust automations that made up for it.",
+     "de": "Vertauschte Tasten der R2000DB und R2730DB sind korrigiert. Passe Automationen an, die das ausgeglichen haben."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/08/05/release-20268/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "ohme"
+    ],
+    "text": {
+     "en": "The energy sensor is gone. A Riemann sum helper on the power sensor replaces it.",
+     "de": "Der Energie-Sensor ist weg. Ein Riemann-Summen-Helfer auf dem Leistungs-Sensor ersetzt ihn."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/08/05/release-20268/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "paperless_ngx"
+    ],
+    "text": {
+     "en": "Paperless-ngx 2.19 or newer is needed. Update your server first.",
+     "de": "Paperless-ngx 2.19 oder neuer ist nötig. Aktualisiere zuerst deinen Server."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/08/05/release-20268/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "lg_thinq",
+     "neato",
+     "romy",
+     "sharkiq",
+     "switchbot_cloud",
+     "template",
+     "tplink",
+     "xiaomi_miio"
+    ],
+    "text": {
+     "en": "The battery level is no longer an attribute of the robot vacuum. Use its battery sensor instead.",
+     "de": "Der Akkustand ist kein Attribut des Saugroboters mehr. Nimm stattdessen seinen Akku-Sensor."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/08/05/release-20268/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "screenlogic"
+    ],
+    "text": {
+     "en": "The polling interval can no longer be chosen.",
+     "de": "Das Abfrage-Intervall lässt sich nicht mehr wählen."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/08/05/release-20268/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "unifiprotect"
+    ],
+    "text": {
+     "en": "UniFi Protect 7.1 or newer is needed, AI Port devices are gone, and detections no longer have a score.",
+     "de": "UniFi Protect 7.1 oder neuer ist nötig, AI-Port-Geräte fallen weg, und Erkennungen haben keine Punktzahl mehr."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/08/05/release-20268/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "volvooncall"
+    ],
+    "text": {
+     "en": "The integration was removed. Set up the newer Volvo integration instead.",
+     "de": "Die Integration wurde entfernt. Richte stattdessen die neuere Volvo-Integration ein."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/08/05/release-20268/#backward-incompatible-changes"
+   }
+  ],
+  "2026.9": [
+   {
+    "domains": [
+     "flexit_bacnet"
+    ],
+    "text": {
+     "en": "The switch for the fireplace mode is gone. Use the “fireplace” preset of the climate entity.",
+     "de": "Der Schalter für den Kamin-Modus ist weg. Nimm die Voreinstellung „fireplace“ der Klima-Entität."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/09/02/release-20269/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "knx"
+    ],
+    "text": {
+     "en": "Exposes no longer send the first value to the bus by themselves. Turn on “Send on initialization” where you need it.",
+     "de": "Exposes senden den ersten Wert nicht mehr von selbst auf den Bus. Schalte „Beim Start senden“ („send_on_init“) ein, wo du es brauchst."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/09/02/release-20269/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "persistent_notification"
+    ],
+    "text": {
+     "en": "A changed notification now triggers “updated” instead of “added”. Adjust automations that wait for “added”.",
+     "de": "Eine geänderte Benachrichtigung löst jetzt „updated“ statt „added“ aus. Passe Automationen an, die auf „added“ warten."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/09/02/release-20269/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "unifiprotect"
+    ],
+    "text": {
+     "en": "UniFi Protect 7.2.105 or newer is needed. Update it first.",
+     "de": "UniFi Protect 7.2.105 oder neuer ist nötig. Aktualisiere es zuerst."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/09/02/release-20269/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "update"
+    ],
+    "text": {
+     "en": "Only administrators can install or skip updates. A script that does it fails when somebody else starts it.",
+     "de": "Nur Administratoren können Updates installieren oder überspringen. Ein Skript, das das tut, schlägt fehl, wenn es jemand anderes startet."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/09/02/release-20269/#backward-incompatible-changes"
+   }
+  ],
+  "2026.10": [
+   {
+    "domains": [
+     "easyenergy",
+     "energyzero"
+    ],
+    "text": {
+     "en": "The sensors that count cheap hours now count price periods and have no unit any more.",
+     "de": "Die Sensoren, die günstige Stunden zählen, zählen jetzt Preisabschnitte und haben keine Einheit mehr."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "huisbaasje"
+    ],
+    "text": {
+     "en": "Only the sensor for the current power remains for electricity.",
+     "de": "Beim Strom bleibt nur der Sensor für die aktuelle Leistung."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "google_sheets"
+    ],
+    "text": {
+     "en": "Reading an empty sheet gives “[[]]” instead of “[]”.",
+     "de": "Ein leeres Blatt liefert beim Lesen „[[]]“ statt „[]“."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "iotawatt"
+    ],
+    "text": {
+     "en": "Reactive power has a new unit. Home Assistant shows a repair for the statistics, choose the offered option there.",
+     "de": "Blindleistung hat eine neue Einheit. Home Assistant zeigt eine Reparatur für die Statistik, wähle dort die angebotene Option."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "libre_hardware_monitor"
+    ],
+    "text": {
+     "en": "Libre Hardware Monitor 0.9.5 or newer is needed.",
+     "de": "Libre Hardware Monitor 0.9.5 oder neuer ist nötig."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "linode",
+     "tank_utility"
+    ],
+    "text": {
+     "en": "The integration no longer starts, because its library is not maintained any more. You can remove it.",
+     "de": "Die Integration startet nicht mehr, weil ihre Bibliothek nicht mehr gepflegt wird. Du kannst sie entfernen."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "mealie"
+    ],
+    "text": {
+     "en": "Mealie 3.2 or newer is needed.",
+     "de": "Mealie 3.2 oder neuer ist nötig."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "mqtt"
+    ],
+    "text": {
+     "en": "Only administrators can publish by hand with “mqtt.publish”. Automations are not affected.",
+     "de": "Nur Administratoren können von Hand mit „mqtt.publish“ senden. Automationen sind nicht betroffen."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "openevse"
+    ],
+    "text": {
+     "en": "The charging status has new values such as “charging” and “not_connected”.",
+     "de": "Der Ladestatus hat neue Werte wie „charging“ und „not_connected“."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "proxmoxve"
+    ],
+    "text": {
+     "en": "The uptime sensors show when something started instead of a number of seconds.",
+     "de": "Die Laufzeit-Sensoren zeigen, wann etwas gestartet ist, statt einer Anzahl Sekunden."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "rejseplanen"
+    ],
+    "text": {
+     "en": "An API key is needed, and it is set up in the interface instead of YAML.",
+     "de": "Es braucht einen API-Schlüssel, und die Einrichtung geschieht in der Oberfläche statt in YAML."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "sofar"
+    ],
+    "text": {
+     "en": "Inverters without a meter no longer have the six consumption, import and export sensors.",
+     "de": "Wechselrichter ohne Zähler haben die sechs Sensoren für Verbrauch, Bezug und Einspeisung nicht mehr."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "synology_dsm"
+    ],
+    "text": {
+     "en": "Only administrators can restart or shut down the NAS by hand. Automations are not affected.",
+     "de": "Nur Administratoren können das NAS von Hand neu starten oder herunterfahren. Automationen sind nicht betroffen."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "telegram_bot"
+    ],
+    "text": {
+     "en": "A folder you name for downloads has to be in “allowlist_external_dirs”.",
+     "de": "Ein Ordner, den du für Downloads angibst, muss in „allowlist_external_dirs“ stehen."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "teslemetry"
+    ],
+    "text": {
+     "en": "Vehicles that stream their data lose the entities that needed paid polling.",
+     "de": "Fahrzeuge, die ihre Daten selbst senden, verlieren die Entitäten, die kostenpflichtige Abfragen brauchten."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "upcloud"
+    ],
+    "text": {
+     "en": "The polling interval can no longer be chosen, it is 60 seconds.",
+     "de": "Das Abfrage-Intervall lässt sich nicht mehr wählen, es ist 60 Sekunden."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/10/07/release-202610/#backward-incompatible-changes"
+   }
+  ],
+  "2026.11": [
+   {
+    "domains": [
+     "homeassistant"
+    ],
+    "text": {
+     "en": "Names on dashboards now start with the name of the device. Update custom cards first; entity IDs and automations stay the same.",
+     "de": "Namen auf Dashboards beginnen jetzt mit dem Namen des Geräts. Aktualisiere zuerst deine Custom Cards; Entitäts-IDs und Automationen bleiben gleich."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "frontend"
+    ],
+    "text": {
+     "en": "Very old tablets and phones can no longer open Home Assistant (older than Chrome 67, Safari 15.4 or Firefox 98).",
+     "de": "Sehr alte Tablets und Handys können Home Assistant nicht mehr öffnen (älter als Chrome 67, Safari 15.4 oder Firefox 98)."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "adguard"
+    ],
+    "text": {
+     "en": "The query log switch needs AdGuard Home 0.107.30 or newer, and a server that forces HTTPS has to be set up with SSL.",
+     "de": "Der Schalter für das Abfrageprotokoll braucht AdGuard Home 0.107.30 oder neuer, und ein Server, der HTTPS erzwingt, muss mit SSL eingerichtet sein."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "bluesound"
+    ],
+    "text": {
+     "en": "The actions “bluesound.join” and “bluesound.unjoin” are gone. Use those of the media player.",
+     "de": "Die Aktionen „bluesound.join“ und „bluesound.unjoin“ sind weg. Nimm die des Media Players."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "doorbird"
+    ],
+    "text": {
+     "en": "Events name the image of the event instead of the camera.",
+     "de": "Ereignisse nennen das Bild des Ereignisses statt der Kamera."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "electrasmart"
+    ],
+    "text": {
+     "en": "Switching on resumes the last mode instead of heating.",
+     "de": "Beim Einschalten läuft die letzte Betriebsart weiter, statt dass geheizt wird."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "evohome"
+    ],
+    "text": {
+     "en": "The actions “evohome.reset_system” and “evohome.clear_zone_override” and the Reset preset are gone. There are buttons for them.",
+     "de": "Die Aktionen „evohome.reset_system“ und „evohome.clear_zone_override“ und die Voreinstellung Reset sind weg. Dafür gibt es Tasten."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "gtfs"
+    ],
+    "text": {
+     "en": "The time zone is corrected by itself. Remove an offset you set for it.",
+     "de": "Die Zeitzone wird von selbst korrigiert. Entferne einen Versatz, den du dafür gesetzt hast."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "hue"
+    ],
+    "text": {
+     "en": "The light effect “None” is gone. Use “off”.",
+     "de": "Der Lichteffekt „None“ ist weg. Nimm „off“."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "matter"
+    ],
+    "text": {
+     "en": "Air quality sensors use the unit of the device, so a value can change. Switching on a climate device resumes its last mode, and blinds that only tilt need the tilt actions.",
+     "de": "Luftqualitäts-Sensoren nehmen die Einheit des Geräts, ein Wert kann sich also ändern. Ein Klimagerät läuft beim Einschalten in der letzten Betriebsart weiter, und Jalousien, die nur kippen, brauchen die Kipp-Aktionen."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "nanoleaf"
+    ],
+    "text": {
+     "en": "The touch gestures are no longer device triggers. Use the event entity for them.",
+     "de": "Die Berührungsgesten sind keine Geräte-Auslöser mehr. Nimm dafür die Ereignis-Entität."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "nina"
+    ],
+    "text": {
+     "en": "The attributes of a warning are gone. There are sensors and the action “nina.get_details” for them.",
+     "de": "Die Attribute einer Warnung sind weg. Dafür gibt es Sensoren und die Aktion „nina.get_details“."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "ring"
+    ],
+    "text": {
+     "en": "The old binary sensors for ding and motion, the volume sensors and the siren switch are gone. Use the event, number and siren entities.",
+     "de": "Die alten Binärsensoren für Klingeln und Bewegung, die Lautstärke-Sensoren und der Sirenen-Schalter sind weg. Nimm die Ereignis-, Zahlen- und Sirenen-Entitäten."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "rituals_perfume_genie"
+    ],
+    "text": {
+     "en": "The fill level is a percentage instead of a text such as “70-80%”.",
+     "de": "Der Füllstand ist eine Prozentzahl statt eines Textes wie „70-80%“."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "smtp"
+    ],
+    "text": {
+     "en": "A mail with a missing attachment is no longer sent, the action reports an error.",
+     "de": "Eine Mail mit fehlendem Anhang wird nicht mehr gesendet, die Aktion meldet einen Fehler."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "telegram"
+    ],
+    "text": {
+     "en": "The old notifications from YAML are gone. Use the notify entities of the Telegram bot.",
+     "de": "Die alten Benachrichtigungen aus YAML sind weg. Nimm die Benachrichtigungs-Entitäten des Telegram-Bots."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "tuya"
+    ],
+    "text": {
+     "en": "Each channel of a device is now a device of its own, so names change. Entity IDs stay the same.",
+     "de": "Jeder Kanal eines Geräts ist jetzt ein eigenes Gerät, Namen ändern sich also. Entitäts-IDs bleiben gleich."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "unifiprotect"
+    ],
+    "text": {
+     "en": "The HDR switch and the old UP Sense settings are gone. A repair lists the automations that use them.",
+     "de": "Der HDR-Schalter und die alten Einstellungen von UP Sense sind weg. Eine Reparatur nennt die Automationen, die sie nutzen."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "uptime_kuma"
+    ],
+    "text": {
+     "en": "Uptime Kuma 2.0.0 or newer is needed. Update it first.",
+     "de": "Uptime Kuma 2.0.0 oder neuer ist nötig. Aktualisiere es zuerst."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "workday",
+     "holiday"
+    ],
+    "text": {
+     "en": "In Sweden, ordinary Sundays are no longer holidays.",
+     "de": "In Schweden sind gewöhnliche Sonntage keine Feiertage mehr."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "xiaomi_ble"
+    ],
+    "text": {
+     "en": "The two impedance values of the S400 scale were swapped and are correct now.",
+     "de": "Die beiden Impedanz-Werte der Waage S400 waren vertauscht und stimmen jetzt."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "xiaomi_miio"
+    ],
+    "text": {
+     "en": "Actions need an entity. Without one they used to act on all, now they fail.",
+     "de": "Aktionen brauchen eine Entität. Ohne sie wirkten sie auf alle, jetzt schlagen sie fehl."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "zha"
+    ],
+    "text": {
+     "en": "Zigbee groups are devices of their own now, no longer part of the coordinator.",
+     "de": "Zigbee-Gruppen sind jetzt eigene Geräte und nicht mehr Teil des Koordinators."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "zwave_js"
+    ],
+    "text": {
+     "en": "Z-Wave needs a newer server: Z-Wave JS app 1.9.0 or zwave-js-server 3.11.0.",
+     "de": "Z-Wave braucht einen neueren Server: Z-Wave JS App 1.9.0 oder zwave-js-server 3.11.0."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/11/04/release-202611/#backward-incompatible-changes"
+   }
+  ],
+  "2026.12": [
+   {
+    "domains": [
+     "accuweather"
+    ],
+    "text": {
+     "en": "Wind directions are written in lower case, and the UV level is “very_high” instead of “very high”.",
+     "de": "Windrichtungen werden klein geschrieben, und die UV-Stufe heißt „very_high“ statt „very high“."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "blebox",
+     "lutron_caseta",
+     "qbus"
+    ],
+    "text": {
+     "en": "Toggling the tilt of slats that are closed at 100 now opens them.",
+     "de": "Wer Lamellen umschaltet, die bei 100 geschlossen sind, öffnet sie jetzt."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "bsblan"
+    ],
+    "text": {
+     "en": "The target temperature is the one the controller applies, and the preset “none” is now “comfort”.",
+     "de": "Die Zieltemperatur ist die, die der Regler anwendet, und die Voreinstellung „none“ heißt jetzt „comfort“."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "crownstone"
+    ],
+    "text": {
+     "en": "The integration was removed, because its cloud was shut down.",
+     "de": "Die Integration wurde entfernt, weil ihre Cloud abgeschaltet ist."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "fitbit"
+    ],
+    "text": {
+     "en": "The integration was removed, because its interface was shut down. Set up Google Health instead.",
+     "de": "Die Integration wurde entfernt, weil ihre Schnittstelle abgeschaltet ist. Richte stattdessen Google Health ein."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "isy994"
+    ],
+    "text": {
+     "en": "Button events have other names: “single_press” and “multi_press”.",
+     "de": "Tasten-Ereignisse heißen anders: „single_press“ und „multi_press“."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "geonetnz_quakes",
+     "geonetnz_volcano"
+    ],
+    "text": {
+     "en": "An interval from YAML is ignored, the update runs every 5 minutes.",
+     "de": "Ein Intervall aus YAML wird ignoriert, aktualisiert wird alle 5 Minuten."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "homekit_controller",
+     "matter",
+     "zha"
+    ],
+    "text": {
+     "en": "Each outlet or channel of a device can now be a device of its own, so names change. Entity IDs stay the same.",
+     "de": "Jede Steckdose oder jeder Kanal eines Geräts kann jetzt ein eigenes Gerät sein, Namen ändern sich also. Entitäts-IDs bleiben gleich."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "izone"
+    ],
+    "text": {
+     "en": "The option “exclude” in YAML no longer works. Ignore the controller in the interface instead.",
+     "de": "Die Option „exclude“ in YAML wirkt nicht mehr. Ignoriere das Steuergerät stattdessen in der Oberfläche."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "meteo_france"
+    ],
+    "text": {
+     "en": "The weather alert is “green”, “yellow”, “orange” or “red” instead of French words.",
+     "de": "Die Wetterwarnung heißt „green“, „yellow“, „orange“ oder „red“ statt der französischen Wörter."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "overkiz"
+    ],
+    "text": {
+     "en": "Venetian blinds that only turn their slats have only the tilt actions now. A pergola opens its slats to 60.",
+     "de": "Jalousien, die nur ihre Lamellen drehen, haben nur noch die Kipp-Aktionen. Eine Pergola öffnet ihre Lamellen auf 60."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "portainer"
+    ],
+    "text": {
+     "en": "The sensors for disk space are disabled. Enable the ones you need.",
+     "de": "Die Sensoren für den Speicherplatz sind deaktiviert. Aktiviere die, die du brauchst."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "sql"
+    ],
+    "text": {
+     "en": "A “%” in the name of a database has to be written as “%25”, otherwise Home Assistant opens another one.",
+     "de": "Ein „%“ im Namen einer Datenbank muss als „%25“ geschrieben sein, sonst öffnet Home Assistant eine andere."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "smartthings"
+    ],
+    "text": {
+     "en": "New setups need a token of your own. Existing ones are moved when you sign in again.",
+     "de": "Neue Einrichtungen brauchen einen eigenen Token. Bestehende werden umgestellt, wenn du dich neu anmeldest."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "system_bridge"
+    ],
+    "text": {
+     "en": "Only administrators can use the actions by hand, and a failed action now reports an error.",
+     "de": "Nur Administratoren können die Aktionen von Hand nutzen, und eine gescheiterte Aktion meldet jetzt einen Fehler."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "tessie"
+    ],
+    "text": {
+     "en": "Trunk and charge port are no longer doors, for example in the security dashboard.",
+     "de": "Kofferraum und Ladeklappe gelten nicht mehr als Türen, zum Beispiel im Sicherheits-Dashboard."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "tuya"
+    ],
+    "text": {
+     "en": "Some statistics stop because a unit is gone. Fix them under Settings > Tools > Statistics.",
+     "de": "Einige Statistiken bleiben stehen, weil eine Einheit wegfällt. Behebe sie unter Einstellungen > Werkzeuge > Statistik."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "unifi"
+    ],
+    "text": {
+     "en": "Ports and outlets are devices of their own now. Check templates that use the network device.",
+     "de": "Anschlüsse und Steckdosen sind jetzt eigene Geräte. Prüfe Templates, die das Netzwerkgerät nutzen."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "unifiprotect"
+    ],
+    "text": {
+     "en": "With UniFi Protect 7.4 there is one alarm panel per arm profile. Update automations that use the old one.",
+     "de": "Mit UniFi Protect 7.4 gibt es je Alarmprofil eine Alarmzentrale. Passe Automationen an, die die alte nutzen."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "utility_meter"
+    ],
+    "text": {
+     "en": "A meter with an offset of 28 days now resets one day earlier, on the 28th.",
+     "de": "Ein Zähler mit einem Versatz von 28 Tagen setzt sich jetzt einen Tag früher zurück, am 28."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "vallox"
+    ],
+    "text": {
+     "en": "Profiles and states have new names in lower case, for example “home” and “boost”.",
+     "de": "Profile und Zustände haben neue, klein geschriebene Namen, zum Beispiel „home“ und „boost“."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   },
+   {
+    "domains": [
+     "zwave_js"
+    ],
+    "text": {
+     "en": "Z-Wave needs a newer server (Z-Wave JS app 1.11.0 or zwave-js-server 3.12.0), and some covers are no longer windows but shutters, blinds or shades.",
+     "de": "Z-Wave braucht einen neueren Server (Z-Wave JS App 1.11.0 oder zwave-js-server 3.12.0), und einige Abdeckungen sind keine Fenster mehr, sondern Rollläden, Jalousien oder Rollos."
+    },
+    "link": "https://www.home-assistant.io/blog/2026/12/02/release-202612/#backward-incompatible-changes"
+   }
+  ]
+ }
+}

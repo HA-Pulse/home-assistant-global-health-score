@@ -31,6 +31,15 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ### New
 
+- **What an update broke.** After a restart with a new version of Home Assistant or of a custom integration, HAGHS
+  compares before and after: what was fine and has been missing since is listed on the page Updates, with the last
+  backup from before the update as the way back. If nothing is missing, it says that too. Today shows it as one line. It
+  stays careful: what was already missing in the week before is not listed, and it says that there can be another
+  reason. The first comparison comes with the first update after this one.
+- **What speaks against the next one.** Above a waiting update of Home Assistant: how old the backup is, open repairs
+  (one that names this version means "better wait"), custom integrations with an update of their own, and the changes in
+  the new version that are about your integrations. HAGHS ships that list, checked since 2026.7, and says "not checked"
+  for a version that is not in it. Nothing is fetched from the internet, and the score stays the same.
 - **"Port 1" says which device it belongs to (#360).** When a device has only a number for a name or shares its name with
   another device, HAGHS shows the device it is part of next to it ("Port 1 · Core switch"), else its area or its
   integration: in the causes, the lists, the history and on the dashboard card, also in the attributes `dead_devices` and
@@ -54,6 +63,11 @@ Every change per release, newest first. A short summary per release with upgrade
 
 ### Fixed
 
+- Long installs and backups are followed to their end. Previously HAGHS stopped after one hour (a backup: two hours),
+  and a restart in the middle of an update could leave the entry in the action log pending or without a result.
+- If a newer version comes out while the dialog of an update is open, the dialog starts over with that one. Previously
+  it only said that something had changed and had to be closed. When an install fails after it began, the dialog shows
+  what Home Assistant said.
 - A pause of a whole integration no longer ends while a conditional label hides everything that integration has.
   Previously it ended as soon as the integration loaded, although its device was still away, so everything counted at
   once when the holiday mode was over.

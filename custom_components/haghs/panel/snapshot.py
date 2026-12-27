@@ -25,10 +25,12 @@ from ..checks.updates import core_update_entity
 from ..device_names import SEPARATOR, device_label, device_name, device_place
 from ..scoring import FORMULA_SOURCES, Change, GainResult, ScoreInputs, gain
 from ..system import System
+from .after_update import after_update
 from .cause_facts import causes
 from .excluded import exclusions
 from .labels import area_id_of, device_area_id_of, shown_name
 from .removal import device_removable, entity_removable
+from .update_check import update_check
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
@@ -352,6 +354,7 @@ def build_snapshot(
     application = int(data.get("application_score", 100))
     score = int(data.get("global_score", 100))
     computed = coord.result_at
+    found = causes(hass, coord, complete)
     return {
         "format": SNAPSHOT_FORMAT,
         "rev": coord.result_rev,
@@ -362,11 +365,13 @@ def build_snapshot(
         "gains": gains(
             inputs if complete else ScoreInputs(complete=False), data.get("score_deductions") or []
         ),
-        "causes": causes(hass, coord, complete),
+        "causes": found,
         "zombies": zombies(hass, coord),
         "exclusions": exclusions(hass, entry, coord, log),
         "coverage": coverage(coord),
         "updates": updates(hass, coord),
+        "update_check": update_check(hass, coord) if complete else None,
+        "after_update": after_update(hass, coord, found, log),
         "repairs": repairs(hass, coord),
         "devices": devices(hass, coord),
         "backup": backup(hass, coord),

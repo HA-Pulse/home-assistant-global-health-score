@@ -32,6 +32,10 @@ everything under `custom_components/haghs/` except the version number.
 
 - Cut `release/vX.Y.Z` from the latest `dev`.
 - Bump `version` in `custom_components/haghs/manifest.json` to `X.Y.Z`.
+- Check that `custom_components/haghs/breaking_changes.json` has every monthly version of
+  Home Assistant whose beta or release is out. Add a missing one from its release notes
+  (section "Backward-incompatible changes"): the integrations, one sentence in English and
+  German, the link. A version without such changes gets an empty list.
 - Finish the changelog for this version: the `Unreleased` section at the
   top of `CHANGELOG.md` becomes `vX.Y.Z - <date>` (if no change added the
   section since the last release, create it first).

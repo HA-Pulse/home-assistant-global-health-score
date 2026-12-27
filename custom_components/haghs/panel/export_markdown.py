@@ -81,6 +81,15 @@ def _table(header: tuple[str, ...], rows: list[tuple[Any, ...]]) -> list[str]:
     return lines
 
 
+def _update_line(update: dict[str, Any]) -> str:
+    versions = ", ".join(
+        f"{_text(row['name'])} {_text(row['before'])} to {_text(row['now'])}"
+        for row in update["versions"]
+    )
+    missing = f", causes since then: {update['missing_since']}"
+    return f"- last update: {versions}, {_text(update['at'])}, {update['status']}{missing}"
+
+
 def _section_summary(report: dict[str, Any]) -> list[str]:
     scores = report["scores"]
     zombie_data = report["zombies"]
@@ -95,6 +104,7 @@ def _section_summary(report: dict[str, Any]) -> list[str]:
         f"- pending updates: {len(report['updates'])}",
         f"- backup: {_text(report['backup']['status'])}",
         f"- versions: HAGHS {_text(versions['haghs'])}, Home Assistant {_text(versions['home_assistant'])}",
+        *([_update_line(report["after_update"])] if "after_update" in report else []),
         f"- names anonymized: {'yes' if report['anonymized'] else 'no'}",
     ]
 

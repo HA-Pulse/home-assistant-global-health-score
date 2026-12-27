@@ -15,16 +15,17 @@ import {
 import { anchorMoved, el, entityIdItem, icon, menuViewport, scrollMovesAnchor, scrollRoots } from "./dom.js";
 import { idText } from "./id-text.js";
 import {
-  BACKUP_SETTINGS, CONFIRM_DELETE, applyEntityMessage, backupEventEntity, backupOption, backupResult,
-  deleteButtonText, enabled, errorText, installParams, installPhase, installReady, menuPlacement, moreEntries, tr,
-  unknownLink,
+  BACKUP_SETTINGS, CONFIRM_DELETE, backupEventEntity, backupResult, deleteButtonText, enabled, errorText,
+  menuPlacement, moreEntries, tr,
 } from "./irreversible-model.js";
+import { watchEntity } from "./install-dialog.js";
 import { EN } from "./texts.js";
 import { awaitRefresh, refreshTimeout } from "./ws.js";
 
 // Loaded on demand as one module: what the pages use of it is here.
 export * from "./irreversible-model.js";
 export { openDialog, refreshFailedText, resultNode } from "./action-dialog.js";
+export { UNKNOWN_GRACE_MS, installFollower, openUpdateDialog } from "./install-dialog.js";
 
 // Ignore: the shared dialog of row-actions.js with its preview.
 async function openIgnore(item, ctx) {
@@ -327,213 +328,6 @@ export function placeMenu(menu, anchor, win = globalThis, doc = win?.document ??
   });
   menu.dataset.side = place.up ? "up" : "down";
   return place;
-}
-
-// --- Install --------------------------------------------------------------------------------------------------------
-
-function watchEntity(ctx, entityId, onState) {
-  const connection = ctx?.hass?.connection;
-  if (typeof connection?.subscribeMessage !== "function") return () => {};
-  let states = {};
-  let unsubscribe = null;
-  let stopped = false;
-  Promise.resolve(connection.subscribeMessage((message) => {
-    states = applyEntityMessage(states, message);
-    if (!stopped) onState(states[entityId] ?? null);
-  }, { type: "subscribe_entities", entity_ids: [entityId] })).then((unsub) => {
-    if (stopped) void Promise.resolve(unsub?.()).catch(() => {});
-    else unsubscribe = unsub;
-  }, () => {});
-  return () => {
-    stopped = true;
-    const unsub = unsubscribe;
-    unsubscribe = null; // once: "done" stops the watch, closing the dialog calls this again
-    if (unsub) void Promise.resolve(unsub()).catch(() => {});
-  };
-}
-
-export async function openUpdateDialog(update, ctx) {
-  // A version like "1.43.1-1" stays on one line: its hyphens do not break.
-  const version = String(update.latest ?? "").replaceAll("-", "\u2011");
-  const handle = openDialog(tr(ctx, "panel_dialog_update_title", { title: update.title ?? update.entity_id, version }));
-  handle.body.replaceChildren(el("p", "sub", "…"));
-  let preview;
-  try {
-    preview = (await ctx.call("haghs/action/install_update", { entity_id: update.entity_id, version: update.latest ?? "" })).preview;
-  } catch (error) {
-    showError(handle, ctx, error);
-    handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"));
-    return handle;
-  }
-  const head = el("p", "sub", tr(ctx, "panel_dialog_update_installed", { version: preview.installed ?? "?" }));
-  const notesBox = el("div", "box plain notes");
-  notesBox.hidden = true;
-  if (preview.has_release_notes) {
-    head.append(" · ");
-    const notes = link(tr(ctx, "panel_dialog_release_notes"), "#", false);
-    notes.addEventListener("click", async (event) => {
-      event.preventDefault();
-      notesBox.hidden = !notesBox.hidden;
-      if (notesBox.hidden || notesBox.dataset.loaded) return;
-      notesBox.textContent = "…";
-      try {
-        const text = await ctx.hass.callWS({ type: "update/release_notes", entity_id: update.entity_id });
-        notesBox.textContent = text ?? ""; // plain text, never HTML
-        notesBox.dataset.loaded = "1";
-      } catch (error) {
-        idText(notesBox, errorText(ctx, { code: "ha_refused", message: error?.message }));
-      }
-    });
-    head.append(notes);
-  } else if (update.release_url) {
-    head.append(" · ", link(tr(ctx, "panel_dialog_release_notes"), update.release_url, true));
-  }
-  const nodes = [head, notesBox];
-  let coreBox = null;
-  if (preview.core) {
-    nodes.push(el("p", null, tr(ctx, "panel_dialog_update_core")));
-    if (preview.installable) {
-      // Core restarts Home Assistant: its own tick, as a delete has one (7-1).
-      const label = el("label", "ack");
-      coreBox = document.createElement("input");
-      coreBox.type = "checkbox";
-      label.append(coreBox, el("span", null, tr(ctx, "panel_dialog_update_core_ack")));
-      nodes.push(label);
-    }
-  }
-  let backupBox = null;
-  const option = backupOption(preview);
-  if (!preview.installable) {
-    nodes.push(el("p", "error", tr(ctx, "panel_dialog_update_not_installable")));
-  } else if (option.show) {
-    const label = el("label", "ack");
-    backupBox = document.createElement("input");
-    backupBox.type = "checkbox";
-    backupBox.checked = option.checked;
-    label.append(backupBox, el("span", null, tr(ctx, "panel_dialog_update_backup")));
-    nodes.push(label);
-  } else {
-    nodes.push(el("p", "sub", tr(ctx, "panel_dialog_update_no_backup")));
-  }
-  const progress = el("div", "box plain");
-  progress.hidden = true;
-  nodes.push(progress);
-  handle.body.replaceChildren(...nodes);
-  const ready = () => installReady(preview, coreBox?.checked === true);
-  const install = button(tr(ctx, "panel_dialog_update_button"), "primary", async () => {
-    if (!ready()) return;
-    install.disabled = true;
-    for (const box of [backupBox, coreBox]) if (box) box.disabled = true;
-    progressBar(progress, ctx); // at once: Home Assistant may take some seconds to confirm the start
-    try {
-      await ctx.call("haghs/action/install_update", installParams(update, preview, backupBox?.checked));
-    } catch (error) {
-      progress.hidden = false;
-      progress.replaceChildren(el("p", "error", errorText(ctx, error)));
-      install.disabled = !ready();
-      for (const box of [backupBox, coreBox]) if (box) box.disabled = false;
-      return;
-    }
-    install.remove();
-    showProgress(handle, ctx, progress, update.entity_id, preview.latest);
-  });
-  install.disabled = !ready();
-  coreBox?.addEventListener("change", () => {
-    install.disabled = !ready();
-  });
-  handle.buttons.replaceChildren(cancelButton(handle, ctx, "panel_close"), install);
-  return handle;
-}
-
-// How long an install that ended may take to show its new version before the dialog says "Result unknown" (the
-// server's VERSION_GRACE): an update entity often reports the end of the install before the new version.
-export const UNKNOWN_GRACE_MS = 60_000;
-
-// Follows one install for the dialog (7-7, 7-9). The server answers `pending` only once Home Assistant started the
-// install, so every state counts from the first one on: a fast install can be over before the first message, and
-// "starting" never shows. `show(phase, percent)` draws "running", "done" or "unknown". "done" comes once and ends the
-// follow (`finish`: stop watching, refresh once). An ended install without the new version shows "unknown" only when
-// neither the version nor a new progress came within the grace; the follow goes on (the version may still show).
-export function installFollower(target, { show, finish, setTimer = setTimeout, clearTimer = clearTimeout,
-  grace = UNKNOWN_GRACE_MS } = {}) {
-  let timer = null;
-  let ended = false;
-  let unknownShown = false;
-  const cancel = () => {
-    if (timer !== null) clearTimer(timer);
-    timer = null;
-  };
-  return {
-    update(state) {
-      if (ended) return;
-      const { phase, percent } = installPhase(state, target, true);
-      if (phase === "unknown") {
-        if (timer !== null || unknownShown) return;
-        timer = setTimer(() => {
-          timer = null;
-          if (ended) return;
-          unknownShown = true;
-          show("unknown", null);
-        }, grace);
-        return;
-      }
-      cancel();
-      if (phase === "done") {
-        ended = true;
-        show("done", 100);
-        finish?.();
-        return;
-      }
-      unknownShown = false;
-      show(phase, percent);
-    },
-    stop() {
-      ended = true;
-      cancel();
-    },
-  };
-}
-
-// The running bar and its line, in the dialog's progress box.
-function progressBar(box, ctx) {
-  box.hidden = false;
-  const bar = el("div", "bar indeterminate");
-  const fill = el("div");
-  bar.append(fill);
-  const line = el("p", "sub", tr(ctx, "panel_dialog_update_started"));
-  box.replaceChildren(bar, line);
-  return { bar, fill, line };
-}
-
-function showProgress(handle, ctx, box, entityId, target) {
-  const { bar, fill, line } = progressBar(box, ctx);
-  let stopWatch = () => {};
-  const follower = installFollower(target, {
-    show(phase, percent) {
-      if (phase === "unknown") {
-        bar.hidden = true;
-        const where = unknownLink(ctx, "install_update");
-        line.replaceChildren(`${tr(ctx, "panel_result_unknown")} · `, link(where.text, where.href, false));
-        return;
-      }
-      bar.hidden = false;
-      bar.classList.toggle("indeterminate", percent === null);
-      fill.style.width = percent === null ? "" : `${percent}%`;
-      if (phase === "done") line.textContent = tr(ctx, "panel_dialog_update_done", { version: target });
-      else if (percent === null) line.textContent = tr(ctx, "panel_dialog_update_started");
-      else line.textContent = tr(ctx, "panel_dialog_update_progress", { percent });
-    },
-    finish() {
-      stopWatch();
-      // One refresh after "done" (7-7); a refresh that fails is said under the line (4-5).
-      void refreshInto(ctx, line);
-    },
-  });
-  stopWatch = watchEntity(ctx, entityId, (state) => follower.update(state));
-  handle.onClose.push(() => {
-    follower.stop();
-    stopWatch();
-  });
 }
 
 // --- Backup ---------------------------------------------------------------------------------------------------------

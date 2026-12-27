@@ -325,12 +325,80 @@ async def scenario_exclusions(hass: Any) -> Any:
     return coord
 
 
+def known_since(hass: Any, entity_id: str, days: int = 100) -> str:
+    """The entity was registered ``days`` ago; returns its registry ID."""
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.util import dt as dt_util
+
+    entry = er.async_get(hass).async_get(entity_id)
+    object.__setattr__(entry, "created_at", dt_util.utcnow() - timedelta(days=days))
+    return entry.id
+
+
+def before_update(coord: Any, versions: dict[str, str], missing: list[str] | None = None) -> None:
+    """What the file of `update_watch.py` held when Home Assistant started two hours ago: other versions, and the keys of
+    what was missing. HACS and Browser Mod are in use now."""
+    from homeassistant.util import dt as dt_util
+
+    now = dt_util.utcnow()
+    watch = coord.memory.update_watch
+    watch._running = {"core": "2026.12.3", "hacs": "2.0.5", "browser_mod": "2.4.0"}
+    watch.take(
+        {
+            "picture": {
+                "versions": {**watch._running, **versions},
+                "missing": {(now - timedelta(days=1)).date().isoformat(): missing or []},
+                "at": (now - timedelta(hours=3)).isoformat(),
+                "backup_at": (now - timedelta(hours=9)).isoformat(),
+            },
+            "update": None,
+        }
+    )
+
+
+async def scenario_update(hass: Any) -> Any:
+    """Two hours after an update of Home Assistant a robot has not come back, and the next update is waiting: one repair
+    names it, and HACS has an update of its own."""
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.helpers import issue_registry as ir
+
+    coord = await _instance(hass, healthy=60)
+    robot, lamp = _device(hass, "robot"), _device(hass, "desk_lamp")
+    for entity_id, device in (
+        ("vacuum.robot", robot),
+        ("sensor.robot_battery", robot),
+        ("light.desk_lamp", lamp),
+    ):
+        zombie(hass, entity_id, device.id)
+        known_since(hass, entity_id)
+    old = er.async_get(hass).async_get("light.desk_lamp").id
+    before_update(coord, {"core": "2026.11.4"}, [f"entity|{old}"])
+    pending_update(hass, "update.home_assistant_core_update", "2026.12.3", "2027.1.0", coord, 1)
+    er.async_get(hass).async_get_or_create(
+        "update", "hacs", "browser_mod", suggested_object_id="browser_mod"
+    )
+    pending_update(hass, "update.browser_mod", "2.4.0", "2.5.0", coord, days=1)
+    ir.async_create_issue(
+        hass,
+        "test_platform",
+        "old_option",
+        breaks_in_ha_version="2027.1.0",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="old_option",
+        translation_placeholders={"name": "Test platform"},
+    )
+    await cycle(coord)
+    return coord
+
+
 SNAPSHOT_SCENARIOS: dict[str, Callable[[Any], Awaitable[Any]]] = {
     "snapshot-healthy": scenario_healthy,
     "snapshot-sample": scenario_sample,
     "snapshot-cap99": scenario_cap99,
     "snapshot-incomplete": scenario_incomplete,
     "snapshot-many-zombies": scenario_many_zombies,
+    "snapshot-update": scenario_update,
     "exclusions-all-kinds": scenario_exclusions,
 }
 # Written without indentation (about 0.4 MB otherwise).

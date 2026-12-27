@@ -86,14 +86,16 @@ export function offersBackup(backup, snapshot) {
   return enabled(snapshot, "start_backup") && backup?.can_start === true && !BACKUP_FINE.has(backup?.status);
 }
 
-// The text of a refusal: the panel's own words per code; for not_removable the reason's text, for ha_refused HA's
-// message as well.
+// The text of a refusal: the panel's own words per code; for not_removable the reason's text, for ha_refused and for
+// a failure after the start Home Assistant's message as well.
 export function errorText(ctx, error, values = {}) {
   if (error?.code === "not_removable" && NOT_REMOVABLE[error.message]) {
     return tr(ctx, NOT_REMOVABLE[error.message], { integration: "", ...values });
   }
   const text = tr(ctx, `panel_error_${error?.code ?? "error"}`);
-  if (error?.code === "ha_refused" && error.message) return `${text} ${tr(ctx, "panel_error_detail", { message: error.message })}`;
+  // The server also says what went wrong after the start of an action (code `error`, 7-6).
+  const said = ["ha_refused", "error"].includes(error?.code) && error.message !== error.code ? error.message : null;
+  if (said) return `${text} ${tr(ctx, "panel_error_detail", { message: said })}`;
   return text;
 }
 

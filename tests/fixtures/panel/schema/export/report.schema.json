@@ -777,6 +777,54 @@
     "points"
    ],
    "additionalProperties": false
+  },
+  "after_update": {
+   "type": "object",
+   "properties": {
+    "at": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "checking",
+      "ok",
+      "found"
+     ]
+    },
+    "versions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "before": {
+        "type": "string"
+       },
+       "now": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "before",
+       "name",
+       "now"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "missing_since": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "at",
+    "missing_since",
+    "status",
+    "versions"
+   ],
+   "additionalProperties": false
   }
  },
  "required": [

@@ -31,6 +31,18 @@ a.txt.item:focus-visible { outline: 3px solid var(--hg-accent); outline-offset: 
 .notes { display: grid; gap: 6px; margin-top: 12px; }
 .btn.more { justify-self: start; margin: 8px 0 12px; }
 .end-link { justify-content: flex-start; padding: 0; }
+/* The check before an update: how good a row is, and below it what it is about. */
+.mark { font-size: 13px; font-weight: 500; white-space: nowrap; color: var(--hg-fg-2); }
+.mark.ok { color: var(--hg-accent-fg); }
+.mark.attention, .mark.stop { color: var(--hg-warn-fg); }
+.mark.stop { font-weight: 700; }
+.rowlist .check-items { display: grid; gap: 10px; margin: 0; padding: 0 0 14px 14px; }
+.check-items li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; font-size: 14px;
+                  line-height: 1.35; overflow-wrap: anywhere; }
+.check-items small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--hg-fg-2); }
+.check-items a, .section > .note a { color: var(--hg-accent-fg); font-weight: 500; }
+.check-items a { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; text-decoration: none; }
+.section > .note { margin-top: 10px; }
 /* The head of one list on a page: its name and one line that says what is in it. */
 .section { min-width: 0; }
 .section > .part:first-child { margin-top: 8px; }

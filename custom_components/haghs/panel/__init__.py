@@ -30,6 +30,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
 
+from .. import breaking_changes
 from ..const import CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR, DOMAIN
 from . import api
 from .action_log import async_remove_action_log
@@ -154,6 +155,7 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """
     if hass.http is None or "frontend" not in hass.config.components:
         return
+    await breaking_changes.async_load(hass)
     state = hass.data.setdefault(DATA_PANEL, _PanelState())
     async with state.lock:  # entries set up at the same time register the static path once
         if not state.commands_registered:

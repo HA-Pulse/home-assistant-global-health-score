@@ -8,6 +8,7 @@ import { el, entityIdItem } from "../dom.js";
 import { PAGE_STYLES } from "../displays-styles.js";
 import { UPDATES_PATH, countsFromDate, installKey, listRow, pageHead, section, updatesModel } from "../list-pages.js";
 import { hookContext, rowHooks } from "../row-hooks.js";
+import { afterNodes, checkNodes } from "../update-notes.js";
 import { rowMenu } from "../view-menu.js";
 
 export const available = true;
@@ -79,7 +80,7 @@ export function render(ctx) {
   const model = updatesModel(ctx.snapshot, ctx.hass?.states, state.open);
   const offers = typeof irreversible?.openUpdateDialog === "function" && typeof irreversible?.offersInstall === "function";
   const page = el("div", "page");
-  page.append(el("style", null, PAGE_STYLES), pageHead(ctx.t("panel_updates_title")));
+  page.append(el("style", null, PAGE_STYLES), pageHead(ctx.t("panel_updates_title")), ...afterNodes(ctx), ...checkNodes(ctx));
   if (model.empty) {
     page.append(el("p", "empty-list", ctx.t(model.empty === "none" ? "panel_updates_empty" : "panel_list_not_checked")));
     return page;
