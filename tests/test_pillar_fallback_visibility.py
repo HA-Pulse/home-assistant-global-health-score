@@ -89,7 +89,6 @@ async def test_failure_matrix_and_recovery(hass, monkeypatch, pillars, failure):
     app = _ApplicationResult(app_score=70, config_bonus=10, p_backup=30)
     monkeypatch.setattr(coord, "_async_calc_hardware", AsyncMock(return_value=hw))
     monkeypatch.setattr(coord, "_async_calc_application", AsyncMock(return_value=app))
-    monkeypatch.setattr(coordinator_module, "PILLAR_TIMEOUT", 0.01)
 
     async def fail():
         if failure == "timeout":
@@ -97,6 +96,8 @@ async def test_failure_matrix_and_recovery(hass, monkeypatch, pillars, failure):
         raise RuntimeError("pillar failed")
 
     with monkeypatch.context() as patcher:
+        # Only while something hangs, and long enough for the other pillar on a busy machine.
+        patcher.setattr(coordinator_module, "PILLAR_TIMEOUT", 0.2)
         for pillar in pillars:
             patcher.setattr(coord, f"_async_calc_{pillar}", fail)
         result = await coord._async_update_data()

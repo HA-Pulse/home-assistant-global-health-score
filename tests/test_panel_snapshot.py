@@ -15,7 +15,7 @@ from custom_components.haghs.checks.devices import DevicesCheck, Named
 from custom_components.haghs.checks.zombies import Zombie, ZombiesCheck
 from custom_components.haghs.const import CONF_IGNORED_INTEGRATION_ENTRIES
 from custom_components.haghs.exclusions import Exclusion
-from custom_components.haghs.panel import actions, snapshot
+from custom_components.haghs.panel import action_log, excluded, labels, snapshot
 from custom_components.haghs.scoring import Component, ScoreInputs
 from tests import panel_fixtures as pf
 from tests.factories import deduction
@@ -74,31 +74,31 @@ def test_gains_skip_the_formula_terms_and_hold_the_bonus() -> None:
 def test_names_prefer_what_home_assistant_shows() -> None:
     state = SimpleNamespace(attributes={"friendly_name": "Kitchen plug"})
     entry = SimpleNamespace(name=None, original_name="Plug")
-    assert snapshot._name(state, entry, "sensor.plug") == "Kitchen plug"
-    assert snapshot._name(None, entry, "sensor.plug") == "Plug"
-    assert snapshot._name(SimpleNamespace(attributes={}), None, "sensor.plug") == "sensor.plug"
+    assert labels.shown_name(state, entry, "sensor.plug") == "Kitchen plug"
+    assert labels.shown_name(None, entry, "sensor.plug") == "Plug"
+    assert labels.shown_name(SimpleNamespace(attributes={}), None, "sensor.plug") == "sensor.plug"
 
 
 def test_area_without_the_effective_area_helper(hass: HomeAssistant) -> None:
     """Home Assistant before the helper existed: the entity's area, else its device's."""
     device = SimpleNamespace(area_id="garage")
     with patch.object(er, "async_get_effective_area_id", None, create=True):
-        assert snapshot._area_id(hass, SimpleNamespace(area_id=None), device) == "garage"
-        assert snapshot._area_id(hass, SimpleNamespace(area_id="attic"), device) == "attic"
-        assert snapshot._area_id(hass, SimpleNamespace(area_id=None), None) is None
-    assert snapshot._area_id(hass, None, device) is None
+        assert labels.area_id_of(hass, SimpleNamespace(area_id=None), device) == "garage"
+        assert labels.area_id_of(hass, SimpleNamespace(area_id="attic"), device) == "attic"
+        assert labels.area_id_of(hass, SimpleNamespace(area_id=None), None) is None
+    assert labels.area_id_of(hass, None, device) is None
 
 
 def test_undo_without_a_device_or_entry() -> None:
-    assert snapshot._undo(Exclusion("disabled_device"), None) == {
+    assert excluded._undo(Exclusion("disabled_device"), None) == {
         "kind": "none",
         "reason": "disabled_device",
     }
-    assert snapshot._undo(Exclusion("disabled_config_entry"), None) == {
+    assert excluded._undo(Exclusion("disabled_config_entry"), None) == {
         "kind": "none",
         "reason": "disabled_config_entry",
     }
-    assert snapshot._undo(Exclusion("label", "parent_device", target_id="hub"), None) == {
+    assert excluded._undo(Exclusion("label", "parent_device", target_id="hub"), None) == {
         "kind": "link",
         "path": "/config/devices/device/hub",
     }
@@ -156,7 +156,7 @@ async def test_exclusions_mark_what_haghs_set_and_cap_the_list(
     freezer.move_to(pf.FROZEN)
     coord = await pf.scenario_exclusions(hass)
     entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
-    log = actions.ActionLog(hass, pf.HAGHS_ENTRY)
+    log = action_log.ActionLog(hass, pf.HAGHS_ENTRY)
     await log.async_load()
     log.append(
         {
@@ -167,7 +167,7 @@ async def test_exclusions_mark_what_haghs_set_and_cap_the_list(
             "target": "sensor.user_disabled",
         }
     )
-    found = snapshot.exclusions(hass, entry, coord, log)
+    found = excluded.exclusions(hass, entry, coord, log)
     set_by = {item["name"]: item["set_by"] for item in found["items"]}
     assert set_by["sensor.user_disabled"] == "haghs"
     assert {value for name, value in set_by.items() if name != "sensor.user_disabled"} == {
@@ -181,8 +181,8 @@ async def test_exclusions_mark_what_haghs_set_and_cap_the_list(
         "core_lag_ignored",
         "ignored_restart",
     )
-    with patch.object(snapshot, "EXCLUSION_ITEMS_CAP", 5):
-        capped = snapshot.exclusions(hass, entry, coord, None)
+    with patch.object(excluded, "EXCLUSION_ITEMS_CAP", 5):
+        capped = excluded.exclusions(hass, entry, coord, None)
     assert (len(capped["items"]), capped["truncated"]) == (5, True)
     assert sum(capped["counts"].values()) == total  # counts stay complete
     # The cap cuts single-entity rows only: grouped and special rows come first.
@@ -202,7 +202,7 @@ async def test_unregistered_entities_never_would_count(hass: HomeAssistant, free
     entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
     rows = {
         row["name"]: row["would_count"]
-        for row in snapshot.exclusions(hass, entry, coord, None)["items"]
+        for row in excluded.exclusions(hass, entry, coord, None)["items"]
     }
     assert rows == {"sensor.legacy_registered": True, "sensor.legacy_unregistered": False}
 
@@ -218,7 +218,7 @@ async def test_exclusions_skip_what_is_gone(hass: HomeAssistant, freezer) -> Non
         "rec_core_lag_ignored": True,
     }  # the Core update entity left since the cycle
     entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
-    assert snapshot.exclusions(hass, entry, coord, None) == {
+    assert excluded.exclusions(hass, entry, coord, None) == {
         "counts": {},
         "items": [],
         "truncated": False,
@@ -359,7 +359,7 @@ async def test_integration_health_entities_never_would_count(hass: HomeAssistant
     entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
     rows = {
         row["name"]: row["would_count"]
-        for row in snapshot.exclusions(hass, entry, coord, None)["items"]
+        for row in excluded.exclusions(hass, entry, coord, None)["items"]
     }
     assert rows == {"sensor.excluded_plug": True, "sensor.excluded_integration_health": False}
 

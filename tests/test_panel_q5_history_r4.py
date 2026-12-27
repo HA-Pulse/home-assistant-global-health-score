@@ -9,11 +9,11 @@ from dataclasses import replace
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.haghs.panel import history
+from custom_components.haghs.panel import history_moves
 from tests.test_panel_q5_history_r2 import CALM, SETTLED, cycle, fresh, minute
 
 
-def hw(at: float, score: int, hardware: float) -> history.Cycle:
+def hw(at: float, score: int, hardware: float) -> history_moves.Cycle:
     """A cycle with CPU at the same shown points as the calm baseline and the application pillar at 90: only the
     hardware pillar moves, below the rounding of the CPU deduction."""
     return replace(cycle(at, score, CALM), hardware=hardware, application=90)

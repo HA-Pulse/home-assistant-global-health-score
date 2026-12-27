@@ -29,7 +29,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import missing, scoring
 from custom_components.haghs.const import CONF_IGNORE_LABELS
-from custom_components.haghs.panel import actions_api, snapshot
+from custom_components.haghs.panel import action_parts, excluded, snapshot
 from custom_components.haghs.panel.actions import ActionError
 from tests import panel_fixtures as pf
 from tests.factories import BACKUP_CONFIRMED_OPTIONS, make_coordinator
@@ -312,9 +312,9 @@ async def test_the_zombie_page_and_the_action_targets_follow_the_sensor(
     assert snapshot.zombies(hass, coord)["denominator"] == 23
     # Ignore and Disable only target zombies of the cycle: the context button is none.
     with pytest.raises(ActionError) as refused:
-        actions_api._current_zombie(hass, coord, PAUSE)
+        action_parts.current_zombie(hass, coord, PAUSE)
     assert refused.value.code == "not_a_zombie"
-    assert actions_api._current_zombie(hass, coord, "button.restart") == er.async_get(
+    assert action_parts.current_zombie(hass, coord, "button.restart") == er.async_get(
         hass
     ).async_get("button.restart")
 
@@ -331,21 +331,21 @@ async def test_excluded_rows_and_the_preview_say_would_not_count(
     entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
     rows = {
         row["entity_id"]: row["would_count"]
-        for row in snapshot.exclusions(hass, entry, coord, None)["items"]
+        for row in excluded.exclusions(hass, entry, coord, None)["items"]
         if row["kind"] == "label"
     }
     assert rows == {PAUSE: False, "button.restart": True}
-    assert actions_api._would_count(hass, coord, PAUSE) is False
-    assert actions_api._would_count(hass, coord, "button.restart") is True
+    assert action_parts.counts_after(hass, coord, PAUSE) is False
+    assert action_parts.counts_after(hass, coord, "button.restart") is True
 
 
 async def test_the_preview_is_a_zombie_again_once_the_device_stops(hass: HomeAssistant) -> None:
     """The preview reads the device now: once the weight sensor is unavailable too, the button would count."""
     coord = past_every_grace(hass)
     _litter_box(hass, "4.2")
-    assert actions_api._would_count(hass, coord, PAUSE) is False
+    assert action_parts.counts_after(hass, coord, PAUSE) is False
     hass.states.async_set("sensor.litter_box_weight", STATE_UNAVAILABLE)
-    assert actions_api._would_count(hass, coord, PAUSE) is True
+    assert action_parts.counts_after(hass, coord, PAUSE) is True
 
 
 # Review round 1: grace of the siblings, siblings of the same entry and zombie domains only, one device pass per
@@ -363,7 +363,7 @@ async def test_a_sibling_inside_its_grace_keeps_the_button_out(hass: HomeAssista
     coord = _coordinator(hass)
     zombie_list, _penalty, count, _per_domain = _zombies(coord)
     assert (zombie_list, count) == (["sensor.gone"], 1)
-    assert actions_api._would_count(hass, coord, PAUSE) is False
+    assert action_parts.counts_after(hass, coord, PAUSE) is False
 
     hass.states.get("sensor.litter_box_weight").last_changed = dt_util.utcnow() - timedelta(
         minutes=10
@@ -373,7 +373,7 @@ async def test_a_sibling_inside_its_grace_keeps_the_button_out(hass: HomeAssista
         [PAUSE, "sensor.gone", "sensor.litter_box_weight"],
         3,
     )
-    assert actions_api._would_count(hass, coord, PAUSE) is True
+    assert action_parts.counts_after(hass, coord, PAUSE) is True
 
 
 async def test_a_sibling_of_another_integration_entry_does_not_count(hass: HomeAssistant) -> None:
@@ -387,7 +387,7 @@ async def test_a_sibling_of_another_integration_entry_does_not_count(hass: HomeA
     coord = _coordinator(hass)
     zombie_list, _penalty, count, _per_domain = _zombies(coord)
     assert (zombie_list, count) == ([PAUSE], 1)
-    assert actions_api._would_count(hass, coord, PAUSE) is True
+    assert action_parts.counts_after(hass, coord, PAUSE) is True
 
 
 async def test_a_sibling_of_an_excluded_domain_does_not_count(hass: HomeAssistant) -> None:
@@ -590,7 +590,7 @@ async def test_the_excluded_page_uses_the_regular_grace_of_the_siblings(
     def rows() -> dict[str, bool]:
         return {
             row["entity_id"]: row["would_count"]
-            for row in snapshot.exclusions(hass, entry, coord, None)["items"]
+            for row in excluded.exclusions(hass, entry, coord, None)["items"]
             if row["kind"] == "label"
         }
 
@@ -623,5 +623,5 @@ async def test_a_restored_button_of_a_working_device_stays_a_zombie(hass: HomeAs
     assert coord._attempt_zombies[PAUSE]["reason"] == "not_provided"
     assert "button.litter_box_continue" not in coord._attempt_zombies
     preview_coord = past_every_grace(hass)
-    assert actions_api._would_count(hass, preview_coord, PAUSE) is True
-    assert actions_api._would_count(hass, preview_coord, "button.litter_box_continue") is False
+    assert action_parts.counts_after(hass, preview_coord, PAUSE) is True
+    assert action_parts.counts_after(hass, preview_coord, "button.litter_box_continue") is False

@@ -119,7 +119,7 @@ async def test_an_ignore_that_created_the_label_for_an_entity_gone_meanwhile_del
     checked = er.async_get(hass).async_get(ZOMBIE)
     er.async_get(hass).async_remove(ZOMBIE)
     with patch(
-        "custom_components.haghs.panel.actions_api._current_zombie", Mock(return_value=checked)
+        "custom_components.haghs.panel.actions_api.current_zombie", Mock(return_value=checked)
     ):
         response = await _call(client, "ignore", entry, entity_id=ZOMBIE, confirm=True)
     assert response["error"] == {"code": "changed", "message": "changed"}

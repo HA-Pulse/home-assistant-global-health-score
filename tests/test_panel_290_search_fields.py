@@ -7,7 +7,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.haghs.panel import snapshot
+from custom_components.haghs.panel import excluded
 from tests import panel_fixtures as pf
 
 
@@ -15,7 +15,7 @@ async def _rows(hass: HomeAssistant, freezer: Any) -> dict[str, dict[str, Any]]:
     freezer.move_to(pf.FROZEN)
     coord = await pf.scenario_exclusions(hass)
     entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
-    found = snapshot.exclusions(hass, entry, coord, None)
+    found = excluded.exclusions(hass, entry, coord, None)
     return {row["name"]: row for row in found["items"]}
 
 

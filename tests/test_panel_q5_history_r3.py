@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.haghs.panel import history
+from custom_components.haghs.panel import history_moves
 from tests.test_panel_q5_history_r2 import CALM, SETTLED, cycle, fresh, minute, run
 
 # Before the Ignore: one zombie and some load; the load eases first, then the zombie is excluded.
@@ -17,7 +17,7 @@ EASED = {"cpu": (-1, None), "zombies": (-7, 1)}
 EXCLUDED = {"cpu": (-1, None)}
 
 
-def load(at: float, score: int) -> history.Cycle:
+def load(at: float, score: int) -> history_moves.Cycle:
     """A cycle whose difference to the calm baseline (97 with cpu -1) is CPU load only."""
     return cycle(at, score, {"cpu": (score - 98, None)})
 
@@ -63,7 +63,7 @@ async def test_a_load_score_that_keeps_changing_is_recorded_after_one_hour_away(
     assert [(m["kind"], m["t"], m["from"], m["to"]) for m in found.moves][1:] == [
         ("move", minute(92).isoformat(), 95, 96)
     ]
-    assert history.DEBOUNCE_MAX == history.DEBOUNCE * 6
+    assert history_moves.DEBOUNCE_MAX == history_moves.DEBOUNCE * 6
 
 
 async def test_an_action_written_before_a_cycle_started_is_used_by_that_cycle(

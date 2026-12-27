@@ -19,7 +19,8 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
-from .actions import ActionContext, ActionError, async_get_action_log, require_complete_cycle
+from .action_log import async_get_action_log
+from .actions import ActionContext, ActionError, require_complete_cycle
 from .actions_pause import async_handle
 from .restarts import is_restart_repair, restart_name, restart_repairs
 

@@ -12,9 +12,10 @@ from unittest.mock import Mock, patch
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from custom_components.haghs.panel import history
-from custom_components.haghs.panel.actions import DATA_ACTION_LOGS, ActionLog
-from custom_components.haghs.panel.history import Cycle, EntryHistory, Settling
+from custom_components.haghs.panel import history, history_entry
+from custom_components.haghs.panel.action_log import DATA_ACTION_LOGS, ActionLog
+from custom_components.haghs.panel.history_entry import EntryHistory
+from custom_components.haghs.panel.history_moves import Cycle, Settling
 
 ENTRY = "q5_r2_entry"
 T0 = datetime(2026, 12, 1, 12, 0, tzinfo=dt_util.UTC)
@@ -58,7 +59,7 @@ async def run(
     coord = Mock(result_rev=0)
     with (
         patch.object(history, "settling_of", Mock(return_value=SETTLED)),
-        patch.object(history, "_excluded_now", Mock(return_value=False)),
+        patch.object(history, "excluded_now", Mock(return_value=False)),
     ):
         for rev, step in enumerate(steps, start=1):
             coord.result_rev = rev
@@ -77,7 +78,7 @@ async def test_an_action_counts_from_when_its_result_was_written(hass: HomeAssis
         1.6: [("move", 86, 90), ("move", 90, 95)],
     }
     for cycle_start, moves in expected.items():
-        hass.data.pop(history.DATA_HISTORY, None)
+        hass.data.pop(history_entry.DATA_HISTORY, None)
         found = await fresh(hass)
         ignore = {"id": "a", "ts": minute(0.5).isoformat(), "action": "ignore", "result": "ok"}
         log = Mock(entries=Mock(return_value=[ignore]), written_at={"a": minute(1.5)})

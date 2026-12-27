@@ -17,7 +17,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
 from custom_components.haghs.const import CONF_IGNORE_LABELS, CONF_IGNORE_PATTERNS
-from custom_components.haghs.panel import export, snapshot
+from custom_components.haghs.panel import excluded, export
 from tests import panel_fixtures as pf
 
 CORE = "update.home_assistant_core_update"
@@ -71,7 +71,7 @@ async def _instance(hass: HomeAssistant, options: dict[str, Any] | None = None) 
 
 
 def _exclusions(hass: HomeAssistant, coord: Any) -> dict[str, Any]:
-    return snapshot.exclusions(
+    return excluded.exclusions(
         hass, hass.config_entries.async_get_entry(pf.HAGHS_ENTRY), coord, None
     )
 
@@ -116,7 +116,7 @@ async def test_the_cap_never_cuts_the_skipped_row(hass: HomeAssistant, freezer) 
     for index in range(3):
         pf.zombie(hass, f"sensor.legacy_{index}")
     await pf.cycle(coord)
-    with patch.object(snapshot, "EXCLUSION_ITEMS_CAP", 1):
+    with patch.object(excluded, "EXCLUSION_ITEMS_CAP", 1):
         capped = _exclusions(hass, coord)
     assert capped["items"] == [SKIPPED_ROW]
     assert (capped["counts"], capped["truncated"]) == ({"core_lag_skipped": 1, "pattern": 3}, True)

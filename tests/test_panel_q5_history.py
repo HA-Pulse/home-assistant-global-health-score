@@ -18,9 +18,10 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.exclusions import Exclusion
-from custom_components.haghs.panel import history
-from custom_components.haghs.panel.actions import DATA_ACTION_LOGS
-from custom_components.haghs.panel.history import Cycle, EntryHistory, Settling
+from custom_components.haghs.panel import history, history_entry, history_results
+from custom_components.haghs.panel.action_log import DATA_ACTION_LOGS
+from custom_components.haghs.panel.history_entry import EntryHistory
+from custom_components.haghs.panel.history_moves import Cycle, Settling
 
 ENTRY = "q5_entry"
 T0 = datetime(2026, 12, 1, 12, 0, tzinfo=dt_util.UTC)
@@ -182,7 +183,7 @@ async def test_a_restart_drops_a_pending_volatile_move(hass: HomeAssistant, hass
     found.observe(cycle(1, 88, {"cpu": (-3, None)}), SETTLED, excluded=False)
     found.observe(cycle(4, 88, {"cpu": (-3, None)}), SETTLED, excluded=False)
     await found.async_flush()
-    stored = hass_storage[history.history_key(ENTRY)]["data"]
+    stored = hass_storage[history_entry.history_key(ENTRY)]["data"]
     assert set(stored) == {
         "points",
         "moves",
@@ -208,7 +209,7 @@ async def test_a_restart_with_a_volatile_difference_marks_the_restart_and_waits(
     move; it is recorded when it held longer than 10 minutes, a flip back records nothing (RED on dev: a normal move
     at once and no restart marker)."""
     for held in (True, False):
-        hass.data.pop(history.DATA_HISTORY, None)
+        hass.data.pop(history_entry.DATA_HISTORY, None)
         found = EntryHistory(hass, f"{ENTRY}_{held}")
         await found.async_load()
         found.start(boot=BOOT, options="o1")
@@ -266,7 +267,7 @@ async def test_an_action_during_a_running_cycle_marks_its_move_once(
     ]
     with (
         patch.object(history, "settling_of", Mock(return_value=SETTLED)),
-        patch.object(history, "_excluded_now", Mock(return_value=False)),
+        patch.object(history, "excluded_now", Mock(return_value=False)),
     ):
         for rev, (step, entries) in enumerate(steps, start=1):
             log[:] = entries
@@ -313,12 +314,14 @@ async def test_only_a_device_or_entry_disabled_by_the_user_is_an_exclusion(
     device_kind = Exclusion("disabled_device", disabled_by="device")
     entry_kind = Exclusion("disabled_config_entry", disabled_by="config_entry")
     coord = Mock(exclusions=Mock(find=Mock(return_value=device_kind)))
-    assert history._excluded_now(hass, coord, by_integration) is False
-    assert history._excluded_now(hass, coord, by_user) is True
-    assert history._excluded_now(hass, coord, through_entry) is True
+    assert history_results.excluded_now(hass, coord, by_integration) is False
+    assert history_results.excluded_now(hass, coord, by_user) is True
+    assert history_results.excluded_now(hass, coord, through_entry) is True
     coord.exclusions.find = Mock(return_value=entry_kind)
-    assert history._excluded_now(hass, coord, through_entry) is True
-    assert history._excluded_now(hass, coord, by_integration) is False  # its entry is not disabled
+    assert history_results.excluded_now(hass, coord, through_entry) is True
+    assert (
+        history_results.excluded_now(hass, coord, by_integration) is False
+    )  # its entry is not disabled
 
     # The whole way: the integration's device leaves the counted set and the score rises.
     found = await fresh(hass)

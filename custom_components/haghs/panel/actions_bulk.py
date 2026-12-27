@@ -25,7 +25,7 @@ import asyncio
 import hashlib
 import json
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from typing import TYPE_CHECKING, Any
 
 import attr
@@ -37,25 +37,22 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.hass_dict import HassKey
 
-from . import actions, api
-from .actions import ActionContext, ActionError, ActionLog
-from .actions_api import (
-    _LABEL_KINDS,
-    _UNDO_OF,
-    _Action,
-    _configured_labels,
-    _Disable,
-    _Enable,
-    _excluded_entity,
-    _gain,
-    _Ignore,
-    _label_info,
-    _last_lasting,
-    _Unignore,
-    _where,
-    _would_count,
+from . import action_log, actions, api
+from .action_log import ActionLog
+from .action_parts import (
+    LABEL_KINDS,
+    Action,
+    configured_labels,
+    counts_after,
+    excluded_entity,
+    gain_of,
+    label_info,
+    last_lasting,
+    place_of,
 )
-from .actions_irreversible import CONFIRM_DELETE, entity_plan
+from .actions import ActionContext, ActionError
+from .actions_api import UNDO_OF, DisableAction, EnableAction, IgnoreAction, UnignoreAction
+from .irreversible_plans import CONFIRM_DELETE, entity_plan
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
@@ -66,11 +63,11 @@ ACTIONS: tuple[str, ...] = ("bulk",)
 BULK_ACTIONS: tuple[str, ...] = ("ignore", "disable", "undo", "delete_entity")
 LIMIT = 100  # one page of rows; a fifth of the action log at most per run would be 500 entries, now 2000
 DELETE_LIMIT = 25  # a list someone really reads before an irreversible step
-_SINGLE: dict[str, type[_Action]] = {
-    "ignore": _Ignore,
-    "disable": _Disable,
-    "unignore": _Unignore,
-    "enable": _Enable,
+_SINGLE: dict[str, type[Action]] = {
+    "ignore": IgnoreAction,
+    "disable": DisableAction,
+    "unignore": UnignoreAction,
+    "enable": EnableAction,
 }
 
 
@@ -103,8 +100,8 @@ def _undo_kind(
 ) -> tuple[str, str | None]:
     """The single action that undoes the Excluded row of one entity, with its label: Unignore for an ignore label
     on the entity itself, Enable for an entity the user disabled. Raises `not_excluded` for any other row."""
-    _reg_entry, found = _excluded_entity(hass, coord, entity_id)
-    if found.kind in _LABEL_KINDS and found.via == "entity" and found.label_id:
+    _reg_entry, found = excluded_entity(hass, coord, entity_id)
+    if found.kind in LABEL_KINDS and found.via == "entity" and found.label_id:
         return "unignore", found.label_id
     if found.kind == "disabled_entity" and found.disabled_by == "user":
         return "enable", None
@@ -126,7 +123,7 @@ def _run_records(log: ActionLog, bulk_id: str) -> dict[str, _RunRecord]:
             and record.get("action") in ("ignore", "disable")
         ):
             undo = "unignore" if record["action"] == "ignore" else "enable"
-            label = actions.record_label(record) if undo == "unignore" else None
+            label = action_log.record_label(record) if undo == "unignore" else None
             found[str(record.get("target"))] = (undo, label, str(record.get("id")))
     return found
 
@@ -180,13 +177,13 @@ class _Bulk:
                 action = "enable" if reg_entry is not None and reg_entry.disabled_by else "unignore"
                 label_id = None
         params = {"label_id": label_id} if label_id is not None else {}
-        undone = _UNDO_OF.get(action)
+        undone = UNDO_OF.get(action)
         return ActionContext(
             action=action,
             target=target,
             user_id=self.user_id,
             params=params,
-            undo_of=_last_lasting(self.log, undone, target, label_id) if undone else None,
+            undo_of=last_lasting(self.log, undone, target, label_id) if undone else None,
         )
 
     async def check(self, context: ActionContext) -> str:
@@ -222,7 +219,7 @@ class _Bulk:
         if found is None:
             raise ActionError("not_excluded")
         undo, label, record_id = found
-        if _last_lasting(self.log, _UNDO_OF[undo], target, label) != record_id:
+        if last_lasting(self.log, UNDO_OF[undo], target, label) != record_id:
             raise ActionError("not_excluded")
         runner = _SINGLE[undo](self.hass, self.entry, self.coord, self.log, context)
         if undo == "enable":
@@ -233,7 +230,7 @@ class _Bulk:
                 raise ActionError("not_excluded")
             without = attr.evolve(reg_entry, labels=set(reg_entry.labels) - {label})
             context.extra.update(
-                where=_where(self.hass, reg_entry),
+                where=place_of(self.hass, reg_entry),
                 label_id=label,
                 remaining=self.coord.exclusions.find(target, without),
             )
@@ -257,7 +254,7 @@ class _Bulk:
         reg_entry = er.async_get(self.hass).async_get(target)
         zombie = self.coord.cycle.zombies.get(target)
         where = (
-            _where(self.hass, reg_entry)
+            place_of(self.hass, reg_entry)
             if reg_entry is not None
             else {"name": target, "integration": None, "area_name": None}
         )
@@ -266,10 +263,10 @@ class _Bulk:
             would_count = (
                 False
                 if context.extra.get("remaining") is not None
-                else _would_count(self.hass, self.coord, target, self.missing)
+                else counts_after(self.hass, self.coord, target, self.missing)
             )
         elif context.action == "enable":
-            would_count = _would_count(self.hass, self.coord, target, self.missing)
+            would_count = counts_after(self.hass, self.coord, target, self.missing)
         return {
             "entity_id": target,
             **where,
@@ -321,7 +318,7 @@ async def _preview(bulk: _Bulk, targets: list[tuple[str, bool]]) -> dict[str, An
             delete_items.extend(context.extra["plan"].items)
     reversible_gain = action in ("ignore", "disable") and bool(eligible)
     enables = [row for row in eligible if row["action"] == "enable"]
-    configured = _configured_labels(hass, bulk.entry) if action == "ignore" else []
+    configured = configured_labels(hass, bulk.entry) if action == "ignore" else []
     chosen = bulk.label_id or (configured[0] if configured else None)
     return {
         "format": PREVIEW_FORMAT,
@@ -330,9 +327,9 @@ async def _preview(bulk: _Bulk, targets: list[tuple[str, bool]]) -> dict[str, An
         "confirm": CONFIRM_DELETE if action == "delete_entity" else True,
         "eligible": eligible,
         "skipped": skipped,
-        "gain": _gain(coord, [row["entity_id"] for row in eligible]) if reversible_gain else None,
-        "label": _label_info(hass, chosen) if action == "ignore" else None,
-        "labels": [_label_info(hass, label) for label in configured],
+        "gain": gain_of(coord, [row["entity_id"] for row in eligible]) if reversible_gain else None,
+        "label": label_info(hass, chosen) if action == "ignore" else None,
+        "labels": [label_info(hass, label) for label in configured],
         "would_count": sum(1 for row in eligible if row["would_count"])
         if action == "undo"
         else None,
@@ -385,7 +382,7 @@ def _no_label_refusal(bulk: _Bulk) -> ActionError | None:
     """Bulk Ignore needs an ignore label (a chosen one must be one of them); it never creates one."""
     if bulk.action != "ignore":
         return None
-    configured = _configured_labels(bulk.hass, bulk.entry)
+    configured = configured_labels(bulk.hass, bulk.entry)
     if not configured or (bulk.label_id is not None and bulk.label_id not in configured):
         return ActionError("no_ignore_label")
     return None
@@ -443,6 +440,19 @@ async def ws_bulk_preview(
     connection.send_result(msg["id"], {**payload, "undo_of_bulk": undo_of_bulk})
 
 
+def _not_to_run(
+    msg: Mapping[str, Any], elements: int, runs_started: Collection[str]
+) -> tuple[str, str] | None:
+    """Why this run may not start, as (code, message)."""
+    if elements > limit_of(msg["action"]):
+        return websocket_api.ERR_INVALID_FORMAT, f"At most {limit_of(msg['action'])} elements"
+    if msg["confirm"] != (CONFIRM_DELETE if msg["action"] == "delete_entity" else True):
+        return "confirm_required", "confirm_required"
+    if msg["run_id"] in runs_started:
+        return "changed", "This run already ran; ask for a new preview"
+    return None
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "haghs/action/bulk",
@@ -468,84 +478,98 @@ async def ws_bulk(
     The stop flag is in `connection.subscriptions` before anything is awaited, so an unsubscribe or a closed
     connection always reaches the run; it then ends after the element in hand.
     """
-    stop = asyncio.Event()
-    connection.subscriptions[msg["id"]] = stop.set
+    run = _Subscription(connection, msg["id"])
     try:
-        accepted = False
-
-        def refuse(code: str, message: str) -> None:
-            connection.subscriptions.pop(msg["id"], None)
-            connection.send_error(msg["id"], code, message)
-
-        if "undo_of_bulk" in msg and msg["action"] != "undo":
-            refuse(websocket_api.ERR_INVALID_FORMAT, "undo_of_bulk only with undo")
-            return
-        found = await api.async_entry_context(hass, connection, msg)
-        if found is None:
-            connection.subscriptions.pop(msg["id"], None)
-            return
-        expected = {}
-        for item in msg["items"]:
-            expected.setdefault(item["target"], item["expected"])
-        if len(expected) > limit_of(msg["action"]):
-            refuse(websocket_api.ERR_INVALID_FORMAT, f"At most {limit_of(msg['action'])} elements")
-            return
-        wanted = CONFIRM_DELETE if msg["action"] == "delete_entity" else True
-        if msg["confirm"] != wanted:
-            refuse("confirm_required", "confirm_required")
-            return
-        runs_started = hass.data.setdefault(DATA_RUNS_STARTED, {}).setdefault(
-            found.entry.entry_id, deque(maxlen=_RUNS_KEPT)
-        )
-        if msg["run_id"] in runs_started:
-            refuse("changed", "This run already ran; ask for a new preview")
-            return
-        bulk = _bulk_for(hass, connection, msg, found)
-        if (refusal := _no_label_refusal(bulk)) is not None:
-            refuse(refusal.code, refusal.code)
-            return
-
-        async def step(context: ActionContext) -> None:
-            if await bulk.check(context) != expected[str(context.target)]:
-                raise ActionError("changed")
-            await bulk.execute(context)
-
-        async def refresh() -> int | None:
-            await bulk.coord.async_refresh()
-            return bulk.coord.result_rev
-
-        def accept() -> None:
-            nonlocal accepted
-            accepted = True
-            runs_started.append(msg["run_id"])  # past the gate: this run never starts again
-            connection.send_result(msg["id"])
-
-        def send(event: dict[str, Any]) -> None:
-            connection.send_message(websocket_api.event_message(msg["id"], event))
-
-        try:
-            await actions.async_run_items(
-                hass,
-                entry_id=found.entry.entry_id,
-                log=found.log,
-                targets=list(expected),
-                prepare=bulk.prepare,
-                step=step,
-                loaded=lambda: api._loaded_coordinator(found.entry) is bulk.coord,
-                refresh=refresh,
-                accept=accept,
-                send=send,
-                cancelled=stop.is_set,
-            )
-        except ActionError as err:
-            if accepted:  # never after the start: the runner reports through its events
-                raise
-            refuse(err.code, err.message or err.code)
+        await _start_bulk(hass, connection, msg, run)
+    except ActionError as err:
+        if run.accepted:  # never after the start: the runner reports through its events
+            raise
+        run.refuse(err.code, err.message or err.code)
     finally:
         # The run is over (or never started, also by an unexpected error before it): the subscription ends with it,
         # so a message sent again (a client that subscribes anew after a reconnect) is a new command that needs its
         # own confirmation, never this run going on.
-        connection.subscriptions.pop(msg["id"], None)
+        run.end()
+
+
+class _Subscription:
+    """The client's side of one bulk run: its stop flag, its events and its refusal."""
+
+    def __init__(self, connection: websocket_api.ActiveConnection, message_id: int) -> None:
+        self._connection = connection
+        self._id = message_id
+        self.stop = asyncio.Event()
+        self.accepted = False
+        connection.subscriptions[message_id] = self.stop.set
+
+    def refuse(self, code: str, message: str) -> None:
+        self.end()
+        self._connection.send_error(self._id, code, message)
+
+    def accept(self) -> None:
+        self.accepted = True
+        self._connection.send_result(self._id)
+
+    def send(self, event: dict[str, Any]) -> None:
+        self._connection.send_message(websocket_api.event_message(self._id, event))
+
+    def end(self) -> None:
+        self._connection.subscriptions.pop(self._id, None)
+
+
+async def _start_bulk(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    run: _Subscription,
+) -> None:
+    """Check the confirmed run and run it to its end."""
+    if "undo_of_bulk" in msg and msg["action"] != "undo":
+        run.refuse(websocket_api.ERR_INVALID_FORMAT, "undo_of_bulk only with undo")
+        return
+    found = await api.async_entry_context(hass, connection, msg)
+    if found is None:
+        return
+    expected: dict[str, str] = {}
+    for item in msg["items"]:
+        expected.setdefault(item["target"], item["expected"])
+    runs_started = hass.data.setdefault(DATA_RUNS_STARTED, {}).setdefault(
+        found.entry.entry_id, deque(maxlen=_RUNS_KEPT)
+    )
+    if (reason := _not_to_run(msg, len(expected), runs_started)) is not None:
+        run.refuse(*reason)
+        return
+    bulk = _bulk_for(hass, connection, msg, found)
+    if (refusal := _no_label_refusal(bulk)) is not None:
+        run.refuse(refusal.code, refusal.code)
+        return
+
+    async def step(context: ActionContext) -> None:
+        if await bulk.check(context) != expected[str(context.target)]:
+            raise ActionError("changed")
+        await bulk.execute(context)
+
+    async def refresh() -> int | None:
+        await bulk.coord.async_refresh()
+        return bulk.coord.result_rev
+
+    def accept() -> None:
+        runs_started.append(msg["run_id"])  # past the gate: this run never starts again
+        run.accept()
+
+    await actions.async_run_items(
+        hass,
+        entry_id=found.entry.entry_id,
+        log=found.log,
+        targets=list(expected),
+        prepare=bulk.prepare,
+        step=step,
+        loaded=lambda: api._loaded_coordinator(found.entry) is bulk.coord,
+        refresh=refresh,
+        accept=accept,
+        send=run.send,
+        cancelled=run.stop.is_set,
+    )
 
 
 COMMANDS: tuple[Callable[..., Any], ...] = (ws_bulk_preview, ws_bulk)

@@ -20,7 +20,8 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.checks.backup import BackupCheck
 from custom_components.haghs.checks.zombies import ZombiesCheck
-from custom_components.haghs.panel.export import Names, _exclusion
+from custom_components.haghs.panel.export import _exclusion
+from custom_components.haghs.panel.export_names import Names
 from custom_components.haghs.panel.snapshot import build_snapshot
 from custom_components.haghs.pauses import Pause, Pauses, _read, pauses_store_key
 from custom_components.haghs.scoring import term_points

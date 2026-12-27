@@ -15,7 +15,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import options_schema
 from custom_components.haghs.const import CONF_STALE_THRESHOLD_HOURS, DOMAIN
-from custom_components.haghs.panel import actions
+from custom_components.haghs.panel import action_log, actions
 from custom_components.haghs.panel.snapshot import build_snapshot
 from tests import panel_fixtures as pf
 
@@ -105,7 +105,7 @@ def test_error_fixture_lists_every_code() -> None:
 
 async def test_action_log_fixture(hass: HomeAssistant, freezer) -> None:
     freezer.move_to(pf.FROZEN)
-    log = actions.ActionLog(hass, pf.HAGHS_ENTRY)
+    log = action_log.ActionLog(hass, pf.HAGHS_ENTRY)
     await log.async_load()
     refresh_rev = iter(range(1, 10))
 

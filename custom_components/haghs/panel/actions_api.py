@@ -17,320 +17,46 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import attr
 import voluptuous as vol
 from homeassistant.components import websocket_api
-from homeassistant.config_entries import RELOAD_AFTER_UPDATE_DELAY, ConfigEntry
+from homeassistant.config_entries import RELOAD_AFTER_UPDATE_DELAY
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
 from ..config_flow import _ensure_default_label
-from ..const import (
-    CONF_CONDITIONAL_IGNORE_LABELS,
-    CONF_IGNORE_LABEL,
-    CONF_IGNORE_LABELS,
-    CONF_STALE_WATCH_LABELS,
-    DEFAULT_IGNORE_LABEL_NAME,
-    DOMAIN,
+from ..const import CONF_IGNORE_LABELS, DEFAULT_IGNORE_LABEL_NAME
+from .action_parts import (
+    LABEL_KINDS,
+    Action,
+    configured_labels,
+    counts_after,
+    current_zombie,
+    default_label_id,
+    excluded_entity,
+    gain_of,
+    label_in_use,
+    label_info,
+    last_lasting,
+    place_of,
+    preview_of,
+    refusal,
+    registry_entry_of,
 )
-from ..missing import MissingRule, zombie_domain
-from ..scoring import Change, apply_change, gain
-from . import actions
-from .actions import (
-    ActionContext,
-    ActionError,
-    ActionLog,
-    record_label,
-    require_complete_cycle,
-)
+from .actions import ActionContext, ActionError
 from .api import async_entry_context
-from .snapshot import _area_id
-
-if TYPE_CHECKING:
-    from ..coordinator import HaghsDataUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
-
-PREVIEW_FORMAT = "haghs-action-preview/1"
 # The actions this module offers; the snapshot's `actions_enabled` turns them on while the module is registered.
 ACTIONS: tuple[str, ...] = ("recalculate", "ignore", "unignore", "disable", "enable")
-# The options that name labels: a rollback never deletes a label one of them names.
-_LABEL_OPTIONS: tuple[str, ...] = (
-    CONF_IGNORE_LABELS,
-    CONF_CONDITIONAL_IGNORE_LABELS,
-    CONF_STALE_WATCH_LABELS,
-    CONF_IGNORE_LABEL,
-)
-# Exclusion kinds whose entity row Unignore undoes (the label is on the entity itself).
-_LABEL_KINDS = frozenset({"label", "conditional_label"})
 
 
-def _refused(code: str, message: str | None = None) -> ActionError:
-    return ActionError(code, message)
-
-
-def _label_info(hass: HomeAssistant, label_id: str | None) -> dict[str, Any] | None:
-    if label_id is None:
-        return None
-    label = lr.async_get(hass).async_get_label(label_id)
-    return {"label_id": label_id, "name": label.name if label is not None else label_id}
-
-
-def _configured_labels(hass: HomeAssistant, entry: ConfigEntry) -> list[str]:
-    """The entry's ignore labels (not the conditional ones) that still exist, in their configured order."""
-    options = {**entry.data, **entry.options}
-    registry = lr.async_get(hass)
-    return [
-        label
-        for label in options.get(CONF_IGNORE_LABELS) or []
-        if isinstance(label, str) and registry.async_get_label(label) is not None
-    ]
-
-
-def _default_label_id(hass: HomeAssistant) -> str | None:
-    """The existing label named like the default ignore label (what `_ensure_default_label` would reuse)."""
-    for label_id, label in lr.async_get(hass).labels.items():
-        if label.name.lower() == DEFAULT_IGNORE_LABEL_NAME.lower():
-            return label_id
-    return None
-
-
-def _where(hass: HomeAssistant, reg_entry: er.RegistryEntry) -> dict[str, Any]:
-    """Name, integration and area of the entity, as the dialog shows them."""
-    state = hass.states.get(reg_entry.entity_id)
-    name = (
-        (state.attributes.get("friendly_name") if state is not None else None)
-        or reg_entry.name
-        or reg_entry.original_name
-        or reg_entry.entity_id
-    )
-    device = dr.async_get(hass).async_get(reg_entry.device_id) if reg_entry.device_id else None
-    area_id = _area_id(hass, reg_entry, device)  # older cores: the entity's area, else its device's
-    area = ar.async_get(hass).async_get_area(area_id) if area_id else None
-    return {
-        "name": str(name),
-        "integration": reg_entry.platform,
-        "area_name": area.name if area is not None else None,
-    }
-
-
-def _would_count(
-    hass: HomeAssistant,
-    coord: HaghsDataUpdateCoordinator,
-    entity_id: str,
-    missing: MissingRule | None = None,
-) -> bool | None:
-    """Whether the entity would count as a zombie without its exclusion (as the Excluded row's chip says).
-
-    A bulk preview passes one ``missing`` for all its rows; a single preview gets its own."""
-    if not zombie_domain(entity_id.split(".", 1)[0]):
-        return False  # a pending update (the Core lag row) is never a zombie
-    state = hass.states.get(entity_id)
-    if state is None:
-        return None  # a disabled entity has no state: unknown until it runs again
-    return (missing or coord.missing_now())(state, er.async_get(hass).async_get(entity_id))
-
-
-def _gain(coord: HaghsDataUpdateCoordinator, entity_ids: list[str]) -> dict[str, Any] | None:
-    """What these zombies less bring (the score formula itself, as the group chip); None without complete
-    inputs. One for the single dialogs, the eligible ones for a bulk preview (Q8): never a sum of single gains."""
-    inputs = coord.score_inputs
-    if not inputs.complete:
-        return None
-    change = Change.zombie_subset(len(entity_ids), coord.cycle.zombies_per_failed_entry(entity_ids))
-    found = gain(inputs, change)
-    return {
-        "points": found.points,
-        "score_before": inputs.score,
-        "score_after": found.score_after,
-        "application_before": inputs.application,
-        "application_after": apply_change(inputs, change).application,
-        "blocked_by": found.blocked_by,
-        "blockers": list(found.blockers),
-    }
-
-
-def _preview(context: ActionContext, **fields: Any) -> dict[str, Any]:
-    """Every preview has the same fields (None where a field does not apply)."""
-    base: dict[str, Any] = {
-        "format": PREVIEW_FORMAT,
-        "action": context.action,
-        "entity_id": context.target,
-        "name": None,
-        "integration": None,
-        "area_name": None,
-        "gain": None,
-        "label": None,
-        "labels": [],
-        "create_label": None,
-        "adds_ignore_label": False,
-        "would_count": None,
-        "still_excluded": None,
-        "reload_after_s": None,
-    }
-    base.update(context.extra.get("where", {}))
-    base.update(fields)
-    return base
-
-
-def _current_zombie(
-    hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entity_id: str
-) -> er.RegistryEntry:
-    """The registry entry of a zombie of the current cycle that is still counted, else a refusal."""
-    require_complete_cycle(coord)  # Ignore and Disable need a complete zombie list
-    if entity_id not in coord.cycle.zombies:
-        raise _refused("not_a_zombie")
-    reg_entry = er.async_get(hass).async_get(entity_id)
-    if reg_entry is None:
-        # Without a registry entry Home Assistant keeps no labels or settings for the entity.
-        raise _refused("ha_refused")
-    if coord.exclusions.find(entity_id, reg_entry) is not None:
-        raise _refused("not_a_zombie")  # excluded since the cycle (ignored or disabled meanwhile)
-    return reg_entry
-
-
-def _excluded_entity(
-    hass: HomeAssistant, coord: HaghsDataUpdateCoordinator, entity_id: str
-) -> tuple[er.RegistryEntry, Any]:
-    """The registry entry and exclusion of an entity of a single-entity Excluded row, else `not_excluded`."""
-    reg_entry = er.async_get(hass).async_get(entity_id)
-    if reg_entry is None:
-        raise _refused("not_excluded")
-    state = hass.states.get(entity_id)
-    # The Excluded list covers the zombie domains and pending updates (the Core lag row included).
-    listed = zombie_domain(reg_entry.domain) or (
-        reg_entry.domain == "update" and state is not None and state.state == "on"
-    )
-    found = coord.exclusions.find(entity_id, reg_entry) if listed else None
-    if found is None:
-        raise _refused("not_excluded")
-    return reg_entry, found
-
-
-def _last_lasting(
-    log: ActionLog, action: str, target: str, label_id: str | None = None
-) -> str | None:
-    """The log id of the last successful `action` on `target` (what Unignore / Enable undo), if HAGHS made it.
-
-    With `label_id` (Unignore) only an ignore of that label matches; ignores and unignores of another label on the
-    same entity are about that other label and neither match nor end the search.
-    """
-    for record in reversed(log.entries()):
-        if record.get("target") == target and record.get("result") == "ok":
-            if (
-                label_id is not None
-                and record.get("action") in ("ignore", "unignore")
-                and record_label(record) != label_id
-            ):
-                continue
-            if record.get("action") == action:
-                return record.get("id")
-            if record.get("action") in ("ignore", "unignore", "disable", "enable"):
-                return None
-    return None
-
-
-def _label_in_use(hass: HomeAssistant, label_id: str) -> bool:
-    """Whether an entity, device or area carries the label, or an option of a HAGHS entry names it."""
-    if er.async_entries_for_label(er.async_get(hass), label_id):
-        return True
-    if dr.async_entries_for_label(dr.async_get(hass), label_id):
-        return True
-    if ar.async_entries_for_label(ar.async_get(hass), label_id):
-        return True
-    return any(
-        label_id in _option_labels({**entry.data, **entry.options})
-        for entry in hass.config_entries.async_entries(DOMAIN)
-    )
-
-
-def _option_labels(options: dict[str, Any]) -> set[str]:
-    """Every label a HAGHS option names: the ignore labels, the conditional ignore labels (the labels of the
-    label-and-helper pair), the stale watch labels and the legacy single ignore label."""
-    found: set[str] = set()
-    for key in _LABEL_OPTIONS:
-        value = options.get(key)
-        if isinstance(value, str):
-            found.add(value)
-        elif isinstance(value, (list, tuple, set)):
-            found.update(item for item in value if isinstance(item, str))
-    return found
-
-
-def _registered(registry: er.EntityRegistry, entity_id: str) -> er.RegistryEntry:
-    """The entry the check found; gone since the check means the list changed."""
-    reg_entry = registry.async_get(entity_id)
-    if reg_entry is None:
-        raise _refused("changed")
-    return reg_entry
-
-
-# --- The actions ------------------------------------------------------------------------------------------------
-
-
-class _Action:
-    """check / preview / execute of one action; `run` hands them to the write layer."""
-
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        entry: ConfigEntry,
-        coord: HaghsDataUpdateCoordinator,
-        log: ActionLog,
-        context: ActionContext,
-    ) -> None:
-        self.hass = hass
-        self.entry = entry
-        self.coord = coord
-        self.log = log
-        self.context = context
-        self.options_changed = False
-
-    async def check(self, context: ActionContext) -> None:
-        raise NotImplementedError
-
-    @staticmethod
-    def confirmed(context: ActionContext) -> bool:
-        """Only `confirm: true` writes; anything else (false, missing) answers with the preview."""
-        return context.params.get("confirm") is True
-
-    def preview(self, context: ActionContext) -> dict[str, Any]:
-        return _preview(context)
-
-    async def execute(self, context: ActionContext) -> None:
-        raise NotImplementedError
-
-    def result(self, result: dict[str, Any]) -> dict[str, Any]:
-        return result
-
-    async def refresh(self) -> int | None:
-        if self.options_changed:
-            return None  # the entry reloads with the new ignore labels and calculates then
-        await self.coord.async_refresh()
-        return self.coord.result_rev
-
-    async def run(self) -> dict[str, Any]:
-        result = await actions.async_run_action(
-            self.hass,
-            entry_id=self.entry.entry_id,
-            log=self.log,
-            context=self.context,
-            check=self.check,
-            confirmed=self.confirmed,
-            preview=self.preview,
-            execute=self.execute,
-            refresh=self.refresh,
-        )
-        return self.result(result)
-
-
-class _Recalculate(_Action):
+class _Recalculate(Action):
     async def check(self, context: ActionContext) -> None:
         return None
 
@@ -338,17 +64,17 @@ class _Recalculate(_Action):
         return None  # the recalculation is the refresh that follows
 
 
-class _Ignore(_Action):
+class IgnoreAction(Action):
     async def check(self, context: ActionContext) -> None:
         entity_id = str(context.target)
-        reg_entry = _current_zombie(self.hass, self.coord, entity_id)
-        configured = _configured_labels(self.hass, self.entry)
+        reg_entry = current_zombie(self.hass, self.coord, entity_id)
+        configured = configured_labels(self.hass, self.entry)
         wanted = context.params.get("label_id")
         if wanted is not None and wanted not in configured:
-            raise _refused("no_ignore_label")
+            raise refusal("no_ignore_label")
         label_id = wanted or (configured[0] if configured else None)
         context.extra.update(
-            where=_where(self.hass, reg_entry),
+            where=place_of(self.hass, reg_entry),
             configured=configured,
             label_id=label_id,
             create=label_id is None,
@@ -361,13 +87,13 @@ class _Ignore(_Action):
         create_label = None
         if context.extra["create"]:
             # No ignore label yet: an existing label named haghs_ignore is reused, else it is created.
-            label_id = _default_label_id(self.hass)
+            label_id = default_label_id(self.hass)
             create_label = DEFAULT_IGNORE_LABEL_NAME if label_id is None else None
-        return _preview(
+        return preview_of(
             context,
-            gain=_gain(self.coord, [str(context.target)]),
-            label=_label_info(self.hass, label_id),
-            labels=[_label_info(self.hass, label) for label in configured],
+            gain=gain_of(self.coord, [str(context.target)]),
+            label=label_info(self.hass, label_id),
+            labels=[label_info(self.hass, label) for label in configured],
             create_label=create_label,
             adds_ignore_label=context.extra["create"],
         )
@@ -382,15 +108,15 @@ class _Ignore(_Action):
         label_id = context.extra["label_id"]
         created = False
         if context.extra["create"]:
-            existed = _default_label_id(self.hass)
+            existed = default_label_id(self.hass)
             label_id = _ensure_default_label(self.hass)
             if label_id is None:
-                raise _refused("no_ignore_label")
+                raise refusal("no_ignore_label")
             created = existed is None
         # Set once the entity's labels are written: what the rollback gives back.
         previous: set[str] | None = None
         try:
-            current = set(_registered(registry, entity_id).labels)
+            current = set(registry_entry_of(registry, entity_id).labels)
             labels = current | {label_id}
             registry.async_update_entity(entity_id, labels=labels)
             previous = current
@@ -434,7 +160,7 @@ class _Ignore(_Action):
         if not created:
             return
         try:
-            if not _label_in_use(self.hass, label_id):
+            if not label_in_use(self.hass, label_id):
                 lr.async_get(self.hass).async_delete(label_id)
         except Exception:
             _LOGGER.warning(
@@ -444,23 +170,23 @@ class _Ignore(_Action):
             )
 
 
-class _Unignore(_Action):
+class UnignoreAction(Action):
     async def check(self, context: ActionContext) -> None:
         entity_id = str(context.target)
-        reg_entry, found = _excluded_entity(self.hass, self.coord, entity_id)
+        reg_entry, found = excluded_entity(self.hass, self.coord, entity_id)
         label_id = context.params["label_id"]
         if (
-            found.kind not in _LABEL_KINDS
+            found.kind not in LABEL_KINDS
             or found.via != "entity"
             or found.label_id != label_id
             or label_id not in reg_entry.labels
         ):
-            raise _refused("not_excluded")
+            raise refusal("not_excluded")
         # What still excludes the entity once this label is gone: another ignore label on it, its device, parent
         # device or area (a pattern or a disabled entity would have made this row a different kind).
         without = attr.evolve(reg_entry, labels=set(reg_entry.labels) - {label_id})
         context.extra.update(
-            where=_where(self.hass, reg_entry),
+            where=place_of(self.hass, reg_entry),
             label_id=label_id,
             remaining=self.coord.exclusions.find(entity_id, without),
         )
@@ -468,37 +194,37 @@ class _Unignore(_Action):
 
     def preview(self, context: ActionContext) -> dict[str, Any]:
         remaining = context.extra["remaining"]
-        return _preview(
+        return preview_of(
             context,
-            label=_label_info(self.hass, context.extra["label_id"]),
+            label=label_info(self.hass, context.extra["label_id"]),
             would_count=False
             if remaining is not None
-            else _would_count(self.hass, self.coord, str(context.target)),
+            else counts_after(self.hass, self.coord, str(context.target)),
             still_excluded=None
             if remaining is None
             else {
                 "kind": remaining.kind,
                 "via": remaining.via,
-                "label": _label_info(self.hass, remaining.label_id),
+                "label": label_info(self.hass, remaining.label_id),
             },
         )
 
     async def execute(self, context: ActionContext) -> None:
         entity_id = str(context.target)
         registry = er.async_get(self.hass)
-        labels = set(_registered(registry, entity_id).labels) - {context.extra["label_id"]}
+        labels = set(registry_entry_of(registry, entity_id).labels) - {context.extra["label_id"]}
         registry.async_update_entity(entity_id, labels=labels)
         context.after = {"labels": sorted(labels), "label_id": context.extra["label_id"]}
 
 
-class _Disable(_Action):
+class DisableAction(Action):
     async def check(self, context: ActionContext) -> None:
-        reg_entry = _current_zombie(self.hass, self.coord, str(context.target))
-        context.extra["where"] = _where(self.hass, reg_entry)
+        reg_entry = current_zombie(self.hass, self.coord, str(context.target))
+        context.extra["where"] = place_of(self.hass, reg_entry)
         context.before = {"disabled_by": None}
 
     def preview(self, context: ActionContext) -> dict[str, Any]:
-        return _preview(context, gain=_gain(self.coord, [str(context.target)]))
+        return preview_of(context, gain=gain_of(self.coord, [str(context.target)]))
 
     async def execute(self, context: ActionContext) -> None:
         er.async_get(self.hass).async_update_entity(
@@ -507,18 +233,18 @@ class _Disable(_Action):
         context.after = {"disabled_by": er.RegistryEntryDisabler.USER.value}
 
 
-class _Enable(_Action):
+class EnableAction(Action):
     async def check(self, context: ActionContext) -> None:
-        reg_entry, found = _excluded_entity(self.hass, self.coord, str(context.target))
+        reg_entry, found = excluded_entity(self.hass, self.coord, str(context.target))
         if found.kind != "disabled_entity" or found.disabled_by != "user":
-            raise _refused("not_excluded")
+            raise refusal("not_excluded")
         # As Home Assistant's own entity settings: an entity of a disabled device or entry cannot be enabled
         # (HA 2026.11 would quietly mark it disabled by the device instead).
         device = (
             dr.async_get(self.hass).async_get(reg_entry.device_id) if reg_entry.device_id else None
         )
         if device is not None and device.disabled:
-            raise _refused("device_disabled")
+            raise refusal("device_disabled")
         config_entry = (
             self.hass.config_entries.async_get_entry(reg_entry.config_entry_id)
             if reg_entry.config_entry_id
@@ -526,7 +252,7 @@ class _Enable(_Action):
         )
         if config_entry is not None and config_entry.disabled_by is not None:
             # As Home Assistant: not while its integration entry is disabled.
-            raise _refused("ha_refused")
+            raise refusal("ha_refused")
         # Home Assistant reloads the entity's integration entry about 30 s after enabling; without an entry
         # (or one that cannot unload) it needs a restart, as its own entity settings say.
         reload_after = (
@@ -534,11 +260,11 @@ class _Enable(_Action):
             if config_entry is not None and config_entry.supports_unload
             else None
         )
-        context.extra.update(where=_where(self.hass, reg_entry), reload_after_s=reload_after)
+        context.extra.update(where=place_of(self.hass, reg_entry), reload_after_s=reload_after)
         context.before = {"disabled_by": "user"}
 
     def preview(self, context: ActionContext) -> dict[str, Any]:
-        return _preview(context, reload_after_s=context.extra["reload_after_s"])
+        return preview_of(context, reload_after_s=context.extra["reload_after_s"])
 
     async def execute(self, context: ActionContext) -> None:
         er.async_get(self.hass).async_update_entity(str(context.target), disabled_by=None)
@@ -548,7 +274,7 @@ class _Enable(_Action):
         return {**result, "reload_after_s": self.context.extra["reload_after_s"]}
 
 
-_UNDO_OF = {"unignore": "ignore", "enable": "disable"}
+UNDO_OF = {"unignore": "ignore", "enable": "disable"}
 
 
 async def _async_handle(
@@ -556,7 +282,7 @@ async def _async_handle(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
     action: str,
-    kind: type[_Action],
+    kind: type[Action],
 ) -> None:
     found = await async_entry_context(hass, connection, msg)
     if found is None:
@@ -565,14 +291,14 @@ async def _async_handle(
     params = {key: msg[key] for key in ("confirm", "label_id") if key in msg}
     if action == "recalculate":
         params["confirm"] = True  # changes no data: nothing to confirm
-    undone = _UNDO_OF.get(action)
+    undone = UNDO_OF.get(action)
     context = ActionContext(
         action=action,
         target=target,
         user_id=connection.user.id if connection.user is not None else None,
         params=params,
         # An Unignore undoes only the ignore of its own label on the same entity (Enable has no label).
-        undo_of=_last_lasting(found.log, undone, target, params.get("label_id"))
+        undo_of=last_lasting(found.log, undone, target, params.get("label_id"))
         if undone and target
         else None,
     )
@@ -596,7 +322,7 @@ async def _async_handle(
     connection.send_result(msg["id"], result)
 
 
-def _command(action: str, kind: type[_Action], schema: dict[Any, Any]) -> Callable[..., Any]:
+def _command(action: str, kind: type[Action], schema: dict[Any, Any]) -> Callable[..., Any]:
     @websocket_api.websocket_command(
         {
             vol.Required("type"): "haghs/recalculate"
@@ -622,13 +348,13 @@ _ENTITY = {vol.Required("entity_id"): cv.entity_id}
 
 ws_recalculate = _command("recalculate", _Recalculate, {})
 ws_ignore = _command(
-    "ignore", _Ignore, {**_ENTITY, vol.Optional("label_id"): cv.string, **_CONFIRM}
+    "ignore", IgnoreAction, {**_ENTITY, vol.Optional("label_id"): cv.string, **_CONFIRM}
 )
 ws_unignore = _command(
-    "unignore", _Unignore, {**_ENTITY, vol.Required("label_id"): cv.string, **_CONFIRM}
+    "unignore", UnignoreAction, {**_ENTITY, vol.Required("label_id"): cv.string, **_CONFIRM}
 )
-ws_disable = _command("disable", _Disable, {**_ENTITY, **_CONFIRM})
-ws_enable = _command("enable", _Enable, {**_ENTITY, **_CONFIRM})
+ws_disable = _command("disable", DisableAction, {**_ENTITY, **_CONFIRM})
+ws_enable = _command("enable", EnableAction, {**_ENTITY, **_CONFIRM})
 
 COMMANDS: tuple[Callable[..., Any], ...] = (
     ws_recalculate,

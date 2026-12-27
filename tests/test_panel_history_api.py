@@ -17,7 +17,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.haghs import panel
-from custom_components.haghs.panel import api, history
+from custom_components.haghs.panel import api, history, history_entry
 from tests import panel_fixtures as pf
 from tests.test_panel import _patches
 from tests.test_panel_api import _client, _loaded_entry
@@ -84,7 +84,7 @@ async def test_the_entry_history_starts_with_the_setup_and_follows_every_cycle(
     # A zombie appears; boot time is the setup here, so the grace window must pass first.
     entry.runtime_data.boot_time -= timedelta(hours=2)
     _zombie(hass, "sensor.garage_door")
-    assert history.DATA_HISTORY in hass.data
+    assert history_entry.DATA_HISTORY in hass.data
     await _refresh(hass, entry)
     payload = (await _list(client, entry.entry_id, days=7))["result"]
     SCHEMA.validate(payload)
@@ -172,13 +172,13 @@ async def test_the_history_goes_with_its_entry(
 ) -> None:
     await _client(hass, hass_ws_client)
     entry = await _loaded_entry(hass)
-    found = await history.async_get_history(hass, entry.entry_id)
+    found = await history_entry.async_get_history(hass, entry.entry_id)
     await found.async_flush()
-    assert history.history_key(entry.entry_id) in hass_storage
+    assert history_entry.history_key(entry.entry_id) in hass_storage
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
-    assert history.history_key(entry.entry_id) not in hass_storage
-    assert entry.entry_id not in hass.data.get(history.DATA_HISTORY, {})
+    assert history_entry.history_key(entry.entry_id) not in hass_storage
+    assert entry.entry_id not in hass.data.get(history_entry.DATA_HISTORY, {})
 
 
 async def test_a_deleted_entry_takes_its_history_file_even_without_the_module(
@@ -189,7 +189,7 @@ async def test_a_deleted_entry_takes_its_history_file_even_without_the_module(
     round 1, finding 2)."""
     entry = pf_entry(hass)
     key = f"haghs.history.{entry.entry_id}"
-    assert history.history_key(entry.entry_id) == key
+    assert history_entry.history_key(entry.entry_id) == key
     hass_storage[key] = {
         "version": 1,
         "minor_version": 1,
@@ -210,7 +210,7 @@ async def test_a_failing_remove_hook_is_logged_and_the_file_still_goes(
     """The broad except of `_async_package_hooks` on the remove path: the hook's error is logged with its
     traceback, and the direct removal still deletes `haghs.history.<entry_id>` (review round 2, item 5)."""
     entry = pf_entry(hass)
-    key = history.history_key(entry.entry_id)
+    key = history_entry.history_key(entry.entry_id)
     hass_storage[key] = {
         "version": 1,
         "minor_version": 1,
@@ -321,18 +321,18 @@ async def test_the_history_never_loads_the_action_log_itself(
     from homeassistant.helpers import issue_registry as ir
 
     from custom_components.haghs.const import DOMAIN
-    from custom_components.haghs.panel import actions
+    from custom_components.haghs.panel import action_log
 
     _started_hours_ago(hass, 5)
     client = await _client(hass, hass_ws_client)
     entry = await _loaded_entry(hass)
     await _refresh(hass, entry)
-    assert entry.entry_id in hass.data.get(history.DATA_HISTORY, {})
-    assert entry.entry_id not in hass.data.get(actions.DATA_ACTION_LOGS, {})
+    assert entry.entry_id in hass.data.get(history_entry.DATA_HISTORY, {})
+    assert entry.entry_id not in hass.data.get(action_log.DATA_ACTION_LOGS, {})
     assert [
         key
         for (domain, key) in ir.async_get(hass).issues
         if domain == DOMAIN and key.startswith("action_log")
     ] == []
     assert (await _list(client, entry.entry_id))["success"] is True
-    assert entry.entry_id in hass.data[actions.DATA_ACTION_LOGS]
+    assert entry.entry_id in hass.data[action_log.DATA_ACTION_LOGS]

@@ -31,7 +31,7 @@ from custom_components.haghs.const import (
     DOMAIN,
 )
 from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
-from custom_components.haghs.panel import actions
+from custom_components.haghs.panel import action_log
 from tests.test_panel import _patches
 from tests.test_panel_options import OPTIONS, _client, _get, _set
 
@@ -102,7 +102,7 @@ async def test_settings_of_an_entry_that_is_not_loaded(
     assert response["result"]["values"][CONF_STALE_THRESHOLD_HOURS] == 48
     assert entry.options[CONF_STALE_THRESHOLD_HOURS] == 48
     assert entry.state is STATES[state]  # no setup forced by the save
-    (logged,) = hass.data[actions.DATA_ACTION_LOGS][entry.entry_id].entries()
+    (logged,) = hass.data[action_log.DATA_ACTION_LOGS][entry.entry_id].entries()
     assert (logged["action"], logged["result"]) == ("options", "ok")
     assert logged["after"] == {CONF_STALE_THRESHOLD_HOURS: 48}
 

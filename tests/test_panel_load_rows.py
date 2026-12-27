@@ -7,7 +7,7 @@ application pillar. The flag only picks the label in the panel; scores and gains
 
 from __future__ import annotations
 
-from custom_components.haghs.panel import history, snapshot
+from custom_components.haghs.panel import history_moves, snapshot
 from custom_components.haghs.scoring import (
     Change,
     Component,
@@ -64,4 +64,4 @@ def test_the_load_rows_are_the_sources_the_history_debounces() -> None:
     assert sorted(row["source"] for row in rows) == sorted(HARDWARE_SOURCES)
     for row in rows:
         assert row["volatile"] is (row["source"] in {"cpu", "ram", "io"}), row["source"]
-    assert history.sources_with("volatile") == {"cpu", "ram", "io"}
+    assert history_moves.sources_with("volatile") == {"cpu", "ram", "io"}

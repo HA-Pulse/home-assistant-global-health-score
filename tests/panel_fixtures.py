@@ -400,7 +400,7 @@ async def _history_cycle(coord: Any, cpu: float = 12.0) -> None:
 async def scenario_history_restart(hass: Any, freezer: Any) -> Any:
     """A zombie, then an update that moves the score; Home Assistant restarts: during the zombie grace the score
     looks better (held back, not recorded); after the settling windows it is equal again: one restart marker."""
-    from custom_components.haghs.panel import history
+    from custom_components.haghs.panel import history_entry
     from tests.factories import make_coordinator
 
     freezer.move_to("2026-12-07T10:00:00+00:00")
@@ -415,7 +415,7 @@ async def scenario_history_restart(hass: Any, freezer: Any) -> Any:
     freezer.move_to("2026-12-08T10:00:00+00:00")
     await found.async_flush()
     found.detach()
-    hass.data.pop(history.DATA_HISTORY)
+    hass.data.pop(history_entry.DATA_HISTORY)
     restarted = make_coordinator(hass, entry_id=HAGHS_ENTRY, boot_age_minutes=0)
     restarted._registries_ready = True
     await cycle(restarted, cpu=0.0)
@@ -435,7 +435,7 @@ async def scenario_history_exclusion(hass: Any, freezer: Any) -> Any:
     from homeassistant.helpers import label_registry as lr
 
     from custom_components.haghs.const import CONF_IGNORE_LABELS
-    from custom_components.haghs.panel import actions
+    from custom_components.haghs.panel import action_log
 
     freezer.move_to("2026-12-09T09:00:00+00:00")
     ignore = lr.async_get(hass).async_create("Ignore").label_id
@@ -446,7 +446,7 @@ async def scenario_history_exclusion(hass: Any, freezer: Any) -> Any:
     await cycle(coord, cpu=0.0)
     found = await _history_follow(hass, coord)
     freezer.move_to("2026-12-09T11:02:00+00:00")
-    log = await actions.async_get_action_log(hass, HAGHS_ENTRY)
+    log = await action_log.async_get_action_log(hass, HAGHS_ENTRY)
     registry = er.async_get(hass)
     for name in ("power", "energy"):
         registry.async_update_entity(f"sensor.smart_plug_{name}", labels={ignore})

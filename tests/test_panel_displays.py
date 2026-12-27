@@ -66,7 +66,7 @@ def test_every_coverage_reason_and_detail_has_its_words() -> None:
 
 def test_every_option_an_exclusion_is_undone_in_has_its_section() -> None:
     """The Excluded page links an option's row to its settings section."""
-    source = (COMPONENT / "panel/snapshot.py").read_text(encoding="utf-8")
+    source = (COMPONENT / "panel/excluded.py").read_text(encoding="utf-8")
     assert '"key": "ignore_patterns"' in source
     assert '"key": CONF_IGNORED_INTEGRATION_ENTRIES' in source
     sections = dict(

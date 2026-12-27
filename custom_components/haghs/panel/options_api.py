@@ -32,7 +32,8 @@ from ..options_schema import (
     sorted_entries,
     validate_options,
 )
-from .actions import ActionContext, ActionError, ActionLog, async_run_action
+from .action_log import ActionLog
+from .actions import ActionContext, ActionError, async_run_action
 from .api import async_entry_context
 
 ACTION = "options"

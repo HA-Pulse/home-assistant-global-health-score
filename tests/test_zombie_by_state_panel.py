@@ -16,7 +16,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
 from custom_components.haghs.const import CONF_IGNORE_LABELS
-from custom_components.haghs.panel import actions_api, snapshot
+from custom_components.haghs.panel import action_parts, excluded, snapshot
 from custom_components.haghs.panel.actions import ActionError
 from tests import panel_fixtures as pf
 from tests.one_check import past_every_grace
@@ -72,7 +72,7 @@ async def test_excluded_rows_and_would_count_follow_the_rule(hass: HomeAssistant
     entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
     rows = {
         row["entity_id"]: row["would_count"]
-        for row in snapshot.exclusions(hass, entry, coord, None)["items"]
+        for row in excluded.exclusions(hass, entry, coord, None)["items"]
         if row["kind"] == "label"
     }
     assert rows == {
@@ -88,7 +88,7 @@ async def test_the_action_preview_uses_the_same_rule(hass: HomeAssistant) -> Non
     for entity_id, state, _counts in MIXED:
         hass.states.async_set(entity_id, state)
     assert {
-        entity_id: actions_api._would_count(hass, coord, entity_id) for entity_id, *_ in MIXED
+        entity_id: action_parts.counts_after(hass, coord, entity_id) for entity_id, *_ in MIXED
     } == {entity_id: counts for entity_id, _state, counts in MIXED}
 
 
@@ -102,9 +102,9 @@ async def test_unignore_accepts_an_ignored_entity_of_a_new_domain(
     coord = await pf._instance(hass, healthy=5, options={CONF_IGNORE_LABELS: [label]})
     _set(hass, "event.doorbell_press", STATE_UNAVAILABLE, labels={label})
     _set(hass, "automation.broken", STATE_UNAVAILABLE, labels={label})
-    reg_entry, found = actions_api._excluded_entity(hass, coord, "event.doorbell_press")
+    reg_entry, found = action_parts.excluded_entity(hass, coord, "event.doorbell_press")
     assert reg_entry == er.async_get(hass).async_get("event.doorbell_press")
     assert (found.kind, found.label_id) == ("label", label)
     with pytest.raises(ActionError) as refused:
-        actions_api._excluded_entity(hass, coord, "automation.broken")
+        action_parts.excluded_entity(hass, coord, "automation.broken")
     assert refused.value.code == "not_excluded"

@@ -11,7 +11,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from custom_components.haghs.panel import actions, history
+from custom_components.haghs.panel import action_log, history
 from tests import panel_fixtures as pf
 
 SCHEMA = pf.SCHEMAS / "history" / "history.schema.json"
@@ -31,7 +31,7 @@ def test_every_history_fixture_has_a_writer() -> None:
 
 async def _payload(hass: HomeAssistant, name: str, freezer) -> dict[str, Any]:
     found = await pf.HISTORY_SCENARIOS[name](hass, freezer)
-    log = await actions.async_get_action_log(hass, pf.HAGHS_ENTRY)
+    log = await action_log.async_get_action_log(hass, pf.HAGHS_ENTRY)
     payload = history.history_payload(found, log, pf.HISTORY_DAYS, dt_util.utcnow())
     found.detach()
     return pf.normalise(json.loads(json.dumps(payload)), hass)

@@ -32,7 +32,7 @@ from homeassistant.util.hass_dict import HassKey
 
 from ..const import CONF_SHOW_PANEL_IN_SIDEBAR, DEFAULT_SHOW_PANEL_IN_SIDEBAR, DOMAIN
 from . import api
-from .actions import async_remove_action_log
+from .action_log import async_remove_action_log
 from .actions_restart import async_forget_done
 
 _LOGGER = logging.getLogger(__name__)

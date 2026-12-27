@@ -19,8 +19,9 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed
 
-from custom_components.haghs.panel import actions
-from custom_components.haghs.panel.actions import ActionContext, ActionError, ActionLog
+from custom_components.haghs.panel import action_log, actions
+from custom_components.haghs.panel.action_log import ActionLog
+from custom_components.haghs.panel.actions import ActionContext, ActionError
 
 ENTRY = "entry_1"
 NOW = "2026-12-10T12:00:00+00:00"
@@ -173,8 +174,8 @@ async def test_one_write_per_entry_at_a_time(hass: HomeAssistant) -> None:
         ("ignore", "sensor.plug", "ok", None),
     ]
     # Another entry has its own lock.
-    other = actions._writes(hass, "entry_2")
-    assert other is not actions._writes(hass, ENTRY)
+    other = action_log.writes_of(hass, "entry_2")
+    assert other is not action_log.writes_of(hass, ENTRY)
 
 
 async def test_recalculate_at_most_every_ten_seconds(hass: HomeAssistant, freezer) -> None:
@@ -228,7 +229,7 @@ async def test_the_log_keeps_2000_entries_and_one_year(hass: HomeAssistant, free
     for index in range(2001):
         log.append({"id": str(index), "ts": NOW, "action": "recalculate", "result": "ok"})
     assert [e["id"] for e in log.entries()][:1] == ["1"]
-    assert len(log.entries()) == actions.ACTION_LOG_MAX_ENTRIES
+    assert len(log.entries()) == action_log.ACTION_LOG_MAX_ENTRIES
 
 
 async def test_the_log_is_saved_and_read_back(hass: HomeAssistant, hass_storage, freezer) -> None:
@@ -237,7 +238,7 @@ async def test_the_log_is_saved_and_read_back(hass: HomeAssistant, hass_storage,
     log.append({"id": "1", "ts": NOW, "action": "disable", "result": "ok", "target": "light.x"})
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=2))
     await hass.async_block_till_done()
-    stored = hass_storage[actions.action_log_key(ENTRY)]
+    stored = hass_storage[action_log.action_log_key(ENTRY)]
     assert stored["data"] == {"entries": log.entries()}
     again = ActionLog(hass, ENTRY)
     await again.async_load()
@@ -255,9 +256,9 @@ async def test_an_unreadable_log_starts_empty(hass: HomeAssistant, caplog) -> No
 async def test_stored_entries_that_are_not_records_are_dropped(
     hass: HomeAssistant, hass_storage
 ) -> None:
-    hass_storage[actions.action_log_key(ENTRY)] = {
+    hass_storage[action_log.action_log_key(ENTRY)] = {
         "version": 1,
-        "key": actions.action_log_key(ENTRY),
+        "key": action_log.action_log_key(ENTRY),
         "data": {
             "entries": [
                 "junk",
@@ -302,12 +303,12 @@ async def test_removing_a_log_clears_the_entry_state(
     hass: HomeAssistant, hass_storage, freezer
 ) -> None:
     freezer.move_to(NOW)
-    log = await actions.async_get_action_log(hass, ENTRY)
+    log = await action_log.async_get_action_log(hass, ENTRY)
     log.append({"id": "1", "ts": NOW, "action": "recalculate", "result": "ok"})
-    actions._writes(hass, ENTRY)
-    await actions.async_remove_action_log(hass, ENTRY)
-    assert ENTRY not in hass.data[actions.DATA_ACTION_LOGS]
-    assert ENTRY not in hass.data[actions.DATA_WRITES]
-    assert actions.action_log_key(ENTRY) not in hass_storage
+    action_log.writes_of(hass, ENTRY)
+    await action_log.async_remove_action_log(hass, ENTRY)
+    assert ENTRY not in hass.data[action_log.DATA_ACTION_LOGS]
+    assert ENTRY not in hass.data[action_log.DATA_WRITES]
+    assert action_log.action_log_key(ENTRY) not in hass_storage
     # Without a loaded log (the entry never opened the panel) the stored file goes too.
-    await actions.async_remove_action_log(hass, "never_loaded")
+    await action_log.async_remove_action_log(hass, "never_loaded")

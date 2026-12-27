@@ -24,13 +24,13 @@ from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.haghs import repairs
 from custom_components.haghs.const import DOMAIN
-from custom_components.haghs.panel import actions
-from custom_components.haghs.panel.actions import ActionLog
+from custom_components.haghs.panel import action_log
+from custom_components.haghs.panel.action_log import ActionLog
 from tests.factories import make_coordinator
 
 ENTRY = "entry_1"
 NOW = "2026-12-10T12:00:00+00:00"
-KEY = actions.action_log_key(ENTRY)
+KEY = action_log.action_log_key(ENTRY)
 ROOT = Path(__file__).resolve().parents[1]
 UNREADABLE = b'{"version": 1, "data": ["not", "a", "log"]}'
 
@@ -68,8 +68,8 @@ async def _load(hass: HomeAssistant) -> ActionLog:
 
 def _log_issues(hass: HomeAssistant) -> list[ir.IssueEntry]:
     """Every action log repair of ENTRY: the "moved aside" ones (one per kept file) and the "paused" one."""
-    aside = f"{actions.ACTION_LOG_UNREADABLE}_{ENTRY}_"
-    paused = actions.action_log_pause_issue_id(ENTRY)
+    aside = f"{action_log.ACTION_LOG_UNREADABLE}_{ENTRY}_"
+    paused = action_log.action_log_pause_issue_id(ENTRY)
     return [
         issue
         for (domain, issue_id), issue in ir.async_get(hass).issues.items()
@@ -167,7 +167,7 @@ async def test_valid_json_without_the_storage_envelope_is_moved_aside_too(
     assert log.entries() == []
     issue = _issue(hass)
     assert (issue.translation_key, issue.translation_placeholders) == (
-        actions.ACTION_LOG_UNREADABLE,
+        action_log.ACTION_LOG_UNREADABLE,
         {"aside_path": str(aside)},
     )
     record = next(r for r in caplog.records if "it was moved aside" in r.getMessage())
@@ -244,7 +244,7 @@ async def test_a_log_that_cannot_be_moved_is_never_written_over(
     path = _unreadable(hass_storage, storage_dir)
     stored = json.loads(json.dumps(hass_storage[KEY]))
     with (
-        patch.object(actions.os, "rename", side_effect=PermissionError("read-only")),
+        patch.object(action_log.os, "rename", side_effect=PermissionError("read-only")),
         caplog.at_level(logging.WARNING),
     ):
         log = await _load(hass)
@@ -287,7 +287,7 @@ async def test_a_readable_log_raises_no_repair(
 
 @pytest.mark.parametrize(
     "translation_key",
-    [actions.ACTION_LOG_NEWER_VERSION, actions.ACTION_LOG_UNREADABLE_NOT_MOVED],
+    [action_log.ACTION_LOG_NEWER_VERSION, action_log.ACTION_LOG_UNREADABLE_NOT_MOVED],
 )
 async def test_a_clean_load_after_a_restart_removes_a_repair_left_from_before(
     hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path, translation_key: str
@@ -296,7 +296,7 @@ async def test_a_clean_load_after_a_restart_removes_a_repair_left_from_before(
     ir.async_create_issue(
         hass,
         DOMAIN,
-        actions.action_log_pause_issue_id(ENTRY),
+        action_log.action_log_pause_issue_id(ENTRY),
         is_fixable=True,
         is_persistent=True,
         severity=ir.IssueSeverity.WARNING,
@@ -316,14 +316,14 @@ async def test_the_moved_aside_repair_stays_after_a_restart_with_no_new_file_yet
     """The kept file is still there: a restart whose new log has no file yet never takes the notice away."""
     _unreadable(hass_storage, storage_dir)
     await _load(hass)
-    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
+    assert _issue(hass).translation_key == action_log.ACTION_LOG_UNREADABLE
     hass_storage.pop(
         KEY, None
     )  # the restart: the new log has not been saved yet, so there is no file
     assert not (storage_dir / KEY).exists()
     log = await _load(hass)
     assert log.blocked is False
-    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
+    assert _issue(hass).translation_key == action_log.ACTION_LOG_UNREADABLE
     assert len(_set_aside(storage_dir)) == 1
 
 
@@ -334,16 +334,16 @@ async def test_the_moved_aside_repair_stays_when_a_read_error_clears_later(
     the notice about the kept file stays until the user confirms it."""
     _unreadable(hass_storage, storage_dir)
     await _load(hass)
-    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
+    assert _issue(hass).translation_key == action_log.ACTION_LOG_UNREADABLE
     hass_storage[KEY] = {"version": 1, "key": KEY, "data": {"entries": []}}
     (storage_dir / KEY).write_text("{}")
     with patch.object(Store, "async_load", side_effect=OSError("disk")):
         log = await _load(hass)
     assert log.blocked is True
-    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
+    assert _issue(hass).translation_key == action_log.ACTION_LOG_UNREADABLE
     assert await log.async_try_unblock() is True
     assert log.blocked is False
-    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
+    assert _issue(hass).translation_key == action_log.ACTION_LOG_UNREADABLE
     assert len(_set_aside(storage_dir)) == 1
 
 
@@ -361,8 +361,8 @@ async def test_a_later_pause_never_replaces_an_unconfirmed_moved_aside_repair(
     assert log.blocked is True
     found = {issue.issue_id: issue.translation_key for issue in _log_issues(hass)}
     assert found == {
-        aside.issue_id: actions.ACTION_LOG_UNREADABLE,
-        actions.action_log_pause_issue_id(ENTRY): actions.ACTION_LOG_NEWER_VERSION,
+        aside.issue_id: action_log.ACTION_LOG_UNREADABLE,
+        action_log.action_log_pause_issue_id(ENTRY): action_log.ACTION_LOG_NEWER_VERSION,
     }
     hass_storage[KEY] = {"version": 1, "key": KEY, "data": {"entries": []}}
     log._store._data = (
@@ -385,9 +385,9 @@ async def test_a_second_moved_aside_file_gets_its_own_repair(
     assert len(kept) == 2
     issues = _log_issues(hass)
     assert sorted(issue.translation_placeholders["aside_path"] for issue in issues) == kept
-    assert {issue.translation_key for issue in issues} == {actions.ACTION_LOG_UNREADABLE}
+    assert {issue.translation_key for issue in issues} == {action_log.ACTION_LOG_UNREADABLE}
     assert sorted(issue.issue_id for issue in issues) == sorted(
-        actions.action_log_issue_id(ENTRY, path) for path in kept
+        action_log.action_log_issue_id(ENTRY, path) for path in kept
     )
 
 
@@ -397,10 +397,10 @@ async def test_removing_the_entry_keeps_the_moved_aside_repair(
     """The renamed file stays in .storage after the entry is deleted, so its notice stays until the user confirms it
     (Deniz, card on round 6: no path deletes the moved-aside repair; until r8 removal deleted it)."""
     _unreadable(hass_storage, storage_dir)
-    await actions.async_get_action_log(hass, ENTRY)
-    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
-    await actions.async_remove_action_log(hass, ENTRY)
-    assert _issue(hass).translation_key == actions.ACTION_LOG_UNREADABLE
+    await action_log.async_get_action_log(hass, ENTRY)
+    assert _issue(hass).translation_key == action_log.ACTION_LOG_UNREADABLE
+    await action_log.async_remove_action_log(hass, ENTRY)
+    assert _issue(hass).translation_key == action_log.ACTION_LOG_UNREADABLE
     assert len(_set_aside(storage_dir)) == 1
 
 
@@ -422,8 +422,8 @@ async def test_the_repair_can_be_confirmed(
     from homeassistant.components.repairs import ConfirmRepairFlow
 
     for issue_id in (
-        actions.action_log_issue_id(ENTRY, f"{storage_dir / KEY}.unreadable-20261210-120000"),
-        actions.action_log_pause_issue_id(ENTRY),
+        action_log.action_log_issue_id(ENTRY, f"{storage_dir / KEY}.unreadable-20261210-120000"),
+        action_log.action_log_pause_issue_id(ENTRY),
     ):
         flow = await repairs.async_create_fix_flow(hass, issue_id, None)
         assert isinstance(flow, ConfirmRepairFlow)
@@ -436,9 +436,9 @@ def test_the_repair_texts_are_translated() -> None:
     english = json.loads((folder / "translations" / "en.json").read_text("utf-8"))["issues"]
     german = json.loads((folder / "translations" / "de.json").read_text("utf-8"))["issues"]
     for key, placeholder in (
-        (actions.ACTION_LOG_UNREADABLE, "{aside_path}"),
-        (actions.ACTION_LOG_UNREADABLE_NOT_MOVED, "{store_path}"),
-        (actions.ACTION_LOG_NEWER_VERSION, "{store_path}"),
+        (action_log.ACTION_LOG_UNREADABLE, "{aside_path}"),
+        (action_log.ACTION_LOG_UNREADABLE_NOT_MOVED, "{store_path}"),
+        (action_log.ACTION_LOG_NEWER_VERSION, "{store_path}"),
     ):
         assert english[key] == strings[key]
         description = english[key]["fix_flow"]["step"]["confirm"]["description"]
@@ -484,10 +484,10 @@ async def test_removing_the_entry_keeps_a_log_file_that_was_kept_for_the_user(
     if case == "newer-version":
         hass_storage[KEY] = {"version": 9, "key": KEY, "data": {"entries": []}}
     stored = json.loads(json.dumps(hass_storage[KEY]))
-    with patch.object(actions.os, "rename", side_effect=PermissionError("read-only")):
-        await actions.async_get_action_log(hass, ENTRY)
+    with patch.object(action_log.os, "rename", side_effect=PermissionError("read-only")):
+        await action_log.async_get_action_log(hass, ENTRY)
     assert _issue(hass) is not None
-    await actions.async_remove_action_log(hass, ENTRY)
+    await action_log.async_remove_action_log(hass, ENTRY)
     assert hass_storage[KEY] == stored
     assert path.read_bytes() == UNREADABLE
 
@@ -504,9 +504,9 @@ async def test_removing_the_entry_keeps_a_kept_log_file_also_when_no_panel_comma
     if case == "newer-version":
         hass_storage[KEY] = {"version": 9, "key": KEY, "data": {"entries": []}}
     stored = json.loads(json.dumps(hass_storage[KEY]))
-    assert ENTRY not in hass.data.get(actions.DATA_ACTION_LOGS, {})
-    with patch.object(actions.os, "rename", side_effect=PermissionError("read-only")):
-        await actions.async_remove_action_log(hass, ENTRY)
+    assert ENTRY not in hass.data.get(action_log.DATA_ACTION_LOGS, {})
+    with patch.object(action_log.os, "rename", side_effect=PermissionError("read-only")):
+        await action_log.async_remove_action_log(hass, ENTRY)
     assert hass_storage[KEY] == stored
     assert path.read_bytes() == UNREADABLE
     assert _set_aside(storage_dir) == []
@@ -536,7 +536,7 @@ async def test_removing_the_entry_without_a_panel_command_still_removes_a_readab
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
     hass_storage[KEY] = {"version": 1, "key": KEY, "data": {"entries": []}}
-    await actions.async_remove_action_log(hass, ENTRY)
+    await action_log.async_remove_action_log(hass, ENTRY)
     assert KEY not in hass_storage
 
 

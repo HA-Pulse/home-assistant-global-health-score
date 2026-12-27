@@ -161,29 +161,27 @@ def exclusion_for(
     if not ctx.labels or entity_entry is None:
         return None
 
-    found = _label_exclusion(ctx, entity_entry.labels or set(), "entity", None)
-    if found is not None:
-        return found
-
     dev_reg = dr.async_get(hass)
-    device_entry = None
-    if entity_entry.device_id:
-        device_entry = dev_reg.async_get(entity_entry.device_id)
-        if device_entry:
-            found = _label_exclusion(
-                ctx, device_entry.labels or set(), "device", getattr(device_entry, "id", None)
-            )
-            if found is not None:
-                return found
-            # A label on the parent covers its child devices too (#219).
-            parent = parent_of(dev_reg, device_entry)
-            if parent is not None:
-                found = _label_exclusion(
-                    ctx, parent.labels or set(), "parent_device", getattr(parent, "id", None)
-                )
-                if found is not None:
-                    return found
+    device_entry = dev_reg.async_get(entity_entry.device_id) if entity_entry.device_id else None
+    # A label on the parent covers its child devices too (#219).
+    parent = parent_of(dev_reg, device_entry) if device_entry else None
+    return (
+        _label_exclusion(ctx, entity_entry.labels or set(), "entity", None)
+        or _device_exclusion(ctx, device_entry, "device")
+        or _device_exclusion(ctx, parent, "parent_device")
+        or _area_exclusion(hass, ctx, entity_entry, device_entry)
+    )
 
+
+def _device_exclusion(ctx: ExclusionContext, device: Any, via: str) -> Exclusion | None:
+    if device is None:
+        return None
+    return _label_exclusion(ctx, device.labels or set(), via, getattr(device, "id", None))
+
+
+def _area_exclusion(
+    hass: HomeAssistant, ctx: ExclusionContext, entity_entry: er.RegistryEntry, device_entry: Any
+) -> Exclusion | None:
     # Use HA's own inheritance rules where available. Older supported cores only provide explicit entity and
     # device area assignments.
     resolve_area = getattr(er, "async_get_effective_area_id", None)

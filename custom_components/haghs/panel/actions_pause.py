@@ -25,7 +25,7 @@ from .actions import ActionContext, ActionError, async_run_action, require_compl
 from .api import async_entry_context
 from .cause_facts import current_cause
 from .causes import without
-from .snapshot import EXCLUSION_ITEMS_CAP
+from .excluded import EXCLUSION_ITEMS_CAP
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator

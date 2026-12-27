@@ -30,7 +30,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.haghs import missing, scoring
 from custom_components.haghs.const import CONF_IGNORE_LABELS
-from custom_components.haghs.panel import actions_api, snapshot
+from custom_components.haghs.panel import action_parts, excluded, snapshot
 from custom_components.haghs.panel.actions import ActionError
 from tests import panel_fixtures as pf
 from tests.factories import BACKUP_CONFIRMED_OPTIONS, make_coordinator
@@ -114,7 +114,7 @@ async def test_an_unknown_config_switch_of_a_working_device_is_no_zombie(
     assert coord._zombie_denominator == 3
     assert penalty == scoring.zombie_penalty(1, 3)
     assert CROSSFADE not in coord._attempt_zombies
-    assert actions_api._would_count(hass, past_every_grace(hass), CROSSFADE) is False
+    assert action_parts.counts_after(hass, past_every_grace(hass), CROSSFADE) is False
 
 
 async def test_every_unknown_config_entity_of_the_device_goes(hass: HomeAssistant) -> None:
@@ -144,7 +144,7 @@ async def test_an_unavailable_config_switch_stays_a_zombie(hass: HomeAssistant) 
         {"sensor": 1, "switch": 1},
     )
     assert coord._attempt_zombies[CROSSFADE]["reason"] == "unavailable"
-    assert actions_api._would_count(hass, past_every_grace(hass), CROSSFADE) is True
+    assert action_parts.counts_after(hass, past_every_grace(hass), CROSSFADE) is True
 
 
 @pytest.mark.parametrize(
@@ -163,7 +163,7 @@ async def test_a_restored_config_switch_stays_a_zombie(
     zombie_list, _penalty, count, _per_domain = _zombies(coord)
     assert (sorted(zombie_list), count) == (["sensor.gone", CROSSFADE], 2)
     assert coord._attempt_zombies[CROSSFADE]["reason"] == "not_provided"
-    assert actions_api._would_count(hass, past_every_grace(hass), CROSSFADE) is True
+    assert action_parts.counts_after(hass, past_every_grace(hass), CROSSFADE) is True
 
 
 @pytest.mark.parametrize("player_state", [STATE_UNAVAILABLE, STATE_UNKNOWN])
@@ -178,7 +178,7 @@ async def test_without_a_vouching_sibling_the_config_switch_stays_a_zombie(
     assert (sorted(zombie_list), count) == ([PLAYER, "sensor.gone", CROSSFADE], 3)
     assert per_domain == {"media_player": 1, "sensor": 1, "switch": 1}
     assert coord._zombie_denominator == 3
-    assert actions_api._would_count(hass, past_every_grace(hass), CROSSFADE) is True
+    assert action_parts.counts_after(hass, past_every_grace(hass), CROSSFADE) is True
 
 
 async def test_a_config_switch_without_a_device_or_entry_stays_a_zombie(
@@ -209,7 +209,7 @@ async def test_a_sibling_of_another_integration_entry_does_not_vouch(
     coord = _coordinator(hass)
     zombie_list, _penalty, count, _per_domain = _zombies(coord)
     assert (zombie_list, count) == ([CROSSFADE], 1)
-    assert actions_api._would_count(hass, past_every_grace(hass), CROSSFADE) is True
+    assert action_parts.counts_after(hass, past_every_grace(hass), CROSSFADE) is True
 
 
 @pytest.mark.parametrize(
@@ -229,7 +229,7 @@ async def test_a_disabled_or_excluded_domain_sibling_does_not_vouch(
     coord = _coordinator(hass)
     zombie_list, _penalty, count, _per_domain = _zombies(coord)
     assert (zombie_list, count) == ([CROSSFADE], 1)
-    assert actions_api._would_count(hass, past_every_grace(hass), CROSSFADE) is True
+    assert action_parts.counts_after(hass, past_every_grace(hass), CROSSFADE) is True
 
 
 @pytest.mark.parametrize(
@@ -248,7 +248,7 @@ async def test_an_unknown_switch_outside_the_config_category_stays_a_zombie(
         2,
         {"sensor": 1, "switch": 1},
     )
-    assert actions_api._would_count(hass, past_every_grace(hass), CROSSFADE) is True
+    assert action_parts.counts_after(hass, past_every_grace(hass), CROSSFADE) is True
 
 
 async def test_buttons_keep_their_rule(hass: HomeAssistant) -> None:
@@ -287,12 +287,12 @@ async def test_a_sibling_inside_its_grace_keeps_the_config_switch_out(
     coord = _coordinator(hass)
     zombie_list, _penalty, count, _per_domain = _zombies(coord)
     assert (zombie_list, count) == (["sensor.gone"], 1)
-    assert actions_api._would_count(hass, coord, CROSSFADE) is False
+    assert action_parts.counts_after(hass, coord, CROSSFADE) is False
 
     hass.states.get(PLAYER).last_changed = dt_util.utcnow() - timedelta(minutes=10)
     zombie_list, _penalty, count, _per_domain = _zombies(coord)
     assert (sorted(zombie_list), count) == ([PLAYER, "sensor.gone", CROSSFADE], 3)
-    assert actions_api._would_count(hass, coord, CROSSFADE) is True
+    assert action_parts.counts_after(hass, coord, CROSSFADE) is True
 
 
 # 10: score and every attribute
@@ -411,7 +411,7 @@ async def _panel_instance(hass: HomeAssistant, label: str | None = None):
 def _label_rows(hass: HomeAssistant, coord) -> dict[str, bool]:
     """Would-count of every row the ignore label excludes on the Excluded page."""
     entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
-    items = snapshot.exclusions(hass, entry, coord, None)["items"]
+    items = excluded.exclusions(hass, entry, coord, None)["items"]
     return {row["entity_id"]: row["would_count"] for row in items if row["kind"] == "label"}
 
 
@@ -427,9 +427,9 @@ async def test_the_zombie_page_and_the_action_targets_follow_the_sensor(
     assert page["denominator"] == 23
     # Ignore and Disable only target zombies of the cycle: the configuration switch is none.
     with pytest.raises(ActionError) as refused:
-        actions_api._current_zombie(hass, coord, CROSSFADE)
+        action_parts.current_zombie(hass, coord, CROSSFADE)
     assert refused.value.code == "not_a_zombie"
-    assert actions_api._current_zombie(hass, coord, "switch.plug") == er.async_get(hass).async_get(
+    assert action_parts.current_zombie(hass, coord, "switch.plug") == er.async_get(hass).async_get(
         "switch.plug"
     )
 
@@ -445,13 +445,13 @@ async def test_excluded_rows_and_the_preview_say_would_not_count(
     coord = await _panel_instance(hass, label)
     await pf.cycle(coord)
     assert _label_rows(hass, coord) == {CROSSFADE: False, "switch.plug": True}
-    assert actions_api._would_count(hass, coord, CROSSFADE) is False
-    assert actions_api._would_count(hass, coord, "switch.plug") is True
+    assert action_parts.counts_after(hass, coord, CROSSFADE) is False
+    assert action_parts.counts_after(hass, coord, "switch.plug") is True
 
     hass.states.async_set(PLAYER, STATE_UNAVAILABLE)
     hass.states.get(PLAYER).last_changed = dt_util.utcnow() - timedelta(minutes=10)
     assert _label_rows(hass, coord) == {CROSSFADE: True, "switch.plug": True}
-    assert actions_api._would_count(hass, coord, CROSSFADE) is True
+    assert action_parts.counts_after(hass, coord, CROSSFADE) is True
 
 
 async def test_a_bulk_preview_agrees_and_builds_the_device_set_once(

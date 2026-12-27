@@ -12,9 +12,10 @@ from unittest.mock import Mock, patch
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from custom_components.haghs.panel import history
-from custom_components.haghs.panel.actions import DATA_ACTION_LOGS
-from custom_components.haghs.panel.history import Cycle, EntryHistory, Settling
+from custom_components.haghs.panel import history, history_results
+from custom_components.haghs.panel.action_log import DATA_ACTION_LOGS
+from custom_components.haghs.panel.history_entry import EntryHistory
+from custom_components.haghs.panel.history_moves import Cycle, Settling
 from tests import panel_fixtures as pf
 
 ENTRY = "q5_r1_entry"
@@ -61,7 +62,7 @@ async def test_an_action_whose_cycle_left_the_score_unchanged_is_used_up(
     steps.append(cycle(13, 87, BUSY))
     with (
         patch.object(history, "settling_of", Mock(return_value=SETTLED)),
-        patch.object(history, "_excluded_now", Mock(return_value=False)),
+        patch.object(history, "excluded_now", Mock(return_value=False)),
     ):
         for rev, step in enumerate(steps, start=1):
             coord.result_rev = rev
@@ -103,7 +104,7 @@ async def test_the_coordinator_reports_when_the_cycle_of_its_result_started(
     freezer.move_to("2026-12-09T09:00:00+00:00")
     coord = await pf._instance(hass, healthy=3)
     await pf.cycle(coord, cpu=0.0)
-    found = history.cycle_of(coord)
+    found = history_results.cycle_of(coord)
     assert found is not None
     assert found.started == coord.result_started_at
     assert isinstance(found.started, datetime)

@@ -22,7 +22,13 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
 from custom_components.haghs.checks.zombies import ZombiesCheck
-from custom_components.haghs.panel import actions, actions_bulk, api, history
+from custom_components.haghs.panel import (
+    action_log,
+    actions_bulk,
+    api,
+    history,
+    history_entry,
+)
 from custom_components.haghs.scoring import Change, gain
 from tests import panel_fixtures as pf
 from tests.one_check import changed
@@ -417,7 +423,7 @@ async def test_bulk_busy_both_ways(hass: HomeAssistant, client: Any) -> None:
     entry = await setup_entry(hass)
     found = await preview(client, entry, "disable", ZOMBIES)
     items = [{"target": r["entity_id"], "expected": r["expected"]} for r in found["eligible"]]
-    lock = actions._writes(hass, entry.entry_id).lock
+    lock = action_log.writes_of(hass, entry.entry_id).lock
     await lock.acquire()  # a single action runs
     try:
         response = await bulk(client, entry, "bulk", action="disable", items=items, confirm=True)
@@ -473,7 +479,7 @@ async def test_bulk_log_entries_with_bulk_id(hass: HomeAssistant, client: Any) -
     assert entries[0]["bulk_id"]
     await bulk(client, entry, "disable", entity_id=ZOMBIES[2], confirm=True)
     assert log_of(hass, entry)[-1].get("bulk_id") is None  # a single action: no bulk_id
-    payload = hass.data[actions.DATA_ACTION_LOGS][entry.entry_id].payload()
+    payload = hass.data[action_log.DATA_ACTION_LOGS][entry.entry_id].payload()
     jsonschema.Draft202012Validator(pf.load_schema("actions")).validate(payload)
 
 
@@ -481,8 +487,8 @@ async def test_history_groups_bulk_run(hass: HomeAssistant, client: Any) -> None
     entry = await setup_entry(hass)
     done, _ = await run(client, entry, "disable", ZOMBIES[:2])
     await bulk(client, entry, "disable", entity_id=ZOMBIES[2], confirm=True)
-    store = await history.async_get_history(hass, entry.entry_id)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    store = await history_entry.async_get_history(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     payload = history.history_payload(store, log, 7, dt_util.utcnow())
     jsonschema.Draft202012Validator(pf.load_schema("history/history")).validate(payload)
     assert [entry.get("bulk_id") for entry in payload["actions"]] == [
@@ -562,7 +568,7 @@ async def test_bulk_log_unreadable_refused(hass: HomeAssistant, client: Any) -> 
     entry = await setup_entry(hass)
     found = await preview(client, entry, "disable", ZOMBIES)
     items = [{"target": r["entity_id"], "expected": r["expected"]} for r in found["eligible"]]
-    log = hass.data[actions.DATA_ACTION_LOGS][entry.entry_id]
+    log = hass.data[action_log.DATA_ACTION_LOGS][entry.entry_id]
     log._save_blocked = True
     check = AsyncMock(side_effect=AssertionError("checked"))
     with (
