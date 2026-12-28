@@ -15,9 +15,9 @@ from string import Formatter
 
 import pytest
 
-from custom_components.haghs.const import CONFIG_AUDIT_MAX_BONUS, REC_TEMPLATES
-from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult, _StaleResult
+from custom_components.haghs.const import CONFIG_AUDIT_MAX_BONUS
 from tests.factories import make_coordinator
+from tests.one_check import REC_TEMPLATES, _ApplicationResult, _HardwareResult, _StaleResult
 
 ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "haghs"
 LANGUAGES = ("en", "de", "pt-BR", "ja")
@@ -118,7 +118,7 @@ def test_every_counted_recommendation_has_a_singular_form(language: str) -> None
                 "Stale reporting: 1 watched entity has not reported for more than 24 h; application penalty 5 "
                 "points before the configuration bonus.",
                 "Maintenance: 1 update pending.",
-                "Hygiene: 1 zombie detected. Check before deleting: unavailable is not the same as "
+                "Entities: 1 entity does not answer. Check before deleting: unavailable is not the same as "
                 "unused.",
                 "Integrations: 1 integration entry failed to set up.",
                 "Repairs: 1 open repair issue detected.",
@@ -132,7 +132,7 @@ def test_every_counted_recommendation_has_a_singular_form(language: str) -> None
                 "Stale reporting: 2 watched entities have not reported for more than 24 h; application penalty 10 "
                 "points before the configuration bonus.",
                 "Maintenance: 2 updates pending.",
-                "Hygiene: 2 zombies detected. Check before deleting: unavailable is not the same as "
+                "Entities: 2 entities do not answer. Check before deleting: unavailable is not the same as "
                 "unused.",
                 "Integrations: 2 integration entries failed to set up.",
                 "Repairs: 2 open repair issues detected.",

@@ -23,6 +23,8 @@
   "hardware_score": 0,
   "integration_unhealthy_count": 3,
   "integration_unhealthy_entries": [],
+  "paused_count": 0,
+  "paused_entity_count": 0,
   "pending_updates": [],
   "pillar_fallback_count": 0,
   "pillar_fallbacks": [],
@@ -62,7 +64,7 @@
    "rec_config_audit",
    "rec_repairs"
   ],
-  "recommendations": "Stale reporting: 2 watched entities have not reported for more than 24 h; application penalty 10 points before the configuration bonus.\nOptimization: PSI CPU stall time is impacting score (100.0%).\nOptimization: PSI memory stall time is impacting score (100.0%).\nDisk Space: Less than 10% free (1.0 GB)!\nPower: Under-voltage detected: unstable power supply!\nSecurity: Stale backup detected!\nMaintenance: 3 updates pending.\nHygiene: 50 zombies detected. Check before deleting: unavailable is not the same as unused.\nIntegrations: 3 integration entries failed to set up.\nConfig-Audit: 10 bonus points not earned (recorder keeps more than 10 days / no entity filter).\nRepairs: 2 open repair issues detected.",
+  "recommendations": "Stale reporting: 2 watched entities have not reported for more than 24 h; application penalty 10 points before the configuration bonus.\nOptimization: PSI CPU stall time is impacting score (100.0%).\nOptimization: PSI memory stall time is impacting score (100.0%).\nDisk Space: Less than 10% free (1.0 GB)!\nPower: Under-voltage detected: unstable power supply!\nSecurity: Stale backup detected!\nMaintenance: 3 updates pending.\nEntities: 50 entities do not answer. Check before deleting: unavailable is not the same as unused.\nIntegrations: 3 integration entries failed to set up.\nConfig-Audit: 10 bonus points not earned (recorder keeps more than 10 days / no entity filter).\nRepairs: 2 open repair issues detected.",
   "recorder_filter_active": false,
   "recorder_keep_days": null,
   "repair_count": 2,

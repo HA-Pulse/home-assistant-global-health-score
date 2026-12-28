@@ -5,7 +5,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ChangeQueue, SAVED_MS, change, render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+import { ChangeQueue } from "../../custom_components/haghs/panel/frontend/pages/settings-model.js";
+import { SAVED_MS, change } from "../../custom_components/haghs/panel/frontend/pages/settings-state.js";
+import { render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { stillClock } from "./actions-support.mjs";
 import { fixture, loaded, server, tick } from "./settings-support.mjs";
 

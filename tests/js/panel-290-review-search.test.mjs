@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
-import { excludedView } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { excludedView } from "../../custom_components/haghs/panel/frontend/excluded-model.js";
 import { rowMatches, searchField } from "../../custom_components/haghs/panel/frontend/list-filter.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import { format } from "../../custom_components/haghs/panel/frontend/view-model.js";

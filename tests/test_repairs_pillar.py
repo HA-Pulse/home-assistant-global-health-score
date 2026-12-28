@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from homeassistant.helpers import issue_registry as ir
 
-from custom_components.haghs.const import DOMAIN, REC_REPAIRS, REPAIR_LIST_CAP
-from custom_components.haghs.coordinator import _RecorderInfo
+from custom_components.haghs.checks.recorder import Recorder
+from custom_components.haghs.const import DOMAIN, REPAIR_LIST_CAP
 from tests.factories import make_coordinator
+from tests.one_check import REC_REPAIRS
 
 
 def _add_issue(hass, domain: str, issue_id: str) -> None:
@@ -96,7 +97,7 @@ async def test_two_repairs_lower_the_application_score(hass) -> None:
 async def test_perfect_score_is_capped_while_repairs_are_open(hass) -> None:
     _add_issue(hass, "spook", "one")
     coord = make_coordinator(hass)
-    coord.recorder_info = _RecorderInfo(keep_days=10, entity_filter_active=True, available=True)
+    coord.recorder_info = Recorder(keep_days=10, filtered=True, available=True)
     result = await coord._async_calc_application()
     assert result.config_bonus == 10
     assert result.app_score == 99  # Bonus darf das offene Repair nicht maskieren
@@ -122,11 +123,10 @@ async def test_healthy_instance_has_no_repair_flag(hass) -> None:
 
 def test_registry_failure_is_neutral(hass, monkeypatch) -> None:
     """A broken issue registry must not break the pillar."""
-    import custom_components.haghs.coordinator as coordinator_module
 
     def _raise(_hass):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(coordinator_module.ir, "async_get", _raise)
+    monkeypatch.setattr(ir, "async_get", _raise)
     coord = make_coordinator(hass)
     assert coord._calc_repairs() == (0, 0, [])

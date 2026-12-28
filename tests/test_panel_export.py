@@ -30,7 +30,14 @@ from custom_components.haghs.const import (
     CONF_IGNORE_PATTERNS,
     CONF_IGNORED_INTEGRATION_ENTRIES,
 )
-from custom_components.haghs.panel import actions, api, export, history
+from custom_components.haghs.panel import (
+    actions,
+    api,
+    export,
+    export_markdown,
+    export_names,
+    history,
+)
 from tests import panel_fixtures as pf
 
 VERSIONS = {"haghs": pf.FIXTURE_HAGHS_VERSION, "home_assistant": pf.FIXTURE_HA_VERSION}
@@ -189,7 +196,7 @@ async def test_report_headings_are_exact_and_in_order(
     coord, _ = await scenario_private(hass)
     markdown = (await build(hass, coord, anonymize))["markdown"]
     assert headings(markdown) == HEADINGS_WITHOUT_HISTORY
-    assert export.HEADINGS == (
+    assert export_markdown.HEADINGS == (
         *HEADINGS_WITHOUT_HISTORY[:7],
         "## History (30 days)",
         *HEADINGS_WITHOUT_HISTORY[7:],
@@ -340,7 +347,7 @@ async def test_without_anonymize_the_real_names_stay(hass: HomeAssistant, freeze
     assert "Old Cloud Sigma" in markdown
     assert "Hush Quokka" in markdown
     assert "sensor.private_*" in markdown
-    notes = (await export.async_notes(hass))[export.NOTE_KEY_PSEUDONYMS]
+    notes = (await export.async_notes(hass))[export_markdown.NOTE_KEY_PSEUDONYMS]
     assert notes not in markdown
 
 
@@ -553,14 +560,14 @@ async def test_notes_for_ai_follow_the_instance_language(hass: HomeAssistant, fr
     english = await export.async_notes(hass)
     hass.config.language = "de"
     german = await export.async_notes(hass)
-    hass.config.language = "ja"
-    japanese = await export.async_notes(hass)
-    keys = (*export.NOTE_KEYS, export.NOTE_KEY_PSEUDONYMS)
+    hass.config.language = "fi"
+    finnish = await export.async_notes(hass)
+    keys = (*export_markdown.NOTE_KEYS, export_markdown.NOTE_KEY_PSEUDONYMS)
     for key in keys:
         assert english[key]
         assert german[key]
         assert german[key] != english[key]
-        assert japanese[key] == english[key]
+        assert finnish[key] == english[key]
     hass.config.language = "de"
     markdown = (await build(hass, coord))["markdown"]
     notes = markdown.split("## Notes for AI\n\n", 1)[1].split("\n\n## Data", 1)[0]
@@ -870,10 +877,10 @@ async def test_names_show_as_text_not_as_links_html_or_emphasis(
 
 
 def test_code_spans_use_more_backticks_than_the_text_holds() -> None:
-    assert export._code("sensor.plain_id") == "`sensor.plain_id`"
-    assert export._code("a`b") == "``a`b``"
-    assert export._code("``x") == "``` ``x ```"
-    assert export._code("a\\_b") == "`a\\_b`"
+    assert export_markdown._code("sensor.plain_id") == "`sensor.plain_id`"
+    assert export_markdown._code("a`b") == "``a`b``"
+    assert export_markdown._code("``x") == "``` ``x ```"
+    assert export_markdown._code("a\\_b") == "`a\\_b`"
 
 
 # --- Review round 1 (local) -----------------------------------------------------------------------------------
@@ -979,8 +986,8 @@ async def test_names_are_no_autolinks_and_no_strikethrough(hass: HomeAssistant, 
     assert "- `sensor.link_mail` \\~\\~gone\\~\\~ me\\@evil.example WWW\\.Evil.example (" in body
     for raw in ("www.evil", "WWW.Evil", "http://", "me@evil", "~~"):
         assert raw not in body
-    assert export._name("see www.evil.example/x") == "see www\\.evil.example/x"
-    assert export._name("http://evil.example") == "http\\://evil.example"
+    assert export_markdown._name("see www.evil.example/x") == "see www\\.evil.example/x"
+    assert export_markdown._name("http://evil.example") == "http\\://evil.example"
     items = data_block(markdown)["zombies"]["items"]
     assert {item["name"] for item in items} == {
         "http://evil.example",
@@ -1071,7 +1078,7 @@ async def test_pseudonym_numbers_do_not_follow_the_alphabet_of_the_names(
             hass,
             source,
             coord.data,
-            export.Names(True, salt=pf.HAGHS_ENTRY),
+            export_names.Names(True, salt=pf.HAGHS_ENTRY),
             versions=VERSIONS,
             generated_at="2026-12-10T00:00:00+00:00",
             history=None,
@@ -1107,7 +1114,7 @@ def test_zombies_without_a_device_get_no_group_gain() -> None:
     }
     gains = export._device_gains(snapshot_zombies)
     assert gains == {"dev_hub": 3}
-    names = export.Names(False)
+    names = export_names.Names(False)
     item = {
         "entity_id": "sensor.loose",
         "name": "Loose",
@@ -1158,15 +1165,15 @@ async def test_the_report_keeps_the_special_exclusion_rows_before_its_cap(
             history=None,
         )["exclusions"]
 
-    anonymized = report(export.Names(True, salt=salt))
+    anonymized = report(export_names.Names(True, salt=salt))
     assert len(anonymized["items"]) == export.REPORT_LIST_CAP
     assert anonymized["truncated"] is True
     assert [row["kind"] for row in anonymized["items"][: len(special)]].count("label") == 0
     assert {row["kind"] for row in anonymized["items"][: len(special)]} == special_kinds
-    lines = export._section_excluded({"exclusions": anonymized})
+    lines = export_markdown._section_excluded({"exclusions": anonymized})
     assert lines[-1] == f"- more: {total - export.REPORT_LIST_CAP}"
     assert len(lines) == 1 + export.REPORT_LIST_CAP + 1  # counts, the capped rows, "more"
-    with_names = report(export.Names(False))
+    with_names = report(export_names.Names(False))
     assert [row["kind"] for row in with_names["items"][: len(special)]] == [
         row["kind"] for row in rows[: len(special)]
     ]
@@ -1202,11 +1209,11 @@ def test_fixed_tokens_in_zombie_groups_and_exclusions_cannot_break_a_line() -> N
             ],
         },
     }
-    assert export._section_zombies(report) == [
+    assert export_markdown._section_zombies(report) == [
         "- total: 0 of 1 entities",
         "- device Hub: 1, gain +2 (blocked by cap ## Data \\`x\\`)",
     ]
-    assert export._section_excluded(report) == [
+    assert export_markdown._section_excluded(report) == [
         "- counts: label 1",
         "- label # heading: Quiet; set by user \\`tick\\` next",
     ]
@@ -1234,7 +1241,7 @@ async def test_a_device_without_a_name_is_not_shown_as_no_device(
     pf.zombie(hass, "sensor.on_nameless", nameless.id)
     pf.zombie(hass, "sensor.without_device")
     await pf.cycle(coord)
-    label = f"unnamed device {nameless.id[: export.UNNAMED_DEVICE_ID_CHARS]}"
+    label = f"unnamed device {nameless.id[: export_names.UNNAMED_DEVICE_ID_CHARS]}"
     markdown = (await build(hass, coord, anonymize=False))["markdown"]
     assert f"- device {label}: 1," in markdown
     assert markdown.count("- no device: 1,") == 1

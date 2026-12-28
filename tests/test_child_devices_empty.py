@@ -89,7 +89,7 @@ async def test_child_without_entities_is_reported_and_parent_is_not(hass) -> Non
     _entity(hass, used.id, "socket_1_switch")
     empty = _child(hass, owner, strip.id, "socket 2")
 
-    assert _empty(hass) == ([["socket 2"], 1], [empty.id])
+    assert _empty(hass) == ([["socket 2 · power strip"], 1], [empty.id])
 
 
 async def test_child_with_only_a_disabled_entity_is_not_reported(hass) -> None:
@@ -149,7 +149,10 @@ async def test_ignore_label_on_child_parent_or_inherited_area(hass, monkeypatch,
         assert reg.async_get(child.id).area_id is None
 
     assert _empty(hass, [label]) == ([["other socket"], 1], [leftover.id])
-    assert _empty(hass) == ([["other socket", "socket 1"], 2], [leftover.id, child.id])
+    assert _empty(hass) == (
+        [["other socket", "socket 1 · power strip"], 2],
+        [leftover.id, child.id],
+    )
 
 
 async def test_cap_counts_main_and_child_devices_together(hass) -> None:
@@ -157,12 +160,12 @@ async def test_cap_counts_main_and_child_devices_together(hass) -> None:
     expected: list[tuple[str, str]] = []
     for index in range(60):
         main = _parent(hass, owner, f"main {index:03d}")
-        expected.append((main.name, main.id))
+        expected.append((f"{main.name} · {owner.title}", main.id))
     parent = _parent(hass, owner, "strip")
     _entity(hass, parent.id, "strip_power")
     for index in range(60):
         child = _child(hass, owner, parent.id, f"child {index:03d}")
-        expected.append((child.name, child.id))
+        expected.append((f"{child.name} · strip", child.id))
     expected.sort()
 
     names, ids = _empty(hass)
@@ -177,5 +180,5 @@ async def test_empty_child_check_logs_no_child_device_warning(hass, caplog, monk
     _child(hass, owner, strip.id, "socket 1")
     caplog.set_level(logging.WARNING)
 
-    assert _empty(hass)[0] == [["socket 1"], 1]
+    assert _empty(hass)[0] == [["socket 1 · power strip"], 1]
     assert [r.getMessage() for r in caplog.records if "ChildDeviceEntry" in r.getMessage()] == []

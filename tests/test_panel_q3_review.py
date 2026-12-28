@@ -10,7 +10,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.haghs.panel.actions import ActionLog
+from custom_components.haghs.panel.action_log import ActionLog
 
 ENTRY = "q3_review_entry"
 NOW = "2026-12-12T10:00:00+00:00"

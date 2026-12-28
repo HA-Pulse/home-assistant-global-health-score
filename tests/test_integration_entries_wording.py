@@ -14,8 +14,8 @@ from homeassistant.config_entries import ConfigEntryState
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.const import DOMAIN
-from custom_components.haghs.coordinator import _HardwareResult
 from tests.factories import make_coordinator
+from tests.one_check import _HardwareResult
 
 TRANSLATIONS = Path(__file__).resolve().parents[1] / "custom_components/haghs/translations"
 

@@ -13,8 +13,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
+from custom_components.haghs.checks.stale import StaleCheck
 from custom_components.haghs.sensor import HaghsSensor
-from tests.factories import make_coordinator, patch_disk, patch_psi
+from tests.factories import make_coordinator, make_labels, patch_disk, patch_psi
 
 
 async def test_old_valid_report_is_passive_without_score_change(hass):
@@ -43,7 +44,9 @@ async def test_direct_watch_labels_score_any_domain(hass, count, bonus, score):
     registry = er.async_get(hass)
     for index in range(count):
         entry = registry.async_get_or_create("switch", "test", f"watch_{index}")
-        registry.async_update_entity(entry.entity_id, labels={"watch_id", "second_id"})
+        registry.async_update_entity(
+            entry.entity_id, labels=make_labels(hass, "watch_id", "second_id")
+        )
         hass.states.async_set(entry.entity_id, "on")
         hass.states.get(entry.entity_id).last_reported = dt_util.utcnow() - timedelta(hours=25)
     with (
@@ -117,7 +120,7 @@ async def test_repeated_unchanged_report_and_label_removal_recover(hass):
     coord._registries_ready = True
     registry = er.async_get(hass)
     entry = registry.async_get_or_create("sensor", "test", "recovery")
-    registry.async_update_entity(entry.entity_id, labels={"watch_id"})
+    registry.async_update_entity(entry.entity_id, labels=make_labels(hass, "watch_id"))
     hass.states.async_set(entry.entity_id, "42")
     state = hass.states.get(entry.entity_id)
     state.last_reported = state.last_changed = state.last_updated = dt_util.utcnow() - timedelta(
@@ -126,7 +129,7 @@ async def test_repeated_unchanged_report_and_label_removal_recover(hass):
     assert coord._calc_stale_entities().watch_count == 1
     registry.async_update_entity(entry.entity_id, labels=set())
     assert coord._calc_stale_entities().watch_count == 0
-    registry.async_update_entity(entry.entity_id, labels={"watch_id"})
+    registry.async_update_entity(entry.entity_id, labels=make_labels(hass, "watch_id"))
     assert coord._calc_stale_entities().watch_count == 1
     hass.states.async_set(entry.entity_id, "42")
     assert hass.states.get(entry.entity_id).last_changed == state.last_changed
@@ -163,7 +166,7 @@ async def test_exclusions_apply_to_passive_and_watch(hass, exclusion):
         config_entry_id=config_entry.entry_id, identifiers={("test", "device")}
     )
     if exclusion == "device_ignore":
-        dr.async_get(hass).async_update_device(device.id, labels={"ignore_id"})
+        dr.async_get(hass).async_update_device(device.id, labels=make_labels(hass, "ignore_id"))
     entry = registry.async_get_or_create(
         "sensor",
         "haghs" if exclusion == "own" else "test",
@@ -171,7 +174,8 @@ async def test_exclusions_apply_to_passive_and_watch(hass, exclusion):
         device_id=device.id,
         suggested_object_id="skip_me" if exclusion == "pattern" else "tested",
     )
-    kwargs = {"labels": {"watch_id", "ignore_id"} if exclusion == "entity_ignore" else {"watch_id"}}
+    watched = ("watch_id", "ignore_id") if exclusion == "entity_ignore" else ("watch_id",)
+    kwargs = {"labels": make_labels(hass, *watched)}
     if exclusion == "disabled":
         kwargs["disabled_by"] = er.RegistryEntryDisabler.USER
     if exclusion == "hidden":
@@ -213,14 +217,14 @@ async def test_complete_counts_sorted_bounded_lists(hass):
     ids = []
     for index in reversed(range(105)):
         entry = registry.async_get_or_create("sensor", "test", f"many_{index:03}")
-        registry.async_update_entity(entry.entity_id, labels={"watch_id"})
+        registry.async_update_entity(entry.entity_id, labels=make_labels(hass, "watch_id"))
         hass.states.async_set(entry.entity_id, "42")
         hass.states.get(entry.entity_id).last_reported = dt_util.utcnow() - timedelta(hours=25)
         ids.append(entry.entity_id)
     started = perf_counter()
     result = coord._calc_stale_entities()
     elapsed = perf_counter() - started
-    attributes = coord._stale_attributes(result)
+    attributes = coord._run(StaleCheck).report.attributes
     print(
         json.dumps(
             {

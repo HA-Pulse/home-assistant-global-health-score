@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
@@ -17,10 +18,15 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs.panel.export import Names, _exclusion
+from custom_components.haghs.checks.backup import BackupCheck
+from custom_components.haghs.checks.zombies import ZombiesCheck
+from custom_components.haghs.panel.export import _exclusion
+from custom_components.haghs.panel.export_names import Names
 from custom_components.haghs.panel.snapshot import build_snapshot
 from custom_components.haghs.pauses import Pause, Pauses, _read, pauses_store_key
+from custom_components.haghs.scoring import term_points
 from tests import panel_fixtures as pf
+from tests.one_check import FirstSeen, changed
 from tests.test_panel_actions_api import (
     ZOMBIE,
     _call,
@@ -69,8 +75,8 @@ async def test_pause_and_resume_a_device(hass: HomeAssistant, client: Any) -> No
     assert preview["names"] == ["Tablet"]
     assert preview["score_before"] == before
     assert preview["score_after"] == before + cause["gain"] == _score(entry)
-    assert not set(TABLET) & set(entry.runtime_data.cycle_zombies)
-    assert ZOMBIE in entry.runtime_data.cycle_zombies
+    assert not set(TABLET) & set(entry.runtime_data.cycle.zombies)
+    assert ZOMBIE in entry.runtime_data.cycle.zombies
 
     snapshot = await _snapshot(client, entry)
     (row,) = [row for row in snapshot["exclusions"]["items"] if row["kind"] == "paused"]
@@ -83,9 +89,32 @@ async def test_pause_and_resume_a_device(hass: HomeAssistant, client: Any) -> No
     done = await _call(client, "resume", entry, pauses=[{"kind": "device", "target": device_id}])
     assert done["success"] is True, done
     assert _score(entry) == before
-    assert set(TABLET) <= set(entry.runtime_data.cycle_zombies)
+    assert set(TABLET) <= set(entry.runtime_data.cycle.zombies)
     again = await _call(client, "resume", entry, pauses=[{"kind": "device", "target": device_id}])
     assert again["error"]["code"] == "not_excluded"
+
+
+async def test_the_sensor_says_how_much_is_paused(hass: HomeAssistant, client: Any) -> None:  # noqa: F811
+    entry, _device_id = await _paused_tablet(hass, client)
+
+    def paused() -> tuple[int, int]:
+        data = entry.runtime_data.data
+        return data["paused_count"], data["paused_entity_count"]
+
+    assert paused() == (1, 4)
+    update = er.async_get(hass).async_get_or_create(
+        "update", "tablet", "firmware", device_id=_device_id
+    )
+    hass.states.async_set(update.entity_id, "on", {"latest_version": "2"})
+    await _refresh(entry)
+    assert paused() == (1, 5), "its pending update waits as well, as the panel lists it"
+    hass.states.async_set(update.entity_id, "off")
+    er.async_get(hass).async_update_entity(TABLET[0], labels={"haghs_ignore"})
+    await _refresh(entry)
+    assert paused() == (1, 3), "the label excludes it, with or without the pause"
+    await entry.runtime_data.pauses.async_end([entry.runtime_data.pauses.all()[0].key])
+    await _refresh(entry)
+    assert paused() == (0, 0)
 
 
 async def test_a_pause_ends_by_itself_once_the_device_answers_for_a_while(
@@ -113,7 +142,7 @@ async def test_a_pause_ends_by_itself_once_the_device_answers_for_a_while(
     await hass.async_block_till_done()
     assert pauses.all() == []
     # It counts like before: what is still missing on the device is found again.
-    assert set(TABLET[1:]) <= set(entry.runtime_data.cycle_zombies)
+    assert set(TABLET[1:]) <= set(entry.runtime_data.cycle.zombies)
     assert (await Store(hass, 1, pauses_store_key(entry.entry_id)).async_load()) == {"pauses": []}
 
 
@@ -127,7 +156,7 @@ async def test_a_pause_survives_a_reload_and_goes_with_its_entry(
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert [pause.name for pause in entry.runtime_data.pauses.all()] == ["Tablet"]
-    assert not set(TABLET) & set(entry.runtime_data.cycle_zombies)
+    assert not set(TABLET) & set(entry.runtime_data.cycle.zombies)
     key = pauses_store_key(entry.entry_id)
     assert key in hass_storage
     await hass.config_entries.async_remove(entry.entry_id)
@@ -166,7 +195,7 @@ async def test_pause_a_failed_integration_entry(
     )
     preview = await _pause(client, entry, cause["id"])
     assert preview["names"] == ["Kitchen tablet"]
-    assert "tab" not in entry.runtime_data.cycle_failed_entries
+    assert "tab" not in entry.runtime_data.cycle.counted["integrations"]
 
     broken.mock_state(hass, ConfigEntryState.LOADED)
     await _refresh(entry)
@@ -181,13 +210,13 @@ async def test_pause_single_entities_survives_a_rename(
 ) -> None:
     entry = await _setup(hass)
     await _pause(client, entry, f"entity:{ZOMBIE}")
-    assert ZOMBIE not in entry.runtime_data.cycle_zombies
+    assert ZOMBIE not in entry.runtime_data.cycle.zombies
     er.async_get(hass).async_update_entity(ZOMBIE, new_entity_id="sensor.renamed")
     hass.states.async_set("sensor.renamed", "unavailable")
     state = hass.states.get("sensor.renamed")
     state.last_changed = dt_util.utcnow() - timedelta(hours=2)
     await _refresh(entry)
-    assert "sensor.renamed" not in entry.runtime_data.cycle_zombies
+    assert "sensor.renamed" not in entry.runtime_data.cycle.zombies
     (row,) = [
         row
         for row in (await _snapshot(client, entry))["exclusions"]["items"]
@@ -203,7 +232,15 @@ async def test_only_what_can_come_back_is_paused(
     entry = await _setup(hass)
     gone = await _call(client, "pause", entry, cause="device:nope", confirm=True)
     assert gone["error"]["code"] == "changed"
-    entry.runtime_data.cycle_zombies[ZOMBIE]["reason"] = "not_provided"
+    coord = entry.runtime_data
+    coord.cycle = changed(
+        coord,
+        ZombiesCheck,
+        found=tuple(
+            replace(zombie, reason="not_provided") if zombie.entity_id == ZOMBIE else zombie
+            for zombie in coord.cycle.zombies.values()
+        ),
+    )
     leftover = _cause(await _snapshot(client, entry), "leftover")
     refused = await _call(client, "pause", entry, cause=leftover["id"], confirm=True)
     assert refused["error"]["code"] == "ha_refused"
@@ -225,7 +262,7 @@ async def test_an_unreadable_store_counts_everything_and_is_never_written_over(
     with patch.object(Store, "async_load", load):
         entry = await _setup(hass)
     assert "Could not read the pauses" in caplog.text
-    assert ZOMBIE in entry.runtime_data.cycle_zombies
+    assert ZOMBIE in entry.runtime_data.cycle.zombies
     refused = await _call(client, "pause", entry, cause=f"entity:{ZOMBIE}", confirm=True)
     assert refused["error"]["code"] == "ha_refused"
     assert refused["error"]["message"] == pauses_store_key(entry.entry_id), "no path of the server"
@@ -345,8 +382,8 @@ async def test_a_conditional_label_hides_the_device_and_leaves_its_pause(
     lr.async_get(hass).async_create("holiday")
     for entity_id in TABLET:
         er.async_get(hass).async_update_entity(entity_id, labels={"holiday"})
-    with patch.object(entry.runtime_data, "ignore_labels", ["haghs_ignore", "holiday"]):
-        assert entry.runtime_data._counts_without_pause(
+    with patch.object(entry.runtime_data.exclusions, "labels", ["haghs_ignore", "holiday"]):
+        assert entry.runtime_data.exclusions.counts_without_pause(
             er.async_get(hass).async_get(TABLET[0])
         ) is (False)
         entry.runtime_data.pauses.end_returned(
@@ -354,7 +391,7 @@ async def test_a_conditional_label_hides_the_device_and_leaves_its_pause(
             0,
             lambda _state: False,
             lambda _state: True,
-            entry.runtime_data._counts_without_pause,
+            entry.runtime_data.exclusions.counts_without_pause,
             lambda _device: set(),
         )
     assert [pause.name for pause in entry.runtime_data.pauses.all()] == ["Tablet"]
@@ -465,6 +502,10 @@ async def test_an_idle_sensor_does_not_bring_a_lamp_back(
     assert entry.runtime_data.pauses.all() == []
 
 
+def _backup(coord: Any) -> Any:
+    return BackupCheck().look(coord._context(), None)
+
+
 async def test_a_pause_leaves_backup_health_alone(
     hass: HomeAssistant,
     client: Any,  # noqa: F811
@@ -475,14 +516,13 @@ async def test_a_pause_leaves_backup_health_alone(
     device = pf._device(hass, "nas")
     pf.zombie(hass, "sensor.nas_backup", device.id)
     await _refresh(entry)
-    silent = coord._calc_backup()
+    silent = _backup(coord)
     await coord.pauses.async_add([Pause("device", device.id, "NAS", dt_util.utcnow())])
     await _refresh(entry)
-    assert "sensor.nas_backup" not in coord.cycle_zombies
-    assert coord._calc_backup() == silent
-    assert coord._external_backup_present() is True
+    assert "sensor.nas_backup" not in coord.cycle.zombies
+    assert _backup(coord) == silent
     hass.states.async_set("sensor.nas_backup", dt_util.utcnow().isoformat())
-    assert coord._calc_backup().status == "ok"
+    assert _backup(coord).status == "ok"
 
 
 async def test_the_preview_says_the_score_the_pause_brings(
@@ -593,7 +633,7 @@ async def test_an_integration_entry_that_never_counts_again_has_nothing_to_wait_
         broken.mock_state(hass, ConfigEntryState.NOT_LOADED)
         object.__setattr__(broken, "disabled_by", ConfigEntryDisabler.USER)
     elif change == "ignored":
-        entry.runtime_data._ignored_integration_entries.add("tab")
+        entry.runtime_data.exclusions.ignored_entries.add("tab")
         await _refresh(entry)
         assert len(entry.runtime_data.pauses.all()) == 1, "its entities would count"
         er.async_get(hass).async_update_entity("sensor.fully_battery", labels={"haghs_ignore"})
@@ -602,6 +642,38 @@ async def test_an_integration_entry_that_never_counts_again_has_nothing_to_wait_
         await hass.config_entries.async_remove("tab")
     await _refresh(entry)
     assert entry.runtime_data.pauses.all() == []
+
+
+async def test_a_conditional_label_leaves_the_pause_of_an_integration_entry(
+    hass: HomeAssistant,
+    client: Any,  # noqa: F811
+) -> None:
+    """The integration loads again without its device while holiday mode hides everything it has: nobody knows yet
+    whether it is back. When the holiday is over, the entities decide."""
+    entry = await _setup(hass)
+    broken = MockConfigEntry(domain="fully", entry_id="tab", title="Kitchen tablet")
+    broken.add_to_hass(hass)
+    broken.mock_state(hass, ConfigEntryState.SETUP_RETRY, "timeout")
+    pf.zombie(hass, "sensor.fully_battery", config_entry_id="tab")
+    await _refresh(entry)
+    await _pause(client, entry, _cause(await _snapshot(client, entry), "integration")["id"])
+    broken.mock_state(hass, ConfigEntryState.LOADED)
+    coord = entry.runtime_data
+
+    def end(counts: Any) -> list[str]:
+        ended = coord.pauses.end_returned(
+            dt_util.utcnow(), 0, lambda _state: False, lambda _state: True, counts, lambda _: set()
+        )
+        return [pause.name for pause in ended]
+
+    lr.async_get(hass).async_create("holiday")
+    er.async_get(hass).async_update_entity("sensor.fully_battery", labels={"holiday"})
+    with patch.object(coord.exclusions, "labels", ["haghs_ignore", "holiday"]):
+        assert end(coord.exclusions.counts_without_pause) == []
+    assert end(coord.exclusions.counts_without_pause) == [], "it counts again and is still away"
+    assert end(lambda _entity: None) == ["Kitchen tablet"], (
+        "nothing to read: a loaded entry is all there is"
+    )
 
 
 async def test_a_device_without_a_state_yet_is_not_back(
@@ -629,16 +701,17 @@ async def test_a_pause_never_hides_an_outdated_core(
     versions = {"installed_version": "2026.8.1", "latest_version": "2026.12.3"}
     hass.states.async_set(core, "on", versions)
     await _refresh(entry)
-    assert coord.score_inputs.app.core_lag_penalty == 20
+    assert term_points(coord.score_inputs.app.terms)["core_lag"] == 20
     await coord.pauses.async_add([Pause("device", device.id, "Core", dt_util.utcnow())])
     await _refresh(entry)
-    assert "sensor.core_cpu" not in coord.cycle_zombies
-    assert coord.score_inputs.app.core_lag_penalty == 20
+    assert "sensor.core_cpu" not in coord.cycle.zombies
+    assert term_points(coord.score_inputs.app.terms)["core_lag"] == 20
     assert coord.data["rec_core_lag_ignored"] is False
-    assert core not in {entity_id for entity_id, counts in coord.cycle_updates.items() if counts}
+    assert core not in coord.cycle.counted["updates"]
     er.async_get(hass).async_update_entity(core, labels={"haghs_ignore"})
     await _refresh(entry)
-    assert coord.score_inputs.app.core_lag_penalty == 0, "an ignore label still does"
+    # An ignore label still does.
+    assert "core_lag" not in term_points(coord.score_inputs.app.terms)
 
 
 async def test_ended_pauses_that_cannot_be_saved_are_logged(
@@ -673,13 +746,13 @@ async def test_an_update_counts_after_the_pause_as_before_it(
     pf.zombie(hass, firmware, device_id)
     hass.states.async_set(firmware, "on", {"installed_version": "1", "latest_version": "2"})
     await _refresh(entry)
-    coord._update_first_seen[firmware] -= timedelta(days=8)
+    FirstSeen(hass, entry.entry_id)[firmware] -= timedelta(days=8)
     await _refresh(entry)
     before = _score(entry)
-    assert coord.cycle_updates[firmware] is True
+    assert coord.cycle.updates[firmware].counted is True
     await _pause(client, entry, _cause(await _snapshot(client, entry), "device")["id"])
-    assert firmware not in coord.cycle_updates
+    assert firmware not in coord.cycle.updates
     target = {"kind": "device", "target": device_id}
     assert (await _call(client, "resume", entry, pauses=[target]))["success"] is True
-    assert coord.cycle_updates[firmware] is True
+    assert coord.cycle.updates[firmware].counted is True
     assert _score(entry) == before

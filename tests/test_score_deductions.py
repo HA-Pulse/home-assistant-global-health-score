@@ -18,16 +18,17 @@ from custom_components.haghs.const import (
     CONF_RAM_SENSOR,
     CONF_STORAGE_TYPE,
     DOMAIN,
-    SCORE_DEDUCTION_SOURCES_APPLICATION,
-    SCORE_DEDUCTION_SOURCES_HARDWARE,
-)
-from custom_components.haghs.coordinator import (
-    HaghsDataUpdateCoordinator,
-    _BackupResult,
-    _StaleResult,
 )
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import GB, deduction, make_coordinator, patch_disk, patch_psi
+from tests.one_check import (
+    SCORE_DEDUCTION_SOURCES_APPLICATION,
+    SCORE_DEDUCTION_SOURCES_HARDWARE,
+    HaghsDataUpdateCoordinator,
+    _ApplicationResult,
+    _HardwareResult,
+    _StaleResult,
+)
 
 ATTRIBUTES_DOC = Path(__file__).parent.parent / "docs" / "attributes.md"
 
@@ -46,11 +47,6 @@ async def _hardware(
         return await coord._async_calc_hardware()
 
 
-def _zombies(count: int, penalty: int) -> tuple:
-    """A `_calc_zombies` result with `count` zombies costing `penalty` points."""
-    return ([], penalty, count, {}, [], 0, {}, {}, {}, {}, {})
-
-
 async def _application(
     hass: HomeAssistant,
     *,
@@ -64,32 +60,25 @@ async def _application(
     repairs: int = 0,
     stale_watch: int = 0,
 ):
-    """The application pillar with each sub-calculation replaced by the given values."""
+    """The application pillar with what each check found replaced by the given values."""
     coord = make_coordinator(hass)
-    p_core_lag = 20 if core_lag else 0
-    p_updates = min(35, updates * 5 + p_core_lag)
-    stale = _StaleResult(watch_count=stale_watch, penalty=min(10, 5 * stale_watch))
-    cls = HaghsDataUpdateCoordinator
-    with (
-        patch.object(cls, "_calc_zombies", return_value=_zombies(*zombies)),
-        patch.object(cls, "_count_unhealthy_integrations", return_value=unhealthy),
-        patch.object(cls, "_list_unhealthy_integrations", return_value=[]),
-        patch.object(cls, "_calc_backup", return_value=_BackupResult(p_backup=p_backup)),
-        patch.object(
-            cls,
-            "_calc_updates",
-            return_value=(p_backup, updates, p_updates, p_core_lag, []),
-        ),
-        patch.object(cls, "_calc_config_audit", return_value=bonus),
-        patch.object(cls, "_calc_repairs", return_value=(min(10, 5 * repairs), repairs, [])),
-        patch.object(cls, "_calc_stale_entities", return_value=stale),
-    ):
-
-        async def maintenance(_self):
-            return 0.0, p_db, 1000.0
-
-        with patch.object(cls, "_async_calc_maintenance", maintenance):
-            return await coord._async_calc_application()
+    count, points = zombies
+    app = _ApplicationResult(
+        zombie_count=count,
+        p_zombie=points,
+        integration_unhealthy_count=unhealthy,
+        p_db=p_db,
+        p_backup=p_backup,
+        update_count=updates,
+        p_core_lag=20 if core_lag else 0,
+        config_bonus=bonus,
+        repair_count=repairs,
+        stale=_StaleResult(watch_count=stale_watch),
+    )
+    looks = coord._looks_of(_HardwareResult(), app)
+    return coord._application_result(
+        {name: look for name, look in looks.items() if name != "hardware"}
+    )
 
 
 async def test_clean_instance_has_no_entries(hass: HomeAssistant) -> None:

@@ -19,15 +19,10 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 from homeassistant.setup import async_setup_component
 
-from custom_components.haghs.const import (
-    CONF_IGNORE_LABELS,
-    CONF_IGNORE_PATTERNS,
-    DOMAIN,
-    REC_CORE_LAG,
-    REC_CORE_LAG_IGNORED,
-)
+from custom_components.haghs.const import CONF_IGNORE_LABELS, CONF_IGNORE_PATTERNS, DOMAIN
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import BACKUP_CONFIRMED_OPTIONS, make_coordinator, patch_disk, patch_psi
+from tests.one_check import REC_CORE_LAG, REC_CORE_LAG_IGNORED
 from tests.test_cards_v14_rendering import _render, cards  # noqa: F401 - fixture
 
 CORE_UPDATE = "update.home_assistant_core_update"

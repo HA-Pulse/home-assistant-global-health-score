@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.haghs.const import REC_CPU_RAM_UNMEASURED, REC_TEMPLATES
 from tests.factories import patch_psi
+from tests.one_check import REC_CPU_RAM_UNMEASURED, REC_TEMPLATES
 from tests.test_cards_v14_rendering import _attributes, _render, cards  # noqa: F401 - fixture
 
 LINE = REC_CPU_RAM_UNMEASURED.split(";")[0]  # "Hardware: CPU and/or RAM are not measured (…)"

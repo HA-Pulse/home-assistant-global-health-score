@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.haghs.panel import actions, actions_bulk
+from custom_components.haghs.panel import action_log, actions_bulk
 from tests.test_panel import _patches
 from tests.test_panel_api import _client
 from tests.test_panel_q8_support import ZOMBIES, bulk, log_of, preview, run, setup_entry
@@ -134,7 +134,7 @@ async def test_bulk_log_unreadable_mid_run_stops_before_the_next_element(
 ) -> None:
     entry = await setup_entry(hass)
     found = await preview(client, entry, "disable", ZOMBIES)
-    log = hass.data[actions.DATA_ACTION_LOGS][entry.entry_id]
+    log = hass.data[action_log.DATA_ACTION_LOGS][entry.entry_id]
     real = actions_bulk._Bulk.execute
     calls = Mock()
 

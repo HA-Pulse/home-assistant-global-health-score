@@ -135,9 +135,11 @@ to every pull request (feature, fix or docs) and are checked by
   will not be accepted.
 - **DataUpdateCoordinator.** All periodic work goes through the coordinator.
   No standalone `time.sleep` loops.
-- **Safety net.** New scoring sub-calculations must use the `_safe_calc`
-  pattern with a timeout. A failing pillar must never crash the sensor or
-  raise out of the coordinator.
+- **Structure.** Everything HAGHS checks is a check of its own in `checks/`.
+  [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and how to add one.
+- **Safety net.** What takes time belongs in `Check.async_measure`, which the
+  coordinator runs with a time limit. A failing pillar must never crash the
+  sensor or raise out of the coordinator.
 
 ### Localization
 
@@ -150,9 +152,8 @@ to every pull request (feature, fix or docs) and are checked by
   A fixable issue uses **only** `fix_flow` plus its inner step description;
   putting both at the same level fails hassfest with the cryptic message
   *"two or more values in the same group of exclusion 'fixable'"*.
-- `translations/de.json` and `translations/pt-BR.json` must contain every key
-  of `en.json`, with the same structure and the same format fields
-  (`tests/test_de_translations.py`, `tests/test_pt_br_translations.py`).
+- Every file in `translations/` must contain every key of `en.json`, translated,
+  with the same structure, format fields and links (`tests/test_translations.py`).
 - Recommendation texts must be translated (not identical to English) and
   start with a word, not an emoji; the dashboard card hides lines by the
   `recommendation_keys` attribute, not by their text (checked for German in

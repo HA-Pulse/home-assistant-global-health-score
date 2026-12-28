@@ -123,14 +123,16 @@ test("the export page draws Back first, as a link to its target; a click goes th
 
 test("the shell pushes the origin with a link and pops on Back; no Export icon in the top bar", () => {
   const shell = readFileSync(new URL("haghs-panel.js", FRONTEND), "utf8");
-  assert.doesNotMatch(shell, /icon\("download"\)/, "the report stands under All, not in the top bar");
+  const bars = readFileSync(new URL("shell-bars.js", FRONTEND), "utf8");
+  assert.match(bars, /icon\("/, "the icons of the bars are drawn here");
+  assert.doesNotMatch(shell + bars, /icon\("download"\)/, "the report stands under All, not in the top bar");
   assert.match(shell, /window\.history\.pushState\(state, "", href\);/);
   assert.match(shell, /\n {2}_back\(event\) \{\n\s*if \(!this\._plainClick\(event\)\) return;\n\s*event\.preventDefault\(\);\n\s*this\._leave\(\);/);
   const back = shell.match(/\n {2}_leave\(\) \{\n([\s\S]*?)\n {2}\}\n/);
   assert.ok(back, "_leave is there");
   assert.match(back[1], /if \(target\.pop\) \{\n\s*this\._step\.back\(\);/);
   assert.match(shell, /this\._step = oneStep\(globalThis\);/, "a double tap is one step (router.js)");
-  assert.doesNotMatch(shell, /history\.back\(\)/, "no way back beside it");
+  assert.doesNotMatch(shell + bars, /history\.back\(\)/, "no way back beside it");
   assert.match(back[1], /window\.history\.replaceState\(withoutBackState\(window\.history\.state\), "", target\.href\);/);
   assert.match(back[1], /new CustomEvent\("location-changed", \{ detail: \{ replace: true \} \}\)/);
   assert.match(shell, /back: \{\n\s*href: backTarget\(window\.history\.state, this\._route\?\.prefix, search, view\.available, view\.page\)\.href,/);
@@ -161,16 +163,14 @@ test("the CSV preview hint says rows and counts rows; the report's says lines an
   assert.ok(!texts.some((text) => /\b42 lines\b/.test(text)), "no 'lines' for records");
 });
 
-test("the hint texts agree with their counts in every language file", () => {
+test("the hint texts agree with their counts", () => {
   const read = (name) => JSON.parse(readFileSync(new URL(name, COMPONENT), "utf8")).common;
   const strings = read("strings.json");
-  for (const name of ["translations/en.json", "translations/pt-BR.json", "translations/ja.json"]) {
-    const texts = read(name);
-    for (const key of ["panel_export_preview_cut", "panel_export_preview_cut_report", "panel_export_manual",
-      "panel_export_select_all", "panel_back"]) {
-      assert.equal(texts[key], strings[key], `${name} ${key}`);
-      assert.equal(EN[key], strings[key], `texts.js ${key}`);
-    }
+  const texts = read("translations/en.json");
+  for (const key of ["panel_export_preview_cut", "panel_export_preview_cut_report", "panel_export_manual",
+    "panel_export_select_all", "panel_back"]) {
+    assert.equal(texts[key], strings[key], `translations/en.json ${key}`);
+    assert.equal(EN[key], strings[key], `texts.js ${key}`);
   }
   assert.match(strings.panel_export_preview_cut, /\{count\} rows\.$/);
   assert.match(strings.panel_export_preview_cut_report, /\{count\} lines\.$/);

@@ -12,16 +12,17 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.const import (
     _CONFIG_VERSION,
     DATA_BOOT_TIME,
-    DATA_UPDATE_FIRST_SEEN,
     DOMAIN,
 )
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator, _PsiData
+from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
+from custom_components.haghs.memory import Memory
 from tests.factories import patch_disk
 
-_PSI = _PsiData(cpu=0.5, memory=0.5, io=0.5)
+_PSI = Psi(cpu=0.5, memory=0.5, io=0.5)
 SCORE = "sensor.system_ha_global_health_score"
 
 
@@ -38,12 +39,12 @@ def _entry(hass: HomeAssistant) -> MockConfigEntry:
 
 
 def _patches():
-    async def _fake_psi(_self: HaghsDataUpdateCoordinator) -> _PsiData:
+    async def _fake_psi(_self: HaghsDataUpdateCoordinator) -> Psi:
         return _PSI
 
     return (
-        patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=_PSI),
-        patch.object(HaghsDataUpdateCoordinator, "_async_read_psi", _fake_psi),
+        patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=_PSI),
+        patch("custom_components.haghs.checks.hardware.async_read_psi", _fake_psi),
         patch_disk(),
     )
 
@@ -71,14 +72,14 @@ async def test_unload_and_reload_keep_the_shared_state(hass: HomeAssistant) -> N
         await hass.async_block_till_done()
         first = entry.runtime_data
         boot = hass.data[DOMAIN][DATA_BOOT_TIME]
-        records = hass.data[DOMAIN][DATA_UPDATE_FIRST_SEEN][entry.entry_id]
+        records = first.memory.updates
 
         assert await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
         assert entry.state is ConfigEntryState.NOT_LOADED
         assert not hasattr(entry, "runtime_data")
         assert hass.data[DOMAIN][DATA_BOOT_TIME] == boot
-        assert hass.data[DOMAIN][DATA_UPDATE_FIRST_SEEN][entry.entry_id] is records
+        assert Memory(hass, entry.entry_id).updates is records
 
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
@@ -87,8 +88,8 @@ async def test_unload_and_reload_keep_the_shared_state(hass: HomeAssistant) -> N
 
     second = entry.runtime_data
     assert second is not first
-    assert second._boot_time == boot
-    assert second._update_first_seen is records
+    assert second.boot_time == boot
+    assert second.memory.updates is records
     assert entry.entry_id not in hass.data[DOMAIN]
 
 

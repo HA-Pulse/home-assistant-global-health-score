@@ -20,6 +20,7 @@ from tests.factories import (
     BACKUP_CONFIRMED_OPTIONS,
     CORE_LAG_V26_UNSET,
     GB,
+    NO_PAUSES,
     deduction,
     make_coordinator,
     patch_disk,
@@ -34,6 +35,7 @@ NEW_KEYS = (
     {"cpu_ram_source", "rec_cpu_ram_unmeasured", "score_deductions", "recommendation_keys"}
     | set(BACKUP_CONFIRMED_ELSEWHERE)
     | set(CORE_LAG_V26_UNSET)
+    | set(NO_PAUSES)
 )
 # score_deductions per scenario: each averaged component's gap to 100 divided by the number averaged (disk 8 %
 # free on an SSD scores 80); the pinned hardware score is 100 plus these points, truncated.
@@ -109,5 +111,6 @@ async def test_score_and_every_attribute_unchanged(hass: HomeAssistant, freezer,
     assert (result["cpu_ram_source"], result["rec_cpu_ram_unmeasured"]) == (expected, False)
     assert {key: result[key] for key in BACKUP_CONFIRMED_ELSEWHERE} == BACKUP_CONFIRMED_ELSEWHERE
     assert {key: result[key] for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
+    assert {key: result[key] for key in NO_PAUSES} == NO_PAUSES
     assert result["score_deductions"] == DEDUCTIONS[name]
     assert result["recommendation_keys"] == RECOMMENDATION_KEYS[name]

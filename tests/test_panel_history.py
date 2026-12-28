@@ -11,9 +11,14 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from custom_components.haghs.panel import history
-from custom_components.haghs.panel.actions import DATA_ACTION_LOGS
-from custom_components.haghs.panel.history import Cycle, EntryHistory, Settling
+from custom_components.haghs.checks import CHECKS
+from custom_components.haghs.checks.stale import SETTLING_MAX
+from custom_components.haghs.panel import history, history_entry, history_moves, history_results
+from custom_components.haghs.panel.action_log import DATA_ACTION_LOGS
+from custom_components.haghs.panel.history_entry import EntryHistory
+from custom_components.haghs.panel.history_moves import Cycle, Settling
+from custom_components.haghs.scoring import ScoreInputs
+from tests.one_check import given_cycle
 
 ENTRY = "history_entry"
 T0 = datetime(2026, 12, 1, 12, 0, tzinfo=dt_util.UTC)
@@ -166,7 +171,7 @@ async def test_entities_excluded_while_settling_still_mark_the_rise_that_ends_it
     with (
         patch.object(history, "cycle_of", Mock(side_effect=cycles)),
         patch.object(history, "settling_of", Mock(return_value=Settling(boot, timedelta(hours=1)))),
-        patch.object(history, "_excluded_now", excluded_now),
+        patch.object(history, "excluded_now", excluded_now),
     ):
         for rev in (1, 2, 3):
             coord.result_rev = rev
@@ -323,7 +328,7 @@ async def test_actions_before_the_first_cycle_of_a_run_never_mark_a_move(
     with (
         patch.object(history, "cycle_of", Mock(side_effect=[cycle(180, 90), cycle(210, 95)])),
         patch.object(history, "settling_of", Mock(return_value=Settling(boot, timedelta(hours=1)))),
-        patch.object(history, "_excluded_now", Mock(return_value=False)),
+        patch.object(history, "excluded_now", Mock(return_value=False)),
     ):
         for rev in (1, 2):
             coord.result_rev = rev
@@ -377,39 +382,40 @@ async def test_an_incomplete_cycle_is_not_recorded(
 
     coord = Mock(
         data=data,
-        score_inputs=Mock(complete=complete, hardware=100.0),
-        cycle_zombies=[],
-        cycle_updates={},
+        score_inputs=ScoreInputs(complete=complete),
+        cycle=given_cycle(),
         result_at=T0,
+        result_started_at=None,
         result_rev=1,
     )
-    assert history.cycle_of(coord) is None
+    assert history_results.cycle_of(coord) is None
     found = await fresh(hass)
     with patch.object(history, "settling_of", Mock(return_value=SETTLED)):
         history._async_observe(hass, found, coord)
     assert (found.points, found.moves) == ([], [])
-    coord.data, coord.score_inputs.complete, coord.result_rev = {"global_score": 80}, True, 2
-    assert history.cycle_of(coord) == Cycle(
-        t=T0, score=80, hardware=100.0, application=100, deductions={}, counted=frozenset()
+    coord.data, coord.score_inputs, coord.result_rev = {"global_score": 80}, ScoreInputs(), 2
+    assert history_results.cycle_of(coord) == Cycle(
+        t=T0,
+        score=80,
+        hardware=100.0,
+        application=100,
+        deductions={},
+        items={source: {} for source in history_moves.sources_with("named")},
+        measured=frozenset({"hardware"}),
     )
 
 
 def test_settling_windows_follow_the_options() -> None:
     from unittest.mock import Mock
 
-    coord = Mock(
-        _zombie_grace_seconds=300,
-        _battery_grace_seconds=3600,
-        stale_watch_labels=set(),
-        stale_threshold_hours=24,
-        _boot_time=BOOT,
-    )
-    assert history.settling_of(coord) == Settling(BOOT, timedelta(hours=1))
-    coord.stale_watch_labels = {"watch"}
+    settings: dict[str, Any] = {"zombie_grace_minutes": 5, "battery_grace_minutes": 60}
+    coord = Mock(settings=settings, checks=[check() for check in CHECKS], boot_time=BOOT)
+    assert history_results.settling_of(coord) == Settling(BOOT, timedelta(hours=1))
+    settings["stale_watch_labels"] = ["watch"]
     # The stale threshold (24 h) counts at most STALE_SETTLE_MAX (review round 1, finding 1).
-    assert history.settling_of(coord).until == BOOT + timedelta(hours=1)
-    coord.stale_watch_labels, coord._battery_grace_seconds = set(), 0
-    assert history.settling_of(coord).window == timedelta(
+    assert history_results.settling_of(coord).until == BOOT + timedelta(hours=1)
+    settings.update(stale_watch_labels=[], battery_grace_minutes=0)
+    assert history_results.settling_of(coord).window == timedelta(
         minutes=5
     )  # zombie grace and backup start grace
 
@@ -423,14 +429,17 @@ async def test_a_long_stale_threshold_holds_the_history_back_for_at_most_the_bou
 
     boot = T0 + timedelta(hours=2)
     coord = Mock(
-        _zombie_grace_seconds=300,
-        _battery_grace_seconds=0,
-        stale_watch_labels={"watch"},
-        stale_threshold_hours=720,
-        _boot_time=boot,
+        settings={
+            "zombie_grace_minutes": 5,
+            "battery_grace_minutes": 0,
+            "stale_watch_labels": ["watch"],
+            "stale_threshold_hours": 720,
+        },
+        checks=[check() for check in CHECKS],
+        boot_time=boot,
     )
-    settling = history.settling_of(coord)
-    assert history.STALE_SETTLE_MAX == timedelta(minutes=60)
+    settling = history_results.settling_of(coord)
+    assert SETTLING_MAX == timedelta(minutes=60)
     assert settling == Settling(boot, timedelta(minutes=60))
     found = await fresh(hass)
     found.observe(cycle(0, 86), SETTLED, excluded=False)
@@ -451,7 +460,7 @@ async def test_newest_500_moves_and_nothing_older_than_365_days(hass: HomeAssist
     found = await fresh(hass)
     for n in range(520):
         found.observe(cycle(n, 50 + n % 2), SETTLED, excluded=False)
-    assert len(found.moves) == history.MAX_MOVES
+    assert len(found.moves) == history_entry.MAX_MOVES
     assert found.moves[-1]["t"] == (T0 + timedelta(minutes=519)).isoformat()
     found.observe(cycle(366 * 24 * 60, 70), SETTLED, excluded=False)
     assert [move["to"] for move in found.moves] == [70]
@@ -463,7 +472,7 @@ async def test_the_history_is_saved_and_read_back(hass: HomeAssistant, hass_stor
     found.observe(cycle(0, 95, {"updates": (-5, 1)}), SETTLED, excluded=False)
     found.observe(cycle(5, 90, {"updates": (-10, 2)}), SETTLED, excluded=False)
     await found.async_flush()
-    stored = hass_storage[history.history_key(ENTRY)]
+    stored = hass_storage[history_entry.history_key(ENTRY)]
     # b5: minor version 2 (the baseline keeps the item lists of the last point; reasons may carry names).
     assert (stored["version"], stored["minor_version"]) == (1, 2)
     assert stored["data"]["boot"] == BOOT.isoformat()
@@ -477,10 +486,10 @@ async def test_the_history_is_saved_and_read_back(hass: HomeAssistant, hass_stor
 
 async def test_broken_entries_are_dropped_on_load(hass: HomeAssistant, hass_storage) -> None:
     good = {"t": T0.isoformat(), "global": 90, "hardware": 99.5, "application": 85}
-    hass_storage[history.history_key(ENTRY)] = {
+    hass_storage[history_entry.history_key(ENTRY)] = {
         "version": 1,
         "minor_version": 1,
-        "key": history.history_key(ENTRY),
+        "key": history_entry.history_key(ENTRY),
         "data": {
             "points": [good, {"t": "never", "global": 1}, "x"],
             "moves": [{"t": T0.isoformat(), "from": 1, "to": 2, "kind": "other", "reasons": []}],
@@ -494,10 +503,10 @@ async def test_broken_entries_are_dropped_on_load(hass: HomeAssistant, hass_stor
 async def test_a_history_of_a_newer_version_starts_empty_with_a_warning(
     hass: HomeAssistant, hass_storage, caplog: pytest.LogCaptureFixture
 ) -> None:
-    hass_storage[history.history_key(ENTRY)] = {
+    hass_storage[history_entry.history_key(ENTRY)] = {
         "version": 2,
         "minor_version": 1,
-        "key": history.history_key(ENTRY),
+        "key": history_entry.history_key(ENTRY),
         "data": {"points": [], "moves": []},
     }
     with caplog.at_level(logging.WARNING):
@@ -524,7 +533,7 @@ async def test_an_unreadable_history_is_never_written_over(
     warning (RED: the first cycle saved an empty history over it; review round 1, finding 3)."""
     from unittest.mock import Mock, patch
 
-    key = history.history_key(ENTRY)
+    key = history_entry.history_key(ENTRY)
     hass_storage[key] = {**stored, "key": key}
     original = {**hass_storage[key]}
     with caplog.at_level(logging.WARNING):
@@ -546,10 +555,10 @@ async def test_an_unreadable_history_is_never_written_over(
 
 async def test_an_older_minor_version_is_migrated(hass: HomeAssistant, hass_storage) -> None:
     point = {"t": T0.isoformat(), "global": 90, "hardware": 99.5, "application": 85}
-    hass_storage[history.history_key(ENTRY)] = {
+    hass_storage[history_entry.history_key(ENTRY)] = {
         "version": 1,
         "minor_version": 0,
-        "key": history.history_key(ENTRY),
+        "key": history_entry.history_key(ENTRY),
         "data": {"points": [point], "moves": []},
     }
     found = EntryHistory(hass, ENTRY)
@@ -612,7 +621,7 @@ async def test_the_window_starts_with_the_last_point_before_it(hass: HomeAssista
 
 async def test_report_history_has_the_d2_fields_or_none(hass: HomeAssistant) -> None:
     assert await history.async_report_history(hass, ENTRY, 30) is None
-    found = await history.async_get_history(hass, ENTRY)
+    found = await history_entry.async_get_history(hass, ENTRY)
     found.start(boot=BOOT, options="o1")
     now = dt_util.utcnow()
     found.observe(Cycle(now - timedelta(hours=2), 95, 100.0, 92, {}), SETTLED, excluded=False)
@@ -635,7 +644,7 @@ async def test_report_history_has_the_d2_fields_or_none(hass: HomeAssistant) -> 
 
 
 def test_reasons_order_and_absent_sources() -> None:
-    found: list[dict[str, Any]] = history.reasons(
+    found: list[dict[str, Any]] = history_moves.reasons(
         {"zombies": (-20, 4), "cpu": (-1.5, None)}, {"zombies": (-20, 5), "updates": (-5, 1)}
     )
     assert [r["source"] for r in found] == ["updates", "cpu", "zombies"]

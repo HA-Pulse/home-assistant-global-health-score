@@ -9,8 +9,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  PAIR, SET, change, commitDraft, errorsElsewhere, followSource, pageState, parseNumber, render, sectionOf,
-} from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+  PAIR, SET, errorsElsewhere, parseNumber, sectionOf,
+} from "../../custom_components/haghs/panel/frontend/pages/settings-model.js";
+import { change, followSource, pageState } from "../../custom_components/haghs/panel/frontend/pages/settings-state.js";
+import { commitDraft, render } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
 import { context, fixture, loaded, server, tick } from "./settings-support.mjs";
 
 const [LABELS, HELPER] = PAIR;
@@ -60,12 +62,12 @@ test("review 2: a refused field in another section is named with its section and
   const banner = page.all((node) => node.className.includes("settings-elsewhere"));
   assert.equal(banner.length, 1);
   assert.match(banner[0].text,
-    /Silent after in Zombies and silent sensors: Enter a whole number of hours from 1 to 8760\./);
+    /Silent after in Missing entities and silent sensors: Enter a whole number of hours from 1 to 8760\./);
   const links = banner[0].all((node) => node.tagName === "A");
   assert.deepEqual(links.map((node) => [node.href, node.textContent]),
-    [["/haghs/settings?entry=home&section=zombies_stale", "Open Zombies and silent sensors"]]);
+    [["/haghs/settings?entry=home&section=zombies_stale", "Open Missing entities and silent sensors"]]);
   const storage = page.all((node) => node.dataset.key === "storage_type")[0];
-  assert.match(storage.text, /Not saved: Silent after in Zombies and silent sensors is refused\./);
+  assert.match(storage.text, /Not saved: Silent after in Missing entities and silent sensors is refused\./);
   // Fixed there: the next save passes the checks, the banner and the "Not saved" go.
   fake.answer = null;
   change(state, "stale_threshold_hours", 48);

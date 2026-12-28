@@ -99,7 +99,7 @@ async def test_gain_invariant_end_to_end_one_group(hass: HomeAssistant) -> None:
 async def test_gain_invariant_end_to_end_repairs(hass: HomeAssistant) -> None:
     coord, _ = await _instance(hass)
     before, inputs = await _cycle(coord)
-    assert inputs.app.repair_count == 1
+    assert inputs.app.count("repairs") == 1
     shown = gain(inputs, Change.source("repairs"))
     ir.async_delete_issue(hass, "test_platform", "broken")
     after, _ = await _cycle(coord)

@@ -13,12 +13,11 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.const import (
-    DATA_UPDATE_FIRST_SEEN,
     DOMAIN,
     UPDATE_GRACE_DAYS,
 )
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
 from tests.factories import make_coordinator
+from tests.one_check import FirstSeen, HaghsDataUpdateCoordinator
 
 
 def _coordinator(hass: HomeAssistant) -> HaghsDataUpdateCoordinator:
@@ -33,8 +32,8 @@ def _set_first_seen(
     days_ago: float,
 ) -> None:
     """Force the recorded first-seen timestamp for an update entity (in every HAGHS entry's record, #217)."""
-    for record in hass.data.setdefault(DOMAIN, {}).setdefault(DATA_UPDATE_FIRST_SEEN, {}).values():
-        record[entity_id] = dt_util.utcnow() - timedelta(days=days_ago)
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        FirstSeen(hass, entry.entry_id)[entity_id] = dt_util.utcnow() - timedelta(days=days_ago)
 
 
 # ============================================================================
@@ -129,7 +128,7 @@ async def test_first_seen_dict_survives_coordinator_reload(
     _set_first_seen(hass, "update.esphome", days_ago=UPDATE_GRACE_DAYS + 1)
 
     second = HaghsDataUpdateCoordinator(hass, entry)
-    assert first._update_first_seen is second._update_first_seen
+    assert first.memory.updates is second.memory.updates
     assert "update.esphome" in second._update_first_seen
 
 
@@ -153,7 +152,6 @@ async def test_ignore_pattern_excludes_update(hass: HomeAssistant) -> None:
 
     coordinator = HaghsDataUpdateCoordinator(hass, entry)
     _set_first_seen(hass, "update.core", days_ago=UPDATE_GRACE_DAYS + 1)
-    coordinator._update_first_seen = hass.data[DOMAIN][DATA_UPDATE_FIRST_SEEN][entry.entry_id]
 
     _p_backup, update_count, _p_updates, _p_core_lag, pending = coordinator._calc_updates()
 

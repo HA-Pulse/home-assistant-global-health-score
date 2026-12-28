@@ -28,7 +28,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.haghs.const import DOMAIN
-from custom_components.haghs.panel import actions
+from custom_components.haghs.panel import action_log
 from tests.test_panel import _patches
 from tests.test_panel_actions_api import ZOMBIE, _call, _do, _labels, _setup
 from tests.test_panel_api import _client
@@ -80,7 +80,9 @@ def _blocked(
         else:
             hass_storage[key] = _envelope(key, ["not", "a", "log"])
             stack.enter_context(
-                patch.object(actions.os, "rename", Mock(side_effect=PermissionError("read-only")))
+                patch.object(
+                    action_log.os, "rename", Mock(side_effect=PermissionError("read-only"))
+                )
             )
         yield reads
 
@@ -95,8 +97,8 @@ async def _flushed(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
 
-def _log(hass: HomeAssistant, entry: MockConfigEntry) -> actions.ActionLog:
-    return hass.data[actions.DATA_ACTION_LOGS][entry.entry_id]
+def _log(hass: HomeAssistant, entry: MockConfigEntry) -> action_log.ActionLog:
+    return hass.data[action_log.DATA_ACTION_LOGS][entry.entry_id]
 
 
 @pytest.mark.parametrize("cause", CAUSES)
@@ -108,7 +110,7 @@ async def test_no_action_writes_while_the_log_cannot_be_read(
     cause: str,
 ) -> None:
     entry = await _setup(hass)
-    key = actions.action_log_key(entry.entry_id)
+    key = action_log.action_log_key(entry.entry_id)
     rev = entry.runtime_data.result_rev
     with _blocked(hass_storage, storage_dir, key, cause) as reads:
         stored = json.loads(json.dumps(hass_storage[key]))
@@ -144,7 +146,7 @@ async def test_once_the_log_can_be_read_again_the_next_action_runs_and_is_logged
     cause: str,
 ) -> None:
     entry = await _setup(hass)
-    key = actions.action_log_key(entry.entry_id)
+    key = action_log.action_log_key(entry.entry_id)
     with _blocked(hass_storage, storage_dir, key, cause):
         response = await _call(client, "ignore", entry, entity_id=ZOMBIE, confirm=True)
         assert response["error"] == REFUSED
@@ -157,7 +159,7 @@ async def test_once_the_log_can_be_read_again_the_next_action_runs_and_is_logged
             _log(hass, entry)._store._data = None
     if cause != "read-error":
         assert ir.async_get(hass).async_get_issue(
-            DOMAIN, actions.action_log_pause_issue_id(entry.entry_id)
+            DOMAIN, action_log.action_log_pause_issue_id(entry.entry_id)
         )
     done = await _do(client, "ignore", entry, entity_id=ZOMBIE)
     assert done["ok"] is True
@@ -186,7 +188,7 @@ async def test_saving_settings_waits_for_a_readable_log_too(
     """The panel's settings save (`haghs/options/set`) writes into the log like every action: while the log cannot
     be read it is refused with `log_unreadable` and stores nothing; once the log is readable it saves and logs."""
     entry = await _setup(hass)
-    key = actions.action_log_key(entry.entry_id)
+    key = action_log.action_log_key(entry.entry_id)
     options = dict(entry.options)
     wanted = int({**entry.data, **entry.options}.get("update_interval", 60)) + 60
     with _blocked(hass_storage, storage_dir, key, cause):
@@ -217,9 +219,9 @@ async def test_a_log_that_stays_unreadable_stays_blocked_quietly(
     hass: HomeAssistant, hass_storage: dict[str, Any], storage_dir: Path, caplog
 ) -> None:
     """The retry warns no second time and renames nothing; the first read already did what was needed."""
-    key = actions.action_log_key("entry_1")
+    key = action_log.action_log_key("entry_1")
     with _blocked(hass_storage, storage_dir, key, "not-moved"):
-        log = actions.ActionLog(hass, "entry_1")
+        log = action_log.ActionLog(hass, "entry_1")
         await log.async_load()
         caplog.clear()
         assert await log.async_try_unblock() is False
@@ -229,6 +231,6 @@ async def test_a_log_that_stays_unreadable_stays_blocked_quietly(
     assert _files(storage_dir, key) == [key]
     # Not blocked: nothing to retry.
     hass_storage[key] = _envelope(key, GOOD)
-    readable = actions.ActionLog(hass, "entry_2")
+    readable = action_log.ActionLog(hass, "entry_2")
     await readable.async_load()
     assert await readable.async_try_unblock() is True

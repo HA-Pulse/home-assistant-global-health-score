@@ -12,8 +12,8 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs.panel import history
-from custom_components.haghs.panel.history import Settling
+from custom_components.haghs.panel import history, history_moves
+from custom_components.haghs.panel.history_moves import Settling
 from tests.test_panel_actions_api import _setup, measured  # noqa: F401 (measured: the PSI/disk fixture)
 
 # The Q5 debounce tests' clock, cycles and history helpers (same start, same settled window).
@@ -24,15 +24,18 @@ FAILED = {"integrations": (-5.0, 1)}
 
 
 def test_integrations_join_the_debounced_sources_and_load_stays_load() -> None:
-    """`DEBOUNCED_SOURCES` = CPU, RAM, I/O and integrations; `VOLATILE_SOURCES` (load, also the panel's "changes with
-    load" rows) is unchanged (RED on dev: no DEBOUNCED_SOURCES)."""
-    assert history.DEBOUNCED_SOURCES == frozenset({"cpu", "ram", "io", "integrations"})
-    assert history.VOLATILE_SOURCES == frozenset({"cpu", "ram", "io"})
+    """What waits = CPU, RAM, I/O and integrations; the volatile ones (load, also the panel's "changes with
+    load" rows) are only those three."""
+    assert history_moves.sources_with("volatile", "settles") == {"cpu", "ram", "io", "integrations"}
+    assert history_moves.sources_with("volatile") == {"cpu", "ram", "io"}
     integrations = [{"source": "integrations"}]
-    assert history.volatile_only(integrations) is True
-    assert history.volatile_only([*integrations, {"source": "cpu"}, {"source": "cap_99"}]) is True
-    assert history.volatile_only([*integrations, {"source": "zombies"}]) is False
-    assert history.volatile_only(integrations, history.VOLATILE_SOURCES) is False
+    assert history_moves.volatile_only(integrations) is True
+    assert (
+        history_moves.volatile_only([*integrations, {"source": "cpu"}, {"source": "cap_99"}])
+        is True
+    )
+    assert history_moves.volatile_only([*integrations, {"source": "zombies"}]) is False
+    assert history_moves.volatile_only(integrations, ("volatile",)) is False
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,5 @@
-"""#123 follow-up: CPU and RAM are optional in the setup and options flow, also without PSI.
+"""#123 follow-up: CPU and RAM are optional in the setup and options flow, also without PSI. With PSI the setup does not
+ask for them (v2.7).
 
 Without PSI both flows suggest System Monitor's processor and memory sensors when the registry has them; the
 suggestion only pre-fills the form, nothing is stored until the user submits.
@@ -16,17 +17,17 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.const import (
     CONF_CPU_SENSOR,
     CONF_RAM_SENSOR,
     CONF_STORAGE_TYPE,
     DOMAIN,
 )
-from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator, _PsiData
 
 PSI = {
-    "present": _PsiData(cpu=1.0, memory=1.0, io=1.0),
-    "absent": _PsiData(cpu=None, memory=None, io=None),
+    "present": Psi(cpu=1.0, memory=1.0, io=1.0),
+    "absent": Psi(cpu=None, memory=None, io=None),
 }
 
 
@@ -54,24 +55,21 @@ def _fields(form: dict) -> dict[str, tuple[type, object]]:
     }
 
 
-@pytest.mark.parametrize(("case", "suggested"), [("absent", True), ("present", False)])
-async def test_setup_flow_fields_are_optional_and_suggested_only_without_psi(
-    hass, case, suggested
-) -> None:
+@pytest.mark.parametrize(("case", "asked"), [("absent", True), ("present", False)])
+async def test_setup_asks_for_the_sensors_only_without_psi(hass, case, asked) -> None:
     monitor = _system_monitor(hass)
-    with patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=PSI[case]):
+    with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=PSI[case]):
         form = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}
         )
     assert form["type"] is FlowResultType.FORM
     assert _fields(form) == {
-        option: (vol.Optional, monitor[option] if suggested else None)
-        for option in (CONF_CPU_SENSOR, CONF_RAM_SENSOR)
+        option: (vol.Optional, entity_id) for option, entity_id in monitor.items() if asked
     }
 
 
 async def test_setup_without_psi_and_without_sensors_creates_the_entry(hass: HomeAssistant) -> None:
-    with patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=PSI["absent"]):
+    with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=PSI["absent"]):
         form = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}
         )
@@ -93,7 +91,7 @@ async def test_options_flow_suggests_only_empty_fields_without_psi(hass: HomeAss
         minor_version=4,
     )
     entry.add_to_hass(hass)
-    with patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=PSI["absent"]):
+    with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=PSI["absent"]):
         form = await hass.config_entries.options.async_init(entry.entry_id)
     assert _fields(form) == {
         CONF_CPU_SENSOR: (vol.Optional, "sensor.my_cpu"),  # the user's own choice stays
@@ -108,7 +106,7 @@ async def test_options_flow_with_psi_suggests_nothing(hass: HomeAssistant) -> No
         domain=DOMAIN, data={CONF_STORAGE_TYPE: "ssd"}, version=3, minor_version=4
     )
     entry.add_to_hass(hass)
-    with patch.object(HaghsDataUpdateCoordinator, "_read_psi_sync", return_value=PSI["present"]):
+    with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=PSI["present"]):
         form = await hass.config_entries.options.async_init(entry.entry_id)
     assert _fields(form) == {
         CONF_CPU_SENSOR: (vol.Optional, None),

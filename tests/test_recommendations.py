@@ -5,14 +5,11 @@ from __future__ import annotations
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs.const import (
-    CONFIG_AUDIT_MAX_BONUS,
-    DOMAIN,
+from custom_components.haghs.checks.hardware.steps import GB
+from custom_components.haghs.const import CONFIG_AUDIT_MAX_BONUS, DOMAIN
+from tests.one_check import (
     REC_ALL_CLEAR,
     REC_FLAG_KEYS,
-)
-from custom_components.haghs.coordinator import (
-    _GB,
     HaghsDataUpdateCoordinator,
     _ApplicationResult,
     _HardwareResult,
@@ -145,7 +142,7 @@ async def test_all_flags_false_for_empty_result(hass: HomeAssistant) -> None:
 
 
 async def test_flag_keys_match_const(hass: HomeAssistant) -> None:
-    """REC_FLAG_KEYS in const.py mirrors the keys produced at runtime."""
+    """`flag_keys()` names the flags produced at runtime."""
     coordinator = _coordinator(hass)
     flags = coordinator._build_rec_flags(_HardwareResult(), _ApplicationResult())
 
@@ -188,7 +185,7 @@ async def test_disk_low_flag_sd_card(hass: HomeAssistant) -> None:
     """rec_disk_low fires for SD-card storage with less than 5 GB free."""
     coordinator = _coordinator(hass)
     coordinator._storage_type = "sd-card"
-    hw = _HardwareResult(disk_total=64 * _GB, disk_free=3 * _GB)
+    hw = _HardwareResult(disk_total=64 * GB, disk_free=3 * GB)
 
     flags = coordinator._build_rec_flags(hw, _ApplicationResult())
 
@@ -199,7 +196,7 @@ async def test_disk_low_flag_ssd(hass: HomeAssistant) -> None:
     """rec_disk_low fires for SSD storage with less than 10 % free."""
     coordinator = _coordinator(hass)
     coordinator._storage_type = "ssd"
-    hw = _HardwareResult(disk_total=1000 * _GB, disk_free=80 * _GB)
+    hw = _HardwareResult(disk_total=1000 * GB, disk_free=80 * GB)
 
     flags = coordinator._build_rec_flags(hw, _ApplicationResult())
 
@@ -210,7 +207,7 @@ async def test_disk_low_flag_clear_when_plenty_of_space(hass: HomeAssistant) -> 
     """rec_disk_low stays False when both SD and SSD thresholds are clear."""
     coordinator = _coordinator(hass)
     coordinator._storage_type = "ssd"
-    hw = _HardwareResult(disk_total=1000 * _GB, disk_free=500 * _GB)
+    hw = _HardwareResult(disk_total=1000 * GB, disk_free=500 * GB)
 
     flags = coordinator._build_rec_flags(hw, _ApplicationResult())
 

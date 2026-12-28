@@ -8,10 +8,25 @@ const VIEWS = ["today", "arc", "tile"];
 const DEFAULTS = Object.freeze({ view: "today", checkup: true, hide_when_well: false });
 // Two texts this module needs before or without the others, in every translated language (a test keeps them equal to
 // panel_card_reload and panel_card_description). The first shows on a page opened before HAGHS was updated.
-const RELOAD = { en: "Please reload this page to see HAGHS.", de: "Bitte lade die Seite neu, um HAGHS zu sehen." };
+const RELOAD = {
+  en: "Please reload this page to see HAGHS.",
+  de: "Bitte lade die Seite neu, um HAGHS zu sehen.",
+  es: "Recarga esta página para ver HAGHS.",
+  fr: "Veuillez recharger cette page pour voir HAGHS.",
+  it: "Ricarica questa pagina per vedere HAGHS.",
+  ja: "HAGHS を表示するには、このページを再読み込みしてください。",
+  nl: "Laad deze pagina opnieuw om HAGHS te zien.",
+  "pt-BR": "Recarregue esta página para ver o HAGHS.",
+};
 const DESCRIPTION = {
   en: "The health score of your system and what costs points",
   de: "Wie gesund dein System ist und was Punkte kostet",
+  es: "El estado de tu sistema y qué resta puntos",
+  fr: "Le score de santé de votre système et ce qui coûte des points",
+  it: "Quanto è in salute il tuo sistema e cosa costa punti",
+  ja: "システムのヘルススコアと減点の原因",
+  nl: "Hoe gezond je systeem is en wat punten kost",
+  "pt-BR": "A saúde do seu sistema em uma pontuação e o que custa pontos",
 };
 
 let module = null; // the promise of card-view.js, shared by every card on the page

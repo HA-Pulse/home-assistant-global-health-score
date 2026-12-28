@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { savedField } from "../../custom_components/haghs/panel/frontend/pages/settings.js";
+import { savedField } from "../../custom_components/haghs/panel/frontend/pages/settings-state.js";
 
 const F = false;
 const T = true;

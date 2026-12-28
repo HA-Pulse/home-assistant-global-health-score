@@ -207,7 +207,10 @@
    ],
    "properties": {
     "label_id": {
-     "type": "string"
+     "type": [
+      "string",
+      "null"
+     ]
     },
     "name": {
      "type": "string"
@@ -281,11 +284,15 @@
     "string",
     "null"
    ]
+  },
+  "adds_ignore_label": {
+   "type": "boolean"
   }
  },
  "additionalProperties": false,
  "required": [
   "action",
+  "adds_ignore_label",
   "confirm",
   "delete",
   "eligible",

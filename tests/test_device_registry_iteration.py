@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs import coordinator as coordinator_module
+from custom_components.haghs import system
 from custom_components.haghs.const import DOMAIN
 from tests.factories import device_check, make_coordinator
 
@@ -44,13 +44,13 @@ def test_older_ha_registry_yields_ids() -> None:
     first, second = SimpleNamespace(id="a"), SimpleNamespace(id="b")
     known = {"a": first, "b": second}
     older = SimpleNamespace(devices=["a", "unknown", "b"], async_get=known.get)
-    assert coordinator_module._device_entries(older) == [first, second]
+    assert system.device_entries(older) == [first, second]
 
 
 def test_newer_ha_registry_yields_entries() -> None:
     first, second = SimpleNamespace(id="a"), SimpleNamespace(id="b")
     newer = SimpleNamespace(devices=[first, second], async_get=lambda _id: None)
-    assert coordinator_module._device_entries(newer) == [first, second]
+    assert system.device_entries(newer) == [first, second]
 
 
 class _BothShapes:
@@ -64,4 +64,4 @@ class _BothShapes:
 
 
 def test_config_entry_id_wins_without_touching_config_entries() -> None:
-    assert coordinator_module._device_config_entry_ids(_BothShapes()) == {"entry-1"}
+    assert system.device_config_entry_ids(_BothShapes()) == {"entry-1"}

@@ -18,14 +18,10 @@ import yaml
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
-from custom_components.haghs.const import (
-    CONFIG_AUDIT_MAX_BONUS,
-    DOMAIN,
-    REC_TEMPLATES,
-)
-from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
+from custom_components.haghs.const import CONFIG_AUDIT_MAX_BONUS, DOMAIN
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import make_coordinator
+from tests.one_check import REC_TEMPLATES, _ApplicationResult, _HardwareResult
 from tests.test_cards_v14_rendering import _attributes, _render
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,9 +31,7 @@ CARDS = ROOT / "tests" / "fixtures" / "cards"
 HEALTHY = "System optimized"
 UPDATES_1 = "Maintenance: 1 update pending."
 UPDATES_3 = "Maintenance: 3 updates pending."
-ZOMBIES_1 = (
-    "Hygiene: 1 zombie detected. Check before deleting: unavailable is not the same as unused."
-)
+ZOMBIES_1 = "Entities: 1 entity does not answer. Check before deleting: unavailable is not the same as unused."
 POWER = "Power: Under-voltage detected: unstable power supply!"
 CONFIG_AUDIT_10 = "Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / no entity filter)."
 FALLBACK = (

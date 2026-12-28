@@ -75,7 +75,7 @@ test("the line names what happened; the details never repeat it and hold no poin
     reason("repairs", -5, 0, { count_before: 1, count_after: 0, ...removed(["zha/old_firmware"]) }),
     reason("cap_100", 0, -1),
   ])]);
-  assert.equal(row.title, "Zombie entity: Kitchen light · 2 entries no longer missing: Hall lamp, Porch · Repair solved: zha: old_firmware");
+  assert.equal(row.title, "Missing: Kitchen light · 2 entries no longer missing: Hall lamp, Porch · Repair solved: zha: old_firmware");
   // Every name is on the line: the details would only repeat it.
   assert.equal(row.detail, "");
   // +1 and +5 in the part are 0.6 and 3 in the score, which rose by 3: whole points that add up to it.
@@ -85,15 +85,15 @@ test("the line names what happened; the details never repeat it and hold no poin
   // German: one cause, so no sum.
   const [de] = rows([move(at("10:00"), 92, 90, [reason("zombies", -2, -3, { count_before: 2, count_after: 3,
     ...added(["Kitchen light"]) })])], DE);
-  assert.equal(de.title, "Zombie-Entität: Kitchen light");
+  assert.equal(de.title, "Fehlt: Kitchen light");
   assert.equal(de.detail, "");
   assert.deepEqual(de.shares, []);
   // A settings change: its line does not say what moved, so its details name it (a swap stays on the line only).
   const swap = reason("zombies", -10, -10, { count_before: 1, count_after: 1, ...added(["Hall lamp"]), ...removed(["Porch"]) });
   const [setting] = rows([{ ...move(at("10:00"), 92, 90, [reason("zombies", 0, -5, added(["Kitchen light"]))], "setting"),
     swaps: [swap] }]);
-  assert.equal(setting.title, "Settings changed · Zombie entity: Hall lamp · No longer missing: Porch");
-  assert.equal(setting.detail, "Zombie entity: Kitchen light");
+  assert.equal(setting.title, "Settings changed · Missing: Hall lamp · No longer missing: Porch");
+  assert.equal(setting.detail, "Missing: Kitchen light");
   assert.doesNotMatch(setting.detail, POINTS);
   assert.deepEqual(setting.shares, []);
 });
@@ -133,7 +133,7 @@ test("a short outage and a fluctuation stay one entry; their details in words", 
   // A swap one of them carries stays on the line only, never twice.
   const swap = reason("zombies", -10, -10, { count_before: 1, count_after: 1, ...added(["Hall lamp"]), ...removed(["Porch"]) });
   const [swapped] = rows([{ ...back(at("10:04")), swaps: [swap] }, failed(at("10:00"))]);
-  assert.equal(swapped.title, "Tuya briefly failed (4 min) · Zombie entity: Hall lamp · No longer missing: Porch");
+  assert.equal(swapped.title, "Tuya briefly failed (4 min) · Missing: Hall lamp · No longer missing: Porch");
   assert.equal(swapped.detail, "10:00 Tuya failed · 10:04 Tuya back");
   const flapping = [failed(at("10:00")), back(at("10:04")), failed(at("10:09")), back(at("10:13"))].reverse();
   const [fluct, ...more] = rows(flapping);
@@ -143,7 +143,7 @@ test("a short outage and a fluctuation stay one entry; their details in words", 
   assert.deepEqual(fluct.shares, []);
   assert.equal(fluct.delta, "");
   const [run] = rows([{ ...flapping[0], swaps: [swap] }, ...flapping.slice(1)]);
-  assert.equal(run.title, "Up and down: Tuya, 4 times in 13 min · Zombie entity: Hall lamp · No longer missing: Porch");
+  assert.equal(run.title, "Up and down: Tuya, 4 times in 13 min · Missing: Hall lamp · No longer missing: Porch");
   assert.equal(run.detail, "between 10:00 and 10:13");
 });
 
@@ -199,14 +199,14 @@ test("a plain move of several causes has no Details: \"What counted how much?\" 
   const state = stateOf(payload);
   const item = itemOf(await renderPage(payload, state), moveKey(drop));
   const [line] = all(item, (node) => node.className === "says");
-  assert.equal(line.textContent, "Zombie entity: Kitchen light · Backup overdue");
+  assert.equal(line.textContent, "Missing: Kitchen light · Backup overdue");
   // The line wraps in full: no tooltip repeating it, no class needed to wrap it.
   assert.equal(line.title, undefined);
   assert.equal(item.classList.contains("open"), false);
   // No Details (they would only repeat the line), no words anywhere but the line.
   assert.equal(buttonOf(item, "more-btn"), undefined);
   assert.equal(all(item, (node) => node.className === "detail" || node.className === "words").length, 0);
-  assert.equal(all(item, (node) => node.textContent === "Zombie entity: Kitchen light · Backup overdue").length, 1);
+  assert.equal(all(item, (node) => node.textContent === "Missing: Kitchen light · Backup overdue").length, 1);
   const how = buttonOf(item, "calc-btn");
   const [calc] = all(item, (node) => node.className === "calc");
   assert.equal(parentClass(how), "under");
@@ -253,7 +253,7 @@ test("Details where the details say more (a settings change, a note), with the c
   const [calc] = all(detail, (node) => node.className === "calc");
   assert.equal(parentClass(more), "under");
   assert.equal(more.attributes["aria-controls"], detail.id);
-  assert.equal(all(detail, (node) => node.className === "words")[0].textContent, "Zombie entity: Kitchen light · Backup overdue");
+  assert.equal(all(detail, (node) => node.className === "words")[0].textContent, "Missing: Kitchen light · Backup overdue");
   assert.equal(how.attributes["aria-controls"], calc.id);
   assert.notEqual(calc.id, detail.id);
   assert.equal(detail.hidden, true);
@@ -305,12 +305,10 @@ test("a fluctuation has Details without a calculation; formula only or nothing: 
   assert.deepEqual([...state.openCalc], [moveKey(caps)]);
 });
 
-test("the new text exists in every language file, German translated, the others in English", () => {
+test("the new text exists in English and German", () => {
   assert.equal(EN.panel_history_calc, "What counted how much?");
   assert.equal(json("strings.json").common.panel_history_calc, EN.panel_history_calc);
-  for (const name of ["en", "ja", "pt-BR"]) {
-    assert.equal(json(`translations/${name}.json`).common.panel_history_calc, EN.panel_history_calc, name);
-  }
+  assert.equal(json("translations/en.json").common.panel_history_calc, EN.panel_history_calc);
   assert.equal(DE.panel_history_calc, "Was zählte wie viel?");
 });
 

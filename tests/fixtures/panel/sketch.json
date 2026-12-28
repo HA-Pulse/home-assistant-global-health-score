@@ -23,6 +23,8 @@
   "hardware_score": 100,
   "integration_unhealthy_count": 0,
   "integration_unhealthy_entries": [],
+  "paused_count": 0,
+  "paused_entity_count": 0,
   "pending_updates": [],
   "pillar_fallback_count": 0,
   "pillar_fallbacks": [],

@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.haghs.panel import snapshot
+from custom_components.haghs.panel import excluded
 from tests import panel_fixtures as pf
 
 
@@ -34,7 +34,7 @@ async def test_a_disabled_device_row_names_every_integration_of_its_entities(
     entry = hass.config_entries.async_get_entry(pf.HAGHS_ENTRY)
     rows = [
         row
-        for row in snapshot.exclusions(hass, entry, coord, None)["items"]
+        for row in excluded.exclusions(hass, entry, coord, None)["items"]
         if row["kind"] == "disabled_device"
     ]
     assert [

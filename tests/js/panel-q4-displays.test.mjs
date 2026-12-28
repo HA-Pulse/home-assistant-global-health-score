@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { excludedView, zombieView } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { zombieView } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { excludedView } from "../../custom_components/haghs/panel/frontend/excluded-model.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 
 function zombie(entityId, integration) {

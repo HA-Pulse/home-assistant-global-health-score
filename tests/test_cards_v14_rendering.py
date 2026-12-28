@@ -102,7 +102,7 @@ async def _attributes(hass: HomeAssistant) -> tuple[dict, dict]:
     empty = _device(hass, "leftover bridge")
     coord = make_coordinator(hass)
     coord._registries_ready = True
-    coord._boot_time = dt_util.utcnow() - timedelta(hours=1)
+    coord.boot_time = dt_util.utcnow() - timedelta(hours=1)
     coord.data = await coord._async_update_data()
     attrs = dict(
         HaghsSensor(coord, hass.config_entries.async_entries(DOMAIN)[0]).extra_state_attributes

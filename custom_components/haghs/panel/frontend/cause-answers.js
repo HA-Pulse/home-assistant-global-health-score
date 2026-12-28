@@ -36,6 +36,8 @@ export function causeAnswers(cause, snapshot, texts, links) {
       add(id, title, sub, { type: "bulk", action, targets });
     }
   };
+  // A remote, a printer or a television that answers only while somebody uses it: a pause would end with every use.
+  const used = () => bulk("used", "ignore", "used", "used_sub");
   const integration = entryHref(cause.integration ?? "", cause.entry_id);
   const device = cause.device_ids?.length === 1 ? devicePath(cause.device_ids[0]) : null;
   switch (cause.kind) {
@@ -57,6 +59,7 @@ export function causeAnswers(cause, snapshot, texts, links) {
     case "device":
       add("wait", "wait", "wait_sub", { type: "wait" });
       pause("pause", "pause_sub");
+      used();
       if (cause.device_removable && on(snapshot, "delete_device")) {
         add("delete", "delete_device", "delete_sub", { type: "delete_device" });
       } else if (device) {
@@ -80,6 +83,7 @@ export function causeAnswers(cause, snapshot, texts, links) {
     case "entity":
       add("look", "look", "look_entity_sub", { type: "more_info", entityId: ids[0], href: entityHref(ids[0]) });
       pause("pause_fine", "pause_fine_sub");
+      used();
       if (cause.removable && on(snapshot, "delete_entity")) {
         add("delete", "delete_entity", "delete_sub", { type: "delete_entity" });
       }

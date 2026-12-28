@@ -11,7 +11,7 @@ import jsonschema
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs.panel import actions
+from custom_components.haghs.panel import action_log
 from tests import panel_fixtures as pf
 from tests.test_panel_actions_api import HEALTHY, _setup
 
@@ -35,7 +35,7 @@ async def setup_entry(hass: HomeAssistant, **kwargs: Any) -> MockConfigEntry:
 
 
 def log_of(hass: HomeAssistant, entry: MockConfigEntry) -> list[dict[str, Any]]:
-    return hass.data[actions.DATA_ACTION_LOGS][entry.entry_id].entries()
+    return hass.data[action_log.DATA_ACTION_LOGS][entry.entry_id].entries()
 
 
 def new_run_id() -> str:

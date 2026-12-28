@@ -209,6 +209,8 @@ async def test_current_attributes_are_unchanged(hass: HomeAssistant, freezer) ->
         "empty_devices": [],
         "rec_empty_devices": False,
         "conditional_ignore_active": False,
+        "paused_count": 0,
+        "paused_entity_count": 0,
         "dead_device_ids": [by_name[name] for name in DEV_ATTRIBUTES["dead_devices"]],
         "empty_device_ids": [],
         "cpu_ram_source": "psi",

@@ -15,6 +15,7 @@
   "start_backup": false,
   "unignore": false
  },
+ "after_update": null,
  "backup": {
   "can_start": false,
   "reason": "no_backup_service",
@@ -160,7 +161,11 @@
  "exclusions": {
   "counts": {},
   "items": [],
-  "truncated": false
+  "truncated": false,
+  "unneeded": {
+   "count": 0,
+   "days": 30
+  }
  },
  "format": "haghs-snapshot/1",
  "formula": "(100 × 0.4) + (99 × 0.6) → 99",
@@ -204,6 +209,7 @@
   "global": 99,
   "hardware": 100.0
  },
+ "update_check": null,
  "updates": [],
  "zombies": {
   "denominator": 701,
@@ -245,6 +251,7 @@
     "area_name": null,
     "device_id": null,
     "device_name": null,
+    "device_place": null,
     "device_removable": false,
     "domain": "sensor",
     "entity_id": "sensor.lonely_sensor",

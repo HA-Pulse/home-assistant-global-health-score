@@ -21,9 +21,17 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
-from custom_components.haghs.panel import actions, actions_bulk, api, history
+from custom_components.haghs.checks.zombies import ZombiesCheck
+from custom_components.haghs.panel import (
+    action_log,
+    actions_bulk,
+    api,
+    history,
+    history_entry,
+)
 from custom_components.haghs.scoring import Change, gain
 from tests import panel_fixtures as pf
+from tests.one_check import changed
 from tests.test_panel import _patches
 from tests.test_panel_api import _client
 from tests.test_panel_q8_support import (
@@ -142,22 +150,51 @@ async def test_bulk_preview_lists_skipped_with_codes(hass: HomeAssistant, client
     assert undo["eligible"] == []
 
 
-async def test_bulk_ignore_without_label_refused(hass: HomeAssistant, client: Any) -> None:
+async def test_bulk_ignore_sets_up_the_first_label(hass: HomeAssistant, client: Any) -> None:
+    """Nobody has an ignore label at first. The entities get the default one, and it counts once the run is over."""
+    entry = await setup_entry(hass, labels=())
+    coord = entry.runtime_data
+    found = await preview(client, entry, "ignore", ZOMBIES)
+    assert (found["label"], found["adds_ignore_label"]) == (
+        {"label_id": None, "name": "haghs_ignore"},
+        True,
+    )
+    assert lr.async_get(hass).labels == {}, "a preview writes nothing"
+    done, _events = await run(client, entry, "ignore", ZOMBIES, found=found)
+    assert (done["ok"], done["rev"]) == (3, None), "the entry reloads and calculates then"
+    await hass.async_block_till_done()
+    assert entry.options["ignore_labels"] == ["haghs_ignore"]
+    assert set(map(frozenset, _labels(hass).values())) == {frozenset({"haghs_ignore"})}
+    assert entry.runtime_data is not coord
+    assert not entry.runtime_data.cycle.zombies
+
+    # The next run has a label, and undoing the first one takes it from the entities again.
+    undone, _events = await run(client, entry, "undo", None, undo_of_bulk=done["bulk_id"])
+    assert undone["ok"] == 3
+    assert set(entry.runtime_data.cycle.zombies) == set(ZOMBIES)
+    again = await preview(client, entry, "ignore", ZOMBIES)
+    assert (again["label"]["label_id"], again["adds_ignore_label"]) == ("haghs_ignore", False)
+
+
+async def test_a_run_that_ignored_nothing_leaves_no_label(hass: HomeAssistant, client: Any) -> None:
     entry = await setup_entry(hass, labels=())
     options = dict(entry.options)
-    response = await bulk(client, entry, "bulk_preview", action="ignore", targets=list(ZOMBIES))
-    assert response["error"]["code"] == "no_ignore_label"
-    response = await bulk(
-        client,
-        entry,
-        "bulk",
-        action="ignore",
-        items=[{"target": eid, "expected": "0" * 64} for eid in ZOMBIES],
-        confirm=True,
-    )
-    assert response["error"]["code"] == "no_ignore_label"
+    found = await preview(client, entry, "ignore", ZOMBIES)
+    with patch.object(er.EntityRegistry, "async_update_entity", side_effect=ValueError("no")):
+        done, _events = await run(client, entry, "ignore", ZOMBIES, found=found)
+    assert done["ok"] == 0
     assert lr.async_get(hass).labels == {}
     assert dict(entry.options) == options
+
+
+async def test_a_label_that_is_no_ignore_label_is_refused(hass: HomeAssistant, client: Any) -> None:
+    entry = await setup_entry(hass)
+    for command, params in (
+        ("bulk_preview", {"targets": list(ZOMBIES)}),
+        ("bulk", {"items": [{"target": ZOMBIES[0], "expected": "0" * 64}], "confirm": True}),
+    ):
+        response = await bulk(client, entry, command, action="ignore", label_id="other", **params)
+        assert response["error"]["code"] == "no_ignore_label"
     assert log_of(hass, entry) == []
 
 
@@ -171,7 +208,7 @@ async def test_bulk_disable_roundtrip_undo_of_bulk(hass: HomeAssistant, client: 
     assert (done["ok"], done["skipped"], done["not_run"], done["stopped"]) == (3, 0, 0, None)
     assert done["rev"] == entry.runtime_data.result_rev
     assert entry.runtime_data.data["global_score"] > start_score
-    assert set(entry.runtime_data.cycle_zombies).isdisjoint(ZOMBIES)
+    assert set(entry.runtime_data.cycle.zombies).isdisjoint(ZOMBIES)
     for event in events:
         jsonschema.Draft202012Validator(events_schema()).validate(event)
     undo = await preview(client, entry, "undo", None, undo_of_bulk=done["bulk_id"])
@@ -187,7 +224,7 @@ async def test_bulk_disable_roundtrip_undo_of_bulk(hass: HomeAssistant, client: 
     assert _disabled(hass) == start
     await entry.runtime_data.async_refresh()
     assert entry.runtime_data.data["global_score"] == start_score
-    assert set(ZOMBIES) <= set(entry.runtime_data.cycle_zombies)
+    assert set(ZOMBIES) <= set(entry.runtime_data.cycle.zombies)
     disables = [e["id"] for e in log_of(hass, entry) if e["action"] == "disable"]
     assert [e["undo_of"] for e in log_of(hass, entry) if e["action"] == "enable"] == disables
 
@@ -275,7 +312,9 @@ async def test_bulk_stops_on_incomplete_and_unloaded(hass: HomeAssistant, client
 
     async def incomplete_after_first(bulk_self: Any, context: Any) -> None:
         await execute(bulk_self, context)
-        coord.cycle_zombies_deferred = True  # the cycle waits for the start again: incomplete
+        coord.cycle = changed(
+            coord, ZombiesCheck, deferred=True
+        )  # the cycle waits for the start again: incomplete
 
     with patch.object(actions_bulk._Bulk, "execute", incomplete_after_first):
         done, _ = await run(client, entry, "disable", None, found=found)
@@ -290,7 +329,7 @@ async def test_bulk_stops_on_incomplete_and_unloaded(hass: HomeAssistant, client
         (ZOMBIES[1], "incomplete"),
     ]
     assert _disabled(hass)[ZOMBIES[2]] is None
-    coord.cycle_zombies_deferred = False
+    coord.cycle = changed(coord, ZombiesCheck, deferred=False)
 
     found = await preview(client, entry, "disable", ZOMBIES[1:])
     unloaded = patch.object(api, "_loaded_coordinator", Mock(return_value=None))
@@ -413,7 +452,7 @@ async def test_bulk_busy_both_ways(hass: HomeAssistant, client: Any) -> None:
     entry = await setup_entry(hass)
     found = await preview(client, entry, "disable", ZOMBIES)
     items = [{"target": r["entity_id"], "expected": r["expected"]} for r in found["eligible"]]
-    lock = actions._writes(hass, entry.entry_id).lock
+    lock = action_log.writes_of(hass, entry.entry_id).lock
     await lock.acquire()  # a single action runs
     try:
         response = await bulk(client, entry, "bulk", action="disable", items=items, confirm=True)
@@ -469,7 +508,7 @@ async def test_bulk_log_entries_with_bulk_id(hass: HomeAssistant, client: Any) -
     assert entries[0]["bulk_id"]
     await bulk(client, entry, "disable", entity_id=ZOMBIES[2], confirm=True)
     assert log_of(hass, entry)[-1].get("bulk_id") is None  # a single action: no bulk_id
-    payload = hass.data[actions.DATA_ACTION_LOGS][entry.entry_id].payload()
+    payload = hass.data[action_log.DATA_ACTION_LOGS][entry.entry_id].payload()
     jsonschema.Draft202012Validator(pf.load_schema("actions")).validate(payload)
 
 
@@ -477,8 +516,8 @@ async def test_history_groups_bulk_run(hass: HomeAssistant, client: Any) -> None
     entry = await setup_entry(hass)
     done, _ = await run(client, entry, "disable", ZOMBIES[:2])
     await bulk(client, entry, "disable", entity_id=ZOMBIES[2], confirm=True)
-    store = await history.async_get_history(hass, entry.entry_id)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    store = await history_entry.async_get_history(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     payload = history.history_payload(store, log, 7, dt_util.utcnow())
     jsonschema.Draft202012Validator(pf.load_schema("history/history")).validate(payload)
     assert [entry.get("bulk_id") for entry in payload["actions"]] == [
@@ -558,7 +597,7 @@ async def test_bulk_log_unreadable_refused(hass: HomeAssistant, client: Any) -> 
     entry = await setup_entry(hass)
     found = await preview(client, entry, "disable", ZOMBIES)
     items = [{"target": r["entity_id"], "expected": r["expected"]} for r in found["eligible"]]
-    log = hass.data[actions.DATA_ACTION_LOGS][entry.entry_id]
+    log = hass.data[action_log.DATA_ACTION_LOGS][entry.entry_id]
     log._save_blocked = True
     check = AsyncMock(side_effect=AssertionError("checked"))
     with (

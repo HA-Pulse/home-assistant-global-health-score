@@ -21,7 +21,7 @@ test("every payload fixture has a schema", () => {
   assert.deepEqual(payloadFixtures, [
     "actions-log.json", "errors-all-codes.json", "exclusions-all-kinds.json", "options-default.json",
     "options-errors.json", "snapshot-cap99.json", "snapshot-healthy.json", "snapshot-incomplete.json",
-    "snapshot-many-zombies.json", "snapshot-sample.json",
+    "snapshot-many-zombies.json", "snapshot-sample.json", "snapshot-update.json",
   ]);
 });
 

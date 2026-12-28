@@ -12,24 +12,23 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.haghs.const import CONF_STORAGE_TYPE
-from custom_components.haghs.coordinator import (
-    HaghsDataUpdateCoordinator,
-    _BackupResult,
-    _StaleResult,
-)
 from tests.factories import (
     BACKUP_V26_UNSET,
     CORE_LAG_V26_UNSET,
     GB,
+    NO_PAUSES,
     make_coordinator,
     patch_disk,
     patch_psi,
+)
+from tests.one_check import (
+    _ApplicationResult,
+    _StaleResult,
 )
 
 FROZEN = "2026-12-09T12:00:00+00:00"
@@ -114,42 +113,23 @@ async def scenario_result(hass: HomeAssistant, name: str) -> dict[str, Any]:
     coord = make_coordinator(hass, data={CONF_STORAGE_TYPE: "ssd"})
     if power:
         hass.states.async_set("binary_sensor.rpi_power_status", "on")
-    zombies = app.get("zombies", (0, 0))
-    updates = app.get("updates", 0)
-    p_core_lag = 20 if app.get("core_lag") else 0
-    p_updates = min(35, updates * 5 + p_core_lag)
-    repairs = app.get("repairs", 0)
-    stale_watch = app.get("stale_watch", 0)
-    stale = _StaleResult(watch_count=stale_watch, penalty=min(10, 5 * stale_watch))
-    zombie_result = ([], zombies[1], zombies[0], {}, [], 0, {}, {}, {}, {}, {})
-
-    async def maintenance(_self):
-        return 0.0, app.get("p_db", 0), 1000.0
-
-    cls = HaghsDataUpdateCoordinator
-    with (
-        patch_psi(**psi),
-        patch_disk(total=100 * GB, free=free_gb * GB),
-        patch.object(cls, "_calc_zombies", return_value=zombie_result),
-        patch.object(cls, "_count_unhealthy_integrations", return_value=app.get("unhealthy", 0)),
-        patch.object(cls, "_list_unhealthy_integrations", return_value=[]),
-        patch.object(
-            cls, "_calc_backup", return_value=_BackupResult(p_backup=app.get("p_backup", 0))
-        ),
-        patch.object(
-            cls,
-            "_calc_updates",
-            return_value=(app.get("p_backup", 0), updates, p_updates, p_core_lag, []),
-        ),
-        patch.object(cls, "_calc_config_audit", return_value=app.get("bonus", 0)),
-        patch.object(cls, "_calc_repairs", return_value=(min(10, 5 * repairs), repairs, [])),
-        patch.object(cls, "_calc_stale_entities", return_value=stale),
-        patch.object(cls, "_async_calc_maintenance", maintenance),
-    ):
+    count, points = app.get("zombies", (0, 0))
+    found = _ApplicationResult(
+        zombie_count=count,
+        p_zombie=points,
+        integration_unhealthy_count=app.get("unhealthy", 0),
+        p_db=app.get("p_db", 0),
+        p_backup=app.get("p_backup", 0),
+        update_count=app.get("updates", 0),
+        p_core_lag=20 if app.get("core_lag") else 0,
+        config_bonus=app.get("bonus", 0),
+        repair_count=app.get("repairs", 0),
+        stale=_StaleResult(watch_count=app.get("stale_watch", 0)),
+    )
+    with patch_psi(**psi), patch_disk(total=100 * GB, free=free_gb * GB):
         hw_result = await coord._async_calc_hardware()
-        app_result = await coord._async_calc_application()
     coord._rec_translations = await coord._async_load_rec_translations()
-    return json.loads(json.dumps(coord._build_result(hw_result, app_result), sort_keys=True))
+    return json.loads(json.dumps(coord._build_result(hw_result, found), sort_keys=True))
 
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
@@ -164,6 +144,7 @@ async def test_everything_but_the_new_key_equals_dev(
     assert {key: result.pop(key) for key in BACKUP_V26_UNSET} == BACKUP_V26_UNSET
     # rec_core_lag_ignored added later (#256): no Core update entity, so False.
     assert {key: result.pop(key) for key in CORE_LAG_V26_UNSET} == CORE_LAG_V26_UNSET
+    assert {key: result.pop(key) for key in NO_PAUSES} == NO_PAUSES
     # recommendation_keys added later (Q9): one key per pinned recommendation line.
     assert result.pop("recommendation_keys") == RECOMMENDATION_KEYS[name]
     assert result == PINS[name]

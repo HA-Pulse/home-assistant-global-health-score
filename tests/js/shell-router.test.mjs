@@ -187,7 +187,8 @@ test("while an entry is held through its reload, the selector shows it as the se
   assert.deepEqual(options[0], { value: "garage", label: "Garage", selected: true });
   assert.deepEqual(options.filter((option) => option.selected).map((option) => option.value), ["garage"]);
   assert.equal(options.length, 3);
-  const shell = readFileSync(new URL("../../custom_components/haghs/panel/frontend/haghs-panel.js", import.meta.url), "utf8");
+  const shell = ["haghs-panel.js", "shell-bars.js"]
+    .map((name) => readFileSync(new URL(`../../custom_components/haghs/panel/frontend/${name}`, import.meta.url), "utf8")).join("\n");
   assert.match(shell, /const options = entryOptions\(entries, entry\);\n\s*if \(options\.length > 1\) \{\n\s*right\.append\(this\._entrySelect\(options\)\);/);
 });
 

@@ -8,7 +8,6 @@ from collections import Counter
 import pytest
 
 from custom_components.haghs.panel.causes import (
-    KINDS,
     Cause,
     DeviceFacts,
     Facts,
@@ -19,8 +18,10 @@ from custom_components.haghs.panel.causes import (
     _shares,
     causes_payload,
     find_causes,
+    kinds,
 )
-from custom_components.haghs.scoring import AppTerms, Component, ScoreInputs
+from custom_components.haghs.scoring import Component, ScoreInputs, Term
+from tests.one_check import app_terms
 
 
 def lost(entity_id: str, device: str | None = None, entry: str | None = "e", **more) -> Lost:
@@ -43,7 +44,7 @@ def entry_zombies(facts: Facts) -> tuple[tuple[str, int], ...]:
 
 
 def inputs(facts: Facts, **terms) -> ScoreInputs:
-    app = AppTerms(
+    app = app_terms(
         zombie_count=len(facts.lost),
         zombie_denominator=200,
         integration_count=len(facts.failed),
@@ -156,11 +157,11 @@ def test_one_leftover_that_cannot_be_deleted_makes_the_group_not_removable() -> 
 
 
 def test_the_other_deductions_and_repairs_beyond_the_list() -> None:
-    facts = Facts(repairs=[Repair("a", "1")], backup_missing=True)
+    facts = Facts(repairs=[Repair("a", "1")])
     causes = found(
         facts,
         repair_count=3,
-        backup_penalty=30,
+        backup_missing_penalty=30,
         update_count=2,
         core_lag_penalty=5,
         database_penalty=10,
@@ -184,7 +185,7 @@ def test_the_other_deductions_and_repairs_beyond_the_list() -> None:
         - inputs(
             facts,
             repair_count=3,
-            backup_penalty=30,
+            backup_missing_penalty=30,
             update_count=2,
             core_lag_penalty=5,
             database_penalty=10,
@@ -198,7 +199,7 @@ def test_each_entry_costs_its_own_points_next_to_many_other_zombies() -> None:
 
     def share(entry_id: str, **terms) -> float:
         return _entry_share(
-            entry_id, AppTerms(integration_count=2, zombie_denominator=900, **terms)
+            entry_id, app_terms(integration_count=2, zombie_denominator=900, **terms)
         )
 
     many = {"zombie_count": 124, "entry_zombies": (("tablet", 24),)}
@@ -252,7 +253,6 @@ def test_the_bill_always_adds_up() -> None:
             repairs=repairs,
             entry_devices={"e1": rng.randrange(9), "e2": rng.randrange(9)},
             domain_entries={"dom": rng.choice([1, 2])},
-            backup_missing=rng.random() < 0.5,
         )
         given = ScoreInputs(
             components=tuple(
@@ -261,13 +261,17 @@ def test_the_bill_always_adds_up() -> None:
                 )
                 for name in ("cpu", "ram", "io", "disk")
             ),
-            power_penalty=rng.choice([0, 0, 20]),
-            app=AppTerms(
+            flat=(Term("power", flat=rng.choice([0, 0, 20])),),
+            app=app_terms(
                 zombie_count=len(items),
                 zombie_denominator=len(items) + rng.randrange(1, 400),
                 integration_count=len(failed),
                 entry_zombies=entry_zombies(facts),
-                backup_penalty=rng.choice([0, 0, 20, 30]),
+                **{
+                    rng.choice(["backup_penalty", "backup_missing_penalty"]): rng.choice(
+                        [0, 0, 20, 30]
+                    )
+                },
                 update_count=rng.randrange(6),
                 core_lag_penalty=rng.choice([0, 0, 5, 10]),
                 database_penalty=rng.choice([0, 0, 10, 30]),
@@ -281,7 +285,9 @@ def test_the_bill_always_adds_up() -> None:
             i.entity_id for i in items
         )
         assert len({cause.id for cause in causes}) == len(causes)
-        assert all(cause.kind in KINDS and cause.cost >= 0 and cause.gain >= 0 for cause in causes)
+        assert all(
+            cause.kind in kinds() and cause.cost >= 0 and cause.gain >= 0 for cause in causes
+        )
         payload = causes_payload(facts, given)
         assert payload["score"] == given.score
         assert payload["reachable"] >= given.score

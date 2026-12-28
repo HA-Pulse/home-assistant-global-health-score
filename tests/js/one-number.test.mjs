@@ -7,9 +7,10 @@ import { mock, test } from "node:test";
 import { headline, isCalm } from "../../custom_components/haghs/panel/frontend/causes-model.js";
 import { resetSessions } from "../../custom_components/haghs/panel/frontend/cause-view.js";
 import { groupCost, zombieView } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { moveRows, shareRows } from "../../custom_components/haghs/panel/frontend/history-model.js";
 import {
-  moveRows, repairDomains, shareRows, withDevices, withRepairTitles,
-} from "../../custom_components/haghs/panel/frontend/history-model.js";
+  repairDomains, withDevices, withRepairTitles,
+} from "../../custom_components/haghs/panel/frontend/history-words.js";
 import { pastRepairTitle } from "../../custom_components/haghs/panel/frontend/issue-titles.js";
 import { render as renderToday } from "../../custom_components/haghs/panel/frontend/pages/today.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
@@ -57,7 +58,7 @@ test("a device that went or came back is one thing; several are counted; a part 
     [devices("added", [out("Tablet", 25), out("Plug", 4)]), "2 devices failed: Tablet, Plug"],
     [devices("added", [out("A", 3), out("B", 3), out("C", 3)], 7), "7 devices failed: A, B, C, +4 more"],
     [devices("added", [out("Tablet", 3, false)]), "Tablet: 3 values missing"],
-    [devices("added", [out("Terrace Battery", 1, false)]), "Zombie entity: Terrace Battery"],
+    [devices("added", [out("Terrace Battery", 1, false)]), "Missing: Terrace Battery"],
     [devices("removed", [back("Tablet", 3, false), back("Lamp", 1, false)]), "Tablet: 3 values back · Lamp back"],
     // Ignored or deleted: nothing came back, so the line does not say so.
     [devices("removed", [{ name: "Tablet", count: 25, whole: false, back: false }]), "Tablet: 25 values no longer count"],

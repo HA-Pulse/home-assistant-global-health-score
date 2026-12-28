@@ -7,8 +7,9 @@ and _ApplicationResult directly instead of driving the whole update cycle.
 
 from __future__ import annotations
 
-from custom_components.haghs.const import (
-    CONFIG_AUDIT_MAX_BONUS,
+from custom_components.haghs.const import CONFIG_AUDIT_MAX_BONUS
+from tests.factories import GB, make_coordinator
+from tests.one_check import (
     REC_BACKUP_STALE,
     REC_CORE_LAG,
     REC_DB_OVER_LIMIT,
@@ -17,9 +18,9 @@ from custom_components.haghs.const import (
     REC_FLAG_KEYS,
     REC_UPDATES_PENDING,
     REC_ZOMBIES,
+    _ApplicationResult,
+    _HardwareResult,
 )
-from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
-from tests.factories import GB, make_coordinator
 
 
 def _prefix(template: str) -> str:

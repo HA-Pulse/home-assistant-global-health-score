@@ -10,8 +10,9 @@ import { el, svgEl } from "../dom.js";
 import { PAGE_STYLES } from "../displays-styles.js";
 import { chartView, dayGroups, dayOf, viewPayload } from "../history-chart.js";
 import {
-  LIST, VIEWS, errorKey, historyState, moveKey, moveRows, needsRead, readDays, readKey, trend, repairDomains, unknownRows, withDevices, withRepairTitles,
+  LIST, VIEWS, errorKey, historyState, moveKey, moveRows, needsRead, readDays, readKey, trend, unknownRows,
 } from "../history-model.js";
+import { repairDomains, withDevices, withRepairTitles } from "../history-words.js";
 import { integrationName, integrationTitles } from "../integration-names.js";
 import { issueTexts, pastRepairTitle } from "../issue-titles.js";
 import { language, pageHead } from "../list-pages.js";
@@ -209,14 +210,15 @@ function chartNode(chart, label, state) {
     deco.append(text({ class: "lbl", x: label.x, y: chart.bottom + 14, "text-anchor": label.anchor }, label.text));
   }
   svg.append(deco);
-  for (const action of apart(chart.actions)) {
+  const marks = apart(chart.actions);
+  for (const action of marks) {
     const mark = svgEl("path", {
       class: "act", d: `M${action.x.toFixed(1)} ${chart.bottom - 7} l4 7 h-8 z`,
     });
     mark.append(titleOf(action.label));
     svg.append(mark);
   }
-  svg.append(pointsNode(chart.points, state, chart.hitRadius ?? 11));
+  svg.append(pointsNode({ ...chart, actions: marks }, state));
   box.append(svg, summary);
   return box;
 }
@@ -237,7 +239,7 @@ function apart(marks) {
 // The points: one tab stop (the newest point, or the one last clicked or reached with the keys while it is still
 // drawn: `state.point` keeps it across redraws), the arrow keys move between them, Enter, Space or a click jumps to
 // the entry in the list. A point shows only under the pointer or with the focus (the line is a step line, not dots).
-function pointsNode(drawn, state, hit = 11) {
+function pointsNode({ points: drawn, top, bottom, restarts, actions }, state) {
   const group = svgEl("g", { class: "pts" });
   // A point that jumps nowhere (an hour of a week without any move listed) is drawn with its title only: no button,
   // no tab stop.
@@ -248,17 +250,21 @@ function pointsNode(drawn, state, hit = 11) {
     for (const [at, other] of nodes.entries()) other.setAttribute("tabindex", at === to ? "0" : "-1");
     if (state) state.point = points[to].key;
   };
+  // The area of a point lies above the marks for restarts and actions, so its title names those inside it.
+  const inside = ({ x, hit }) => [...restarts, ...actions.map((mark) => ({ ...mark, side: 4 }))]
+    .filter(({ x: at, side = 0 }) => at + side >= x - hit.left && at - side <= x + hit.right).map((mark) => mark.label);
+  const shapes = ({ x, y, hit, label }) => [
+    svgEl("rect", { class: "hit", x: x - hit.left, y: top, width: hit.left + hit.right, height: bottom - top }),
+    svgEl("circle", { class: "ring", cx: x, cy: y, r: 4.5 }),
+    titleOf([label, ...inside({ x, hit })].join("\n")),
+  ];
   const nodes = points.map((point, index) => {
     const node = svgEl("g", {
       class: "pt", role: "button", tabindex: index === stop ? "0" : "-1",
       "aria-label": point.label,
     });
     node.dataset.focusKey = `pt-${point.key}`;
-    node.append(
-      svgEl("circle", { class: "hit", cx: point.x, cy: point.y, r: point.hit ?? hit }),
-      svgEl("circle", { class: "ring", cx: point.x, cy: point.y, r: 4.5 }),
-      titleOf(point.label),
-    );
+    node.append(...shapes(point));
     node.addEventListener("click", () => {
       move(index);
       jump(node, point);
@@ -283,11 +289,7 @@ function pointsNode(drawn, state, hit = 11) {
   });
   const inert = drawn.filter((point) => point.inert).map((point) => {
     const node = svgEl("g", { class: "pt inert" });
-    node.append(
-      svgEl("circle", { class: "hit", cx: point.x, cy: point.y, r: point.hit ?? hit }),
-      svgEl("circle", { class: "ring", cx: point.x, cy: point.y, r: 4.5 }),
-      titleOf(point.label),
-    );
+    node.append(...shapes(point));
     return node;
   });
   group.append(...nodes, ...inert);

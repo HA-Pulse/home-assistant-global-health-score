@@ -28,6 +28,7 @@ from tests.test_panel_actions_api import (
     client,  # noqa: F401
     measured,  # noqa: F401
 )
+from tests.test_translations import LANGUAGES
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "custom_components/haghs/panel/frontend"
@@ -276,12 +277,13 @@ def test_the_loader_speaks_every_translated_language() -> None:
     source = (FRONTEND / "card.js").read_text(encoding="utf-8")
     for key in ("panel_card_reload", "panel_card_description"):
         english = None
-        for name in ("en", "de", "pt-BR", "ja"):
+        for name in ("en", *LANGUAGES):
             path = ROOT / f"custom_components/haghs/translations/{name}.json"
             text = json.loads(path.read_text(encoding="utf-8"))["common"][key]
             english = english or text
             if name == "en" or text != english:
-                assert f'{name}: "{text}"' in source, (name, key)
+                spelled = f'"{name}"' if "-" in name else name
+                assert f'{spelled}: "{text}"' in source, (name, key)
 
 
 def test_the_card_never_loads_what_acts() -> None:
@@ -307,6 +309,7 @@ def test_the_card_never_loads_what_acts() -> None:
         "integration-names.js",
         "issue-titles.js",
         "pages/export-model.js",
+        "sources.js",
         "texts.js",
         "theme.js",
         "view-model.js",

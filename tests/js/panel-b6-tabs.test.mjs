@@ -25,7 +25,7 @@ const FRONTEND = new URL("../../custom_components/haghs/panel/frontend/", import
 const COMPONENT = new URL("../../custom_components/haghs/", import.meta.url);
 const read = (name) => JSON.parse(readFileSync(new URL(name, COMPONENT), "utf8")).common;
 const STRINGS = read("strings.json");
-const LANGUAGES = Object.fromEntries(["en", "de", "ja", "pt-BR"].map((code) => [code, read(`translations/${code}.json`)]));
+const LANGUAGES = Object.fromEntries(["en", "de"].map((code) => [code, read(`translations/${code}.json`)]));
 const SHIPPED = readFileSync(new URL("texts.js", FRONTEND), "utf8");
 
 const ALL = PAGES.map((page) => page.id);
@@ -102,13 +102,13 @@ const TAB_LABELS = {
   settings: ["Settings", "Einstellungen"],
 };
 
-// Every text key in the four languages and texts.js: English in strings.json, en, ja and pt-BR, German in de.
+// Every text key: English in strings.json, en.json and texts.js, German in de.json.
 function expectKeys(expected) {
   for (const [key, [english, german]] of Object.entries(expected)) {
     assert.equal(EN[key], english, key);
     assert.equal(STRINGS[key], english, key);
     assert.equal(LANGUAGES.de[key], german, `de ${key}`);
-    for (const code of ["en", "ja", "pt-BR"]) assert.equal(LANGUAGES[code][key], english, `${code} ${key}`);
+    assert.equal(LANGUAGES.en[key], english, `en ${key}`);
     assert.ok(SHIPPED.includes(`  ${key}: ${JSON.stringify(english)},\n`), key);
   }
 }

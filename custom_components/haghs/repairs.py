@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 
 from .config_flow import system_monitor_suggestion
 from .const import IssueIds
-from .options_schema import FALLBACK_SENSORS_SCHEMA
+from .options_schema import fallback_sensors
 
 if TYPE_CHECKING:  # type only; not needed at runtime
     from homeassistant.components.repairs import RepairsFlowResult
@@ -45,8 +45,7 @@ class MissingFallbackSensorRepairFlow(RepairsFlow):
 
         schema = vol.Schema(
             schema={
-                vol.Optional(sensor): selector
-                for sensor, selector in FALLBACK_SENSORS_SCHEMA.items()
+                vol.Optional(sensor): selector for sensor, selector in fallback_sensors().items()
             }
         )
         # Unique System Monitor sensors are offered; nothing is written until the user submits (#123).

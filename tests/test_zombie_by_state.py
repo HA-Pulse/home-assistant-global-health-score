@@ -19,7 +19,8 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.haghs import coordinator as coordinator_module
+from custom_components.haghs import missing
+from custom_components.haghs.checks.devices import DEAD_DEVICE_DOMAINS
 from custom_components.haghs.const import CONF_IGNORE_LABELS, CONF_IGNORE_PATTERNS
 from tests.factories import make_coordinator
 
@@ -137,8 +138,8 @@ def _zombies(coord) -> tuple[list[str], int, int, dict[str, int]]:
 
 def test_the_sets_are_the_measured_ones() -> None:
     """The coordinator holds exactly the domain sets of the measurement (variant B)."""
-    assert coordinator_module.ZOMBIE_EXCLUDED_DOMAINS == EXCLUDED
-    assert coordinator_module.ZOMBIE_UNKNOWN_DOMAINS == UNKNOWN_COUNTS
+    assert missing.ZOMBIE_EXCLUDED_DOMAINS == EXCLUDED
+    assert missing.ZOMBIE_UNKNOWN_DOMAINS == UNKNOWN_COUNTS
     assert not EXCLUDED & UNKNOWN_COUNTS
 
 
@@ -275,7 +276,7 @@ async def test_dead_devices_keep_their_domains(hass: HomeAssistant) -> None:
     """The dead-device check keeps the old domains: a device whose only entities are an
     unavailable event and button has two zombies now and is still no dead device; a device whose
     sensors are all unavailable is one, as before."""
-    assert coordinator_module.DEAD_DEVICE_DOMAINS == OLD_ZOMBIE_DOMAINS
+    assert DEAD_DEVICE_DOMAINS == OLD_ZOMBIE_DOMAINS
     owner = MockConfigEntry(domain="test_platform", data={})
     owner.add_to_hass(hass)
     devices = dr.async_get(hass)

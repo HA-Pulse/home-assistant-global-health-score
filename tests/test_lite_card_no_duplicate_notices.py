@@ -15,9 +15,9 @@ from unittest.mock import AsyncMock
 import pytest
 from homeassistant.core import HomeAssistant
 
-from custom_components.haghs.const import REC_CPU_RAM_UNMEASURED, REC_TEMPLATES
 from custom_components.haghs.sensor import HaghsSensor
 from tests.factories import make_coordinator, patch_disk, patch_psi
+from tests.one_check import REC_CPU_RAM_UNMEASURED, REC_TEMPLATES
 from tests.test_cards_v14_rendering import _attributes, _render, cards  # noqa: F401 - fixture
 
 NONE_LINE = "CPU/RAM not measured (no PSI, no sensor selected)"

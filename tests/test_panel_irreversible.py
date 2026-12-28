@@ -22,7 +22,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, MockModule, mock_integration
 
-from custom_components.haghs.panel import actions, removal
+from custom_components.haghs.panel import action_log, actions, irreversible_plans, removal
 from custom_components.haghs.panel import actions_irreversible as irr
 from tests import panel_fixtures as pf
 from tests.test_panel import _patches
@@ -48,7 +48,7 @@ async def setup(
     entry = await _loaded_entry(hass)
     coord = entry.runtime_data
     coord._registries_ready = True
-    coord._boot_time = dt_util.utcnow() - timedelta(hours=3)
+    coord.boot_time = dt_util.utcnow() - timedelta(hours=3)
     MockConfigEntry(domain="test_platform", entry_id=SOURCE, title="Test platform").add_to_hass(
         hass
     )
@@ -94,7 +94,7 @@ async def ask(client: Any, entry: Any, kind: str, **params: Any) -> dict[str, An
 
 
 async def log_entries(hass: HomeAssistant, entry: Any) -> list[dict[str, Any]]:
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     jsonschema.Draft202012Validator(pf.load_schema("actions")).validate(log.payload())
     return log.entries()
 
@@ -140,7 +140,7 @@ async def test_delete_entity_ok(hass: HomeAssistant, hass_ws_client, measured) -
     shown = result["preview"]
     assert [item["entity_id"] for item in shown["items"]] == ["sensor.old_plug_power"]
     assert (shown["count"], shown["confirm"]) == (1, "delete")
-    assert shown["expected"] == irr.digest(shown["items"])
+    assert shown["expected"] == irreversible_plans.digest(shown["items"])
     assert await log_entries(hass, entry) == []  # a preview is no attempt
 
     response = await ask(
@@ -158,7 +158,7 @@ async def test_delete_entity_ok(hass: HomeAssistant, hass_ws_client, measured) -
     assert (
         hass.states.get("sensor.old_plug_power") is None
     )  # HA drops the restored state with the entry
-    assert "sensor.old_plug_power" not in entry.runtime_data.cycle_zombies
+    assert "sensor.old_plug_power" not in entry.runtime_data.cycle.zombies
     (record,) = await log_entries(hass, entry)
     assert (record["action"], record["target"], record["result"]) == (
         "delete_entity",
@@ -482,7 +482,7 @@ async def test_delete_device_refused_when_an_entity_works_again_since_the_cycle(
     assert dr.async_get(hass).async_get(plug.id) is not None
     assert er.async_get(hass).async_get("switch.old_plug") is not None
     assert er.async_get(hass).async_get("sensor.old_plug_power") is not None
-    assert removal.device_removable(hass, plug.id, entry.runtime_data.cycle_zombies) is False
+    assert removal.device_removable(hass, plug.id, entry.runtime_data.cycle.zombies) is False
 
 
 async def test_delete_device_refused_unsupported(
@@ -612,7 +612,12 @@ async def test_delete_device_error(hass: HomeAssistant, hass_ws_client, measured
     assert response["error"]["code"] == "error"
     assert dr.async_get(hass).async_get(plug.id) is not None
     (record,) = await log_entries(hass, entry)
-    assert (record["result"], record["error_code"], record["before"]) == ("error", "error", None)
+    # What it was about to remove: the integration may have begun.
+    assert (record["result"], record["error_code"]) == ("error", "error")
+    assert {item.get("entity_id") for item in record["before"]["items"]} == {
+        None,
+        "switch.old_plug",
+    }
 
 
 async def test_delete_device_needs_an_admin(

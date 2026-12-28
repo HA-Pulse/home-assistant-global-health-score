@@ -14,7 +14,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.haghs.panel import actions, actions_bulk
+from custom_components.haghs.panel import action_log, actions_bulk
 from custom_components.haghs.panel.actions import ActionError
 from tests.test_panel import _patches
 from tests.test_panel_api import _client
@@ -129,7 +129,7 @@ async def test_bulk_preview_refuses_a_malformed_selection(
         assert response["error"]["message"].startswith(SCHEMA)
     check.assert_not_awaited()
     # Refused before the entry is looked up: the action log was never even opened.
-    assert entry.entry_id not in hass.data.get(actions.DATA_ACTION_LOGS, {})
+    assert entry.entry_id not in hass.data.get(action_log.DATA_ACTION_LOGS, {})
     assert _disabled(hass) == [False, False, False]
 
 

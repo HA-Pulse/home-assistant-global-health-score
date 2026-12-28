@@ -21,8 +21,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed
 
-from custom_components.haghs.panel import actions
-from custom_components.haghs.panel import actions_irreversible as irr
+from custom_components.haghs.panel import action_log, followers
 from tests.test_panel import _patches
 from tests.test_panel_actions_api import ZOMBIE, _call, _setup
 from tests.test_panel_actions_api_log_blocked import CAUSES, ON_DISK, REFUSED, _blocked, _files
@@ -67,7 +66,7 @@ async def test_the_irreversible_commands_are_refused_while_the_log_cannot_be_rea
     cause: str,
 ) -> None:
     entry = await _setup(hass)
-    key = actions.action_log_key(entry.entry_id)
+    key = action_log.action_log_key(entry.entry_id)
     started = Mock()
     hass.services.async_register("update", "install", started)
     hass.services.async_register("backup", "create_automatic", started)
@@ -82,7 +81,7 @@ async def test_the_irreversible_commands_are_refused_while_the_log_cannot_be_rea
         assert (await client.receive_json())["success"] is True
         async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=2))
         await hass.async_block_till_done()
-    log = hass.data[actions.DATA_ACTION_LOGS][entry.entry_id]
+    log = hass.data[action_log.DATA_ACTION_LOGS][entry.entry_id]
     assert log.blocked is True
     assert log.entries() == []  # nothing logged
     assert er.async_get(hass).async_get(ZOMBIE) is not None  # nothing deleted
@@ -92,9 +91,9 @@ async def test_the_irreversible_commands_are_refused_while_the_log_cannot_be_rea
     assert _files(storage_dir, key) == [key]  # nor renamed
 
 
-def _blocked_log(hass: HomeAssistant) -> actions.ActionLog:
+def _blocked_log(hass: HomeAssistant) -> action_log.ActionLog:
     """A log that cannot be read in place, holding one entry of each kind the later paths would change."""
-    log = actions.ActionLog(hass, "e")
+    log = action_log.ActionLog(hass, "e")
     log._loaded = True
     log._save_blocked = True
     ts = (dt_util.utcnow() - timedelta(hours=1)).isoformat()
@@ -126,7 +125,7 @@ async def test_a_blocked_log_is_never_saved_by_the_paths_that_finish_an_action(
     log = _blocked_log(hass)
     before = json.loads(json.dumps(log.entries()))
     with patch.object(Store, "async_delay_save") as save:
-        irr.resolve_lost(hass, "e", log)  # the snapshot path: changes nothing while blocked
+        followers.resolve_lost(hass, "e", log)  # the snapshot path: changes nothing while blocked
         assert log.entries() == before
         log.resolve("p", "ok")
         log.confirm_install("u", after={"version": "2"})

@@ -20,7 +20,9 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs.checks import devices, zombies
 from custom_components.haghs.const import DOMAIN
+from custom_components.haghs.system import System
 from tests.factories import make_coordinator, patch_disk, patch_psi
 
 INFORMATIONAL = {
@@ -46,11 +48,11 @@ def _scenario(hass: HomeAssistant):
     owner = MockConfigEntry(domain="test_platform", data={})
     owner.add_to_hass(hass)
     object.__setattr__(owner, "state", ConfigEntryState.LOADED)
-    devices = dr.async_get(hass)
-    devices.async_get_or_create(
+    registry = dr.async_get(hass)
+    registry.async_get_or_create(
         config_entry_id=owner.entry_id, identifiers={("test", "leftover")}, name="leftover"
     )
-    plug = devices.async_get_or_create(
+    plug = registry.async_get_or_create(
         config_entry_id=owner.entry_id, identifiers={("test", "plug")}, name="plug"
     )
     entity = er.async_get(hass).async_get_or_create(
@@ -101,8 +103,8 @@ def _warnings(caplog) -> list[str]:
     ]
 
 
-async def test_async_get_entry_failure_keeps_the_score(hass, monkeypatch, caplog) -> None:
-    """Deniz's test: async_get_entry raises → score identical to the run without the error."""
+async def test_a_failing_entry_lookup_keeps_the_score(hass, monkeypatch, caplog) -> None:
+    """Deniz's test: the lookup raises → score identical to the run without the error."""
     coord = _scenario(hass)
     clean = await _update(coord)
     assert clean["empty_devices"] == ["leftover"]
@@ -112,10 +114,10 @@ async def test_async_get_entry_failure_keeps_the_score(hass, monkeypatch, caplog
     assert clean["rec_backup_stale"] is True
     assert clean["application_score"] < 100
 
-    def _raise(_entry_id):
-        raise RuntimeError("simulated async_get_entry failure")
+    def _raise(_system, _entry_id):
+        raise RuntimeError("simulated failure of the entry lookup")
 
-    monkeypatch.setattr(hass.config_entries, "async_get_entry", _raise)
+    monkeypatch.setattr(System, "config_entry", _raise)
     caplog.clear()
     failed = await _update(coord)
 
@@ -131,18 +133,19 @@ async def test_async_get_entry_failure_keeps_the_score(hass, monkeypatch, caplog
     assert _warnings(caplog) == [
         "HAGHS: zombie reasons check failed; its attributes stay empty and the score is not affected",
         "HAGHS: empty devices check failed; its attributes stay empty and the score is not affected",
+        "HAGHS: Could not compare the system with the time before an update; the score is not affected",
     ]
 
 
 async def test_dead_device_failure_warns_once_per_streak(hass, monkeypatch, caplog) -> None:
     coord = _scenario(hass)
     clean = await _update(coord)
-    original = coord._calc_dead_devices
+    original = devices.dead_devices
 
-    def _raise():
+    def _raise(_context):
         raise RuntimeError("simulated dead-device failure")
 
-    monkeypatch.setattr(coord, "_calc_dead_devices", _raise)
+    monkeypatch.setattr(devices, "dead_devices", _raise)
     caplog.clear()
     failed = await _update(coord)
     assert _without(failed, ("dead",)) == _without(clean, ("dead",))
@@ -158,9 +161,9 @@ async def test_dead_device_failure_warns_once_per_streak(hass, monkeypatch, capl
     await _update(coord)
     assert _warnings(caplog) == []
 
-    monkeypatch.setattr(coord, "_calc_dead_devices", original)
+    monkeypatch.setattr(devices, "dead_devices", original)
     assert (await _update(coord))["dead_devices"] == ["plug"]
-    monkeypatch.setattr(coord, "_calc_dead_devices", _raise)
+    monkeypatch.setattr(devices, "dead_devices", _raise)
     caplog.clear()
     await _update(coord)
     assert _warnings(caplog) == [
@@ -179,14 +182,14 @@ async def test_zombie_reason_failure_keeps_zombies_and_penalty(hass, monkeypatch
     clean = await _update(coord)
     assert clean["zombie_count"] == 2
     assert clean["zombie_count_per_reason"] == {"unavailable": 2}
-    original = coord._zombie_reason
+    original = zombies.zombie_reason
     calls: list[str] = []
 
-    def _raise(state, _entry):
+    def _raise(_system, state, _entry):
         calls.append(state.entity_id)
         raise RuntimeError("simulated reason failure")
 
-    monkeypatch.setattr(coord, "_zombie_reason", _raise)
+    monkeypatch.setattr(zombies, "zombie_reason", _raise)
     caplog.clear()
     failed = await _update(coord)
     assert len(calls) == 1
@@ -209,9 +212,9 @@ async def test_zombie_reason_failure_keeps_zombies_and_penalty(hass, monkeypatch
     caplog.clear()
     await _update(coord)
     assert _warnings(caplog) == []
-    monkeypatch.setattr(coord, "_zombie_reason", original)
+    monkeypatch.setattr(zombies, "zombie_reason", original)
     assert (await _update(coord))["zombie_count_per_reason"] == {"unavailable": 2}
-    monkeypatch.setattr(coord, "_zombie_reason", _raise)
+    monkeypatch.setattr(zombies, "zombie_reason", _raise)
     caplog.clear()
     await _update(coord)
     assert _warnings(caplog) == [

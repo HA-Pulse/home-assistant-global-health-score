@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from string import Formatter
+from typing import Any
 
 import pytest
 
@@ -39,11 +41,47 @@ def _assert_translation_matches(reference: object, translated: object, path: str
         assert translated == reference, f"{path}: non-text value differs"
 
 
-def test_pt_br_matches_complete_english_schema() -> None:
-    """Every English key, leaf type and format field must also exist in pt-BR."""
-    english = json.loads((TRANSLATIONS / "en.json").read_text(encoding="utf-8"))
-    portuguese = json.loads((TRANSLATIONS / "pt-BR.json").read_text(encoding="utf-8"))
-    _assert_translation_matches(english, portuguese)
+LANGUAGES = sorted(path.stem for path in TRANSLATIONS.glob("*.json") if path.stem != "en")
+
+
+def _load(language: str) -> Any:
+    return json.loads((TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8"))
+
+
+def _texts(tree: Any, path: str = "") -> dict[str, str]:
+    if isinstance(tree, str):
+        return {path: tree}
+    return {k: v for key, item in tree.items() for k, v in _texts(item, f"{path}/{key}").items()}
+
+
+def test_the_languages() -> None:
+    assert LANGUAGES == ["de", "es", "fr", "it", "ja", "nl", "pt-BR"]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_language_has_every_text_with_its_placeholders(language: str) -> None:
+    _assert_translation_matches(_load("en"), _load(language))
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_nothing_is_left_in_english(language: str) -> None:
+    """Only words that are the same in both, like "Backup" (v2.7)."""
+    english, translated = _texts(_load("en")), _texts(_load(language))
+    same = {
+        key: words
+        for key, text in english.items()
+        if translated[key] == text and (words := re.sub(r"\{[^}]*\}", "", text)).strip()
+    }
+    assert {key: words for key, words in same.items() if len(words) > 24} == {}
+    assert len(same) < 60
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_links_and_the_words_home_assistant_reads_stay(language: str) -> None:
+    english, translated = _texts(_load("en")), _texts(_load(language))
+    for key, text in english.items():
+        for part in (r"\]\([^)]*\)", r"`[^`]*`", r"\*\*", r"haghs_ignore"):
+            assert sorted(re.findall(part, translated[key])) == sorted(re.findall(part, text)), key
 
 
 @pytest.mark.parametrize(

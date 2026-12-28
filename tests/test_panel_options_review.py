@@ -202,7 +202,7 @@ async def test_resending_what_the_panel_shows_saves_nothing_on_an_entry_without_
 
 def test_the_fields_that_cannot_be_emptied() -> None:
     """The fields `null` / `""` cannot empty: exactly those with a default that are not nullable."""
-    assert {spec.key for spec in options_schema.OPTIONS if not options_api._clearable(spec)} == {
+    assert {spec.key for spec in options_schema.options() if not options_api._clearable(spec)} == {
         CONF_STORAGE_TYPE,
         CONF_STALE_THRESHOLD_HOURS,
         CONF_UPDATE_INTERVAL,

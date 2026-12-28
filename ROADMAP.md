@@ -6,6 +6,27 @@ refreshed whenever a release lands.
 
 ---
 
+## Completed in v2.7
+
+All work below is part of v2.7.0 and described in detail in
+[`CHANGELOG.md`](./CHANGELOG.md).
+
+- **Fewer wrong deductions**: radio blinds that never report back, groups next
+  to their members, ignored devices whose integration waits after a restart and
+  the disk load of a running backup cost nothing.
+- **Before and after an update**: what speaks against the next update of Home
+  Assistant, and what has been missing since the last one.
+- **Which device a "Port 1" belongs to (#360)**: next to such a name HAGHS shows
+  the device it belongs to, so you can tell the ports of several switches apart.
+- **Devices that only report when used (#361)**: a new answer for remotes and
+  printers, so they stop costing points for good.
+- **Exclusions you no longer need**: listed after 30 days without effect.
+- **One question in the setup, eight languages**.
+- **One building block per check**: every check is its own folder, see
+  [`ARCHITECTURE.md`](./ARCHITECTURE.md).
+
+---
+
 ## Completed in v2.6
 
 All work below is released in v2.6.0 or v2.6.1 and described in detail in
@@ -272,13 +293,6 @@ All work below is released in v2.3.0 and described in detail in
 Every entry below belongs to an issue in the milestone of its version; the
 [milestones](https://github.com/HA-Pulse/home-assistant-global-health-score/milestones)
 show the live state between releases.
-
-### v2.7
-
-- **Which device a "Port 1" belongs to (#360)**: next to such a name HAGHS shows
-  the device it belongs to, so you can tell the ports of several switches apart.
-- **Devices that only report when used (#361)**: a new answer for remotes and
-  buttons that sleep in between, so they stop costing points for good.
 
 ### v3.0
 

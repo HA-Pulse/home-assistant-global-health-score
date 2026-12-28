@@ -18,15 +18,17 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
-from custom_components.haghs.const import (
-    BACKUP_ADDON_ENTITY,
+from custom_components.haghs.checks.backup import BackupCheck
+from custom_components.haghs.const import BACKUP_ADDON_ENTITY
+from custom_components.haghs.sensor import HaghsSensor
+from tests.factories import make_coordinator, patch_disk, patch_psi
+from tests.one_check import (
     REC_BACKUP_NO_SCHEDULE,
     REC_BACKUP_STALE,
     REC_BACKUP_UNKNOWN,
+    _ApplicationResult,
+    _HardwareResult,
 )
-from custom_components.haghs.coordinator import _ApplicationResult, _HardwareResult
-from custom_components.haghs.sensor import HaghsSensor
-from tests.factories import make_coordinator, patch_disk, patch_psi
 
 NOW = "2026-11-27T12:00:00+00:00"
 # Translated and renamed entity ids on purpose: HAGHS must find them by unique id.
@@ -291,13 +293,13 @@ async def test_the_backup_check_runs_once_per_cycle(hass, monkeypatch) -> None:
     coordinator = make_coordinator(hass)
     coordinator._registries_ready = True
     calls: list[int] = []
-    real = coordinator._calc_backup
+    real = BackupCheck.look
 
-    def counted():
+    def counted(*args):
         calls.append(1)
-        return real()
+        return real(*args)
 
-    monkeypatch.setattr(coordinator, "_calc_backup", counted)
+    monkeypatch.setattr(BackupCheck, "look", counted)
     with patch_psi(cpu=1.0, memory=1.0, io=1.0), patch_disk():
         await coordinator._async_calc_application()
     assert calls == [1]

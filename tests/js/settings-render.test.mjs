@@ -67,10 +67,11 @@ test("the settings page reads its data once and then draws the section with its 
   await tick();
   const page = settings.render(ctx);
   assert.deepEqual(calls.map((call) => call.type).sort(), [
-    "config/label_registry/list", "config_entries/get", "frontend/get_translations", "haghs/options/get",
+    "config/label_registry/list", "config_entries/get", "frontend/get_translations",
+    "frontend/get_translations", "haghs/options/get",
   ]);
-  assert.deepEqual(calls.find((call) => call.type === "frontend/get_translations"),
-    { type: "frontend/get_translations", language: "en", category: "options", integration: ["haghs"] });
+  assert.deepEqual(calls.filter((call) => call.type === "frontend/get_translations"), ["options", "selector"].map(
+    (category) => ({ type: "frontend/get_translations", language: "en", category, integration: ["haghs"] })));
   assert.doesNotMatch(page.text, new RegExp(EN.panel_page_pending));
   const sections = page.all((node) => node.tagName === "A" && node.className.startsWith("sec"));
   assert.deepEqual(sections.map((node) => node.href), [

@@ -13,7 +13,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs import panel
 from custom_components.haghs.const import _CONFIG_VERSION, DOMAIN
-from custom_components.haghs.panel import actions, api
+from custom_components.haghs.panel import action_log, api
 from tests import panel_fixtures as pf
 from tests.test_panel import _patches
 
@@ -138,9 +138,9 @@ async def test_the_action_log_is_one_per_entry_and_process(
     """The snapshot reads the entry's action log, loaded once and kept across reads."""
     client = await _client(hass, hass_ws_client)
     entry = await _loaded_entry(hass)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     assert (
-        await actions.async_get_action_log(hass, entry.entry_id) is log
+        await action_log.async_get_action_log(hass, entry.entry_id) is log
     )  # one log per entry and process
     log.append(
         {
@@ -161,14 +161,14 @@ async def test_removing_the_entry_removes_its_action_log(
 ) -> None:
     await _client(hass, hass_ws_client)
     entry = await _loaded_entry(hass)
-    log = await actions.async_get_action_log(hass, entry.entry_id)
+    log = await action_log.async_get_action_log(hass, entry.entry_id)
     log.append(
         {"id": "1", "ts": dt_util.utcnow().isoformat(), "action": "recalculate", "result": "ok"}
     )
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.entry_id not in hass.data.get(actions.DATA_ACTION_LOGS, {})
-    fresh = actions.ActionLog(hass, entry.entry_id)
+    assert entry.entry_id not in hass.data.get(action_log.DATA_ACTION_LOGS, {})
+    fresh = action_log.ActionLog(hass, entry.entry_id)
     await fresh.async_load()
     assert fresh.entries() == []
 
@@ -209,9 +209,9 @@ async def test_an_entry_unloading_while_the_log_loads_is_not_loaded(
     client = await _client(hass, hass_ws_client)
     entry = await _loaded_entry(hass)
 
-    async def slow_load(hass_: HomeAssistant, entry_id: str) -> actions.ActionLog:
+    async def slow_load(hass_: HomeAssistant, entry_id: str) -> action_log.ActionLog:
         await hass_.config_entries.async_unload(entry_id)  # options saved meanwhile
-        return actions.ActionLog(hass_, entry_id)
+        return action_log.ActionLog(hass_, entry_id)
 
     with patch.object(api, "async_get_action_log", side_effect=slow_load):
         response = await _ask(client, entry.entry_id)

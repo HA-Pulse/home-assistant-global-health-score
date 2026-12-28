@@ -3,6 +3,97 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
+## v2.7.0 (beta v2.7.0b1 2026-12-28)
+
+### Behavior changes
+
+- **An entity counts whatever its name is.** Previously an entity with `integration_health` in its entity ID never
+  counted as missing, a leftover from a sensor HAGHS no longer has. Example: `sensor.fronius_integration_health` of
+  another integration that stays unavailable now counts like every other sensor.
+- **A radio blind nobody has moved yet is not missing.** Covers, valves, switches and other devices that tell Home
+  Assistant they only assume their state (`assumed_state`) no longer count while they read `unknown`: they never report
+  back, so that is no failure. `unavailable` still counts. Previously they counted after every restart until somebody
+  used them. Example: 6 radio blinds among 200
+  entities, none moved since the restart, took the score from 100 to 88; now it stays at 100.
+- **A group does not count next to its members.** A group of lights, switches, covers, sensors and so on is unavailable
+  only because its members are, and those count themselves. That holds for groups made in Home Assistant and for those of
+  integrations that name their members (Zigbee, Hue, MQTT, WLED). Previously only the old `group.*` entities were left
+  out. Example: 2 lamps without power and their group among 300 entities took the score from 100 to 95; now to 97.
+  A group whose members no longer exist still counts, because nothing else says so.
+- **A device you ignore costs nothing after a restart either.** When its integration waits for it and you ignore every
+  entity it has, the waiting integration does not count. Previously it cost up to 5 points of the application score.
+  Example: an ignored printer that is off took the score from 100 to 97 after every restart; now it stays at 100.
+- **A backup in progress costs no points.** While Home Assistant writes a backup (and one minute after), waiting for the
+  disk costs nothing: copying a large file keeps every disk busy, a healthy one too. Previously the score fell for as
+  long as the backup ran. Example: tasks wait for the disk 27 % of the time during the nightly backup, the score went
+  from 100 to 97, on a slow disk (over 50 %) to 92; now it stays at 100. Home Assistant's own backups are recognised,
+  a snapshot of the whole machine from outside is not.
+
+### New
+
+- **What an update broke.** After a restart with a new version of Home Assistant or of a custom integration, HAGHS
+  compares before and after: what was fine and has been missing since is listed on the page Updates, with the last
+  backup from before the update as the way back. If nothing is missing, it says that too. Today shows it as one line. It
+  stays careful: what was already missing in the week before is not listed, and it says that there can be another
+  reason. The first comparison comes with the first update after this one.
+- **What speaks against the next one.** Above a waiting update of Home Assistant: how old the backup is, open repairs
+  (one that names this version means "better wait"), custom integrations with an update of their own, and the changes in
+  the new version that are about your integrations. HAGHS ships that list, checked since 2026.7, and says "not checked"
+  for a version that is not in it. Nothing is fetched from the internet, and the score stays the same.
+- **The setup asks one question.** Only the storage type, and that is preselected with what your system says about its
+  disk or card. Everything else has a default and is in the settings: labels, patterns, an external database. The
+  sensors for processor and memory only appear where they are needed. Existing setups stay as they are.
+- **HAGHS in your language.** The panel, the card and all other texts are now in Japanese and Portuguese as a whole
+  (previously the panel was English there), and new in French, Dutch, Spanish and Italian. If a word sounds wrong in
+  your language, please open an issue.
+- **"Port 1" says which device it belongs to (#360).** When a device has only a number for a name or shares its name with
+  another device, HAGHS shows the device it is part of next to it ("Port 1 · Core switch"), else its area or its
+  integration: in the causes, the lists, the history and on the dashboard card, also in the attributes `dead_devices` and
+  `empty_devices` (their IDs stay). Previously it was only "Port 1".
+- **A new answer: "It only reports when I use it" (#361).** For remotes, printers, televisions and everything else that is
+  unavailable until somebody uses it. HAGHS then ignores it for good (with a preview; you can count it again under
+  Excluded). Previously only "It is off on purpose" was offered, and that ended with every use.
+- Ignoring several entries at once works without an ignore label too: HAGHS creates `haghs_ignore`, as it does for a
+  single one. Previously the dialog asked you to ignore a single entry first.
+- **Exclusions you no longer need.** Under Excluded HAGHS says how many of your exclusions did nothing for 30 days in a
+  row, because the device works again or that kind of entity no longer counts, and lists them for tidying up. It never
+  removes one by itself, and the score stays the same. The first ones can appear 30 days after the update.
+- The score sensor says how much is paused: `paused_count` (devices, integrations and entities you paused) and
+  `paused_entity_count` (entities that do not count because of it), for cards and automations.
+
+### Changed
+
+- The history is easier to use on a phone: tapping anywhere above or below a point finds the nearest one. Previously
+  only a small circle around it did. The title bar is marked for screen readers.
+- The word "zombie" is left for the list of zombie entities itself. Everywhere else the texts say what is going on:
+  "3 entities are missing", in the history "Missing: Kitchen tablet". The recommendation reads "Entities: 3 entities do
+  not answer. ..." instead of "Hygiene: 3 zombies detected. ..."; its key `rec_zombies` and all attribute names stay.
+
+### Fixed
+
+- The HAGHS item in the sidebar no longer blinks while HAGHS reloads, for example after you saved a setting.
+- Two rounding errors in the score: with 11 zombies among exactly 700 entities the share cost 12 points instead of 11, and
+  a database exactly at its limit already cost 10 points, without a recommendation.
+- A double tap on Ignore or Disable no longer opens two dialogs over a slow connection.
+- The settings page names the storage types like the setup ("SSD or hard disk"). Previously it said `ssd` in every
+  language.
+- The day in the dialogs for deleting is the one in Home Assistant's time zone. Previously it was the browser's, so it
+  could be one day off while you were travelling.
+- Long installs and backups are followed to their end. Previously HAGHS stopped after one hour (a backup: two hours),
+  and a restart in the middle of an update could leave the entry in the action log pending or without a result.
+- If a newer version comes out while the dialog of an update is open, the dialog starts over with that one. Previously
+  it only said that something had changed and had to be closed. When an install fails after it began, the dialog shows
+  what Home Assistant said.
+- A pause of a whole integration no longer ends while a conditional label hides everything that integration has.
+  Previously it ended as soon as the integration loaded, although its device was still away, so everything counted at
+  once when the holiday mode was over.
+- Backup: a disabled backup integration counts as switched off by you, also for a sensor that belongs to a device.
+  Previously such a sensor was "no backup detected", which costs 18 points of the score after 14 days.
+- Backup: a sensor with an impossible date (month 13) only means "unknown". Previously the whole application score could
+  not be calculated while it was there.
+- Backup: a damaged file with the stored backup time is replaced at the next check, so it warns once. Previously the
+  warning and its repair came back with every restart. Disabling and enabling HAGHS keeps that repair.
+
 ## v2.6.1 - 2026-12-27 (beta v2.6.1b1 2026-12-27)
 
 ### Behavior changes

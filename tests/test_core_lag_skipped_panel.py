@@ -17,7 +17,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
 from custom_components.haghs.const import CONF_IGNORE_LABELS, CONF_IGNORE_PATTERNS
-from custom_components.haghs.panel import export, snapshot
+from custom_components.haghs.panel import excluded, export
 from tests import panel_fixtures as pf
 
 CORE = "update.home_assistant_core_update"
@@ -39,9 +39,11 @@ SKIPPED_ROW = {
     "undo": {"kind": "more_info", "entity_id": CORE},
     # The two search fields every exclusion row carries since #290 (none set for this row).
     "device_name": None,
+    "device_place": None,
     "integration": None,
     # Only a pause (v2.6) has a date.
     "since": None,
+    "unneeded": False,
 }
 
 
@@ -71,7 +73,7 @@ async def _instance(hass: HomeAssistant, options: dict[str, Any] | None = None) 
 
 
 def _exclusions(hass: HomeAssistant, coord: Any) -> dict[str, Any]:
-    return snapshot.exclusions(
+    return excluded.exclusions(
         hass, hass.config_entries.async_get_entry(pf.HAGHS_ENTRY), coord, None
     )
 
@@ -83,7 +85,12 @@ async def test_a_skipped_core_version_is_a_special_exclusion_row(
     coord = await _instance(hass)
     assert coord.data["rec_core_lag_skipped"] is True
     found = _exclusions(hass, coord)
-    assert found == {"counts": {"core_lag_skipped": 1}, "items": [SKIPPED_ROW], "truncated": False}
+    assert found == {
+        "counts": {"core_lag_skipped": 1},
+        "items": [SKIPPED_ROW],
+        "truncated": False,
+        "unneeded": {"count": 0, "days": 30},
+    }
     payload = pf.normalise(
         export.build_snapshot(
             hass, hass.config_entries.async_get_entry(pf.HAGHS_ENTRY), coord, None
@@ -116,7 +123,7 @@ async def test_the_cap_never_cuts_the_skipped_row(hass: HomeAssistant, freezer) 
     for index in range(3):
         pf.zombie(hass, f"sensor.legacy_{index}")
     await pf.cycle(coord)
-    with patch.object(snapshot, "EXCLUSION_ITEMS_CAP", 1):
+    with patch.object(excluded, "EXCLUSION_ITEMS_CAP", 1):
         capped = _exclusions(hass, coord)
     assert capped["items"] == [SKIPPED_ROW]
     assert (capped["counts"], capped["truncated"]) == ({"core_lag_skipped": 1, "pattern": 3}, True)
@@ -151,10 +158,9 @@ async def test_the_export_lists_the_skipped_row_first(hass: HomeAssistant, freez
 
 
 def test_the_row_texts_are_translated() -> None:
-    """English and German are written; ja and pt-BR carry the English panel texts (as every panel text)."""
     common = {
         language: json.loads((TRANSLATIONS / f"{language}.json").read_text("utf-8"))["common"]
-        for language in ("en", "de", "ja", "pt-BR")
+        for language in ("en", "de")
     }
     keys = (
         "panel_kind_core_lag_skipped",
@@ -171,5 +177,3 @@ def test_the_row_texts_are_translated() -> None:
         "Update von Home Assistant, das du \N{LATIN SMALL LETTER U WITH DIAERESIS}bersprungen hast",
         "Update \N{LATIN SMALL LETTER O WITH DIAERESIS}ffnen",
     ]
-    for language in ("ja", "pt-BR"):
-        assert [common[language][key] for key in keys] == [common["en"][key] for key in keys]

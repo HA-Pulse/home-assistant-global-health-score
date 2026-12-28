@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { UPDATES_PATH, excludedView, undoOf } from "../../custom_components/haghs/panel/frontend/displays.js";
+import { UPDATES_PATH, excludedView, undoOf } from "../../custom_components/haghs/panel/frontend/excluded-model.js";
 import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
 import {
   buildModel, noteRows, skippedCoreEntity,

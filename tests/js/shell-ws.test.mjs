@@ -305,7 +305,8 @@ test("an action's error banner holds until a newer snapshot rev arrives", () => 
 });
 
 test("the shell clears the action error on a newer rev and on dismiss, and Retry re-subscribes", () => {
-  const shell = readFileSync(new URL("../../custom_components/haghs/panel/frontend/haghs-panel.js", import.meta.url), "utf8");
+  const shell = ["haghs-panel.js", "shell-bars.js"]
+    .map((name) => readFileSync(new URL(`../../custom_components/haghs/panel/frontend/${name}`, import.meta.url), "utf8")).join("\n");
   assert.match(shell, /\(\{ recalculating: this\._recalculating, actionError: this\._actionError \} = settleActions\(\n\s*\{ recalculating: this\._recalculating, actionError: this\._actionError \}, source,\n\s*\)\);/);
   assert.match(shell, /_actionErrorBanner\(error\) \{[\s\S]*?panel_close[\s\S]*?this\._actionError = null;/);
   assert.match(shell, /retry\.addEventListener\("click", \(\) => this\._source\.retry\(\)\);/);

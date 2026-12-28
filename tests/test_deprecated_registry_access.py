@@ -15,7 +15,8 @@ import pytest
 
 SOURCE = Path(__file__).resolve().parents[1] / "custom_components" / "haghs"
 MARKER = "# deprecated-fallback: HA < 2026.9 has no config_entry_id"
-DEVICES_AS_MAPPING = re.compile(r"\.devices(\.(values|items|keys|get|get_entry)\(|\[)")
+# `facts.devices` is the panel's own dictionary.
+DEVICES_AS_MAPPING = re.compile(r"(?<!\bfacts)\.devices(\.(values|items|keys|get|get_entry)\(|\[)")
 DEVICE_ENTRY_READS = re.compile(r"\.(config_entries_subentries|primary_config_entry)\b")
 CONFIG_ENTRIES = re.compile(r"(?<!hass)(?<!homeassistant)\.config_entries\b")
 
@@ -34,11 +35,11 @@ def _findings(text: str) -> list[str]:
 
 def test_integration_code_has_no_deprecated_registry_access() -> None:
     findings = {
-        path.name: _findings(path.read_text(encoding="utf-8"))
-        for path in sorted(SOURCE.glob("*.py"))
+        str(path.relative_to(SOURCE)): _findings(path.read_text(encoding="utf-8"))
+        for path in sorted(SOURCE.rglob("*.py"))
     }
     assert {name: found for name, found in findings.items() if found} == {}
-    markers = sum(path.read_text(encoding="utf-8").count(MARKER) for path in SOURCE.glob("*.py"))
+    markers = sum(path.read_text(encoding="utf-8").count(MARKER) for path in SOURCE.rglob("*.py"))
     assert markers == 1
 
 
