@@ -51,6 +51,9 @@ export class Feel {
       leave: () => panel.leave(),
       main: () => panel.main(),
       push: () => this._push(),
+      acted: () => {
+        this._answer = { key: null, at: Date.now() };
+      },
       tap: () => haptic(panel.hass(), "light"),
     });
     host.addEventListener?.("click", (event) => this._tapped(event), true);
@@ -71,13 +74,13 @@ export class Feel {
     globalThis.window?.removeEventListener?.("popstate", this._popped, true);
     this._pages.end();
     this._rows.end();
-    this._swipes.hand();
+    this._swipes.end();
     this._trail = [];
   }
 
-  // A finger holds a row or the page: new data waits.
+  // A finger holds a row or the page, or reads the chart: new data waits.
   get held() {
-    return this._swipes.held;
+    return this._swipes.held || Boolean(this._root.querySelector?.(".chart .at"));
   }
 
   // What stands beside the page in the panel's root while it moves.
@@ -104,7 +107,11 @@ export class Feel {
 
   // Before the page is drawn: keeps what the movement needs of the old drawing. `from`, `to`: the pages (from: null the
   // first time), `parent`: the page above `from`, `rev` and `score` of the drawn result.
-  before({ from, to, parent, rev, score, order }) {
+  before(shown) {
+    return this._safely(() => this._before(shown)) ?? { kind: "plain" };
+  }
+
+  _before({ from, to, parent, rev, score, order }) {
     const main = this._panel.main();
     const tap = this._tap && Date.now() - this._tap.at < TAP_MS ? this._tap : null;
     if (from === null || from === to) {
@@ -128,15 +135,27 @@ export class Feel {
     return seen && { ...seen, score };
   }
 
-  // Back shows the page where it was left. Returns false when the page starts at the top.
+  // Back shows the page where it was left; the shell has put it to the top.
   scroll({ kind, origin }) {
-    if (kind !== "back" || !origin?.place) return false;
-    scrollBack(origin.place, globalThis.window);
-    return true;
+    if (kind === "back" && origin?.place) scrollBack(origin.place, globalThis.window);
+  }
+
+  // A movement never keeps a page from being drawn: one that a browser cannot do is left out.
+  _safely(run) {
+    try {
+      return run();
+    } catch (error) {
+      console.warn("HAGHS: a movement of the panel did not work", error);
+      return null;
+    }
   }
 
   // The page is drawn and stands where it belongs. `rev`, `score`, `complete`: the result it shows.
-  after(change, { rev, score, complete }) {
+  after(change, shown) {
+    this._safely(() => this._after(change, shown));
+  }
+
+  _after(change, { rev, score, complete }) {
     const main = this._panel.main();
     // Sideways belongs to the finger only where it leads back; scrolling and zooming stay with the browser.
     if (main?.style) main.style.touchAction = this._panel.canLeave() ? "pan-y pinch-zoom" : "";
@@ -155,8 +174,9 @@ export class Feel {
     }
     const wait = Math.max(delay, lands);
     if (wait) main.querySelector(".arc")?.postpone?.(wait);
-    const answered = change.kind === "same" && this._steps.run(main, change.steps);
+    const answered = change.kind === "same" ? this._steps.run(main, change.steps) : null;
     if ((done || answered) && this._acted()) haptic(this._panel.hass(), "success");
+    if (done || answered !== null) this._answer = null; // it had its result: the next one comes by itself
   }
 
   // The answer that solved it gets its tick on the page that closes.

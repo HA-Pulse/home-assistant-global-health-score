@@ -103,13 +103,14 @@ export function pull(dx, soft = 150) {
 // More rows than this at once are a new view (a search, another order), not something that was done.
 const FEW = 5;
 
-// Which rows of the old drawing are gone and which are new: arrays of keys, both empty when the list is another one.
-export function changes(before, after) {
+// Which rows of the old drawing are gone and which are new: arrays of keys. `fresh`: the new drawing shows another
+// result, so the rows changed by themselves. Without that somebody chose another list, where rows only move when a few
+// of them stay in sight.
+export function changes(before, after, fresh = false) {
   const [old, now] = [new Set(before), new Set(after)];
   const gone = before.filter((key) => !now.has(key));
-  const come = after.filter((key) => !old.has(key));
-  if (gone.length > FEW || come.length > FEW || (before.length > 0 && gone.length === before.length && come.length > 0)) {
-    return { gone: [], come: [] };
-  }
-  return { gone, come: before.length ? come : [] };
+  const come = before.length ? after.filter((key) => !old.has(key)) : [];
+  const other = gone.length > FEW || come.length > FEW || (gone.length === before.length && come.length > 0);
+  if (other && !fresh) return { gone: [], come: [] };
+  return { gone: gone.length > FEW ? [] : gone, come: come.length > FEW ? [] : come };
 }

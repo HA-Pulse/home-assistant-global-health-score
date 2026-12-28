@@ -75,6 +75,10 @@ export function followFinger(box, svg, chart, ctx, find) {
   });
   svg.addEventListener("pointermove", (event) => {
     if (touch?.id !== event.pointerId) return;
+    if (event.buttons === 0) { // let go outside of the chart before the way began: a mouse only hovers here
+      end();
+      return;
+    }
     if (!touch.on) {
       if (Math.abs(event.clientX - touch.x) < START) return;
       touch.on = true;

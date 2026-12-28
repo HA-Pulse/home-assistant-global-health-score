@@ -29,19 +29,19 @@ export class StepMoves {
     };
   }
 
-  // Returns whether an answer brought the next step.
+  // Returns whether an answer brought the next step, null when the step stays.
   run(main, was) {
     const page = main?.querySelector?.("[data-step]");
     if (!page) {
       this._running = null;
-      return false;
+      return null;
     }
     const running = this._running;
     if (running && performance.now() - running.start < MS.grow && running.step === page.dataset.step) {
       this._draw(page, running, performance.now() - running.start);
-      return false;
+      return null;
     }
-    if (!was || still() || was.step === page.dataset.step) return false;
+    if (!was || still() || was.step === page.dataset.step) return null;
     this._running = { ...was, step: page.dataset.step, start: performance.now() };
     const chosen = was.nodes.flatMap((node) => [...node.querySelectorAll(".answer")])
       .find((node) => node.dataset.focusKey === was.answer);

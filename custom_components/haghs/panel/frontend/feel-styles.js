@@ -31,6 +31,7 @@ export const FEEL_STYLES = `${PRESS_STYLES}
 .feel-gone { pointer-events: none; overflow: hidden; }
 .feel-tick { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; color: var(--hg-accent-fg); }
 .feel-tick svg { width: 24px; height: 24px; color: inherit; }
+.ghead[aria-expanded] .feel-tick svg { transform: none; } /* the arrow beside it is turned, the tick is not */
 .feel-tick path { stroke-dasharray: 20; }
 /* What a row does when it is pushed aside; only there while a finger pushes it. */
 .swipes { touch-action: pan-y pinch-zoom; }

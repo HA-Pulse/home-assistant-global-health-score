@@ -130,8 +130,7 @@ async function write(ctx, key, call) {
     kept.failed = { key, text: errorText(ctx, error) };
     return false;
   } finally {
-    kept.busy = null;
-    ctx.redraw();
+    kept.busy = null; // drawn by the caller, together with what it says about the result
   }
 }
 

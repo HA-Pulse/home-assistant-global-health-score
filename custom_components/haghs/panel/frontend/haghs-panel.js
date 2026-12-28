@@ -109,7 +109,10 @@ class HaghsPanel extends ShellBars {
       main: () => this._main ?? null,
       hass: () => this._hass,
       canLeave: () => Boolean(pageOf(this._drawnPage).parent) && !pageOf(this._drawnPage).bare,
-      leave: () => this._leave(),
+      leave: () => {
+        this._root.activeElement?.blur?.(); // as a tap on Back does: what is typed in a field is saved
+        this._leave();
+      },
     });
     // Development only (the browser harness sets it): also show the pages whose package is not shipped yet.
     this.showAllPages = false;
@@ -185,7 +188,8 @@ class HaghsPanel extends ShellBars {
   }
 
   // A redraw because of new data, not of something the user did. It never closes a ⋯ menu under the finger: it waits
-  // until the menu is closed (or a pushed row let go), at the latest until MENU_HOLD_MS. What the user does (_update, ctx.redraw) draws at once.
+  // until the menu is closed (or a finger lets go, feel.js), at the latest until MENU_HOLD_MS. What the user does
+  // (_update, ctx.redraw) draws at once.
   _dataUpdate(force = false) {
     if (this._feel?.held || this._root.querySelector?.(OPEN_MENU)) {
       this._menuSince ??= Date.now();
@@ -332,7 +336,10 @@ class HaghsPanel extends ShellBars {
     // results, Show more, a filter) keeps the place. Once more in the next frame: after a history step (Back from Export,
     // the browser's back) a phone's browser puts back the old place of that URL only after this draw.
     if (this._drawnPage !== null && this._drawnPage !== page) {
-      const scroll = () => this._feel.scroll(change) || scrollToTop(this, window);
+      const scroll = () => {
+        scrollToTop(this, window);
+        this._feel.scroll(change);
+      };
       scroll();
       window.requestAnimationFrame?.(scroll);
     }

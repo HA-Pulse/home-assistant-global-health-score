@@ -6,26 +6,38 @@ import { el, svgEl } from "./dom.js";
 import { MS, changes } from "./feel-model.js";
 import { EASE, SPRING, play, still, whenOver } from "./motion.js";
 
-const ROWS = ".lines > li, .lrow, .zrow, li:has(> .xrow), .lead, .checkup";
+const ROWS = ".lines > li, .lrow, .zrow, .xrow, .lead, .checkup, .group";
 // The history has its own order of things: another range is another list.
-const NOT_HERE = ".moves, .feel-gone, .feel-gone *";
+const NOT_HERE = ".moves, .still, .feel-gone";
+const POINTS = ".cost, .acts";
 const TOGGLES = ".ghead[aria-expanded], .quiet[aria-expanded], .line[aria-expanded]";
 const SHEET = ".view-panel:not([hidden])";
 
 function keyOf(node) {
+  if (node.matches(".group")) return node.querySelector(".ghead")?.dataset.focusKey ?? null;
   return node.dataset.key ?? node.dataset.entityId ?? node.querySelector("[data-focus-key]")?.dataset.focusKey ?? null;
 }
 
 function rowsOf(main) {
-  return [...main.querySelectorAll(ROWS)].filter((node) => !node.closest(NOT_HERE) && keyOf(node) !== null);
+  const nodes = [...main.querySelectorAll(ROWS)].map((node) => (node.matches(".xrow") ? node.closest("li") ?? node : node));
+  return [...new Set(nodes)].filter((node) => !node.closest(NOT_HERE) && keyOf(node) !== null);
+}
+
+// The group a row lies in, by its key; null for a group itself and for a row outside of one.
+function groupOf(node) {
+  const group = node.parentElement?.closest(".group");
+  return group ? keyOf(group) : null;
 }
 
 // The how-manieth parent of its kind a row stands in, to find the same list in the next drawing.
 function homeOf(main, node) {
   const parent = node.parentElement;
+  const group = groupOf(node);
+  const at = [...parent.children].indexOf(node);
+  if (group !== null) return { at };
   const name = parent.className.split(" ").filter(Boolean).map((part) => `.${CSS.escape(part)}`).join("");
   const kind = `${parent.tagName.toLowerCase()}${name}`;
-  return { kind, nth: [...main.querySelectorAll(kind)].indexOf(parent), at: [...parent.children].indexOf(node) };
+  return { kind, nth: [...main.querySelectorAll(kind)].indexOf(parent), at };
 }
 
 export class RowMoves {
@@ -49,7 +61,7 @@ export class RowMoves {
     return {
       rev,
       rows: rows.map((node, index) => ({
-        key: keys[index], node, height: node.getBoundingClientRect().height, home: homeOf(main, node),
+        key: keys[index], node, group: groupOf(node), height: node.getBoundingClientRect().height, home: homeOf(main, node),
         before: keys[index - 1] ?? null, after: keys[index + 1] ?? null,
       })),
       parts: new Map([...main.querySelectorAll(TOGGLES)].map((toggle) => {
@@ -69,17 +81,23 @@ export class RowMoves {
     if (!was || still()) return { done: false, lands: 0 };
     const moved = this._parts(main, was);
     if (!was.sheet) sheetOpens(main.querySelector(SHEET));
+    // A group that is gone or new counts as one row, with all that lies in it.
     const now = rowsOf(main).filter((node) => !moved.some((part) => part.contains(node)));
-    const outside = was.rows.filter((row) => !moved.names.has(row.key));
-    const { gone, come } = changes(outside.map((row) => row.key), now.map(keyOf));
+    const nowKeys = new Set(now.map(keyOf));
+    const wasKeys = new Set(was.rows.map((row) => row.key));
+    const outside = was.rows.filter((row) => !moved.names.has(row.key) && (row.group === null || nowKeys.has(row.group)));
+    const inside = now.filter((node) => groupOf(node) === null || wasKeys.has(groupOf(node)));
+    const fresh = was.rev !== rev;
+    const { gone, come } = changes(outside.map((row) => row.key), inside.map(keyOf), fresh);
     for (const key of come) this._start(`come:${key}`, MS.arrive, (elapsed) => arrive(main, key, elapsed));
     const left = outside.filter((row) => gone.includes(row.key));
-    const done = left.length > 0 && complete && was.rev !== rev;
+    // Something else that costs points came at the same time: the old row may only have changed into it.
+    const instead = inside.some((node) => !wasKeys.has(keyOf(node)) && node.querySelector(POINTS));
+    const done = left.length > 0 && complete && fresh && !instead;
     let lands = 0;
     for (const row of left) {
       const ticked = done && !row.node.matches(".checkup") && !row.node.parentElement?.querySelector(".btn.more");
-      const spot = ticked ? row.node.querySelector(".cost, .acts") : null;
-      if (ticked) spot?.replaceWith(tick());
+      if (ticked) row.node.querySelector(POINTS)?.replaceWith(tick());
       const hold = delay + (ticked ? MS.tick : 0);
       this._start(`gone:${row.key}`, hold + MS.fold, (elapsed) => leave(main, row, hold, elapsed));
       if (ticked && rise > 0 && !lands) lands = this._fly(main, row.node.querySelector(".feel-tick"), rise, delay);
@@ -167,9 +185,8 @@ function stretch(main, name, old, elapsed) {
 
 // Where a row that is gone stood: behind the row before it, else before the one after it, else at its old number.
 function putBack(main, row) {
-  const rows = new Map([...main.querySelectorAll(ROWS)].map((node) => [keyOf(node), node]));
-  const lists = main.querySelectorAll(row.home.kind);
-  const home = lists[row.home.nth];
+  const rows = new Map(rowsOf(main).map((node) => [keyOf(node), node]));
+  const home = row.group === null ? main.querySelectorAll(row.home.kind)[row.home.nth] : rows.get(row.group);
   const [before, after] = [rows.get(row.before), rows.get(row.after)];
   if (before && before.parentElement === home) before.after(row.node);
   else if (after && after.parentElement === home) after.before(row.node);

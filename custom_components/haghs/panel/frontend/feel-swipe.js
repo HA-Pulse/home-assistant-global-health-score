@@ -23,13 +23,15 @@ function scrollsSideways(node) {
 }
 
 export class Swipes {
-  // `panel`: {canLeave() -> bool, leave(), push() -> release(), main() -> the page, tap() (a short vibration)}
+  // `panel`: {canLeave() -> bool, leave(), push() -> release(), main() -> the page, tap() (a short vibration), acted()
+  // (a push did what its row offers)}
   constructor(host, panel) {
     this._host = host;
     this._panel = panel;
     this._touch = null;
     this._blocked = 0;
     this._pushed = null; // {far, release, timer}: a page let go, on its way back
+    this._returning = null; // ends the way of a page back to its place
     const on = (type, run, options) => host.addEventListener?.(type, run, options);
     on("pointerdown", (event) => this._down(event));
     on("pointermove", (event) => this._move(event));
@@ -50,12 +52,22 @@ export class Swipes {
 
   // The page changes: how far a finger had pushed it, and the page is back in its place for the change.
   hand() {
+    this._returning?.();
     const pushed = this._pushed;
     this._pushed = null;
     if (!pushed) return 0;
     clearTimeout(pushed.timer);
     pushed.release();
     return pushed.far;
+  }
+
+  // The panel leaves the document: nothing is held any more.
+  end() {
+    const touch = this._touch;
+    this._touch = null;
+    this.hand();
+    if (touch?.way === "right") touch.release();
+    else if (touch?.way === "left") this._rowRests(touch);
   }
 
   _down(event) {
@@ -85,6 +97,7 @@ export class Swipes {
       }
       touch.way = way;
       this._host.setPointerCapture?.(event.pointerId);
+      this._returning?.();
       Object.assign(touch, way === "left" ? this._takeRow(touch.row) : { release: this._panel.push() });
     }
     touch.far = touch.way === "left" ? pull(Math.min(0, dx)) : Math.max(0, dx);
@@ -123,19 +136,35 @@ export class Swipes {
     else this._pageBack(touch);
   }
 
-  _rowBack({ row, content, under, offer, far }, go) {
+  _rowBack(touch, go) {
+    const { content, far, offer } = touch;
     content.style.transform = "";
-    whenOver(play(content, [{ transform: `translateX(${far}px)` }, { transform: "none" }], MS.fold, { easing: SPRING }), () => {
-      under.remove();
-      row.classList.remove("feel-swiped");
-    });
-    if (go) offer.run();
+    whenOver(play(content, [{ transform: `translateX(${far}px)` }, { transform: "none" }], MS.fold, { easing: SPRING }),
+      () => this._rowRests(touch));
+    if (!go) return;
+    this._panel.acted();
+    offer.run();
+  }
+
+  _rowRests({ row, content, under }) {
+    under.remove();
+    if ([...row.children].some((node) => node.classList.contains("feel-under"))) return; // pushed again meanwhile
+    content.style.transform = "";
+    row.classList.remove("feel-swiped");
   }
 
   _pageBack({ far, release }) {
     const main = this._panel.main();
     main.style.transform = "";
-    whenOver(play(main, [{ transform: `translateX(${far}px)` }, { transform: "none" }], MS.side), release);
+    const animation = play(main, [{ transform: `translateX(${far}px)` }, { transform: "none" }], MS.side);
+    const finish = () => {
+      if (this._returning !== finish) return;
+      this._returning = null;
+      release();
+      animation?.cancel();
+    };
+    this._returning = finish;
+    whenOver(animation, finish);
   }
 
   _turn({ far, release }) {

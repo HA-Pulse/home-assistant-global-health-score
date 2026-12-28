@@ -95,6 +95,12 @@ test("rows that came and went; a search or another order is another list, not so
   assert.deepEqual(changes(["a", "b", "c", "d", "e", "f", "g"], ["a"]), { gone: [], come: [] });
 });
 
+test("with a new result the last row that goes is still done, however many rows came with it", () => {
+  assert.deepEqual(changes(["cause"], ["paused"], true), { gone: ["cause"], come: ["paused"] });
+  assert.deepEqual(changes(["cause"], ["1", "2", "3", "4", "5", "6"], true), { gone: ["cause"], come: [] });
+  assert.deepEqual(changes(["a", "b", "c", "d", "e", "f", "g"], ["a"], true), { gone: [], come: [] }); // a bulk action
+});
+
 test("the score counts from where it is, ends exactly on the new one and only starts for a change", () => {
   const kept = {};
   assert.equal(nextCount(kept, 84, 1_000), null); // the first drawing

@@ -23,7 +23,7 @@ export function render(ctx) {
   const id = causeParam(ctx.search);
   // The result of an answer arrives a moment before the page closes: it does not turn into "solved" for that moment.
   const cause = findCause(ctx.snapshot, id) ?? (leavingCause(ctx, id) && ctx.state.last?.id === id ? ctx.state.last : null);
-  ctx.state.last = cause;
+  if (cause) ctx.state.last = cause;
   if (!cause) {
     const box = el("div", "solved");
     const home = ctx.link("big", ctx.href("overview"), ctx.t("panel_cause_solved_back"));

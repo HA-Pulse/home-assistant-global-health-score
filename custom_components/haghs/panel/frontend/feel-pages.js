@@ -107,7 +107,7 @@ export class PageMoves {
     const way = from.left - to.left;
     this._until(play(pill, [
       { transform: `translateX(${way}px)` }, { transform: `translateX(${way / 2}px) scaleX(1.4)`, offset: 0.35 }, { transform: "none" },
-    ], 360, { easing: SPRING }), () => {
+    ], MS.grow, { easing: SPRING }), () => {
       pill.remove();
       bubble.style.background = "";
     });

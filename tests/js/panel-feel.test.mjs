@@ -2,10 +2,11 @@
 // came of it, pushing a page goes back, Back returns to the place, a full score shows what was checked, the phone's
 // vibration follows the profile. The pictures in between need a browser; without one everything stands at its end.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { mock, test } from "node:test";
 
-import { leavingCause, resetSessions, session } from "../../custom_components/haghs/panel/frontend/cause-view.js";
+import { leavingCause, pauseCause, resetSessions, session } from "../../custom_components/haghs/panel/frontend/cause-view.js";
+import { Feel } from "../../custom_components/haghs/panel/frontend/feel.js";
 import { Swipes, swipeable } from "../../custom_components/haghs/panel/frontend/feel-swipe.js";
 import { haptic, still } from "../../custom_components/haghs/panel/frontend/motion.js";
 import { render as renderCause } from "../../custom_components/haghs/panel/frontend/pages/cause.js";
@@ -40,10 +41,11 @@ const full = () => {
 // A finger on `row` (or beside every row) of a phone 390 wide. Returns push(from, to), which moves and lets go.
 function finger(row, { canLeave = false, over = [] } = {}) {
   const host = { listeners: {}, addEventListener(type, run) { (this.listeners[type] ??= []).push(run); } };
-  const seen = { left: 0, taps: 0, pushes: 0, released: 0 };
+  const seen = { left: 0, taps: 0, pushes: 0, released: 0, acted: 0 };
   const main = { style: {} };
   const swipes = new Swipes(host, {
     canLeave: () => canLeave, leave: () => { seen.left += 1; }, main: () => main, tap: () => { seen.taps += 1; },
+    acted: () => { seen.acted += 1; },
     push: () => { seen.pushes += 1; return () => { seen.released += 1; }; },
   });
   const path = [...over, ...(row ? [row] : []), host];
@@ -60,7 +62,7 @@ function finger(row, { canLeave = false, over = [] } = {}) {
     send(cancel ? "pointercancel" : "pointerup", to, 300 + down, { ...kind, timeStamp: ms });
     return held;
   };
-  return { push, seen, swipes, main };
+  return { push, seen, swipes, main, send };
 }
 
 function withPhone(run) {
@@ -90,7 +92,7 @@ test("a row pushed far to the left does its action once and stands as before", a
     const { push, seen, swipes } = finger(row);
     assert.equal(push(300, 150), true); // held meanwhile: new data waits
     assert.equal(run.mock.callCount(), 1);
-    assert.equal(seen.taps, 1);
+    assert.deepEqual([seen.taps, seen.acted], [1, 1]); // acted: its result is worth a vibration, as after a tap
     assert.equal(swipes.held, false);
     assert.equal(row.children.length, 1);
     assert.equal(row.classList.contains("feel-swiped"), false);
@@ -148,6 +150,24 @@ test("where the way back does nothing, the pushed page returns by itself", async
     assert.equal(seen.left, 1);
     t.mock.timers.tick(1_000);
     assert.deepEqual([seen.released, main.style.transform, swipes.hand()], [1, "", 0]);
+  });
+});
+
+test("a panel taken away in the middle of a push holds nothing any more", async () => {
+  await withPhone(() => {
+    const row = rowWith(mock.fn());
+    const { send, swipes, push, seen } = finger(row, { canLeave: true });
+    send("pointerdown", 300, 300);
+    send("pointermove", 200, 300);
+    assert.equal(swipes.held, true);
+    swipes.end();
+    assert.deepEqual([swipes.held, row.children.length, row.classList.contains("feel-swiped")], [false, 1, false]);
+    send("pointerdown", 60, 300);
+    send("pointermove", 200, 300);
+    swipes.end();
+    assert.equal(seen.released, 1);
+    push(60, 260);
+    assert.equal(seen.left, 1);
   });
 });
 
@@ -209,7 +229,7 @@ test("a full score lists what was checked, one tick each; with a cause or below 
 
 test("the page of a cause that was just answered keeps it until it closes, later it says that it is solved", async (t) => {
   const clock = stillClock(t);
-  await withDom(() => {
+  await withDom(async () => {
     resetSessions();
     const ctx = ctxOf();
     ctx.search = `?entry=e1&cause=${encodeURIComponent(PLUG)}`;
@@ -222,6 +242,28 @@ test("the page of a cause that was just answered keeps it until it closes, later
     assert.equal(byClass(renderCause(ctx), "solved").length, 0);
     clock.tick(2_000);
     assert.equal(byClass(renderCause(ctx), "solved").length, 1);
+    await settle(); // the question who uses it
+  });
+});
+
+test("no drawing between the answer and its page closing says that it is solved", async () => {
+  await withDom(async () => {
+    resetSessions();
+    const ctx = ctxOf();
+    ctx.search = `?entry=e1&cause=${encodeURIComponent(PLUG)}`;
+    const drawn = [];
+    ctx.redraw = () => drawn.push(byClass(renderCause(ctx), "solved").length);
+    ctx.refresh = mock.fn(async () => {
+      ctx.snapshot = structuredClone(ctx.snapshot);
+      ctx.snapshot.causes.items = ctx.snapshot.causes.items.filter((item) => item.id !== PLUG);
+      ctx.redraw(); // the new result arrives
+      return null;
+    });
+    const cause = ctx.snapshot.causes.items.find((item) => item.id === PLUG);
+    renderCause(ctx);
+    assert.equal(await pauseCause(ctx, cause, "Plug"), true);
+    assert.ok(drawn.length >= 3);
+    assert.ok(drawn.every((solved) => solved === 0), String(drawn));
   });
 });
 
@@ -274,6 +316,16 @@ test("Back shows the page where it was left; a link forward and a tab start at t
       scroller.scrollTop = 200;
       go("/all"); // the browser's Back: nothing was tapped
       assert.equal(scroller.scrollTop, 640);
+      scroller.scrollTop = 0;
+      go("/zombies", { key: "all-zombies", tab: false });
+      scroller.scrollTop = 500;
+      go("/all"); // left at its very top: shows there, not where the other page stood
+      assert.equal(scroller.scrollTop, 0);
+      const field = { blur: mock.fn() }; // a number typed in Settings is saved when its field is left
+      panel._root.activeElement = field;
+      panel._leave = mock.fn();
+      panel._feel._swipes._panel.leave();
+      assert.deepEqual([field.blur.mock.callCount(), panel._leave.mock.callCount()], [1, 1]);
       go("/history", { key: "tab-history", tab: true });
       assert.equal(scroller.scrollTop, 0);
       await settle();
@@ -281,6 +333,25 @@ test("Back shows the page where it was left; a link forward and a tab start at t
       globalThis.window = saved;
     }
   });
+});
+
+test("a browser that cannot do a movement still draws the page", () => {
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const feel = new Feel({}, {}, { main: () => { throw new SyntaxError("not a valid selector"); }, canLeave: () => false, hass: () => null });
+    assert.equal(feel.before({ from: "all", to: "all", rev: 1, score: 90, order: () => 0 }).kind, "plain");
+    feel.after({ kind: "same" }, { rev: 1, score: 90, complete: true });
+    assert.equal(warn.mock.callCount(), 2);
+  } finally {
+    warn.mock.restore();
+  }
+});
+
+test("the scripts use no selector that a browser of the panel's age may not know", () => {
+  const folder = new URL("../../custom_components/haghs/panel/frontend/", import.meta.url);
+  for (const name of readdirSync(folder).filter((file) => file.startsWith("feel") && !file.endsWith("styles.js"))) {
+    assert.doesNotMatch(readFileSync(new URL(name, folder), "utf8"), /:has\(/, name); // it stops the script there, unlike in CSS
+  }
 });
 
 test("the constructor leaves the element bare: a browser refuses a new element that carries anything", () => {

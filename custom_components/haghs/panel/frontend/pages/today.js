@@ -129,7 +129,7 @@ function phone(ctx, items, env) {
 function provenNodes(ctx) {
   const rows = provenRows(ctx.snapshot, ctx.texts, language(ctx));
   if (!rows.length) return [];
-  const list = el("ul", "lines");
+  const list = el("ul", "lines still"); // comes and goes without a movement of its rows (feel-rows.js)
   rows.forEach(({ id, label, detail }, index) => {
     const row = el("div", "line plain");
     const text = el("span", "t", label);
@@ -139,7 +139,6 @@ function provenNodes(ctx) {
     mark.setAttribute("aria-label", ctx.t("panel_details_ok"));
     row.append(text, mark);
     const item = el("li");
-    item.dataset.key = `proven-${id}`;
     item.append(row);
     list.append(item);
   });
