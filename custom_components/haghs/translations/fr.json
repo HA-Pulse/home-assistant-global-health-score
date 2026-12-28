@@ -981,6 +981,7 @@
     "panel_today_calm_other": "Tout fonctionne bien. Il ne reste que {count} petites choses.",
     "panel_today_since": "Depuis hier",
     "panel_today_since_none": "Rien n’a changé depuis hier.",
+    "panel_today_proven": "Ce que HAGHS a vérifié",
     "panel_flash_rise": "Votre score passe de {before} à {after}.",
     "panel_flash_same": "Votre score reste à {after} pour l’instant.",
     "panel_flash_rest": "Le reste reviendra une fois les autres choses réglées aussi.",

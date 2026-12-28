@@ -981,6 +981,7 @@
     "panel_today_calm_other": "Läuft gut. Nur {count} Kleinigkeiten sind offen.",
     "panel_today_since": "Seit gestern",
     "panel_today_since_none": "Seit gestern hat sich nichts geändert.",
+    "panel_today_proven": "Das hat HAGHS geprüft",
     "panel_flash_rise": "Dein Score steigt von {before} auf {after}.",
     "panel_flash_same": "Dein Score bleibt vorerst bei {after}.",
     "panel_flash_rest": "Der Rest kommt zurück, sobald auch das andere gelöst ist.",

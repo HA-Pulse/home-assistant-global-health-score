@@ -981,6 +981,7 @@
     "panel_today_calm_other": "Tudo indo bem. Só {count} coisinhas estão em aberto.",
     "panel_today_since": "Desde ontem",
     "panel_today_since_none": "Nada mudou desde ontem.",
+    "panel_today_proven": "O que o HAGHS verificou",
     "panel_flash_rise": "Sua pontuação sobe de {before} para {after}.",
     "panel_flash_same": "Sua pontuação fica em {after} por enquanto.",
     "panel_flash_rest": "O resto volta quando as outras coisas também forem resolvidas.",

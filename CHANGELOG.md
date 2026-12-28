@@ -3,6 +3,35 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
+## v2.8.0 - unreleased
+
+### Behavior changes
+
+- **Back shows a page where you left it.** Previously every page started at its top, also on the way back. Example:
+  after opening an entry far down in the list of zombie entities, Back shows the list at that entry again. Tabs and links
+  still start at the top.
+- **A row on Today can be pushed to the left to pause its cause**, where the page of the cause offers "It is off on
+  purpose". It is the same pause with the same Undo. **A page can be pushed to the right to go back.** Previously a push
+  sideways did nothing. The edges of the screen stay with the phone's own Back gesture.
+- **At 100 points Today lists what was checked.** Previously it said only that all runs well. The list has only checks
+  that ran in the last calculation.
+
+### Added
+
+- **The panel moves.** What is tapped gives way, a page opens out of the tapped row and closes back into it, what is done
+  gets a tick and folds away while its points go to the score, the check-up brings one question after the other. The look
+  of the pages stays as it was. Movements take 0.3 seconds or less and never hold up a tap. With "reduce motion" switched
+  on nothing moves, a slow device gets simpler movements.
+- **A finger on the history** shows the score and the time at every place of the line, and the line moves from one range
+  to the next.
+- **A short vibration** when something is done, on phones and apps that support it. It follows **Vibrate** in the Home
+  Assistant profile.
+
+### Technical
+
+- All movements are in one place (`panel/frontend/feel*.js`, called by the shell around every drawing); pages draw only
+  their final state. No new library, no change to the score, the data the panel reads or its commands.
+
 ## v2.7.0 (beta v2.7.0b1 2026-12-28)
 
 ### Behavior changes

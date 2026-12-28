@@ -981,6 +981,7 @@
     "panel_today_calm_other": "Va tutto bene. Restano solo {count} piccole cose in sospeso.",
     "panel_today_since": "Da ieri",
     "panel_today_since_none": "Da ieri non è cambiato nulla.",
+    "panel_today_proven": "Cosa ha controllato HAGHS",
     "panel_flash_rise": "Il tuo punteggio sale da {before} a {after}.",
     "panel_flash_same": "Per ora il tuo punteggio resta a {after}.",
     "panel_flash_rest": "Il resto torna quando anche le altre cose sono risolte.",

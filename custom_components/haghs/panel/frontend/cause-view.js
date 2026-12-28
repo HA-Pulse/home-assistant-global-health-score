@@ -9,9 +9,11 @@ import {
   entityDomain, findCause, ignoredRestarts, pauses, restartNames, riseText, valueName, valueNames,
 } from "./causes-model.js";
 import { el } from "./dom.js";
+import { nextCount } from "./feel-model.js";
 import { integrationName, integrationTitles } from "./integration-names.js";
 import { issueTexts } from "./issue-titles.js";
 import { language } from "./list-pages.js";
+import { follow } from "./motion.js";
 import { entityHref } from "./overview-lists.js";
 import { bulkHooks, hookContext, rowHooks } from "./row-hooks.js";
 import { timeLeft } from "./timed.js";
@@ -36,6 +38,14 @@ export function session(ctx) {
   const id = ctx.entry?.entry_id ?? "";
   if (!sessions.has(id)) sessions.set(id, { flash: null, busy: null, failed: null, score: null });
   return sessions.get(id);
+}
+
+const LEAVING_MS = 1_500;
+
+// Whether this cause's page is about to close, because its answer runs or just worked: until then it stays as it is.
+export function leavingCause(ctx, id) {
+  const { busy, flash } = session(ctx);
+  return busy === id || (flash?.cause?.id === id && Date.now() - flash.at < LEAVING_MS);
 }
 
 // Another page shows: an answer that did not work is no news there, nor on the way back.
@@ -71,12 +81,18 @@ export function causeHref(ctx, id) {
   return withParam(ctx.href("cause"), "cause", id);
 }
 
-// The score as an arc. On the first drawing after a change it moves from the last score to the new one.
+// The score as an arc. After a change it counts from the last score to the new one, also when the page is drawn anew
+// meanwhile. `postpone`: it waits that long before it starts (feel.js: until the points have landed).
 export function scoreArc(ctx, score) {
-  const kept = session(ctx);
-  const from = kept.score;
-  kept.score = score;
-  return arcNode(ctx, score, from);
+  const move = nextCount(session(ctx), score, Date.now());
+  const arc = arcNode(ctx, score);
+  if (move) {
+    follow(arc, move, arc.show);
+    arc.postpone = (ms) => {
+      move.at += ms;
+    };
+  }
+  return arc;
 }
 
 // --- Running an answer --------------------------------------------------------------------------------------------
@@ -134,6 +150,22 @@ export async function pauseCause(ctx, cause, name) {
   return done;
 }
 
+// Whether a row of the start page can be pushed aside to pause its cause: the same answer the cause's page has.
+export function canPause(ctx, cause) {
+  const links = { page: () => "", settings: () => "" };
+  return causeAnswers(cause, ctx.snapshot, ctx.texts, links).some((answer) => answer.run.type === "pause");
+}
+
+// The pause from a row. The row has no room to say why it did not work, so the note says it.
+export async function pauseFromRow(ctx, cause, name) {
+  if (await pauseCause(ctx, cause, name)) return;
+  const kept = session(ctx);
+  if (kept.failed?.key !== cause.id) return; // another answer was still running
+  kept.flash = { text: kept.failed.text, before: null, failed: true, at: Date.now() };
+  kept.failed = null;
+  ctx.redraw();
+}
+
 const repairKey = (item) => `${item.domain}/${item.issue_id}`;
 
 // Ignores the repairs that ask for a restart, the way Home Assistant's repairs page does.
@@ -145,7 +177,7 @@ export async function ignoreRestart(ctx, cause) {
     const next = ctx.latest?.() ?? ctx.snapshot;
     const rise = findCause(next, cause.id) ? null : riseText(cause, score, next.causes?.score, ctx.texts);
     const text = [ctx.t("panel_flash_restart_ignored"), rise].filter(Boolean).join(" ");
-    session(ctx).flash = { text, before, restart: true, at: Date.now() };
+    session(ctx).flash = { text, before, restart: true, cause, at: Date.now() };
   }
   ctx.redraw();
   return done;

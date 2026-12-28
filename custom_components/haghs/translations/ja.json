@@ -981,6 +981,7 @@
     "panel_today_calm_other": "順調です。残っているのは小さなこと {count} 件だけです。",
     "panel_today_since": "昨日からの変化",
     "panel_today_since_none": "昨日から変化はありません。",
+    "panel_today_proven": "HAGHS が確認した項目",
     "panel_flash_rise": "スコアが {before} から {after} に上がります。",
     "panel_flash_same": "スコアは今のところ {after} のままです。",
     "panel_flash_rest": "ほかの問題も解決すると、残りのポイントも戻ります。",

@@ -981,6 +981,7 @@
     "panel_today_calm_other": "Todo va bien. Solo quedan {count} pequeños detalles pendientes.",
     "panel_today_since": "Desde ayer",
     "panel_today_since_none": "No ha cambiado nada desde ayer.",
+    "panel_today_proven": "Lo que HAGHS ha comprobado",
     "panel_flash_rise": "Tu puntuación sube de {before} a {after}.",
     "panel_flash_same": "Por ahora tu puntuación se queda en {after}.",
     "panel_flash_rest": "El resto vuelve cuando lo demás también esté resuelto.",

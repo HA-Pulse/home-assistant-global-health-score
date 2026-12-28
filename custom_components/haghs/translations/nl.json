@@ -981,6 +981,7 @@
     "panel_today_calm_other": "Draait goed. Er staan maar {count} kleinigheden open.",
     "panel_today_since": "Sinds gisteren",
     "panel_today_since_none": "Sinds gisteren is er niets veranderd.",
+    "panel_today_proven": "Wat HAGHS heeft gecontroleerd",
     "panel_flash_rise": "Je score stijgt van {before} naar {after}.",
     "panel_flash_same": "Je score blijft voorlopig {after}.",
     "panel_flash_rest": "De rest komt terug zodra ook de andere dingen zijn opgelost.",

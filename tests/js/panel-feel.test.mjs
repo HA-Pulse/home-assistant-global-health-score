@@ -1,0 +1,323 @@
+// node --test: how the panel feels (v2.8), what a person sees and can do: pushing a row pauses its cause and says what
+// came of it, pushing a page goes back, Back returns to the place, a full score shows what was checked, the phone's
+// vibration follows the profile. The pictures in between need a browser; without one everything stands at its end.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { mock, test } from "node:test";
+
+import { leavingCause, resetSessions, session } from "../../custom_components/haghs/panel/frontend/cause-view.js";
+import { Swipes, swipeable } from "../../custom_components/haghs/panel/frontend/feel-swipe.js";
+import { haptic, still } from "../../custom_components/haghs/panel/frontend/motion.js";
+import { render as renderCause } from "../../custom_components/haghs/panel/frontend/pages/cause.js";
+import { render as renderToday } from "../../custom_components/haghs/panel/frontend/pages/today.js";
+import { render as renderTour } from "../../custom_components/haghs/panel/frontend/pages/tour.js";
+import { EN } from "../../custom_components/haghs/panel/frontend/texts.js";
+import { all, settle, stillClock } from "./actions-support.mjs";
+import { withDocument } from "./panel-q2-fixtures.mjs";
+import { listCtx, withPageDom as withDom } from "./panel-q4c-fixtures.mjs";
+import { byClass, snapshotOf } from "./panel-q8-fixtures.mjs";
+import { loadPanel } from "./panel-shell-fixtures.mjs";
+
+const PLUG = "device:device_smart_plug";
+
+function ctxOf(snapshot = snapshotOf("snapshot-sample")) {
+  const ctx = listCtx(snapshot, { state: {} });
+  return Object.assign(ctx, {
+    narrow: true, search: "?entry=e1", backState: null, error: null, leave: mock.fn(), latest: () => ctx.snapshot,
+    stateObj: { entity_id: "sensor.score", state: String(snapshot.causes.score), last_updated: "x", attributes: { score_deductions: [] } },
+    refresh: mock.fn(async () => null), call: mock.fn(async () => ({ ok: true })),
+  });
+}
+
+const full = () => {
+  const snapshot = snapshotOf("snapshot-sample");
+  Object.assign(snapshot.causes, { items: [], score: 100 });
+  return snapshot;
+};
+
+// --- The finger ----------------------------------------------------------------------------------------------------
+
+// A finger on `row` (or beside every row) of a phone 390 wide. Returns push(from, to), which moves and lets go.
+function finger(row, { canLeave = false, over = [] } = {}) {
+  const host = { listeners: {}, addEventListener(type, run) { (this.listeners[type] ??= []).push(run); } };
+  const seen = { left: 0, taps: 0, pushes: 0, released: 0 };
+  const main = { style: {} };
+  const swipes = new Swipes(host, {
+    canLeave: () => canLeave, leave: () => { seen.left += 1; }, main: () => main, tap: () => { seen.taps += 1; },
+    push: () => { seen.pushes += 1; return () => { seen.released += 1; }; },
+  });
+  const path = [...over, ...(row ? [row] : []), host];
+  for (const node of path.slice(0, -1)) Object.assign(node, { nodeType: 1, matches: node.matches ?? (() => false), scrollWidth: 0, clientWidth: 0 });
+  const send = (type, x, y, fields = {}) => {
+    const event = { pointerId: 1, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, timeStamp: 0, composedPath: () => path, ...fields };
+    for (const run of host.listeners[type] ?? []) run(event);
+  };
+  const push = (from, to, { down = 0, type = "touch", ms = 1_000, cancel = false } = {}) => {
+    const kind = { pointerType: type };
+    send("pointerdown", from, 300, kind);
+    for (const part of [0.2, 0.6, 1]) send("pointermove", from + (to - from) * part, 300 + down * part, kind);
+    const held = swipes.held;
+    send(cancel ? "pointercancel" : "pointerup", to, 300 + down, { ...kind, timeStamp: ms });
+    return held;
+  };
+  return { push, seen, swipes, main };
+}
+
+function withPhone(run) {
+  return withDom(async (doc) => {
+    globalThis.innerWidth = 390;
+    try {
+      await run(doc);
+    } finally {
+      delete globalThis.innerWidth;
+    }
+  });
+}
+
+function rowWith(run) {
+  const row = document.createElement("li");
+  const content = document.createElement("a");
+  row.append(content);
+  Object.defineProperty(row, "firstElementChild", { get: () => row.children[0] });
+  row.prepend = (node) => row.insertBefore(node, row.children[0]);
+  return swipeable(row, { label: "Pause", icon: "pause", run });
+}
+
+test("a row pushed far to the left does its action once and stands as before", async () => {
+  await withPhone(() => {
+    const run = mock.fn();
+    const row = rowWith(run);
+    const { push, seen, swipes } = finger(row);
+    assert.equal(push(300, 150), true); // held meanwhile: new data waits
+    assert.equal(run.mock.callCount(), 1);
+    assert.equal(seen.taps, 1);
+    assert.equal(swipes.held, false);
+    assert.equal(row.children.length, 1);
+    assert.equal(row.classList.contains("feel-swiped"), false);
+  });
+});
+
+test("not far enough, down, from the edge, with a mouse or cancelled: nothing happens", async () => {
+  await withPhone(() => {
+    const run = mock.fn();
+    const row = rowWith(run);
+    const { push } = finger(row);
+    push(300, 240);
+    push(300, 280, { down: 200 });
+    push(370, 150);
+    push(20, 200);
+    push(300, 150, { type: "mouse" });
+    push(300, 150, { cancel: true });
+    push(150, 300); // to the right, on a page that has nowhere to go back to
+    assert.equal(run.mock.callCount(), 0);
+    assert.equal(row.children.length, 1);
+  });
+});
+
+test("a finger on the chart, in a search field or a menu belongs to them", async () => {
+  await withPhone(() => {
+    const run = mock.fn();
+    const field = { matches: (selector) => selector.includes("input") };
+    const { push, seen } = finger(rowWith(run), { over: [field], canLeave: true });
+    push(300, 150);
+    push(100, 300);
+    assert.equal(run.mock.callCount(), 0);
+    assert.equal(seen.left, 0);
+  });
+});
+
+test("a page pushed to the right goes back once; not far enough, it returns to its place", async () => {
+  await withPhone(() => {
+    const { push, seen, swipes, main } = finger(null, { canLeave: true });
+    push(60, 130);
+    assert.deepEqual([seen.left, seen.released, main.style.transform], [0, 1, ""]);
+    push(60, 260);
+    assert.equal(seen.left, 1);
+    assert.equal(swipes.hand(), 200); // the page before goes on from there
+    assert.equal(seen.released, 2);
+    assert.equal(swipes.hand(), 0);
+  });
+});
+
+test("where the way back does nothing, the pushed page returns by itself", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await withPhone(() => {
+    const { push, seen, swipes, main } = finger(null, { canLeave: true });
+    push(60, 260);
+    push(60, 260); // no second step back meanwhile
+    assert.equal(seen.left, 1);
+    t.mock.timers.tick(1_000);
+    assert.deepEqual([seen.released, main.style.transform, swipes.hand()], [1, "", 0]);
+  });
+});
+
+// --- The start page ------------------------------------------------------------------------------------------------
+
+const rowOf = (page, key) => all(page, (node) => node.tagName === "LI" && all(node, (item) => item.dataset?.focusKey === key).length)[0];
+const pushable = (row) => row.classList.contains("swipes");
+
+test("a row can be pushed exactly where the cause's page offers the pause; without the right it cannot", async () => {
+  await withDom(() => {
+    resetSessions();
+    const page = renderToday(ctxOf());
+    assert.equal(pushable(rowOf(page, `cause-${PLUG}`)), true);
+    const offers = byClass(page, "lines")[0].children.filter(pushable).length;
+    assert.ok(offers < byClass(page, "lines")[0].children.length); // an update or a repair cannot be paused
+    const snapshot = snapshotOf("snapshot-sample");
+    snapshot.actions_enabled.pause = false;
+    assert.equal(byClass(renderToday(ctxOf(snapshot)), "swipes").length, 0);
+  });
+});
+
+test("a pushed row pauses its cause as the answer does; a refusal says why at the bottom and leaves the row", async () => {
+  await withPhone(async () => {
+    resetSessions();
+    const ctx = ctxOf();
+    const row = rowOf(renderToday(ctx), `cause-${PLUG}`);
+    Object.defineProperty(row, "firstElementChild", { get: () => row.children[0] });
+    row.prepend = (node) => row.insertBefore(node, row.children[0]);
+    ctx.call = mock.fn(async () => { throw { code: "ha_refused", message: "No" }; });
+    finger(row).push(300, 150);
+    assert.deepEqual(ctx.call.mock.calls[0].arguments, ["haghs/action/pause", { cause: PLUG, confirm: true }]);
+    const waiting = rowOf(renderToday(ctx), `cause-${PLUG}`);
+    assert.ok(waiting.textContent.includes(EN.panel_dialog_working));
+    assert.equal(pushable(waiting), false); // no second pause meanwhile
+    await settle();
+    assert.ok(session(ctx).flash.failed && session(ctx).flash.text);
+    assert.equal(session(ctx).failed, null);
+    assert.equal(pushable(rowOf(renderToday(ctx), `cause-${PLUG}`)), true);
+  });
+});
+
+test("a full score lists what was checked, one tick each; with a cause or below 100 the list is not there", async () => {
+  await withDom(() => {
+    resetSessions();
+    const page = renderToday(ctxOf(full()));
+    assert.ok(page.textContent.includes(EN.panel_today_proven));
+    const ticks = byClass(page, "feel-tick");
+    assert.ok(ticks.length >= 4);
+    assert.ok(ticks.every((node) => node.getAttribute("aria-label") === EN.panel_details_ok));
+    resetSessions();
+    assert.ok(!renderToday(ctxOf()).textContent.includes(EN.panel_today_proven));
+    const snapshot = full();
+    snapshot.causes.score = 99;
+    assert.ok(!renderToday(ctxOf(snapshot)).textContent.includes(EN.panel_today_proven));
+  });
+});
+
+// --- A solved cause ------------------------------------------------------------------------------------------------
+
+test("the page of a cause that was just answered keeps it until it closes, later it says that it is solved", async (t) => {
+  const clock = stillClock(t);
+  await withDom(() => {
+    resetSessions();
+    const ctx = ctxOf();
+    ctx.search = `?entry=e1&cause=${encodeURIComponent(PLUG)}`;
+    renderCause(ctx);
+    const cause = ctx.snapshot.causes.items.find((item) => item.id === PLUG);
+    session(ctx).flash = { text: "paused", cause, at: Date.now() };
+    ctx.snapshot = structuredClone(ctx.snapshot);
+    ctx.snapshot.causes.items = ctx.snapshot.causes.items.filter((item) => item.id !== PLUG);
+    assert.equal(leavingCause(ctx, PLUG), true);
+    assert.equal(byClass(renderCause(ctx), "solved").length, 0);
+    clock.tick(2_000);
+    assert.equal(byClass(renderCause(ctx), "solved").length, 1);
+  });
+});
+
+test("the check-up names its step, so the next one can come in from the side", async () => {
+  await withDom(() => {
+    resetSessions();
+    const ctx = ctxOf();
+    const first = renderTour(ctx).dataset.step;
+    assert.equal(first, ctx.snapshot.causes.items[0].id);
+    ctx.state.index += 1;
+    assert.notEqual(renderTour(ctx).dataset.step, first);
+    const done = ctxOf(full());
+    assert.equal(renderTour(done).dataset.step, "end");
+  });
+});
+
+// --- The shell -----------------------------------------------------------------------------------------------------
+
+test("Back shows the page where it was left; a link forward and a tab start at the top", async () => {
+  const { Panel } = await loadPanel("feel-back-test");
+  await withDocument(async (doc) => {
+    doc.createElementNS = (ns, tag) => doc.createElement(tag);
+    const saved = globalThis.window;
+    const win = {
+      scrollY: 0, location: { pathname: "/haghs/all", search: "?entry=e1" }, history: { state: null, pushState() {}, replaceState() {} },
+      scrollTo() {}, requestAnimationFrame() {}, dispatchEvent() {}, addEventListener() {}, removeEventListener() {},
+    };
+    globalThis.window = win;
+    try {
+      const panel = new Panel();
+      const scroller = { scrollTop: 0, parentNode: null };
+      panel.parentNode = scroller;
+      panel._source.close();
+      panel._source = {
+        state: { status: "ok", snapshot: snapshotOf("snapshot-sample"), error: null, offline: false },
+        connect() {}, close() {}, refresh() {}, retry() {}, call: async () => ({}),
+      };
+      panel.panel = { config: { entries: [{ entry_id: "e1", title: "Home", entity_id: "sensor.score" }] } };
+      panel.route = { prefix: "/haghs", path: "/all" };
+      panel.hass = { states: {}, themes: { darkMode: false }, locale: { language: "en" } };
+      await settle();
+      const go = (path, tap) => {
+        panel._feel._tap = tap ? { at: Date.now(), ...tap } : null;
+        win.location.pathname = `/haghs${path}`;
+        panel.route = { prefix: "/haghs", path };
+      };
+      scroller.scrollTop = 640;
+      go("/zombies", { key: "all-zombies", tab: false });
+      assert.equal(scroller.scrollTop, 0);
+      scroller.scrollTop = 200;
+      go("/all"); // the browser's Back: nothing was tapped
+      assert.equal(scroller.scrollTop, 640);
+      go("/history", { key: "tab-history", tab: true });
+      assert.equal(scroller.scrollTop, 0);
+      await settle();
+    } finally {
+      globalThis.window = saved;
+    }
+  });
+});
+
+test("the constructor leaves the element bare: a browser refuses a new element that carries anything", () => {
+  const source = readFileSync(new URL("../../custom_components/haghs/panel/frontend/feel.js", import.meta.url), "utf8");
+  const constructor = source.slice(source.indexOf("  constructor("), source.indexOf("  open() {"));
+  assert.doesNotMatch(constructor, /style|setAttribute|classList|className/);
+});
+
+// --- Vibration and less motion --------------------------------------------------------------------------------------
+
+test("the phone vibrates through Home Assistant's own event, and not when the profile switched it off", async () => {
+  await withDom(() => {
+    const saved = globalThis.window;
+    const events = [];
+    globalThis.window = { dispatchEvent: (event) => events.push([event.type, event.detail]) };
+    try {
+      haptic({ vibrate: true }, "success");
+      haptic({}, "light"); // the setting is not known: Home Assistant's own default is on
+      haptic({ vibrate: false }, "success");
+      haptic(null, "success");
+      assert.deepEqual(events, [["haptic", "success"], ["haptic", "light"]]);
+    } finally {
+      globalThis.window = saved;
+    }
+  });
+});
+
+test("nothing moves where the device asks for less motion, nor where a browser cannot say", () => {
+  const saved = globalThis.matchMedia;
+  try {
+    for (const [matches, wanted] of [[true, true], [false, false]]) {
+      globalThis.matchMedia = () => ({ matches });
+      assert.equal(still(), wanted);
+    }
+    delete globalThis.matchMedia;
+    assert.equal(still(), true);
+  } finally {
+    if (saved) globalThis.matchMedia = saved;
+  }
+});

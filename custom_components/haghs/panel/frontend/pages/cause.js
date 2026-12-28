@@ -1,6 +1,6 @@
 // One cause (/haghs/cause?cause=<id>, v2.6): what happened, why it costs points and the answers. A cause that is gone
 // (solved, or the address is old) says so and leads back.
-import { causeEnv, causeNodes } from "../cause-view.js";
+import { causeEnv, causeNodes, leavingCause } from "../cause-view.js";
 import { CAUSE_STYLES } from "../causes-styles.js";
 import { findCause } from "../causes-model.js";
 import { el } from "../dom.js";
@@ -20,7 +20,10 @@ export function render(ctx) {
     page.append(unfinished(ctx)); // not calculated yet is not "solved"
     return page;
   }
-  const cause = findCause(ctx.snapshot, causeParam(ctx.search));
+  const id = causeParam(ctx.search);
+  // The result of an answer arrives a moment before the page closes: it does not turn into "solved" for that moment.
+  const cause = findCause(ctx.snapshot, id) ?? (leavingCause(ctx, id) && ctx.state.last?.id === id ? ctx.state.last : null);
+  ctx.state.last = cause;
   if (!cause) {
     const box = el("div", "solved");
     const home = ctx.link("big", ctx.href("overview"), ctx.t("panel_cause_solved_back"));

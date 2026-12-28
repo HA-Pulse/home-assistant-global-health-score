@@ -981,6 +981,7 @@
     "panel_today_calm_other": "Running well. Only {count} small things are open.",
     "panel_today_since": "Since yesterday",
     "panel_today_since_none": "Nothing has changed since yesterday.",
+    "panel_today_proven": "What HAGHS checked",
     "panel_flash_rise": "Your score rises from {before} to {after}.",
     "panel_flash_same": "Your score stays at {after} for now.",
     "panel_flash_rest": "The rest comes back once the other things are solved too.",
