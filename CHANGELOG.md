@@ -3,7 +3,7 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.7.0 - unreleased
+## v2.7.0 (beta v2.7.0b1 2026-12-28)
 
 ### Behavior changes
 
