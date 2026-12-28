@@ -288,3 +288,13 @@ test("the delete preview names a disabled entity explicitly as deleted too (Deni
     globalThis.document = original;
   }
 });
+
+test("the day in a dialog is Home Assistant's, not the browser's", async () => {
+  const { dateText } = await import("../../custom_components/haghs/panel/frontend/action-dialog.js");
+  const at = "2026-12-27T23:08:00+00:00"; // 00:08 on the 28th in Zurich, still the 27th in New York
+  const day = (time_zone) => dateText({ hass: { language: "en", config: { time_zone } } }, at);
+  assert.equal(day("Europe/Zurich"), "Dec 28, 2026");
+  assert.equal(day("America/New_York"), "Dec 27, 2026");
+  assert.match(day("Nowhere/Unknown"), /^Dec 2[78], 2026$/);
+  assert.equal(dateText({ hass: {} }, "not a date"), "");
+});

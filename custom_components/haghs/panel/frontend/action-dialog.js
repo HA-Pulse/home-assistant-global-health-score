@@ -86,12 +86,18 @@ export function link(text, href, external) {
   return node;
 }
 
+// A day in Home Assistant's time zone, as on every page: the browser can be in another one.
 export function dateText(ctx, iso) {
   if (!iso) return "";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   const language = ctx?.hass?.locale?.language ?? ctx?.hass?.language ?? "en";
-  return date.toLocaleDateString(language, { year: "numeric", month: "short", day: "numeric" });
+  const options = { year: "numeric", month: "short", day: "numeric" };
+  try {
+    return date.toLocaleDateString(language, { ...options, timeZone: ctx?.hass?.config?.time_zone });
+  } catch {
+    return date.toLocaleDateString(language, options); // a time zone the browser does not know
+  }
 }
 
 export function showError(handle, ctx, error, values) {

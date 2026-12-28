@@ -6,6 +6,26 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
+### [v2.7.0b1] - 2026-12-28 (beta)
+
+**Highlights**
+
+* **Fewer wrong deductions.** A radio blind nobody has moved since the restart, a group next to its members, an ignored device whose integration waits after a restart, and the disk load of a running backup cost nothing any more.
+* **Before and after an update.** The page Updates says what speaks against the next update of Home Assistant, and after an update what was fine before and has been missing since, with the last backup as the way back. Nothing is fetched from the internet. Details: [docs/panel.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md#before-and-after-an-update).
+* **"It only reports when I use it" (#361).** The new answer for remotes, printers and televisions. It stays until you change it under Excluded.
+* **"Port 1" says which device it belongs to (#360).**
+* **Exclusions you no longer need.** After 30 days in which an exclusion did nothing, HAGHS lists it for tidying up. It never removes one by itself.
+* **The setup asks one question.** Only the storage type, preselected where HAGHS recognises it.
+* **Eight languages.** New: French, Dutch, Spanish and Italian. Japanese and Portuguese now cover the panel too. Corrections from native speakers are welcome.
+
+**Upgrade notes:**
+- **Score:** it rises where one of the wrong deductions above applied. Example: 6 radio blinds among 200 entities, none moved since the restart: 88 before, 100 now. It can fall in one case: an entity with `integration_health` in its ID never counted and now counts like every other one.
+- **Backup:** a sensor of a backup integration you disabled no longer leads to "no backup detected" (up to 18 points of the total).
+- **Recommendations:** the text for missing entities starts with "Entities:" instead of "Hygiene:"; its key `rec_zombies` stays.
+- **First comparison:** what an update broke is known from the first update after this one. The first "no longer needed" exclusions can appear 30 days after the update.
+- **Attributes:** none renamed or removed. New: `paused_count` and `paused_entity_count`.
+- **Stores:** each entry gets `haghs.update_watch.<entry_id>` and `haghs.exclusion_days.<entry_id>`, removed with the entry.
+
 ### [v2.6.1] - 2026-12-27
 
 **Highlights**
