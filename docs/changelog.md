@@ -6,6 +6,14 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
+### [v2.7.0b2] - 2026-12-29 (beta)
+
+**Highlights**
+
+* **Friendlier French.** The check-up asks "Avez-vous éteint … volontairement ?", and the answer reads "C’est volontairement éteint". Previously both said "exprès", which sounded harsh. Thanks to @ji76, who tested the first beta in French.
+
+**Upgrade notes:** nothing else changed since v2.7.0b1. The score and all other texts stay the same.
+
 ### [v2.7.0b1] - 2026-12-28 (beta)
 
 **Highlights**

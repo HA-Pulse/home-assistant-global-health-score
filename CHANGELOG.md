@@ -3,7 +3,7 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.7.0 (beta v2.7.0b1 2026-12-28)
+## v2.7.0 (betas v2.7.0b1 2026-12-28, v2.7.0b2 2026-12-29)
 
 ### Behavior changes
 
@@ -45,7 +45,8 @@ Every change per release, newest first. A short summary per release with upgrade
   sensors for processor and memory only appear where they are needed. Existing setups stay as they are.
 - **HAGHS in your language.** The panel, the card and all other texts are now in Japanese and Portuguese as a whole
   (previously the panel was English there), and new in French, Dutch, Spanish and Italian. If a word sounds wrong in
-  your language, please open an issue.
+  your language, please open an issue. Since v2.7.0b2 the French check-up asks "volontairement" instead of "exprès",
+  which sounded harsh; thanks to @ji76 for testing it.
 - **"Port 1" says which device it belongs to (#360).** When a device has only a number for a name or shares its name with
   another device, HAGHS shows the device it is part of next to it ("Port 1 · Core switch"), else its area or its
   integration: in the causes, the lists, the history and on the dashboard card, also in the attributes `dead_devices` and
