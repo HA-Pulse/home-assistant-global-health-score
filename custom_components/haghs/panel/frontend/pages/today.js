@@ -112,11 +112,9 @@ function phone(ctx, items, env) {
     const item = lineItem(ctx.link("line", causeHref(ctx, cause.id), undefined, ctx.backState),
       `cause-${cause.id}`, causeTitle(cause, ctx.texts, env),
       busy === cause.id ? ctx.t("panel_dialog_working") : factsText(ctx, cause), minusNode(ctx, cause, score));
-    if (!busy) {
-      const offer = rowOffers(ctx, cause, env);
-      swipeable(item, offer);
-      for (const way of Object.keys(ways)) ways[way] ??= offer[way]?.label ?? null;
-    }
+    const offer = rowOffers(ctx, cause, env);
+    if (!busy) swipeable(item, offer);
+    for (const way of Object.keys(ways)) ways[way] ??= offer[way]?.label ?? null;
     list.append(item);
   }
   list.append(...otherLines(ctx));
@@ -129,12 +127,11 @@ function phone(ctx, items, env) {
 
 // What a push does with the row of a cause: to the left "leave me alone with it", to the right "I took care of it".
 function rowOffers(ctx, cause, env) {
-  const name = causeName(cause, ctx.texts, env) || causeTitle(cause, ctx.texts, env);
   return {
     left: canPause(ctx, cause)
-      ? { label: ctx.t("panel_action_pause"), icon: "pause", run: () => void pauseFromRow(ctx, cause, name) } : null,
+      ? { label: ctx.t("panel_action_pause"), icon: "pause", run: () => void pauseFromRow(ctx, cause, causeName(cause, ctx.texts, env)) } : null,
     right: canCheck(ctx)
-      ? { label: ctx.t("panel_action_check"), icon: "recalculate", run: () => void checkFromRow(ctx, cause, name) } : null,
+      ? { label: ctx.t("panel_action_check"), icon: "recalculate", run: () => void checkFromRow(ctx, cause) } : null,
   };
 }
 

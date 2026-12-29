@@ -6,7 +6,7 @@ import { causeAnswers, decides } from "./cause-answers.js";
 import { arcNode, costMark, sinceText } from "./cause-parts.js";
 import {
   DIRECT, causeDomains, causeItems, causeName, causeTitle, causeWhy, costText,
-  entityDomain, findCause, ignoredRestarts, pauses, restartNames, riseText, valueName, valueNames,
+  entityDomain, findCause, ignoredRestarts, pauses, restartNames, riseText, valueName, valueNames, whatIsLeft,
 } from "./causes-model.js";
 import { el } from "./dom.js";
 import { nextCount } from "./feel-model.js";
@@ -156,18 +156,35 @@ export function canPause(ctx, cause) {
   return causeAnswers(cause, ctx.snapshot, ctx.texts, links).some((answer) => answer.run.type === "pause");
 }
 
-// "I have taken care of it": looks again now, instead of at the next calculation, and says what became of this cause.
-async function checkCause(ctx, cause, name) {
-  const score = ctx.snapshot.causes?.score;
-  const done = await write(ctx, cause.id, () => ctx.call(RECALCULATE));
-  if (done) {
-    const next = ctx.latest?.() ?? ctx.snapshot;
-    const now = findCause(next, cause.id);
-    const after = next.causes?.score;
-    const said = now ? now.cost === cause.cost && ctx.t("panel_flash_check_same", { name }) : ctx.t("panel_flash_check_done", { name });
-    const rise = after === score ? null : riseText(cause, score, after, ctx.texts);
-    session(ctx).flash = { text: [said, rise].filter(Boolean).join(" "), before: null, at: Date.now() };
+// The panel allows one recalculation every 10 seconds: a second row pushed right after the first waits for its turn.
+const TURN_MS = 4_000;
+
+async function recalculate(ctx, tries = 3) {
+  try {
+    return await ctx.call(RECALCULATE);
+  } catch (error) {
+    if (tries <= 0 || toError(error).code !== "rate_limited") throw error;
+    await new Promise((resolve) => { setTimeout(resolve, TURN_MS); });
+    return recalculate(ctx, tries - 1);
   }
+}
+
+// What a new look at a cause found, as the note says it. Only a complete new result can tell. What is left of a cause may
+// go by another name there (one value of the device is back), so it counts as open and is named as it is now.
+function checkedText(ctx, cause, next) {
+  const was = ctx.snapshot;
+  if (next?.causes?.complete !== true || next.rev === was.rev) return ctx.t("panel_flash_check_none");
+  const open = whatIsLeft(next, cause);
+  if (open) return ctx.t("panel_flash_check_open", { title: causeTitle(open, ctx.texts, { ...causeEnv(ctx), snapshot: next }) });
+  const said = cause.name ? ctx.t("panel_flash_check_done", { name: cause.name }) : ctx.t("panel_cause_solved");
+  const [before, after] = [was.causes.score, next.causes.score];
+  return after > before ? `${said} ${riseText(cause, before, after, ctx.texts)}` : said;
+}
+
+// "I have taken care of it": looks again now, instead of at the next calculation.
+async function checkCause(ctx, cause) {
+  const done = await write(ctx, cause.id, () => recalculate(ctx));
+  if (done) session(ctx).flash = { text: checkedText(ctx, cause, ctx.latest?.()), before: null, at: Date.now() };
   ctx.redraw();
   return done;
 }
@@ -175,7 +192,7 @@ async function checkCause(ctx, cause, name) {
 export const canCheck = (ctx) => ctx.snapshot?.actions_enabled?.recalculate === true;
 
 export const pauseFromRow = (ctx, cause, name) => fromRow(ctx, cause, pauseCause(ctx, cause, name));
-export const checkFromRow = (ctx, cause, name) => fromRow(ctx, cause, checkCause(ctx, cause, name));
+export const checkFromRow = (ctx, cause) => fromRow(ctx, cause, checkCause(ctx, cause));
 
 // The row has no room to say why something did not work, so the note says it.
 async function fromRow(ctx, cause, running) {

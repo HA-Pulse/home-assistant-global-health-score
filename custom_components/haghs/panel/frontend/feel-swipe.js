@@ -35,6 +35,7 @@ function takeRow(row, way) {
   under.append(el("span", null, offer.label), icon(offer.icon));
   for (const node of [...row.children]) if (node.classList.contains("feel-under")) node.remove(); // still on its way back
   const content = row.firstElementChild;
+  for (const animation of content.getAnimations?.() ?? []) animation.cancel(); // from here on it follows the finger
   row.classList.add("feel-swiped");
   row.prepend(under);
   return { offer, under, content };

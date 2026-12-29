@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { mock, test } from "node:test";
 
-import { leavingCause, pauseCause, resetSessions, session } from "../../custom_components/haghs/panel/frontend/cause-view.js";
+import { checkFromRow, leavingCause, pauseCause, resetSessions, session } from "../../custom_components/haghs/panel/frontend/cause-view.js";
 import { Feel } from "../../custom_components/haghs/panel/frontend/feel.js";
 import { Swipes, swipeable } from "../../custom_components/haghs/panel/frontend/feel-swipe.js";
 import { haptic, still } from "../../custom_components/haghs/panel/frontend/motion.js";
@@ -241,15 +241,17 @@ test("a pushed row pauses its cause as the answer does; a refusal says why at th
 });
 
 // Pushes the plug's row to the right; `change(causes)` is what the new result found. Returns the note.
-async function lookAgain(change) {
+async function lookAgain(change, id = PLUG) {
   resetSessions();
   const ctx = ctxOf();
-  const row = rowOf(renderToday(ctx), `cause-${PLUG}`);
+  const row = rowOf(renderToday(ctx), `cause-${id}`);
   Object.defineProperty(row, "firstElementChild", { get: () => row.children[0] });
   row.prepend = (node) => row.insertBefore(node, row.children[0]);
   ctx.refresh = mock.fn(async () => {
-    ctx.snapshot = structuredClone(ctx.snapshot);
-    change(ctx.snapshot.causes);
+    const next = structuredClone(ctx.snapshot);
+    next.rev += 1;
+    change(next.causes, next);
+    ctx.latest = () => next; // the page keeps the snapshot it was drawn from
     return null;
   });
   finger(row).push(100, 260);
@@ -257,23 +259,65 @@ async function lookAgain(change) {
   assert.deepEqual(ctx.call.mock.calls.map((call) => call.arguments[0]), ["haghs/recalculate"]);
   const { flash } = session(ctx);
   assert.equal(flash.before, null); // nothing was changed, so there is no Undo
-  return { text: flash.text, before: snapshotOf("snapshot-sample").causes.score };
+  return flash;
 }
 
-test("a row pushed to the right is looked at again: done, unchanged or better, never a wrong promise", async () => {
+test("a row pushed to the right says what became of its cause, and only what the new result shows", async () => {
   await withPhone(async () => {
-    const same = await lookAgain(() => {});
-    assert.ok(same.text.startsWith("Checked, no change yet: "), same.text);
-    const done = await lookAgain((causes) => {
-      causes.items = causes.items.filter((item) => item.id !== PLUG);
-      causes.score += 2;
+    const plug = (causes) => causes.items.find((item) => item.id === PLUG);
+    const gone = (causes) => { causes.items = causes.items.filter((item) => item.id !== PLUG); };
+    const texts = {};
+    const cases = {
+      open: () => {},
+      cheaper: (causes) => { plug(causes).cost -= 1; causes.score += 1; },
+      worse: (causes) => { causes.score -= 3; },
+      partly: (causes) => { Object.assign(plug(causes), { id: "partial:device_smart_plug", kind: "partial", count: 1 }); },
+      done: (causes) => { gone(causes); causes.score += 2; },
+      flat: (causes) => { gone(causes); causes.score -= 1; }, // something else got worse at the same time
+      unfinished: (causes) => { Object.assign(causes, { complete: false, items: [] }); },
+      old: (causes, next) => { gone(causes); next.rev -= 1; },
+    };
+    for (const [name, change] of Object.entries(cases)) texts[name] = (await lookAgain(change)).text;
+    const { score } = snapshotOf("snapshot-sample").causes;
+    for (const name of ["open", "cheaper", "worse"]) assert.equal(texts[name], texts.open);
+    assert.match(texts.open, /^Checked, still open: .*Smart Plug/);
+    assert.match(texts.partly, /^Checked, still open: .*Smart Plug/);
+    assert.notEqual(texts.partly, texts.open); // as it is now, not as it was
+    assert.ok(texts.done.startsWith(`Done: Smart Plug. Your score rises from ${score} to ${score + 2}.`), texts.done);
+    assert.equal(texts.flat, "Done: Smart Plug.");
+    assert.equal(texts.unfinished, EN.panel_flash_check_none);
+    assert.equal(texts.old, EN.panel_flash_check_none);
+  });
+});
+
+test("a cause without a name of its own is solved, not \"Done: No backup found\"", async () => {
+  await withPhone(async () => {
+    const text = (await lookAgain((causes) => { causes.items = causes.items.filter((item) => item.id !== "updates"); }, "updates")).text;
+    assert.ok(text.startsWith(EN.panel_cause_solved), text);
+  });
+});
+
+test("a second row pushed too soon waits for its turn instead of failing", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await withPhone(async () => {
+    resetSessions();
+    const ctx = ctxOf();
+    const cause = ctx.snapshot.causes.items.find((item) => item.id === PLUG);
+    let refused = 2;
+    ctx.call = mock.fn(async () => {
+      refused -= 1;
+      if (refused >= 0) throw { code: "rate_limited", message: "rate_limited" };
+      return { ok: true };
     });
-    assert.ok(done.text.startsWith("Done: ") && done.text.includes(`from ${done.before} to ${done.before + 2}`), done.text);
-    const better = await lookAgain((causes) => {
-      causes.items.find((item) => item.id === PLUG).cost -= 1;
-      causes.score += 1;
-    });
-    assert.ok(better.text.startsWith("Your score rises"), better.text);
+    const running = checkFromRow(ctx, cause);
+    for (let step = 0; step < 3; step += 1) {
+      for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+      t.mock.timers.tick(4_000);
+    }
+    t.mock.timers.reset();
+    await running;
+    assert.equal(ctx.call.mock.callCount(), 3);
+    assert.equal(session(ctx).flash.failed, undefined);
   });
 });
 
@@ -288,6 +332,10 @@ test("above the rows stands which way does what, until each way was used once; n
       resetSessions();
       const hint = () => byClass(renderToday(ctxOf()), "push-hint")[0];
       assert.equal(hint().textContent, "← PauseCheck again →");
+      const working = ctxOf();
+      session(working).busy = PLUG;
+      assert.ok(byClass(renderToday(working), "push-hint")[0]); // the list does not jump while an answer runs
+      session(working).busy = null;
       assert.equal(hint().classList.contains("peek"), true); // the first row shows it as well
       finger(rowWith(mock.fn(), mock.fn())).push(300, 150);
       assert.equal(hint().textContent, "Check again →");
