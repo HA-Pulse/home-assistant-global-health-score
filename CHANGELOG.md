@@ -11,7 +11,9 @@ Every change per release, newest first. A short summary per release with upgrade
   after opening an entry far down in the list of zombie entities, Back shows the list at that entry again. Tabs and links
   still start at the top.
 - **On a phone, a row on Today can be pushed to the left to pause its cause**, where the page of the cause offers "It is
-  off on purpose". It is the same pause with the same Undo. **A page can be pushed to the right to go back.** Previously a push
+  off on purpose". It is the same pause with the same Undo. **To the right it checks the cause again**, for something you
+  have just taken care of: HAGHS recalculates at once and says whether it is gone. A line above the rows says which way
+  does what until you have used it. **A page can be pushed to the right to go back.** Previously a push
   sideways did nothing. The edges of the screen stay with the phone's own Back gesture.
 - **At 100 points Today lists what was checked.** Previously it said only that all runs well. The list has only checks
   that ran in the last calculation.

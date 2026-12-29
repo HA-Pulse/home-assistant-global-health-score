@@ -1,7 +1,7 @@
 // HAGHS panel, how it feels (v2.8): the one place where the panel's movements come together. The shell (haghs-panel.js)
 // calls `before` and `after` around every drawing; pages and lists need nothing of their own. A new page or module gets
 // all of it: what is tapped gives way, a page opens out of the tapped row and closes back into it, what is done gets its
-// tick and folds away, parts open in place. A row offers a push to the left with `swipeable` (feel-swipe.js).
+// tick and folds away, parts open in place. A row offers a push to a side with `swipeable` (feel-swipe.js).
 import { MS, step } from "./feel-model.js";
 import { PageMoves, surface } from "./feel-pages.js";
 import { RowMoves, tick } from "./feel-rows.js";
@@ -158,8 +158,10 @@ export class Feel {
   _after(change, { rev, score, complete }) {
     const main = this._panel.main();
     // Sideways belongs to the finger only where it leads back; scrolling and zooming stay with the browser.
-    if (main?.style) main.style.touchAction = this._panel.canLeave() ? "pan-y pinch-zoom" : "";
+    // On the whole panel, not only the page: a short one ends far above the bottom of the screen.
+    if (this._host.style) this._host.style.touchAction = this._panel.canLeave() ? "pan-y pinch-zoom" : "";
     if (still() || !main) return;
+    this._swipes.peek(main);
     const closes = change.kind === "back" && change.taken && change.moving;
     const seen = change.kind === "back" ? change.origin?.seen : change.seen;
     const delay = closes ? MS.shrink : 0;

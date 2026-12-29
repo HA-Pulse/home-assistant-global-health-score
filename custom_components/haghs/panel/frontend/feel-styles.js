@@ -39,8 +39,11 @@ export const FEEL_STYLES = `${PRESS_STYLES}
 .feel-swiped > .line { position: relative; background: var(--hg-card); }
 .feel-under { position: absolute; inset: 0 -16px 0 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px;
               padding-right: 20px; color: var(--hg-fg-2); font-size: 14px; font-weight: 500; }
+.feel-under.right { inset: 0 0 0 -16px; flex-direction: row-reverse; padding: 0 0 0 20px; }
 .feel-under svg { width: 22px; height: 22px; }
 .feel-under.on { background: var(--hg-accent-soft); color: var(--hg-accent-fg); }
+/* Which way a row can be pushed, until somebody has done it. */
+.push-hint { display: flex; justify-content: space-between; gap: 12px; margin: 12px 16px 6px; color: var(--hg-fg-2); font-size: 13px; }
 /* The place of a finger on the chart; only there while it moves. */
 .chart { position: relative; }
 .chart svg { touch-action: pan-y pinch-zoom; }

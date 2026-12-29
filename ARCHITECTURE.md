@@ -40,7 +40,7 @@ Three rules keep checks independent. `tests/test_structure.py` enforces them:
 - `panel/snapshot.py` turns the last cycle into the data the panel draws. `panel/causes.py` groups what belongs together, `panel/history*.py` records moves, `panel/export*.py` writes the report.
 - `panel/actions*.py` run what the user clicks. Each action checks the live state again, asks for a confirmation and writes the action log.
 - `panel/frontend/` is plain JavaScript without a build step. Files ending in `-model.js` decide what to say and have no DOM, so `node --test` covers them.
-- `panel/frontend/feel.js` and `feel-*.js` hold every movement of the panel. The shell calls them before and after each drawing, so a page draws only its final state and gets the movements without code of its own: rows of a list with a `data-key` (or a control with a focus key) fold and tick, a page with `data-step` moves step by step. A row that offers a push to the left says so with `swipeable` (`feel-swipe.js`). The times and rules are in `feel-model.js`.
+- `panel/frontend/feel.js` and `feel-*.js` hold every movement of the panel. The shell calls them before and after each drawing, so a page draws only its final state and gets the movements without code of its own: rows of a list with a `data-key` (or a control with a focus key) fold and tick, a page with `data-step` moves step by step. A row that offers a push to a side says so with `swipeable` (`feel-swipe.js`; the line that explains it is `feel-hint.js`). The times and rules are in `feel-model.js`.
 - `panel/frontend/sources.js` is generated from the checks (`python script/gen_docs.py`), so the pages know a new source without a change.
 
 ## Add a check

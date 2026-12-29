@@ -2,11 +2,12 @@
 // step, and the causes below; a single cause has that card itself. On a desktop the bill, the causes and the chosen cause stand side by side. Without a complete calculation it shows the
 // score alone and says why nothing more is known yet.
 import { chevron, factsText, minusNode, stateWord } from "../cause-parts.js";
-import { canPause, causeEnv, causeHref, causeNodes, pauseFromRow, scoreArc, session } from "../cause-view.js";
+import { canCheck, canPause, causeEnv, causeHref, causeNodes, checkFromRow, pauseFromRow, scoreArc, session } from "../cause-view.js";
 import { CAUSE_STYLES } from "../causes-styles.js";
 import { causeItems, causeName, causeTitle, checkupText, headline, isCalm, pauses } from "../causes-model.js";
 import { provenRows, relativeTime } from "../displays.js";
 import { el } from "../dom.js";
+import { pushHint } from "../feel-hint.js";
 import { tick } from "../feel-rows.js";
 import { swipeable } from "../feel-swipe.js";
 import { countsFromDate, language, waitingUpdates } from "../list-pages.js";
@@ -106,22 +107,35 @@ function phone(ctx, items, env) {
   box.append(...checkup);
   const list = el("ul", "lines");
   const { busy } = session(ctx);
+  const ways = { left: null, right: null }; // what some row offers to that side
   for (const cause of rest) {
     const item = lineItem(ctx.link("line", causeHref(ctx, cause.id), undefined, ctx.backState),
       `cause-${cause.id}`, causeTitle(cause, ctx.texts, env),
       busy === cause.id ? ctx.t("panel_dialog_working") : factsText(ctx, cause), minusNode(ctx, cause, score));
-    if (!busy && canPause(ctx, cause)) {
-      const name = causeName(cause, ctx.texts, env);
-      swipeable(item, { label: ctx.t("panel_action_pause"), icon: "pause", run: () => void pauseFromRow(ctx, cause, name) });
+    if (!busy) {
+      const offer = rowOffers(ctx, cause, env);
+      swipeable(item, offer);
+      for (const way of Object.keys(ways)) ways[way] ??= offer[way]?.label ?? null;
     }
     list.append(item);
   }
   list.append(...otherLines(ctx));
-  if (list.children.length) box.append(list);
+  if (list.children.length) box.append(...pushHint(ways), list);
   if (!items.length && score === 100) box.append(...provenNodes(ctx));
   if (calm) box.append(...recentNodes(ctx));
   box.append(checkedNode(ctx));
   return box;
+}
+
+// What a push does with the row of a cause: to the left "leave me alone with it", to the right "I took care of it".
+function rowOffers(ctx, cause, env) {
+  const name = causeName(cause, ctx.texts, env) || causeTitle(cause, ctx.texts, env);
+  return {
+    left: canPause(ctx, cause)
+      ? { label: ctx.t("panel_action_pause"), icon: "pause", run: () => void pauseFromRow(ctx, cause, name) } : null,
+    right: canCheck(ctx)
+      ? { label: ctx.t("panel_action_check"), icon: "recalculate", run: () => void checkFromRow(ctx, cause, name) } : null,
+  };
 }
 
 // Nothing costs points: what HAGHS looked at to say so, each check that ran in the last calculation. The ticks draw

@@ -21,6 +21,7 @@ import { placeOf, usageOf } from "./usage.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout, toError } from "./ws.js";
 
 export const PAUSE = "haghs/action/pause";
+export const RECALCULATE = "haghs/recalculate";
 export const RESUME = "haghs/action/resume";
 export const IGNORE_RESTART = "haghs/action/ignore_restart";
 export const COUNT_RESTART = "haghs/action/count_restart";
@@ -155,9 +156,30 @@ export function canPause(ctx, cause) {
   return causeAnswers(cause, ctx.snapshot, ctx.texts, links).some((answer) => answer.run.type === "pause");
 }
 
-// The pause from a row. The row has no room to say why it did not work, so the note says it.
-export async function pauseFromRow(ctx, cause, name) {
-  if (await pauseCause(ctx, cause, name)) return;
+// "I have taken care of it": looks again now, instead of at the next calculation, and says what became of this cause.
+async function checkCause(ctx, cause, name) {
+  const score = ctx.snapshot.causes?.score;
+  const done = await write(ctx, cause.id, () => ctx.call(RECALCULATE));
+  if (done) {
+    const next = ctx.latest?.() ?? ctx.snapshot;
+    const now = findCause(next, cause.id);
+    const after = next.causes?.score;
+    const said = now ? now.cost === cause.cost && ctx.t("panel_flash_check_same", { name }) : ctx.t("panel_flash_check_done", { name });
+    const rise = after === score ? null : riseText(cause, score, after, ctx.texts);
+    session(ctx).flash = { text: [said, rise].filter(Boolean).join(" "), before: null, at: Date.now() };
+  }
+  ctx.redraw();
+  return done;
+}
+
+export const canCheck = (ctx) => ctx.snapshot?.actions_enabled?.recalculate === true;
+
+export const pauseFromRow = (ctx, cause, name) => fromRow(ctx, cause, pauseCause(ctx, cause, name));
+export const checkFromRow = (ctx, cause, name) => fromRow(ctx, cause, checkCause(ctx, cause, name));
+
+// The row has no room to say why something did not work, so the note says it.
+async function fromRow(ctx, cause, running) {
+  if (await running) return;
   const kept = session(ctx);
   if (kept.failed?.key !== cause.id) return; // another answer was still running
   kept.flash = { text: kept.failed.text, before: null, failed: true, at: Date.now() };

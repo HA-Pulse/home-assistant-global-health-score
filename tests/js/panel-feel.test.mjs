@@ -76,13 +76,15 @@ function withPhone(run) {
   });
 }
 
-function rowWith(run) {
+function rowWith(run, right = null) {
   const row = document.createElement("li");
   const content = document.createElement("a");
   row.append(content);
   Object.defineProperty(row, "firstElementChild", { get: () => row.children[0] });
   row.prepend = (node) => row.insertBefore(node, row.children[0]);
-  return swipeable(row, { label: "Pause", icon: "pause", run });
+  return swipeable(row, {
+    left: { label: "Pause", icon: "pause", run }, right: right && { label: "Check again", icon: "recalculate", run: right },
+  });
 }
 
 test("a row pushed far to the left does its action once and stands as before", async () => {
@@ -114,6 +116,34 @@ test("not far enough, down, from the edge, with a mouse or cancelled: nothing ha
     assert.equal(run.mock.callCount(), 0);
     assert.equal(row.children.length, 1);
   });
+});
+
+test("a row pushed to the right does its other action; where a page leads back, the right side is the page's", async () => {
+  await withPhone(() => {
+    const [left, right] = [mock.fn(), mock.fn()];
+    const row = rowWith(left, right);
+    const { push, seen } = finger(row);
+    push(100, 150);
+    assert.equal(right.mock.callCount(), 0);
+    push(100, 260);
+    assert.deepEqual([left.mock.callCount(), right.mock.callCount(), seen.acted, seen.left], [0, 1, 1, 0]);
+    assert.equal(row.children.length, 1);
+    const back = finger(rowWith(left, right), { canLeave: true });
+    back.push(100, 260);
+    assert.deepEqual([right.mock.callCount(), back.seen.left], [1, 1]);
+  });
+});
+
+test("the way back can be pushed on the whole panel, also below a short page", () => {
+  const host = { style: {}, addEventListener() {} };
+  const main = { style: {} };
+  let leaves = true;
+  const feel = new Feel(host, { children: [], querySelector: () => null }, { main: () => main, canLeave: () => leaves, leave() {}, hass: () => null });
+  feel.after({ kind: "plain" }, {});
+  assert.equal(host.style.touchAction, "pan-y pinch-zoom");
+  leaves = false;
+  feel.after({ kind: "plain" }, {});
+  assert.equal(host.style.touchAction, "");
 });
 
 test("a finger on the chart, in a search field or a menu belongs to them", async () => {
@@ -179,12 +209,13 @@ const pushable = (row) => row.classList.contains("swipes");
 test("a row can be pushed exactly where the cause's page offers the pause; without the right it cannot", async () => {
   await withDom(() => {
     resetSessions();
-    const page = renderToday(ctxOf());
+    const page = renderToday(ctxOf(snapshotOf("snapshot-sample", { recalculate: false })));
     assert.equal(pushable(rowOf(page, `cause-${PLUG}`)), true);
     const offers = byClass(page, "lines")[0].children.filter(pushable).length;
     assert.ok(offers < byClass(page, "lines")[0].children.length); // an update or a repair cannot be paused
-    const snapshot = snapshotOf("snapshot-sample");
-    snapshot.actions_enabled.pause = false;
+    const rows = byClass(renderToday(ctxOf()), "lines")[0].children; // but looked at again, like every cause
+    assert.equal(rows.filter(pushable).length, rows.filter((row) => all(row, (node) => node.dataset?.focusKey?.startsWith("cause-")).length).length);
+    const snapshot = snapshotOf("snapshot-sample", { recalculate: false, pause: false });
     assert.equal(byClass(renderToday(ctxOf(snapshot)), "swipes").length, 0);
   });
 });
@@ -207,6 +238,71 @@ test("a pushed row pauses its cause as the answer does; a refusal says why at th
     assert.equal(session(ctx).failed, null);
     assert.equal(pushable(rowOf(renderToday(ctx), `cause-${PLUG}`)), true);
   });
+});
+
+// Pushes the plug's row to the right; `change(causes)` is what the new result found. Returns the note.
+async function lookAgain(change) {
+  resetSessions();
+  const ctx = ctxOf();
+  const row = rowOf(renderToday(ctx), `cause-${PLUG}`);
+  Object.defineProperty(row, "firstElementChild", { get: () => row.children[0] });
+  row.prepend = (node) => row.insertBefore(node, row.children[0]);
+  ctx.refresh = mock.fn(async () => {
+    ctx.snapshot = structuredClone(ctx.snapshot);
+    change(ctx.snapshot.causes);
+    return null;
+  });
+  finger(row).push(100, 260);
+  await settle();
+  assert.deepEqual(ctx.call.mock.calls.map((call) => call.arguments[0]), ["haghs/recalculate"]);
+  const { flash } = session(ctx);
+  assert.equal(flash.before, null); // nothing was changed, so there is no Undo
+  return { text: flash.text, before: snapshotOf("snapshot-sample").causes.score };
+}
+
+test("a row pushed to the right is looked at again: done, unchanged or better, never a wrong promise", async () => {
+  await withPhone(async () => {
+    const same = await lookAgain(() => {});
+    assert.ok(same.text.startsWith("Checked, no change yet: "), same.text);
+    const done = await lookAgain((causes) => {
+      causes.items = causes.items.filter((item) => item.id !== PLUG);
+      causes.score += 2;
+    });
+    assert.ok(done.text.startsWith("Done: ") && done.text.includes(`from ${done.before} to ${done.before + 2}`), done.text);
+    const better = await lookAgain((causes) => {
+      causes.items.find((item) => item.id === PLUG).cost -= 1;
+      causes.score += 1;
+    });
+    assert.ok(better.text.startsWith("Your score rises"), better.text);
+  });
+});
+
+test("above the rows stands which way does what, until each way was used once; not without a finger", async () => {
+  const kept = new Map();
+  const [media, store] = [globalThis.matchMedia, Object.getOwnPropertyDescriptor(globalThis, "localStorage")];
+  let coarse = true;
+  globalThis.matchMedia = (query) => ({ matches: query.includes("coarse") ? coarse : true });
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) } });
+  try {
+    await withPhone(() => {
+      resetSessions();
+      const hint = () => byClass(renderToday(ctxOf()), "push-hint")[0];
+      assert.equal(hint().textContent, "← PauseCheck again →");
+      assert.equal(hint().classList.contains("peek"), true); // the first row shows it as well
+      finger(rowWith(mock.fn(), mock.fn())).push(300, 150);
+      assert.equal(hint().textContent, "Check again →");
+      assert.equal(hint().classList.contains("peek"), false);
+      finger(rowWith(mock.fn(), mock.fn())).push(100, 260);
+      assert.equal(hint(), undefined);
+      kept.clear();
+      coarse = false;
+      assert.equal(hint(), undefined);
+    });
+  } finally {
+    globalThis.matchMedia = media;
+    if (store) Object.defineProperty(globalThis, "localStorage", store);
+    else delete globalThis.localStorage;
+  }
 });
 
 test("a full score lists what was checked, one tick each; with a cause or below 100 the list is not there", async () => {
