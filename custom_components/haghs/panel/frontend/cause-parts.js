@@ -29,6 +29,13 @@ export function arcNode(ctx, score, from = null) {
   const number = el("div", "n", String(score));
   number.setAttribute("aria-hidden", "true");
   box.append(svg, number);
+  // Shows another value for a moment (the score on its way, cause-view.js); the label always says the real one.
+  box.show = (shown) => {
+    value.style.transition = "none";
+    value.setAttribute("stroke-dasharray", dash(shown));
+    value.setAttribute("visibility", shown <= 0 ? "hidden" : "visible");
+    number.textContent = String(Math.round(shown));
+  };
   return box;
 }
 

@@ -30,6 +30,15 @@ export function findCause(snapshot, id) {
   return causeItems(snapshot).find((cause) => cause.id === id) ?? null;
 }
 
+// The cause itself or what became of it in another result: a cause that stands for the same devices, entities or repairs.
+export function whatIsLeft(snapshot, cause) {
+  const parts = ({ device_ids: devices, entity_ids: entities, repairs }) => [
+    ...list(devices), ...list(entities), ...list(repairs).map((item) => `${item.domain}/${item.issue_id}`),
+  ];
+  const own = new Set(parts(cause));
+  return findCause(snapshot, cause.id) ?? causeItems(snapshot).find((item) => parts(item).some((part) => own.has(part))) ?? null;
+}
+
 // The domains whose names and repair texts the causes need from Home Assistant.
 export function causeDomains(items) {
   const domains = items.flatMap((cause) => [cause.integration, ...list(cause.entity_ids).map(entityDomain)]);

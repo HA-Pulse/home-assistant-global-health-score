@@ -7,6 +7,8 @@
 // hidden. The shell itself never writes; the pages send their write commands (Settings: haghs/options/set).
 import { flashNode, forgetFailure } from "./cause-view.js";
 import { el, focusCandidates, patchChildren } from "./dom.js";
+import { Feel } from "./feel.js";
+import { FEEL_STYLES } from "./feel-styles.js";
 import { backLink } from "./list-pages.js";
 import * as all from "./pages/all.js";
 import * as cause from "./pages/cause.js";
@@ -87,6 +89,7 @@ class HaghsPanel extends ShellBars {
     this._menuSince = null;
     this._drawn = null;
     this._drawnPage = null; // the page last drawn: another one starts at the top (scrollToTop)
+    this._shown = { rev: null, score: null }; // the result it was drawn from
     this._pageStates = new Map();
     this._shownEntry = null;
     this._shownSearch = undefined;
@@ -102,6 +105,15 @@ class HaghsPanel extends ShellBars {
     this._redraw = () => this._update(true); // one function: who shares a request is called once
     this._step = oneStep(globalThis); // a double tap on Back or Close is one step (router.js)
     this._source = new SnapshotSource(() => this._queueUpdate());
+    this._feel = new Feel(this, this._root, { // how it feels (feel.js): around every drawing, no page knows of it
+      main: () => this._main ?? null,
+      hass: () => this._hass,
+      canLeave: () => Boolean(pageOf(this._drawnPage).parent) && !pageOf(this._drawnPage).bare,
+      leave: () => {
+        this._root.activeElement?.blur?.(); // as a tap on Back does: what is typed in a field is saved
+        this._leave();
+      },
+    });
     // Development only (the browser harness sets it): also show the pages whose package is not shipped yet.
     this.showAllPages = false;
   }
@@ -132,6 +144,7 @@ class HaghsPanel extends ShellBars {
   }
 
   connectedCallback() {
+    this._feel.open();
     this._update(true);
     // Today has one or two columns by its own width: draw it anew when a turned tablet or a resized window crosses it.
     if (typeof ResizeObserver !== "function") return;
@@ -154,6 +167,7 @@ class HaghsPanel extends ShellBars {
     this._menuTimer = null;
     this._menuSince = null;
     this._source.close();
+    this._feel.close();
   }
 
   // The selector is done (picked, left or the page closed): no hold, no pending catch-up redraw.
@@ -174,9 +188,10 @@ class HaghsPanel extends ShellBars {
   }
 
   // A redraw because of new data, not of something the user did. It never closes a ⋯ menu under the finger: it waits
-  // until the menu is closed, at the latest until MENU_HOLD_MS. What the user does (_update, ctx.redraw) draws at once.
+  // until the menu is closed (or a finger lets go, feel.js), at the latest until MENU_HOLD_MS. What the user does
+  // (_update, ctx.redraw) draws at once.
   _dataUpdate(force = false) {
-    if (this._root.querySelector?.(OPEN_MENU)) {
+    if (this._feel?.held || this._root.querySelector?.(OPEN_MENU)) {
       this._menuSince ??= Date.now();
       if (Date.now() - this._menuSince < MENU_HOLD_MS) {
         this._menuTimer ??= setTimeout(() => {
@@ -308,19 +323,30 @@ class HaghsPanel extends ShellBars {
     }
     this.classList.toggle("dark", dark);
     this.classList.toggle("narrow", Boolean(this._narrow));
+    const change = this._feel.before({
+      ...this._shown, from: this._drawnPage, to: page, parent: pageOf(this._drawnPage).parent,
+      order: (id) => PAGES.findIndex((item) => item.id === id),
+    });
     if (this._drawnPage !== null && this._drawnPage !== page) {
       leavePage(MODULES, this._drawnPage, this._pageState(this._drawnPage));
       forgetFailure(entry?.entry_id);
     }
     this._render({ entries, entry, stateObj, page, available, source, reloading, unlisted, notLoaded });
-    // Only another page scrolls up; a redraw of the same page (new results, Show more, a filter) keeps the place.
-    // Once more in the next frame: after a history step (Back from Export, the browser's back) a phone's browser puts
-    // back the old place of that URL only after this draw.
+    // Only another page scrolls: to its top, or on the way back to where it was left. A redraw of the same page (new
+    // results, Show more, a filter) keeps the place. Once more in the next frame: after a history step (Back from Export,
+    // the browser's back) a phone's browser puts back the old place of that URL only after this draw.
     if (this._drawnPage !== null && this._drawnPage !== page) {
-      scrollToTop(this, window);
-      window.requestAnimationFrame?.(() => scrollToTop(this, window));
+      const scroll = () => {
+        scrollToTop(this, window);
+        this._feel.scroll(change);
+      };
+      scroll();
+      window.requestAnimationFrame?.(scroll);
     }
     this._drawnPage = page;
+    const { snapshot } = source;
+    this._shown = { rev: snapshot?.rev ?? null, score: snapshot?.causes?.score ?? null };
+    this._feel.after(change, { ...this._shown, complete: snapshot?.complete === true });
   }
 
   _replaceUrl(href) {
@@ -463,7 +489,7 @@ class HaghsPanel extends ShellBars {
     patchChildren(main, [...this._banners(view), ...back, this._page(view, ctx)]);
     const nav = bare ? null : this._nav(view);
     const bottom = nav?.className === "bottom";
-    const nodes = [el("style", null, STYLES), ...(bare ? [] : [this._toolbar(view)]), ...(nav && !bottom ? [nav] : []), main];
+    const nodes = [el("style", null, STYLES + FEEL_STYLES), ...(bare ? [] : [this._toolbar(view)]), ...(nav && !bottom ? [nav] : []), main];
     main.className = bare ? "tour-main" : bottom ? "above-bar" : "";
     if (bottom) nodes.push(nav);
     const flash = bare || !view.entry ? null : flashNode(ctx); // the check-up says its score at the top itself
@@ -473,6 +499,7 @@ class HaghsPanel extends ShellBars {
       flash.style.setProperty("--hg-width", `${box.width}px`);
       nodes.push(flash);
     }
+    nodes.push(...this._feel.nodes());
     patchChildren(this._root, nodes);
     if (focusKey) {
       for (const node of focusCandidates(this._root.querySelectorAll("[data-focus-key]"), focusKey)) {

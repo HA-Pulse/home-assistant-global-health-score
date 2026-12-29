@@ -9,6 +9,7 @@
 import { el, svgEl } from "../dom.js";
 import { PAGE_STYLES } from "../displays-styles.js";
 import { chartView, dayGroups, dayOf, viewPayload } from "../history-chart.js";
+import { followFinger, moveLine } from "../history-motion.js";
 import {
   LIST, VIEWS, errorKey, historyState, moveKey, moveRows, needsRead, readDays, readKey, trend, unknownRows,
 } from "../history-model.js";
@@ -16,6 +17,7 @@ import { repairDomains, withDevices, withRepairTitles } from "../history-words.j
 import { integrationName, integrationTitles } from "../integration-names.js";
 import { issueTexts, pastRepairTitle } from "../issue-titles.js";
 import { language, pageHead } from "../list-pages.js";
+import { fold } from "../motion.js";
 import { hookContext, rowHooks } from "../row-hooks.js";
 import { locale } from "./zombies.js";
 
@@ -70,7 +72,7 @@ export function render(ctx) {
   const chart = chartView(payload, state.days, now, ctx.texts, {
     width: ctx.narrow ? 360 : 700, height: ctx.narrow ? 180 : 190, locale: locale(ctx), timeZone,
   });
-  if (!chart.empty) box.append(chartNode(chart, ctx.t("panel_history_title"), state), ...legend(ctx, chart));
+  if (!chart.empty) box.append(chartNode(chart, ctx), ...legend(ctx, chart));
   const rows = moveRows(viewPayload(payload, state.days, now), ctx.texts, locale(ctx), timeZone);
   if (rows.length === 0) {
     // No point yet: the first one waits for the grace periods after HAGHS started in this run (history.py), so on a new
@@ -185,7 +187,9 @@ function errorBox(ctx, slot) {
 
 let chartCount = 0;
 
-function chartNode(chart, label, state) {
+function chartNode(chart, ctx) {
+  const { state } = ctx;
+  const label = ctx.t("panel_history_title");
   const box = el("div", chart.daily ? "chart daily" : "chart");
   const id = `hg-chart-${chartCount += 1}`;
   const summary = el("p", "sr-only", chart.summary);
@@ -199,7 +203,9 @@ function chartNode(chart, label, state) {
     deco.append(text({ class: "lbl", x: chart.left - 6, y: tick.y + 3, "text-anchor": "end" }, String(tick.v)));
   }
   // One line, no fill below it and no band (b4): the hourly and daily values already calm it.
-  deco.append(svgEl("path", { class: "line", d: chart.path }));
+  const line = svgEl("path", { class: "line", d: chart.path });
+  deco.append(line);
+  moveLine(line, chart, state);
   for (const restart of chart.restarts) {
     // The line alone: the legend below says what it is, so several restarts close together never write over each other.
     const line = svgEl("line", { class: "rs", x1: restart.x, x2: restart.x, y1: chart.top, y2: chart.bottom });
@@ -220,6 +226,7 @@ function chartNode(chart, label, state) {
   }
   svg.append(pointsNode({ ...chart, actions: marks }, state));
   box.append(svg, summary);
+  followFinger(box, svg, chart, ctx, (point) => entryOf(box, point));
   return box;
 }
 
@@ -296,14 +303,17 @@ function pointsNode({ points: drawn, top, bottom, restarts, actions }, state) {
   return group;
 }
 
+function entryOf(node, point) {
+  const wanted = point.target === "day" ? point.day : point.entry ?? point.key;
+  const attribute = point.target === "day" ? "dayKey" : "moveKey";
+  return [...node.getRootNode().querySelectorAll(point.target === "day" ? "[data-day-key]" : "[data-move-key]")]
+    .find((candidate) => candidate.dataset[attribute] === wanted) ?? null;
+}
+
 // To the list entry of a point (a move or the fluctuation it is part of, the nearest entry, or the day header in the
 // 7-day, 30-day and year views): scrolled into view, focused and briefly marked.
 function jump(node, point) {
-  const root = node.getRootNode();
-  const wanted = point.target === "day" ? point.day : point.entry ?? point.key;
-  const attribute = point.target === "day" ? "dayKey" : "moveKey";
-  const found = [...root.querySelectorAll(point.target === "day" ? "[data-day-key]" : "[data-move-key]")]
-    .find((candidate) => candidate.dataset[attribute] === wanted);
+  const found = entryOf(node, point);
   if (!found) return;
   const reduce = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   found.scrollIntoView?.({ block: "center", behavior: reduce ? "auto" : "smooth" });
@@ -400,7 +410,7 @@ function disclosure(button, panel, opened, members, toggled = () => {}) {
   button.setAttribute("aria-controls", panel.id);
   button.addEventListener("click", () => {
     open = !open;
-    panel.hidden = !open;
+    fold(panel, open);
     button.setAttribute("aria-expanded", String(open));
     for (const key of members) {
       if (open) opened.add(key);

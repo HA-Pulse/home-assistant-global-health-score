@@ -383,6 +383,7 @@ function rowNode(ctx, row, hooks, hookCtx, bulk = null, keys = new Map(), within
     }
   }
   const item = el("li");
+  item.dataset.key = rowKey(row.row, new Map());
   item.append(node);
   return item;
 }

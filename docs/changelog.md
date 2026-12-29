@@ -6,13 +6,18 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
-### [v2.7.0b2] - 2026-12-29 (beta)
+### [v2.7.0b2] - 2026-12-30 (beta)
 
 **Highlights**
 
-* **Friendlier French.** The check-up asks "Avez-vous éteint … volontairement ?", and the answer reads "C’est volontairement éteint". Previously both said "exprès", which sounded harsh. Thanks to @ji76, who tested the first beta in French.
+* **The panel moves.** What you tap gives way, a page opens out of the tapped row, and what is done gets a tick while its points go to the score. The look of the pages stays as it was. With "reduce motion" switched on nothing moves.
+* **Push with a finger.** On Today a row pushed to the left pauses its cause, with Undo. To the right HAGHS checks it again at once and says whether it is done. A page with a Back link goes back with a push to the right. Details: [docs/panel.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
+* **Back returns to the place where you were.** Previously every page started at its top.
+* **A finger on the history** shows the score and the time at every place of the line.
+* **At 100 points** Today lists what was checked.
+* **Friendlier French.** The check-up asks "volontairement" instead of "exprès". Thanks to @ji76, who tested the first beta in French.
 
-**Upgrade notes:** nothing else changed since v2.7.0b1. The score and all other texts stay the same.
+**Upgrade notes:** the score, the detection and the attributes are the same as in v2.7.0b1.
 
 ### [v2.7.0b1] - 2026-12-28 (beta)
 
