@@ -3,6 +3,15 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
+## Unreleased
+
+### New
+
+- **Hungarian translation.** The panel, the card, the setup, the options and the repairs are now in Hungarian as a
+  whole (all 1 118 texts of `en.json`). No behavior change; other languages stay as they are.
+- Files changed: `custom_components/haghs/translations/hu.json` (new), `panel/frontend/card.js` (the two loader texts
+  in Hungarian), `tests/test_translations.py` (language list), `README.md`, `docs/panel.md`, `docs/scoring.md`.
+
 ## v2.7.0 (beta v2.7.0b1 2026-12-28)
 
 ### Behavior changes
