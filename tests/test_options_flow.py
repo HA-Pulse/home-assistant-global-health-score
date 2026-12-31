@@ -31,6 +31,7 @@ from custom_components.haghs.const import (
     CONF_STORAGE_TYPE,
     DOMAIN,
 )
+from tests.factories import CURRENT
 from tests.one_check import HaghsDataUpdateCoordinator
 
 _PSI_AVAILABLE = Psi(cpu=0.5, memory=0.5, io=0.5)
@@ -38,7 +39,7 @@ _PSI_UNAVAILABLE = Psi()
 
 
 async def test_stale_options_defaults_and_clearing(hass):
-    entry = MockConfigEntry(domain=DOMAIN, data={"stale_watch_labels": ["old_watch"]})
+    entry = MockConfigEntry(domain=DOMAIN, **CURRENT, data={"stale_watch_labels": ["old_watch"]})
     entry.add_to_hass(hass)
     with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=_PSI_AVAILABLE):
         form = await hass.config_entries.options.async_init(entry.entry_id)
@@ -53,7 +54,9 @@ async def test_stale_options_defaults_and_clearing(hass):
     assert _merged(entry)["stale_watch_labels"] == []
     assert HaghsDataUpdateCoordinator(hass, entry).stale_watch_labels == set()
     saved = json.loads(json.dumps(entry.as_dict()))
-    restarted = MockConfigEntry(domain=DOMAIN, data=saved["data"], options=saved["options"])
+    restarted = MockConfigEntry(
+        domain=DOMAIN, **CURRENT, data=saved["data"], options=saved["options"]
+    )
     restarted.add_to_hass(hass)
     coord = HaghsDataUpdateCoordinator(hass, restarted)
     assert coord.stale_watch_labels == set()
@@ -62,7 +65,7 @@ async def test_stale_options_defaults_and_clearing(hass):
 
 @pytest.mark.parametrize("value", [0, 8761, 1.5, True, "invalid"])
 async def test_stale_threshold_invalid_submission(hass, value):
-    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry = MockConfigEntry(domain=DOMAIN, **CURRENT, data={})
     entry.add_to_hass(hass)
     with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=_PSI_AVAILABLE):
         flow = HaghsOptionsFlowHandler(entry)
@@ -76,7 +79,7 @@ async def test_stale_threshold_invalid_submission(hass, value):
 
 @pytest.mark.parametrize("value", [1, 24, 8760, 24.0])
 async def test_stale_threshold_valid_submission(hass, value):
-    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry = MockConfigEntry(domain=DOMAIN, **CURRENT, data={})
     entry.add_to_hass(hass)
     await _run_options_flow(
         hass,
@@ -122,6 +125,7 @@ async def test_clearing_db_sensor_persists(hass: HomeAssistant) -> None:
     """A db_sensor cleared in the options dialog must not resurrect after restart."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        **CURRENT,
         data={
             CONF_STORAGE_TYPE: "sd-card",
             CONF_DB_SENSOR: "sensor.wrongly_picked_at_install",
@@ -140,6 +144,7 @@ async def test_clearing_ignore_labels_persists(hass: HomeAssistant) -> None:
     """Removing every ignore label must survive a restart-equivalent merge."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        **CURRENT,
         data={
             CONF_STORAGE_TYPE: "sd-card",
             CONF_IGNORE_LABELS: ["legacy_label"],
@@ -158,6 +163,7 @@ async def test_clearing_ignore_patterns_persists(hass: HomeAssistant) -> None:
     """Removing every ignore pattern must survive a restart-equivalent merge."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        **CURRENT,
         data={
             CONF_STORAGE_TYPE: "sd-card",
             CONF_IGNORE_PATTERNS: ["sensor.docker_*"],
@@ -176,6 +182,7 @@ async def test_clearing_cpu_ram_persists_when_psi_available(hass: HomeAssistant)
     """Fallback sensors must be clearable when PSI is available."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        **CURRENT,
         data={
             CONF_STORAGE_TYPE: "sd-card",
             CONF_CPU_SENSOR: "sensor.old_cpu",
@@ -198,6 +205,7 @@ async def test_existing_value_kept_when_field_submitted(hass: HomeAssistant) -> 
     """A non-empty submission overrides the prior value and is not normalized away."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        **CURRENT,
         data={
             CONF_STORAGE_TYPE: "sd-card",
             CONF_DB_SENSOR: "sensor.old_db",
@@ -222,7 +230,7 @@ async def test_entry_exclusion_selector_includes_failed_duplicate_entries(hass) 
     for other in entries:
         other.add_to_hass(hass)
         object.__setattr__(other, "state", ConfigEntryState.SETUP_RETRY)
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_STORAGE_TYPE: "sd-card"})
+    entry = MockConfigEntry(domain=DOMAIN, **CURRENT, data={CONF_STORAGE_TYPE: "sd-card"})
     entry.add_to_hass(hass)
     with patch(
         "custom_components.haghs.checks.hardware.psi.read_psi",
@@ -256,7 +264,7 @@ async def test_entry_exclusions_set_remove_clear_and_reopen(hass, omitted) -> No
         other.add_to_hass(hass)
         object.__setattr__(other, "state", ConfigEntryState.SETUP_ERROR)
     ids = [other.entry_id for other in entries]
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_STORAGE_TYPE: "sd-card", key: ids})
+    entry = MockConfigEntry(domain=DOMAIN, **CURRENT, data={CONF_STORAGE_TYPE: "sd-card", key: ids})
     entry.add_to_hass(hass)
     for selection, expected_count in [(ids, 0), (ids[1:], 1), ([], 2)]:
         user_input = {CONF_STORAGE_TYPE: "sd-card", key: selection}
@@ -276,6 +284,7 @@ async def test_stale_entry_exclusions_are_not_suggested_or_saved(hass) -> None:
     key = "ignored_integration_entries"
     entry = MockConfigEntry(
         domain=DOMAIN,
+        **CURRENT,
         data={CONF_STORAGE_TYPE: "sd-card"},
         options={key: ["removed-entry"]},
     )
@@ -297,7 +306,7 @@ async def test_entry_removed_while_options_open_does_not_exclude_replacement(has
     key = "ignored_integration_entries"
     removed = MockConfigEntry(domain="androidtv", title="Fire TV", data={})
     removed.add_to_hass(hass)
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_STORAGE_TYPE: "sd-card"})
+    entry = MockConfigEntry(domain=DOMAIN, **CURRENT, data={CONF_STORAGE_TYPE: "sd-card"})
     entry.add_to_hass(hass)
     opened = await _open_exclusion_options(hass, entry)
     with patch(
@@ -323,7 +332,7 @@ async def test_entry_selector_sorted_with_domain_fallback_for_empty_title(hass) 
     ]
     for other in others:
         other.add_to_hass(hass)
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_STORAGE_TYPE: "sd-card"})
+    entry = MockConfigEntry(domain=DOMAIN, **CURRENT, data={CONF_STORAGE_TYPE: "sd-card"})
     entry.add_to_hass(hass)
     result = await _open_exclusion_options(hass, entry)
     options = result["data_schema"].schema["ignored_integration_entries"].config["options"]
