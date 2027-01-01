@@ -21,7 +21,9 @@ All work below is part of v2.7.0 and described in detail in
 - **Devices that only report when used (#361)**: a new answer for remotes and
   printers, so they stop costing points for good.
 - **Exclusions you no longer need**: listed after 30 days without effect.
-- **One question in the setup, eight languages**.
+- **A panel that feels good**: it moves, rows and pages can be pushed with a
+  finger, and what is done gets its tick.
+- **One question in the setup, nine languages**.
 - **One building block per check**: every check is its own folder, see
   [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 

@@ -36,6 +36,7 @@ from custom_components.haghs.panel import (
     snapshot,
 )
 from tests import panel_fixtures as pf
+from tests.factories import CURRENT
 from tests.one_check import HaghsDataUpdateCoordinator
 from tests.test_panel import _patches
 from tests.test_panel_api import _client, _loaded_entry
@@ -648,7 +649,7 @@ async def test_the_first_failed_cycle_shows_the_neutral_hardware(hass: HomeAssis
 
 async def test_the_options_dialog_links_the_panel_with_the_entry_param(hass: HomeAssistant) -> None:
     """`?entry=`: a bare `?config_entry=` is Home Assistant's gear link, which the panel opens as Settings."""
-    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry = MockConfigEntry(domain=DOMAIN, **CURRENT, data={})
     entry.add_to_hass(hass)
     psi = Psi(cpu=0.5, memory=0.5, io=0.5)
     with patch("custom_components.haghs.checks.hardware.psi.read_psi", Mock(return_value=psi)):

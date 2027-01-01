@@ -55,7 +55,7 @@ def _texts(tree: Any, path: str = "") -> dict[str, str]:
 
 
 def test_the_languages() -> None:
-    assert LANGUAGES == ["de", "es", "fr", "it", "ja", "nl", "pt-BR"]
+    assert LANGUAGES == ["de", "es", "fr", "hu", "it", "ja", "nl", "pt-BR"]
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

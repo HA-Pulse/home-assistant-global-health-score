@@ -558,3 +558,28 @@ test("before the first complete calculation neither the check-up nor a cause say
     assert.equal(byClass(renderTour(ctx), "steps")[0].getAttribute("aria-label"), t("panel_tour_step", { step: 2, count: 5 }));
   });
 });
+
+test("Home Assistant's own restart notice is a line on Today without points, and only where no cause says it", async () => {
+  await withDom(() => {
+    const keys = (page) => byClass(page, "line").filter((node) => node.dataset.focusKey === "restart-notice");
+    const withNotice = (name, options = {}) => {
+      const snapshot = snapshotOf(name);
+      snapshot.restart_notice = ["browser_mod", "mushroom"];
+      return ctxOf({ snapshot, ...options });
+    };
+    for (const name of ["snapshot-healthy", "snapshot-sample"]) {
+      for (const narrow of [true, false]) {
+        const [line, ...more] = keys(renderToday(withNotice(name, { narrow })));
+        assert.equal(more.length, 0);
+        assert.ok(line.textContent.startsWith(EN.panel_cause_restart));
+        assert.ok(line.textContent.includes("Waiting for it: browser_mod, mushroom"));
+        assert.equal(byClass(line, "cost").length, 0);
+        assert.equal(line.href, "/config");
+        assert.equal(keys(renderToday(ctxOf({ snapshot: snapshotOf(name), narrow }))).length, 0);
+      }
+    }
+    const both = waiting();
+    both.restart_notice = ["mushroom"];
+    assert.equal(keys(renderToday(ctxOf({ snapshot: both }))).length, 0);
+  });
+});

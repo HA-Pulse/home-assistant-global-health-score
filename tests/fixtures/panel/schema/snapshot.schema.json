@@ -1620,6 +1620,12 @@
     "status"
    ],
    "additionalProperties": false
+  },
+  "restart_notice": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
   }
  },
  "required": [
@@ -1636,6 +1642,7 @@
   "formula",
   "gains",
   "repairs",
+  "restart_notice",
   "rev",
   "scores",
   "update_check",

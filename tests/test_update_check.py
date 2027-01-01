@@ -140,6 +140,8 @@ async def test_the_repairs(hass: HomeAssistant) -> None:
     pf.restart_repair(hass, "restart_required_1", "Browser Mod")
     row = _rows(hass, coord)["repairs"]
     assert (row["open"], row["restart"]) == (2, 1)
+    with patch.object(update_check, "restart_notice", return_value=["browser_mod"]):
+        assert _rows(hass, coord)["repairs"]["restart"] == 2
     issue("now", "2027.1")
     ir.async_ignore_issue(hass, "mqtt", "now", True)
     row = _rows(hass, coord)["repairs"]
@@ -369,3 +371,12 @@ async def test_the_versions_of_this_run(hass: HomeAssistant) -> None:
     now = dt_util.utcnow()
     watch.follow(now, now, timedelta(), update_watch.Seen(frozenset(), {}, frozenset()), None)
     assert json.dumps(watch.data()) == before, "without the versions nothing is compared"
+
+
+async def test_a_notice_alone_says_to_restart_first(hass: HomeAssistant) -> None:
+    """From Home Assistant 2027.1 on the Marketplace asks for the restart without a repair."""
+    coord, rows = await _check(hass)
+    assert (rows["repairs"]["status"], rows["repairs"]["restart"]) == ("ok", 0)
+    with patch.object(update_check, "restart_notice", return_value=["browser_mod"]):
+        row = _rows(hass, coord)["repairs"]
+    assert (row["status"], row["open"], row["restart"]) == ("attention", 0, 1)

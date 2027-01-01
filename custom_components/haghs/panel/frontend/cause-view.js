@@ -6,12 +6,14 @@ import { causeAnswers, decides } from "./cause-answers.js";
 import { arcNode, costMark, sinceText } from "./cause-parts.js";
 import {
   DIRECT, causeDomains, causeItems, causeName, causeTitle, causeWhy, costText,
-  entityDomain, findCause, ignoredRestarts, pauses, restartNames, riseText, valueName, valueNames,
+  entityDomain, findCause, ignoredRestarts, pauses, restartNames, riseText, valueName, valueNames, whatIsLeft,
 } from "./causes-model.js";
 import { el } from "./dom.js";
+import { nextCount } from "./feel-model.js";
 import { integrationName, integrationTitles } from "./integration-names.js";
 import { issueTexts } from "./issue-titles.js";
 import { language } from "./list-pages.js";
+import { follow } from "./motion.js";
 import { entityHref } from "./overview-lists.js";
 import { bulkHooks, hookContext, rowHooks } from "./row-hooks.js";
 import { timeLeft } from "./timed.js";
@@ -19,6 +21,7 @@ import { placeOf, usageOf } from "./usage.js";
 import { REFRESH_TIMED_OUT, awaitRefresh, refreshTimeout, toError } from "./ws.js";
 
 export const PAUSE = "haghs/action/pause";
+export const RECALCULATE = "haghs/recalculate";
 export const RESUME = "haghs/action/resume";
 export const IGNORE_RESTART = "haghs/action/ignore_restart";
 export const COUNT_RESTART = "haghs/action/count_restart";
@@ -34,8 +37,16 @@ const sessions = new Map();
 
 export function session(ctx) {
   const id = ctx.entry?.entry_id ?? "";
-  if (!sessions.has(id)) sessions.set(id, { flash: null, busy: null, failed: null, score: null });
+  if (!sessions.has(id)) sessions.set(id, { flash: null, busy: null, failed: null, score: null, turns: new Map() });
   return sessions.get(id);
+}
+
+const LEAVING_MS = 1_500;
+
+// Whether this cause's page is about to close, because its answer runs or just worked: until then it stays as it is.
+export function leavingCause(ctx, id) {
+  const { busy, flash } = session(ctx);
+  return busy === id || (flash?.cause?.id === id && Date.now() - flash.at < LEAVING_MS);
 }
 
 // Another page shows: an answer that did not work is no news there, nor on the way back.
@@ -71,12 +82,18 @@ export function causeHref(ctx, id) {
   return withParam(ctx.href("cause"), "cause", id);
 }
 
-// The score as an arc. On the first drawing after a change it moves from the last score to the new one.
+// The score as an arc. After a change it counts from the last score to the new one, also when the page is drawn anew
+// meanwhile. `postpone`: it waits that long before it starts (feel.js: until the points have landed).
 export function scoreArc(ctx, score) {
-  const kept = session(ctx);
-  const from = kept.score;
-  kept.score = score;
-  return arcNode(ctx, score, from);
+  const move = nextCount(session(ctx), score, Date.now());
+  const arc = arcNode(ctx, score);
+  if (move) {
+    follow(arc, move, arc.show);
+    arc.postpone = (ms) => {
+      move.at += ms;
+    };
+  }
+  return arc;
 }
 
 // --- Running an answer --------------------------------------------------------------------------------------------
@@ -114,8 +131,7 @@ async function write(ctx, key, call) {
     kept.failed = { key, text: errorText(ctx, error) };
     return false;
   } finally {
-    kept.busy = null;
-    ctx.redraw();
+    kept.busy = null; // drawn by the caller, together with what it says about the result
   }
 }
 
@@ -134,6 +150,82 @@ export async function pauseCause(ctx, cause, name) {
   return done;
 }
 
+// Whether a row of the start page can be pushed aside to pause its cause: the same answer the cause's page has.
+export function canPause(ctx, cause) {
+  const links = { page: () => "", settings: () => "" };
+  return causeAnswers(cause, ctx.snapshot, ctx.texts, links).some((answer) => answer.run.type === "pause");
+}
+
+// The panel allows one recalculation every 10 seconds: a second row pushed right after the first waits for its turn.
+const TURN_MS = 4_000;
+
+async function recalculate(ctx, tries = 3) {
+  try {
+    return await ctx.call(RECALCULATE);
+  } catch (error) {
+    if (tries <= 0 || toError(error).code !== "rate_limited") throw error;
+    await new Promise((resolve) => { setTimeout(resolve, TURN_MS); });
+    return recalculate(ctx, tries - 1);
+  }
+}
+
+// What a new look at a cause found, as the note says it. Only a complete new result can tell. What is left of a cause may
+// go by another name there (one value of the device is back), so it counts as open and is named as it is now.
+function checkedText(ctx, cause, next) {
+  const was = ctx.snapshot;
+  if (next?.causes?.complete !== true || next.rev === was.rev) return ctx.t("panel_flash_check_none");
+  const open = whatIsLeft(next, cause);
+  if (open) return ctx.t("panel_flash_check_open", { title: causeTitle(open, ctx.texts, { ...causeEnv(ctx), snapshot: next }) });
+  const said = cause.name ? ctx.t("panel_flash_check_done", { name: cause.name }) : ctx.t("panel_cause_solved");
+  const [before, after] = [was.causes.score, next.causes.score];
+  return after > before ? `${said} ${riseText(cause, before, after, ctx.texts)}` : said;
+}
+
+// "I have taken care of it": looks again now, instead of at the next calculation.
+async function checkCause(ctx, cause) {
+  const done = await write(ctx, cause.id, () => recalculate(ctx));
+  if (done) session(ctx).flash = { text: checkedText(ctx, cause, ctx.latest?.()), before: null, at: Date.now() };
+  ctx.redraw();
+  return done;
+}
+
+export const canCheck = (ctx) => ctx.snapshot?.actions_enabled?.recalculate === true;
+
+export const pauseFromRow = (ctx, cause, name) => inTurn(ctx, cause, (now, as) => pauseCause(now, as, name));
+export const checkFromRow = (ctx, cause) => inTurn(ctx, cause, checkCause);
+
+// Rows pushed quickly one after the other are done one after the other, each with the result the one before left. That
+// result may not be drawn yet: the page waits for the finger.
+async function inTurn(ctx, cause, run) {
+  const { turns } = session(ctx);
+  if (turns.has(cause.id)) return; // the same row twice
+  const before = [...turns.values()].at(-1);
+  const turn = (async () => {
+    if (before) await before;
+    const snapshot = ctx.latest?.() ?? ctx.snapshot;
+    const now = snapshot === ctx.snapshot ? ctx : { ...ctx, snapshot };
+    const as = findCause(snapshot, cause.id); // with what it costs now
+    if (!as && snapshot.causes?.complete === true) return null; // gone by now
+    return fromRow(now, cause, run(now, as ?? cause));
+  })();
+  turns.set(cause.id, turn);
+  try {
+    await turn;
+  } finally {
+    turns.delete(cause.id);
+  }
+}
+
+// The row has no room to say why something did not work, so the note says it.
+async function fromRow(ctx, cause, running) {
+  if (await running) return;
+  const kept = session(ctx);
+  if (kept.failed?.key !== cause.id) return; // another answer was still running
+  kept.flash = { text: kept.failed.text, before: null, failed: true, at: Date.now() };
+  kept.failed = null;
+  ctx.redraw();
+}
+
 const repairKey = (item) => `${item.domain}/${item.issue_id}`;
 
 // Ignores the repairs that ask for a restart, the way Home Assistant's repairs page does.
@@ -145,7 +237,7 @@ export async function ignoreRestart(ctx, cause) {
     const next = ctx.latest?.() ?? ctx.snapshot;
     const rise = findCause(next, cause.id) ? null : riseText(cause, score, next.causes?.score, ctx.texts);
     const text = [ctx.t("panel_flash_restart_ignored"), rise].filter(Boolean).join(" ");
-    session(ctx).flash = { text, before, restart: true, at: Date.now() };
+    session(ctx).flash = { text, before, restart: true, cause, at: Date.now() };
   }
   ctx.redraw();
   return done;

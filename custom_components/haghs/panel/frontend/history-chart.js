@@ -308,11 +308,14 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
   const f = (n) => n.toFixed(1);
 
   let path;
+  let runs;
   if (bucketed) {
     // One horizontal run per bucket (runs of equal value joined), a vertical step between values.
-    const runs = bucketed.map((bucket) => (daily
-      ? { x0: left + bucket.index * slotWidth, x1: left + (bucket.index + 1) * slotWidth, v: bucket.value }
-      : { x0: xTime(bucket.from), x1: xTime(bucket.to), v: bucket.value }));
+    runs = bucketed.map((bucket) => (daily
+      ? { x0: left + bucket.index * slotWidth, x1: left + (bucket.index + 1) * slotWidth, v: bucket.value,
+        when: keyLabel(bucket.key, locale, { year: crossesYear }) }
+      : { x0: xTime(bucket.from), x1: xTime(bucket.to), v: bucket.value,
+        when: dateLabel(bucket.start, locale, timeZone, { clock: true, year: crossesYear }) }));
     const [first, ...rest] = runs;
     path = `M${f(first.x0)} ${f(y(first.v))}`;
     let held = first.v;
@@ -326,6 +329,7 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
     }
     path += ` H${f(end)}`;
   } else {
+    runs = pts.map((point, index) => ({ x0: xTime(point.t), x1: xTime(pts[index + 1]?.t ?? now), v: point.v }));
     path = `M${f(xTime(pts[0].t))} ${f(y(pts[0].v))}`;
     for (const point of pts.slice(1)) path += ` H${f(xTime(point.t))} V${f(y(point.v))}`;
     path += ` H${f(xTime(now))}`;
@@ -439,6 +443,20 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
   // One tick per single action and one per bulk run (Q8), each at its first entry.
   const actionMarks = runMarks(actions, texts, locale, timeZone).map((mark) => ({ x: x(time(mark.ts)), label: mark.label }));
 
+  // What the line says at a place (v2.7, a finger on the chart): {x, y, value, when, point}, the point that can be jumped
+  // to or null. An hour or a day answers as a whole, at its middle.
+  const readAt = (wanted) => {
+    const at = Math.min(Math.max(wanted, runs[0].x0), runs.at(-1).x1);
+    const run = runs.find((item) => at <= item.x1) ?? runs.at(-1);
+    const place = run.when ? (run.x0 + run.x1) / 2 : at;
+    const t = start + ((at - left) / (right - left)) * (now - start);
+    return {
+      x: place, y: y(run.v), value: run.v,
+      when: run.when ?? dateLabel(t, locale, timeZone, { clock: true, year: crossesYear }),
+      point: points.find((point) => !point.inert && place >= point.x - point.hit.left && place <= point.x + point.hit.right) ?? null,
+    };
+  };
+
   // Labels under the axis: the start (or the hint), the middle on a wide chart, now/today.
   const labelOf = (t) => dateLabel(t, locale, timeZone, { clock: days === 1, year: crossesYear });
   const hint = since !== null ? format(texts, "panel_history_since", { date: labelOf(since) }) : null;
@@ -470,6 +488,6 @@ export function chartView(payload, days, now, texts, { width = 700, height = 190
   });
   return {
     empty: false, daily, hourly, width, height, left, right, top, bottom, path, buckets: bucketed,
-    yTicks: axis.ticks.map((v) => ({ v, y: y(v) })), points, restarts, actions: actionMarks, xLabels, hint, summary,
+    yTicks: axis.ticks.map((v) => ({ v, y: y(v) })), points, restarts, actions: actionMarks, xLabels, hint, summary, readAt,
   };
 }

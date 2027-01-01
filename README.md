@@ -50,7 +50,7 @@ HAGHS's own page at `/haghs`, no card needed: one wall tablet that is off is one
 - **History:** what moved the score, day by day.
 - **All:** every list and measured value, updates, the settings, a report for a forum or an AI assistant.
 - **Updates:** Before an update of Home Assistant, HAGHS shows what speaks against it. After the update it lists what was fine before and is missing since.
-- **Languages:** The panel, the card and all texts are in English, German, French, Dutch, Spanish, Italian, Portuguese (Brazil) and Japanese.
+- **Languages:** The panel, card and all texts are in English, German, French, Dutch, Spanish, Italian, Hungarian, Portuguese (Brazil) and Japanese.
 
 **Safety:** administrators only. Ignoring, disabling, deleting, installing and backing up need confirmation after a preview. Ignoring restart repairs is one tap; a pause changes nothing in Home Assistant. Only a delete, an installed update and a backup cannot be undone. Everything runs locally.
 

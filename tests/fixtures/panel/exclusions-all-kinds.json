@@ -595,6 +595,7 @@
   "total": 2,
   "truncated": false
  },
+ "restart_notice": [],
  "rev": 1,
  "scores": {
   "application": 85,

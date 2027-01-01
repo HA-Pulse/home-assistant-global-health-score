@@ -116,6 +116,30 @@ export function coverageModel(snapshot, texts) {
   return { tiles, lines };
 }
 
+const LOAD = ["cpu", "ram", "io", "disk"];
+
+// What the last calculation looked at, for the start page with a full score: [{id, label, detail}]. Only checks that
+// ran, with numbers of the snapshot; a check without a finding to show (no backup HAGHS can see) is left out.
+export function provenRows(snapshot, texts, locale) {
+  const ran = new Map(coverageModel(snapshot, texts).tiles.filter((tile) => tile.status === "measured")
+    .map((tile) => [tile.check, tile]));
+  const rows = [];
+  for (const id of ["zombies", "integrations", "repairs", "updates", "backup", "database"]) {
+    const tile = ran.get(id);
+    if (!tile || (id === "backup" && noBackup(snapshot))) continue;
+    if (id === "zombies") {
+      rows.push({ id, label: format(texts, "panel_all_values"), detail: format(texts, "panel_details_checked", { entities: tile.detail }) });
+    } else rows.push({ id, label: id === "updates" ? format(texts, "panel_updates_title") : tile.label, detail: id === "backup" ? tile.detail : null });
+  }
+  const load = LOAD.filter((id) => ran.has(id)).map((id) => ran.get(id).label);
+  if (load.length) rows.push({ id: "load", label: new Intl.ListFormat(locale || "en").format(load), detail: null });
+  return rows;
+}
+
+function noBackup(snapshot) {
+  return snapshot.coverage.find((tile) => tile.check === "backup").detail === "none";
+}
+
 // --- Dates -------------------------------------------------------------------------------------------------------
 
 // "Dec 6, 21:14" in the user's language and Home Assistant's time zone; null for a missing or broken time.
