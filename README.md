@@ -123,7 +123,7 @@ Measures waiting maintenance. Every missing point prints a recommendation line a
 | Watched entities | −5 each, at most −10, caps at 99 | Opt-in: entities labelled directly with a stale watch label that have not reported for longer than the stale threshold (default 24 h). |
 | Database | −10, or −30 | Above `1000 MB + 2.5 MB × entities`, or above 2.5 times that limit. |
 | Backup | −30 | Stale backup (scheduled backup older than 8 days, external backup sensor past its maximum age, or the add-on's `backups_stale` on), or no working backup seen for 14 days; 30 points once. |
-| Config audit | up to +10 | ≤ 10 days or database within its limit (+5); entity filter (+5). |
+| Config audit | up to +10 | ≤ 10 days or database within limit (+5); entity filter (+5). |
 | Dead and empty devices | none | Informational: devices whose monitored entities are all unavailable, or that have no entity. |
 
 [All application rules →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md#pillar-2-application-hygiene-60)

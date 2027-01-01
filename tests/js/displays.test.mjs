@@ -32,7 +32,7 @@ test("coverage: one tile per check with its status and detail, and what is not m
     ["integrations", "ok", "Integrations", "measured"],
     ["backup", "ok", "Backup", "no backup found"],
     ["updates", "ok", "Updates", "measured"],
-    ["database", "ok", "Database", "found automatically"],
+    ["database", "ok", "Database", "size not measured"],
     ["repairs", "ok", "Repairs", "measured"],
     ["stale", "no", "Stale reporting", "no watch label"],
     ["dead_devices", "ok", "Dead devices", "measured"],
