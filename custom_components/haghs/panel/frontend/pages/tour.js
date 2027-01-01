@@ -6,6 +6,8 @@ import { answerNodes, causeEnv, factNodes } from "../cause-view.js";
 import { CAUSE_STYLES } from "../causes-styles.js";
 import { CHECKUP_LIMIT, causeItems, causeTitle, causeWhy, tourQuestion } from "../causes-model.js";
 import { el, icon } from "../dom.js";
+import { nextCount } from "../feel-model.js";
+import { follow } from "../motion.js";
 import { incompleteText } from "../overview-lists.js";
 
 export const available = true;
@@ -20,8 +22,7 @@ export function advance(state, items) {
 }
 
 export function leave(state) {
-  delete state.order;
-  delete state.index;
+  for (const key of ["order", "index", "count", "start", "end"]) delete state[key];
 }
 
 export function render(ctx) {
@@ -41,9 +42,11 @@ export function render(ctx) {
     return page;
   }
   advance(state, items);
+  state.start ??= score;
   const env = causeEnv(ctx);
   page.append(el("style", null, CAUSE_STYLES), bar(ctx, state, score));
   const cause = items.find((item) => item.id === state.order[state.index]);
+  page.dataset.step = cause?.id ?? "end"; // another step comes in from the side (feel-steps.js)
   page.append(...(cause ? question(ctx, cause, env, state) : end(ctx, items, score)));
   return page;
 }
@@ -64,8 +67,19 @@ function bar(ctx, state, score) {
     state.order.forEach((_, index) => steps.append(
       el("span", index < state.index ? "past" : index === state.index ? "now" : null)));
   }
-  box.append(close, steps, el("span", "score", String(score)));
+  box.append(close, steps, counted("span", "score", score, nextCount(state.count ??= {}, score, Date.now())));
   return box;
+}
+
+// A score that counts to its value, where it just changed.
+function counted(tag, className, score, move) {
+  const node = el(tag, className, String(score));
+  if (move) {
+    follow(node, move, (value) => {
+      node.textContent = String(Math.round(value));
+    });
+  }
+  return node;
 }
 
 function question(ctx, cause, env, state) {
@@ -98,9 +112,12 @@ function causeStill(ctx, cause) {
 }
 
 function end(ctx, items, score) {
+  const { state } = ctx;
   const all = items.length === 0;
   const box = el("div", "end");
-  box.append(el("div", "n", String(score)), el("h1", null, ctx.t(all ? "panel_tour_done_all" : "panel_tour_done_some")),
+  // The end shows once what the round brought: from the score it began with to the one now.
+  state.end ??= { score: state.start };
+  box.append(counted("div", "n", score, nextCount(state.end, score, Date.now())), el("h1", null, ctx.t(all ? "panel_tour_done_all" : "panel_tour_done_some")),
     el("p", null, ctx.t(all ? "panel_tour_done_all_sub" : "panel_tour_done_some_sub")));
   return [box, finishButton(ctx)];
 }

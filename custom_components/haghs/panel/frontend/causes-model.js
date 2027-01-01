@@ -30,6 +30,15 @@ export function findCause(snapshot, id) {
   return causeItems(snapshot).find((cause) => cause.id === id) ?? null;
 }
 
+// The cause itself or what became of it in another result: a cause that stands for the same devices, entities or repairs.
+export function whatIsLeft(snapshot, cause) {
+  const parts = ({ device_ids: devices, entity_ids: entities, repairs }) => [
+    ...list(devices), ...list(entities), ...list(repairs).map((item) => `${item.domain}/${item.issue_id}`),
+  ];
+  const own = new Set(parts(cause));
+  return findCause(snapshot, cause.id) ?? causeItems(snapshot).find((item) => parts(item).some((part) => own.has(part))) ?? null;
+}
+
 // The domains whose names and repair texts the causes need from Home Assistant.
 export function causeDomains(items) {
   const domains = items.flatMap((cause) => [cause.integration, ...list(cause.entity_ids).map(entityDomain)]);
@@ -107,10 +116,23 @@ export function restartNames(cause, snapshot, texts, limit = 5) {
   const names = [...new Set(list(snapshot?.repairs?.items)
     .filter((item) => wanted.has(`${item.domain}/${item.issue_id}`))
     .map((item) => item.translation_placeholders?.name).filter((name) => typeof name === "string" && name))];
+  return waitsText(names, texts, limit);
+}
+
+function waitsText(names, texts, limit = 5) {
   if (!names.length) return null;
   const shown = names.slice(0, limit);
   if (names.length > limit) shown.push(format(texts, "panel_cause_list_more", { count: names.length - limit }));
   return format(texts, "panel_cause_waits_names", { names: shown.join(", ") });
+}
+
+// Home Assistant's own notice that it needs a restart (from 2027.1 on, no repair and no points): {title, sub}, or null
+// without one. A restart that is a cause already says it all.
+export function restartLine(snapshot, texts, titles = {}) {
+  const domains = list(snapshot?.restart_notice);
+  if (!domains.length || causeItems(snapshot).some((cause) => cause.kind === "restart")) return null;
+  const names = [...new Set(domains.map((domain) => integrationName(titles, domain)))];
+  return { title: format(texts, "panel_cause_restart"), sub: waitsText(names, texts) };
 }
 
 // Why it is one, as sentences.

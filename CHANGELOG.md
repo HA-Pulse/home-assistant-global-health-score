@@ -3,7 +3,7 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.7.0 (beta v2.7.0b1 2026-12-28)
+## v2.7.0 (betas v2.7.0b1 2026-12-28, v2.7.0b2 2027-01-01)
 
 ### Behavior changes
 
@@ -28,6 +28,20 @@ Every change per release, newest first. A short summary per release with upgrade
   long as the backup ran. Example: tasks wait for the disk 27 % of the time during the nightly backup, the score went
   from 100 to 97, on a slow disk (over 50 %) to 92; now it stays at 100. Home Assistant's own backups are recognised,
   a snapshot of the whole machine from outside is not.
+- **Back shows a page where you left it.** Previously every page started at its top, also on the way back. Example:
+  after opening an entry far down in the list of zombie entities, Back shows the list at that entry again. Tabs and links
+  still start at the top.
+- **On a phone, a row on Today can be pushed to the left to pause its cause**, where the page of the cause offers "It is
+  off on purpose". It is the same pause with the same Undo. **To the right it checks the cause again**, for something you
+  have just taken care of: HAGHS recalculates at once and says whether it is gone. A line above the rows says which way
+  does what until you have used it. **A page can be pushed to the right to go back.** Previously a push
+  sideways did nothing. The edges of the screen stay with the phone's own Back gesture.
+- **At 100 points Today lists what was checked.** Previously it said only that all runs well. The list has only checks
+  that ran in the last calculation.
+- **From Home Assistant 2027.1 on, a restart the Marketplace asks for costs no points, and Today still says it.** Home
+  Assistant then shows one notice in its settings instead of a repair per integration. HAGHS reads it: one line on
+  Today names what waits and leads to the settings, where the restart button is. Previously HAGHS saw only the repairs.
+  The repairs of HACS count as before, and so does everything on older versions of Home Assistant.
 
 ### New
 
@@ -44,8 +58,10 @@ Every change per release, newest first. A short summary per release with upgrade
   disk or card. Everything else has a default and is in the settings: labels, patterns, an external database. The
   sensors for processor and memory only appear where they are needed. Existing setups stay as they are.
 - **HAGHS in your language.** The panel, the card and all other texts are now in Japanese and Portuguese as a whole
-  (previously the panel was English there), and new in French, Dutch, Spanish and Italian. If a word sounds wrong in
-  your language, please open an issue.
+  (previously the panel was English there), and new in French, Dutch, Spanish, Italian and, since v2.7.0b2,
+  Hungarian (thanks to @Gyuszko55, #371). If a word sounds wrong in
+  your language, please open an issue. Since v2.7.0b2 the French check-up asks "volontairement" instead of "exprès",
+  which sounded harsh; thanks to @ji76 for testing it.
 - **"Port 1" says which device it belongs to (#360).** When a device has only a number for a name or shares its name with
   another device, HAGHS shows the device it is part of next to it ("Port 1 · Core switch"), else its area or its
   integration: in the causes, the lists, the history and on the dashboard card, also in the attributes `dead_devices` and
@@ -60,6 +76,15 @@ Every change per release, newest first. A short summary per release with upgrade
   removes one by itself, and the score stays the same. The first ones can appear 30 days after the update.
 - The score sensor says how much is paused: `paused_count` (devices, integrations and entities you paused) and
   `paused_entity_count` (entities that do not count because of it), for cards and automations.
+- **The panel moves.** What is tapped gives way, a page opens out of the tapped row and closes back into it, what is done
+  gets a tick and folds away while its points go to the score, the check-up brings one question after the other. The look
+  of the pages stays as it was. Each movement takes 0.3 seconds or less, only a row a finger lets go, a done row and the
+  points take a little longer, and none holds up a tap. With "reduce motion" switched on nothing moves, a slow device
+  gets simpler movements.
+- **A finger on the history** shows the score and the time at every place of the line, and the line moves from one range
+  to the next.
+- **A short vibration** when something is done, on phones and apps that support it. It follows **Vibrate** in the Home
+  Assistant profile.
 
 ### Changed
 
@@ -93,6 +118,11 @@ Every change per release, newest first. A short summary per release with upgrade
   not be calculated while it was there.
 - Backup: a damaged file with the stored backup time is replaced at the next check, so it warns once. Previously the
   warning and its repair came back with every restart. Disabling and enabling HAGHS keeps that repair.
+
+### Technical
+
+- All movements are in one place (`panel/frontend/feel*.js`, called by the shell around every drawing); pages draw only
+  their final state. No new library, no change to the score, the data the panel reads or its commands.
 
 ## v2.6.1 - 2026-12-27 (beta v2.6.1b1 2026-12-27)
 

@@ -13,6 +13,7 @@ import { format, language } from "./view-model.js";
 // parameter but `dialog=system-health`, HA frontend src/panels/config/repairs/ha-config-repairs-dashboard.ts), so
 // every repair row links to that page.
 export const REPAIRS_PATH = "/config/repairs";
+export const SETTINGS_PATH = "/config";
 export const UPDATES_PATH = "/config/updates";
 const SEVERITIES = new Set(["critical", "error", "warning"]);
 

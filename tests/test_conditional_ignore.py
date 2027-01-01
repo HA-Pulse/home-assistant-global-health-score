@@ -29,7 +29,7 @@ from custom_components.haghs.checks.hardware.psi import Psi
 from custom_components.haghs.config_flow import HaghsOptionsFlowHandler
 from custom_components.haghs.const import CONF_IGNORE_LABELS, CONF_STORAGE_TYPE, DOMAIN
 from custom_components.haghs.coordinator import HaghsDataUpdateCoordinator
-from tests.factories import make_coordinator, patch_disk, patch_psi
+from tests.factories import CURRENT, make_coordinator, patch_disk, patch_psi
 
 HELPER = "input_boolean.vacation"
 LABELS = "conditional_ignore_labels"
@@ -78,7 +78,7 @@ async def _zombies(coord: HaghsDataUpdateCoordinator) -> tuple[int, bool]:
 
 
 async def _submit(hass: HomeAssistant, user_input: dict[str, Any]):
-    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry = MockConfigEntry(domain=DOMAIN, **CURRENT, data={})
     entry.add_to_hass(hass)
     with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=_PSI):
         flow = HaghsOptionsFlowHandler(entry)
@@ -104,7 +104,7 @@ async def test_options_only_one_set_is_rejected(hass, user_input) -> None:
 
 
 async def test_options_offer_only_helper_domains(hass) -> None:
-    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry = MockConfigEntry(domain=DOMAIN, **CURRENT, data={})
     entry.add_to_hass(hass)
     with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=_PSI):
         form = await hass.config_entries.options.async_init(entry.entry_id)

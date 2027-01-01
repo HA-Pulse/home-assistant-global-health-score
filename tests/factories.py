@@ -21,8 +21,17 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.haghs.checks import hardware
 from custom_components.haghs.checks.hardware.psi import Psi
-from custom_components.haghs.const import CONF_BACKUP_OUTSIDE_HA, DATA_BOOT_TIME, DOMAIN
+from custom_components.haghs.const import (
+    _CONFIG_VERSION,
+    CONF_BACKUP_OUTSIDE_HA,
+    DATA_BOOT_TIME,
+    DOMAIN,
+)
 from tests.one_check import HaghsDataUpdateCoordinator
+
+# An entry in the current format, like every entry Home Assistant has set up. From 2027.1 on Home Assistant opens the
+# options only for such an entry.
+CURRENT: dict[str, int] = {"version": _CONFIG_VERSION.major, "minor_version": _CONFIG_VERSION.minor}
 
 GB = 1024**3
 

@@ -24,6 +24,7 @@ from custom_components.haghs.const import (
     CONF_STORAGE_TYPE,
     DOMAIN,
 )
+from tests.factories import CURRENT
 
 PSI = {
     "present": Psi(cpu=1.0, memory=1.0, io=1.0),
@@ -87,8 +88,7 @@ async def test_options_flow_suggests_only_empty_fields_without_psi(hass: HomeAss
         domain=DOMAIN,
         data={CONF_STORAGE_TYPE: "ssd"},
         options={CONF_CPU_SENSOR: "sensor.my_cpu", CONF_RAM_SENSOR: None},
-        version=3,
-        minor_version=4,
+        **CURRENT,
     )
     entry.add_to_hass(hass)
     with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=PSI["absent"]):
@@ -102,9 +102,7 @@ async def test_options_flow_suggests_only_empty_fields_without_psi(hass: HomeAss
 
 async def test_options_flow_with_psi_suggests_nothing(hass: HomeAssistant) -> None:
     _system_monitor(hass)
-    entry = MockConfigEntry(
-        domain=DOMAIN, data={CONF_STORAGE_TYPE: "ssd"}, version=3, minor_version=4
-    )
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_STORAGE_TYPE: "ssd"}, **CURRENT)
     entry.add_to_hass(hass)
     with patch("custom_components.haghs.checks.hardware.psi.read_psi", return_value=PSI["present"]):
         form = await hass.config_entries.options.async_init(entry.entry_id)

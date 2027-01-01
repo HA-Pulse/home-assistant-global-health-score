@@ -38,11 +38,13 @@ export const ICONS = {
   pulse: "M3 13h5.79l1.42-5.68L13.3 19h1.6l2.5-6H21v-2h-4.94l-1.6 3.9L11 3H9.4L7.21 11H3z",
   list: "M7 5h14v2H7zm0 8v-2h14v2zM4 4.5A1.5 1.5 0 0 1 5.5 6 1.5 1.5 0 0 1 4 7.5 1.5 1.5 0 0 1 2.5 6 1.5 1.5 0 0 1 4 4.5m0 6A1.5 1.5 0 0 1 5.5 12 1.5 1.5 0 0 1 4 13.5 1.5 1.5 0 0 1 2.5 12 1.5 1.5 0 0 1 4 10.5M7 19v-2h14v2zm-3-2.5A1.5 1.5 0 0 1 5.5 18 1.5 1.5 0 0 1 4 19.5 1.5 1.5 0 0 1 2.5 18 1.5 1.5 0 0 1 4 16.5z",
   close: "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
+  // v2.7: what a row does when it is pushed aside (mdi-pause).
+  pause: "M14 19h4V5h-4zM6 19h4V5H6z",
   chevron_right: "M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z",
 };
 export const FILLED = new Set([
   "menu", "home", "zombie", "eye_off", "history", "cog", "download", "recalculate", "back", "magnify", "checkbox",
-  "chevron_right", "pulse", "list", "close", "dots", "chevron_down", "undo", "eye",
+  "chevron_right", "pulse", "list", "close", "dots", "chevron_down", "undo", "eye", "pause",
 ]);
 // Filled icons whose cut-outs are drawn with the even-odd rule (the others wind their holes for nonzero).
 export const EVENODD = new Set(["zombie"]);

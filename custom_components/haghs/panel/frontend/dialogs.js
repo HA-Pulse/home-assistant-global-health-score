@@ -4,6 +4,7 @@
 // (HAGHS adds only its emerald accent); a destructive confirmation uses the theme's --error-color. Text goes in
 // through textContent only (names come from users).
 
+import { PRESS_STYLES } from "./feel-styles.js";
 import { idText } from "./id-text.js";
 import { isDarkColor } from "./view-model.js";
 
@@ -68,8 +69,14 @@ button.chip { display: inline-flex; align-items: center; min-height: 44px; paddi
 button:disabled { opacity: .5; cursor: default; }
 .bar { height: 8px; margin: 0 0 12px; border-radius: 4px; background: var(--hg-line); overflow: hidden; }
 .bar > div { width: 0; height: 100%; background: var(--hg-accent); }
-@media (prefers-reduced-motion: no-preference) { .bar > div { transition: width .3s; } }
-`;
+@media (prefers-reduced-motion: no-preference) {
+  .bar > div { transition: width .3s; }
+  dialog[open] { animation: rise .26s cubic-bezier(.2, .8, .2, 1); }
+  dialog[open]::backdrop { animation: dim .2s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(24px) scale(.97); } }
+  @keyframes dim { from { opacity: 0; } }
+}
+${PRESS_STYLES}`;
 
 // What `onConfirm` throws to show a text in the dialog (the action was refused or failed).
 export class DialogError extends Error {

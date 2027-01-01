@@ -6,6 +6,21 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
+### [v2.7.0b2] - 2027-01-01 (beta)
+
+**Highlights**
+
+* **The panel moves.** What you tap gives way, a page opens out of the tapped row, and what is done gets a tick while its points go to the score. The look of the pages stays as it was. With "reduce motion" switched on nothing moves.
+* **Push with a finger.** On Today a row pushed to the left pauses its cause, with Undo. To the right HAGHS checks it again at once and says whether it is done. A page with a Back link goes back with a push to the right. Details: [docs/panel.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/panel.md).
+* **Back returns to the place where you were.** Previously every page started at its top.
+* **A finger on the history** shows the score and the time at every place of the line.
+* **At 100 points** Today lists what was checked.
+* **Ready for Home Assistant 2027.1.** The Marketplace then asks for a restart with a notice instead of repairs. Today shows it as one line, without points.
+* **HAGHS in Hungarian.** The panel, the card and all other texts. Thanks to @Gyuszko55 (#371).
+* **Friendlier French.** The check-up asks "volontairement" instead of "exprès". Thanks to @ji76, who tested the first beta in French.
+
+**Upgrade notes:** the score and the attributes are the same as in v2.7.0b1.
+
 ### [v2.7.0b1] - 2026-12-28 (beta)
 
 **Highlights**
