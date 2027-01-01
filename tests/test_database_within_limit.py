@@ -66,6 +66,9 @@ def test_zero_is_unknown_not_small(size, fits) -> None:
         (512_000, "KiB", 500),
         (0.002, "TB", 2000),
         (8000, "Mbit", 1000),
+        (500_000_000, "bytes", 500),
+        (800, "Megabytes", 800),
+        (3.5, "Go", 3500),
         # No size at all.
         (42, "%", 0),
         (42, "rows", 0),

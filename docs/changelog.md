@@ -8,12 +8,12 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ### [v2.7.0b4] - 2027-01-02 (beta)
 
-**The score can change for those who chose a database sensor in the HAGHS settings.** With a sensor in MB, or without one, nothing changes.
+**The score can change for those who chose a database sensor in the HAGHS settings.** With a working sensor in MB, or with none chosen, nothing changes.
 
 **Fixes**
 
 * **A sensor in GB or bytes is converted.** Previously the bare number counted as MB: 3.5 GB showed as 3.5 MB and never cost points, and a small database in bytes could cost 18 points of the total by mistake. Example: 3.5 GB among 300 entities (limit 1.75 GB) now costs 10 points of the application score, so 100 can become 94.
-* **A deleted sensor no longer hides the database.** If the chosen sensor no longer exists, HAGHS measures the SQLite file of Home Assistant itself.
+* **A deleted sensor no longer hides the database.** If the chosen sensor no longer exists, HAGHS measures the SQLite file of Home Assistant itself. After you delete one, its last value still holds for up to 24 hours.
 
 **Upgrade notes:** no new attributes or settings.
 

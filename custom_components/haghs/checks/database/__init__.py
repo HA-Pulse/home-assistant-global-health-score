@@ -27,8 +27,20 @@ LIMIT_BASE_MB = 1000
 LIMIT_PER_ENTITY_MB = 2.5
 # Above this many times the limit it costs the full price.
 FAR_OVER = 2.5
-# Home Assistant's units for data, also as people type them for a sensor of their own ("gb", "KB").
-DATA_UNITS = {unit.lower(): unit for unit in UnitOfInformation}
+# Home Assistant's units for data, also as people type them for a sensor of their own ("gb", "KB", "bytes", French "Go").
+DATA_UNITS = {
+    **{unit.lower(): unit for unit in UnitOfInformation},
+    **{
+        word: unit
+        for unit, words in {
+            UnitOfInformation.BYTES: ("byte", "bytes"),
+            UnitOfInformation.KILOBYTES: ("kilobyte", "kilobytes", "kbyte", "kbytes", "ko"),
+            UnitOfInformation.MEGABYTES: ("megabyte", "megabytes", "mbyte", "mbytes", "mo"),
+            UnitOfInformation.GIGABYTES: ("gigabyte", "gigabytes", "gbyte", "gbytes", "go"),
+        }.items()
+        for word in words
+    },
+}
 
 
 def in_mb(value: float, unit: str | None) -> float:

@@ -40,7 +40,7 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `backup_external_age_hours` | int/null | Hours since `backup_external_last_success`, `null` without one; current only, excluded from recorder history |
 | `backup_external_max_age_hours` | int/null | Age above which the external backup counts as stale (the option's days times 24, default 192 hours); `null` without the option or while the selected sensor is no source (deleted, disabled by Home Assistant or its integration or with a device its integration disabled, hidden only by an active conditional label, or only restored) |
 | `pending_updates` | list | Names of pending updates (e.g., `["Home Assistant Core Update"]` with the Supervisor, on Home Assistant OS or Supervised). Listed immediately; only counted toward the score after HAGHS has seen that version pending for 7 days (also across restarts); current only, excluded from recorder history (`rec_updates_pending` stays in the history) |
-| `db_size_mb` | float | Current database size in MB (auto-detected for SQLite, or from external DB sensor if configured) |
+| `db_size_mb` | float | Current database size in MB, from the SQLite file or converted from the chosen size sensor; 0 means unknown |
 | `repair_count` | int | Number of open repair issues counted toward the score (own domain and dismissed issues excluded) |
 | `repairs` | list | `domain/issue_id` entries of the counted repair issues (capped at 50); current only, excluded from recorder history (`repair_count` stays in the history) |
 | `stale_candidate_count` | int | Complete passive count of overdue sensor and binary_sensor entities |
