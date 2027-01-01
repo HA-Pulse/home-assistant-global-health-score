@@ -132,7 +132,7 @@ test("a finger that has only just come down keeps what it is on; its tap comes f
     const draw = mock.fn();
     push(rowOf(), [300], { up: false });
     swipes.whenFree(draw);
-    assert.deepEqual([swipes.held, draw.mock.callCount()], [false, 0]);
+    assert.deepEqual([swipes.held, swipes.busy, draw.mock.callCount()], [false, true, 0]);
     push(rowOf(), [300]); // and up again: a tap
     assert.equal(draw.mock.callCount(), 0);
     t.mock.timers.tick(50);

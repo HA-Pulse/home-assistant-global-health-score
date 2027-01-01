@@ -79,9 +79,9 @@ export class Feel {
     this._trail = [];
   }
 
-  // A finger holds a row or the page (or just let go), or reads the chart: new data waits.
+  // A finger is down, holds a row or the page (or just let go), or reads the chart: new data waits.
   get held() {
-    return this._swipes.held || Boolean(this._root.querySelector?.(".chart .at"));
+    return this._swipes.busy || Boolean(this._root.querySelector?.(".chart .at"));
   }
 
   // Draws the page because of something the user did, at once or when what a finger let go is back in its place.

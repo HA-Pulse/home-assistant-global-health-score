@@ -282,6 +282,27 @@ test("rows pushed quickly one after the other are all done, one after the other;
   });
 });
 
+test("a second row still asks when the result before it is unfinished, and it is told apart by what it costs now", async () => {
+  await withPhone(async () => {
+    for (const complete of [false, true]) {
+      resetSessions();
+      const ctx = ctxOf();
+      const cause = ctx.snapshot.causes.items.find((item) => item.id === PLUG);
+      const newer = structuredClone(ctx.snapshot);
+      newer.causes.items = complete ? newer.causes.items.map((item) => (item.id === PLUG ? { ...item, cost: 2 } : item)) : [];
+      newer.causes.complete = complete;
+      const after = structuredClone(newer);
+      Object.assign(after.causes, { complete: true, items: after.causes.items.filter((item) => item.id !== PLUG), score: newer.causes.score + 2 });
+      let now = newer;
+      ctx.latest = () => now;
+      ctx.refresh = mock.fn(async () => { now = after; return null; });
+      await pauseFromRow(ctx, cause, "Plug");
+      assert.equal(ctx.call.mock.callCount(), 1);
+      if (complete) assert.ok(!session(ctx).flash.text.includes(EN.panel_flash_rest), session(ctx).flash.text); // all it cost is back
+    }
+  });
+});
+
 // Pushes the plug's row to the right; `change(causes)` is what the new result found. Returns the note.
 async function lookAgain(change, id = PLUG) {
   resetSessions();

@@ -81,15 +81,19 @@ export class Swipes {
     return Boolean(this._touch?.way || this._pushed || this._returning) || this._rows.size > 0;
   }
 
-  // Draws the page now, or as soon as nothing is held: a drawing takes the row away in the middle of its way, or from
-  // under a finger that has only just come down.
+  // A drawing would take the row away in the middle of its way, or from under a finger that has only just come down.
+  get busy() {
+    return this.held || Boolean(this._touch);
+  }
+
+  // Draws the page now, or as soon as nothing is in the way of it.
   whenFree(draw) {
-    if (this.held || this._touch) this._waiting = draw;
+    if (this.busy) this._waiting = draw;
     else draw();
   }
 
   _free() {
-    const draw = this.held || this._touch ? null : this._waiting;
+    const draw = this.busy ? null : this._waiting;
     if (!draw) return;
     this._waiting = null;
     draw();
