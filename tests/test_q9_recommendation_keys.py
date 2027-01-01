@@ -35,7 +35,7 @@ ZOMBIES_1 = "Entities: 1 entity does not answer. Check before deleting: unavaila
 POWER = "Power: Under-voltage detected: unstable power supply!"
 CONFIG_AUDIT_10 = (
     "Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days and HAGHS does not know how large the "
-    "database is, a size sensor in MB in the HAGHS settings can tell; no entity filter)."
+    "database is, a size sensor in the HAGHS settings can tell; no entity filter)."
 )
 FALLBACK = (
     "Calculation: {pillars} failed or timed out; neutral fallback values are not measurements."
