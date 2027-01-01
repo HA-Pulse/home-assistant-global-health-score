@@ -194,15 +194,16 @@ export const canCheck = (ctx) => ctx.snapshot?.actions_enabled?.recalculate === 
 export const pauseFromRow = (ctx, cause, name) => inTurn(ctx, cause, (now) => pauseCause(now, cause, name));
 export const checkFromRow = (ctx, cause) => inTurn(ctx, cause, (now) => checkCause(now, cause));
 
-// Rows pushed quickly one after the other are done one after the other, each with the result the one before left.
+// Rows pushed quickly one after the other are done one after the other, each with the result the one before left. That
+// result may not be drawn yet: the page waits for the finger.
 async function inTurn(ctx, cause, run) {
   const { turns } = session(ctx);
   if (turns.has(cause.id)) return; // the same row twice
   const before = [...turns.values()].at(-1);
   const turn = (async () => {
-    if (!before) return fromRow(ctx, cause, run(ctx));
-    await before;
-    const now = { ...ctx, snapshot: ctx.latest?.() ?? ctx.snapshot };
+    if (before) await before;
+    const snapshot = ctx.latest?.() ?? ctx.snapshot;
+    const now = snapshot === ctx.snapshot ? ctx : { ...ctx, snapshot };
     return findCause(now.snapshot, cause.id) ? fromRow(now, cause, run(now)) : null; // else it is gone by now
   })();
   turns.set(cause.id, turn);

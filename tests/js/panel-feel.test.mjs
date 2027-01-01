@@ -272,6 +272,13 @@ test("rows pushed quickly one after the other are all done, one after the other;
     const { score } = ctx.snapshot.causes;
     assert.ok(session(ctx).flash.text.includes(`${score + 2} to ${score + 4}`), session(ctx).flash.text);
     assert.equal(session(ctx).turns.size, 0);
+    // The first was done before the second let go, but the page still shows the old result.
+    now = structuredClone(ctx.snapshot);
+    now.causes.score = score + 7;
+    const later = pauseFromRow(ctx, b, "B");
+    open.at(-1).resolve({ ok: true });
+    await later;
+    assert.ok(session(ctx).flash.text.includes(`${score + 7} to ${score + 9}`), session(ctx).flash.text);
   });
 });
 
