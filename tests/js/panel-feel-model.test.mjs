@@ -6,7 +6,8 @@ import { test } from "node:test";
 
 import { provenRows } from "../../custom_components/haghs/panel/frontend/displays.js";
 import {
-  EDGE, MS, atEdge, changes, countAt, counting, direction, insetOf, lets, nextCount, pull, step, tooSlow, visible,
+  EDGE, MS, atEdge, changes, countAt, counting, direction, insetOf, lets, nextCount, pull, settle, speedOf, step, tooSlow,
+  visible,
 } from "../../custom_components/haghs/panel/frontend/feel-model.js";
 import { chartView } from "../../custom_components/haghs/panel/frontend/history-chart.js";
 import { heights, lineOf } from "../../custom_components/haghs/panel/frontend/history-motion.js";
@@ -179,4 +180,37 @@ test("a full score says what was checked: only checks that ran, only numbers of 
 test("the rules draw nothing: they work without a page", () => {
   const source = readFileSync(new URL("../../custom_components/haghs/panel/frontend/feel-model.js", import.meta.url), "utf8");
   assert.doesNotMatch(source, /document|window|getComputedStyle|import /);
+});
+
+test("a row gives way without an edge: each pixel of the finger moves it a little less than the one before", () => {
+  for (let x = 1; x < 400; x += 1) {
+    const [before, here, next] = [pull(x - 1), pull(x), pull(x + 1)];
+    assert.ok(next > here && next - here <= here - before + 0.01 && next - here <= 1.0001, String(x));
+  }
+});
+
+test("how fast a finger was in the end, not on its whole way; one that rested did not move any more", () => {
+  const trace = [{ at: 0, x: 300 }, { at: 400, x: 290 }, { at: 430, x: 260 }, { at: 460, x: 230 }];
+  assert.equal(speedOf(trace, 470), -1);
+  assert.equal(speedOf(trace, 700), 0);
+  assert.equal(speedOf([], 0), 0);
+  assert.equal(speedOf([{ at: 5, x: 1 }, { at: 5, x: 9 }], 5), 0);
+});
+
+test("a row let go goes on as the finger did, turns around and comes to rest without a jump or a swing", () => {
+  for (const [far, speed] of [[-145, 0], [145, 0], [-100, -2], [60, 1.5], [-120, 3], [120, -9], [3, 0], [0, 0]]) {
+    const { places, ms } = settle(far, speed);
+    const side = Math.sign(far) || 1;
+    assert.equal(places[0], far);
+    assert.equal(places.at(-1), 0);
+    assert.ok(ms <= 620, `${far} ${ms}`);
+    assert.ok(places.every((place) => place * side >= 0), `${far}: never over its place to the other side`);
+    const steps = places.slice(1).map((place, index) => place - places[index]);
+    const fastest = Math.max(Math.abs(far) * (speed * side < 0 ? 0.31 : 0.15), Math.min(1.2, Math.abs(speed)) * 17, 1);
+    assert.ok(steps.every((step) => Math.abs(step) <= fastest), `${far} ${speed}: ${Math.max(...steps.map(Math.abs))}`);
+    const turns = steps.filter((step, index) => index && Math.sign(step) * Math.sign(steps[index - 1]) < 0).length;
+    assert.ok(turns <= 1, `${far} ${speed}`);
+  }
+  const flick = settle(-100, -2).places;
+  assert.ok(Math.min(...flick) < -100 && Math.min(...flick) > -140); // on with the finger, then back
 });

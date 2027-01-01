@@ -67,11 +67,13 @@ function finger(row, { canLeave = false, over = [] } = {}) {
 
 function withPhone(run) {
   return withDom(async (doc) => {
-    globalThis.innerWidth = 390;
+    const style = globalThis.getComputedStyle;
+    Object.assign(globalThis, { innerWidth: 390, getComputedStyle: () => ({ transform: "none", getPropertyValue: () => "" }) });
     try {
       await run(doc);
     } finally {
       delete globalThis.innerWidth;
+      globalThis.getComputedStyle = style;
     }
   });
 }
@@ -165,7 +167,7 @@ test("a page pushed to the right goes back once; not far enough, it returns to i
     assert.deepEqual([seen.left, seen.released, main.style.transform], [0, 1, ""]);
     push(60, 260);
     assert.equal(seen.left, 1);
-    assert.equal(swipes.hand(), 200); // the page before goes on from there
+    assert.equal(swipes.hand(), 160); // the page before goes on from there: it began to move after the first 40
     assert.equal(seen.released, 2);
     assert.equal(swipes.hand(), 0);
   });

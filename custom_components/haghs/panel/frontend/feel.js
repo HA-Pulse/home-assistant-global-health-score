@@ -2,6 +2,7 @@
 // calls `before` and `after` around every drawing; pages and lists need nothing of their own. A new page or module gets
 // all of it: what is tapped gives way, a page opens out of the tapped row and closes back into it, what is done gets its
 // tick and folds away, parts open in place. A row offers a push to a side with `swipeable` (feel-swipe.js).
+import { glide } from "./feel-glide.js";
 import { MS, step } from "./feel-model.js";
 import { PageMoves, surface } from "./feel-pages.js";
 import { RowMoves, tick } from "./feel-rows.js";
@@ -78,9 +79,14 @@ export class Feel {
     this._trail = [];
   }
 
-  // A finger holds a row or the page, or reads the chart: new data waits.
+  // A finger holds a row or the page (or just let go), or reads the chart: new data waits.
   get held() {
     return this._swipes.held || Boolean(this._root.querySelector?.(".chart .at"));
+  }
+
+  // Draws the page because of something the user did, at once or when what a finger let go is back in its place.
+  whenFree(draw) {
+    this._swipes.whenFree(draw);
   }
 
   // What stands beside the page in the panel's root while it moves.
@@ -168,6 +174,7 @@ export class Feel {
     const { done, lands } = this._rows.run(main, seen, {
       rev, complete, delay, rise: Math.max(0, (score ?? 0) - (seen?.score ?? score ?? 0)),
     });
+    if (change.kind === "same" && seen) glide(main, seen.places);
     // After the rows: a page closes into the row it came from, also when that one is done and about to go.
     if (change.kind !== "same" && change.moving) {
       const key = change.origin?.key;

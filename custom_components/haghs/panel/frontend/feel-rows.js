@@ -3,6 +3,7 @@
 // closed does so in place. Works for every list of the panel: a row is known by its `data-key`, its entity or the focus
 // key of its control. The page is always drawn in its final state first, these are only the pictures of the way there.
 import { el, svgEl } from "./dom.js";
+import { placesIn } from "./feel-glide.js";
 import { MS, changes } from "./feel-model.js";
 import { EASE, SPRING, play, still, whenOver } from "./motion.js";
 
@@ -71,6 +72,7 @@ export class RowMoves {
         }];
       })),
       sheet: main.querySelector(SHEET) !== null,
+      places: placesIn(main),
     };
   }
 

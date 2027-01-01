@@ -102,7 +102,8 @@ class HaghsPanel extends ShellBars {
     this._resize = null;
     this._wakeTimer = null; // the next redraw a page asked for (ctx.later)
     this._wakeAt = 0;
-    this._redraw = () => this._update(true); // one function: who shares a request is called once
+    // One function: who shares a request is called once.
+    this._redraw = () => this._feel.whenFree(() => this._update(true));
     this._step = oneStep(globalThis); // a double tap on Back or Close is one step (router.js)
     this._source = new SnapshotSource(() => this._queueUpdate());
     this._feel = new Feel(this, this._root, { // how it feels (feel.js): around every drawing, no page knows of it

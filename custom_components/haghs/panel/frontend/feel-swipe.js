@@ -3,8 +3,8 @@
 // (its own Back gesture), scrolling stays with the browser, and a mouse has buttons.
 import { el, icon } from "./dom.js";
 import { learned } from "./feel-hint.js";
-import { MS, atEdge, direction, lets, pull } from "./feel-model.js";
-import { EASE, SPRING, play, still, whenOver } from "./motion.js";
+import { MS, atEdge, direction, lets, pull, settle, speedOf } from "./feel-model.js";
+import { SOFT, play, standing, still, whenOver } from "./motion.js";
 
 const offers = new WeakMap();
 // Here a finger has something else to do.
@@ -27,7 +27,14 @@ function scrollsSideways(node) {
   return node.scrollWidth > node.clientWidth + 1 && ["auto", "scroll"].includes(getComputedStyle(node).overflowX);
 }
 
-// Puts what a push to `way` does behind the row.
+// A pressed row is a little smaller; it gets its size back over this way of the finger.
+const GROWS = 48;
+
+function aside(x, size = 1) {
+  return `translateX(${x}px)${size === 1 ? "" : ` scale(${size})`}`;
+}
+
+// Puts what a push to `way` does behind the row. `place`: where the row stands at this moment.
 function takeRow(row, way) {
   const offer = offers.get(row)[way];
   const under = el("div", `feel-under ${way}`);
@@ -35,10 +42,11 @@ function takeRow(row, way) {
   under.append(el("span", null, offer.label), icon(offer.icon));
   for (const node of [...row.children]) if (node.classList.contains("feel-under")) node.remove(); // still on its way back
   const content = row.firstElementChild;
+  const place = standing(content);
   for (const animation of content.getAnimations?.() ?? []) animation.cancel(); // from here on it follows the finger
   row.classList.add("feel-swiped");
   row.prepend(under);
-  return { offer, under, content };
+  return { offer, under, content, place };
 }
 
 export class Swipes {
@@ -51,7 +59,10 @@ export class Swipes {
     this._blocked = 0;
     this._pushed = null; // {far, release, timer}: a page let go, on its way back
     this._returning = null; // ends the way of a page back to its place
-    this._peek = null; // {timer, shown}: the hint of the first row
+    this._rows = new Set(); // the rows let go, on their way back
+    this._waiting = null; // a drawing that waits until nothing moves under a finger any more
+    this._peek = null; // {timer}: the hint of the first row
+    this._shows = null; // that row, while it shows the hint
     const on = (type, run, options) => host.addEventListener?.(type, run, options);
     on("pointerdown", (event) => this._down(event));
     on("pointermove", (event) => this._move(event));
@@ -65,13 +76,28 @@ export class Swipes {
     }, true);
   }
 
-  // A finger holds something: the page waits with new data.
+  // A finger holds something, or what it let go is not back yet: the page waits with new data.
   get held() {
-    return Boolean(this._touch?.way);
+    return Boolean(this._touch?.way || this._pushed || this._returning) || this._rows.size > 0;
+  }
+
+  // Draws the page now, or as soon as nothing is held: a drawing takes the row away in the middle of its way.
+  whenFree(draw) {
+    if (this.held) this._waiting = draw;
+    else draw();
+  }
+
+  _free() {
+    const draw = this.held ? null : this._waiting;
+    if (!draw) return;
+    this._waiting = null;
+    draw();
   }
 
   // The page changes: how far a finger had pushed it, and the page is back in its place for the change.
   hand() {
+    this._waiting = null; // it is being drawn
+    this._rows.clear();
     this._returning?.();
     const pushed = this._pushed;
     this._pushed = null;
@@ -102,7 +128,7 @@ export class Swipes {
     const row = inside.find((node) => offers.has(node)) ?? null;
     const back = !this._pushed && this._panel.canLeave();
     this._touch = {
-      id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, way: null, far: 0, row, back,
+      id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, way: null, far: 0, wide: 0, trace: [], row, back,
       left: Boolean(offers.get(row)?.left), right: back || Boolean(offers.get(row)?.right),
     };
   }
@@ -121,16 +147,28 @@ export class Swipes {
       touch.way = way === "right" && touch.back ? "page" : way;
       this._host.setPointerCapture?.(event.pointerId);
       this._returning?.();
+      this._endHint(touch.row);
       Object.assign(touch, touch.way === "page" ? { release: this._panel.push() } : takeRow(touch.row, way));
+      touch.from = dx; // what it took to tell the way is no jump: it moves from where it stands
     }
-    const wide = touch.way === "left" ? Math.min(0, dx) : Math.max(0, dx);
-    touch.far = touch.way === "page" ? wide : pull(wide);
+    touch.trace = [...touch.trace.slice(-7), { at: event.timeStamp, x: event.clientX }];
+    const onSide = (value) => (touch.way === "left" ? Math.min(0, value) : Math.max(0, value));
+    touch.wide = onSide(dx); // the way of the finger decides, not that of the row
     if (touch.way === "page") {
-      this._panel.main().style.transform = `translateX(${touch.far}px)`;
-      return;
-    }
-    touch.content.style.transform = `translateX(${touch.far}px)`;
-    const far = lets(wide, 0);
+      touch.far = onSide(dx - touch.from);
+      this._panel.main().style.transform = aside(touch.far);
+    } else this._pushRow(touch, dx - touch.from, onSide);
+  }
+
+  // `way`: how far the finger went since it has the row. One caught on its way back goes on from there.
+  _pushRow(touch, way, onSide) {
+    const { x, size } = touch.place;
+    const part = Math.min(1, Math.abs(way) / GROWS);
+    const kept = onSide(x);
+    touch.far = pull(onSide(way + kept)) + (x - kept) * (1 - part);
+    touch.size = size + (1 - size) * part;
+    touch.content.style.transform = aside(touch.far, touch.size);
+    const far = lets(touch.wide, 0);
     if (far !== touch.under.classList.contains("on")) {
       touch.under.classList.toggle("on", far);
       this._panel.tap();
@@ -152,12 +190,28 @@ export class Swipes {
       const taken = takeRow(row, way);
       const [word, mark] = [...taken.under.children].map((node) => node.getBoundingClientRect());
       const far = Math.max(word.right, mark.right) - Math.min(word.left, mark.left) + PEEK.beside;
-      const aside = `translateX(${way === "left" ? -far : far}px)`;
+      const there = aside(way === "left" ? -far : far);
+      const shown = { row, ...taken, size: 1 };
+      this._shows = shown;
       whenOver(play(taken.content, [
-        { transform: "none", easing: EASE }, { transform: aside, offset: 0.27 }, { transform: aside, offset: 0.7, easing: EASE },
+        { transform: "none", easing: SOFT }, { transform: there, offset: 0.33 }, { transform: there, offset: 0.67, easing: SOFT },
         { transform: "none" },
-      ], PEEK.ms, { easing: "linear" }), () => this._rowRests({ row, ...taken }));
+      ], PEEK.ms, { easing: "linear" }), () => {
+        if (this._shows !== shown) return; // a finger came first
+        this._shows = null;
+        this._rowRests(shown);
+      });
     }, PEEK.after) };
+  }
+
+  // Somebody pushes: no other row moves by itself any more. The pushed one is taken from where it is (takeRow).
+  _endHint(pushed) {
+    const shown = this._shows;
+    this._shows = null;
+    if (!shown || shown.row === pushed) return;
+    shown.far = standing(shown.content).x;
+    for (const animation of shown.content.getAnimations()) animation.cancel();
+    this._rowBack(shown, false, 0);
   }
 
   _up(event, ended) {
@@ -166,16 +220,25 @@ export class Swipes {
     this._touch = null;
     if (!touch.way) return;
     this._blocked = performance.now();
-    const go = ended && lets(touch.far, event.timeStamp - touch.at);
-    if (touch.way !== "page") this._rowBack(touch, go);
+    const go = ended && lets(touch.wide, event.timeStamp - touch.at);
+    if (touch.way !== "page") this._rowBack(touch, go, speedOf(touch.trace, event.timeStamp));
     else if (go) this._turn(touch);
     else this._pageBack(touch);
   }
 
-  _rowBack(touch, go) {
-    const { content, far, offer } = touch;
+  // What the push does begins at once; what it changes on the page shows when the row is back (`whenFree`).
+  _rowBack(touch, go, speed) {
+    const { content, far, size, offer, under } = touch;
+    under.classList.toggle("on", go);
+    const { places, ms } = settle(far, speed);
+    const left = (x) => (far ? Math.min(1, x / far) : 0); // how much of its way is still to go
+    // From the second picture on: the first is the one the finger left.
+    const how = { easing: "linear", elapsed: ms / (places.length - 1) };
+    this._rows.add(touch);
     content.style.transform = "";
-    whenOver(play(content, [{ transform: `translateX(${far}px)` }, { transform: "none" }], MS.fold, { easing: SPRING }),
+    // What lay behind reaches beyond the row, to the edge of the card: it fades before the row covers the rest.
+    play(under, places.map((x) => ({ opacity: Math.min(1, left(x) * 3) })), ms, how);
+    whenOver(play(content, places.map((x) => ({ transform: aside(x, 1 - (1 - size) * left(x)) })), ms, how),
       () => this._rowRests(touch));
     if (!go) return;
     learned(touch.way);
@@ -183,22 +246,26 @@ export class Swipes {
     offer.run();
   }
 
-  _rowRests({ row, content, under }) {
+  _rowRests(touch) {
+    const { row, content, under } = touch;
+    this._rows.delete(touch);
     under.remove();
     if ([...row.children].some((node) => node.classList.contains("feel-under"))) return; // pushed again meanwhile
     content.style.transform = "";
     row.classList.remove("feel-swiped");
+    this._free();
   }
 
   _pageBack({ far, release }) {
     const main = this._panel.main();
     main.style.transform = "";
-    const animation = play(main, [{ transform: `translateX(${far}px)` }, { transform: "none" }], MS.side);
+    const animation = play(main, [{ transform: aside(far) }, { transform: "none" }], MS.side);
     const finish = () => {
       if (this._returning !== finish) return;
       this._returning = null;
       release();
       animation?.cancel();
+      this._free();
     };
     this._returning = finish;
     whenOver(animation, finish);

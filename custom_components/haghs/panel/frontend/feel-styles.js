@@ -35,8 +35,10 @@ export const FEEL_STYLES = `${PRESS_STYLES}
 .feel-tick path { stroke-dasharray: 20; }
 /* What a row does when it is pushed aside; only there while a finger pushes it. */
 .swipes { touch-action: pan-y pinch-zoom; }
+.lines:has(> .feel-swiped) { overflow: hidden; } /* the round corners of the card stay */
 .feel-swiped { position: relative; clip-path: inset(0 -16px); }
-.feel-swiped > .line { position: relative; background: var(--hg-card); }
+/* No transition: the row lies under the finger, not on its way after it. */
+.feel-swiped > .line, .feel-swiped > .line:active { position: relative; background: var(--hg-card); transition: none; will-change: transform; }
 .feel-under { position: absolute; inset: 0 -16px 0 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px;
               padding-right: 20px; color: var(--hg-fg-2); font-size: 14px; font-weight: 500; }
 .feel-under.right { inset: 0 0 0 -16px; flex-direction: row-reverse; padding: 0 0 0 20px; }
@@ -56,6 +58,7 @@ export const FEEL_STYLES = `${PRESS_STYLES}
            z-index: 3; }
 .at-note b { font-size: 15px; font-weight: 500; }
 @media (prefers-reduced-motion: no-preference) {
+  .feel-under { transition: background .18s ease-out, color .18s ease-out; }
   .feel-under svg { transition: transform .3s var(--hg-spring, ease-out); }
   .feel-under.on svg { transform: scale(1.25); }
   .mv { transition: background .2s; }

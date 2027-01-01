@@ -3,6 +3,8 @@
 import { MS, countAt, counting } from "./feel-model.js";
 
 export const EASE = "cubic-bezier(.2, .8, .2, 1)";
+// For what moves by itself, without a finger or a tap before it: it starts as softly as it stops.
+export const SOFT = "cubic-bezier(.45, 0, .2, 1)";
 // A spring that swings over once, for the browsers that know `linear()`.
 const POINTS = Array.from({ length: 31 }, (_, index) => {
   const t = index / 30;
@@ -22,6 +24,13 @@ export function play(node, frames, ms, { easing = EASE, delay = 0, fill = "backw
   const animation = node.animate(frames, { duration: ms, easing, delay, fill });
   if (elapsed > 0) animation.currentTime = elapsed;
   return animation;
+}
+
+// Where a node stands right now, also in the middle of a movement: {x, size}.
+export function standing(node) {
+  const matrix = /^matrix\(([^)]+)\)/.exec(getComputedStyle(node).transform ?? "");
+  const [size, , , , x] = matrix ? matrix[1].split(",").map(Number) : [1, 0, 0, 1, 0];
+  return { x, size };
 }
 
 // Calls `done` once, when the animation ended or was cancelled, at once without one.

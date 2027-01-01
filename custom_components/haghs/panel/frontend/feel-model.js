@@ -2,7 +2,7 @@
 // How long something moves, where a page grows from, what a finger means and which rows of a list came or went.
 
 // Movements stay at 0.3 s or below and never hold up a tap. Only what nobody waits for may take longer: the points on
-// their way and the counting score.
+// their way, the counting score and the last few pixels of a pushed row (`settle`).
 export const MS = Object.freeze({
   grow: 300, shrink: 270, slide: 220, side: 240, tick: 220, fold: 260, arrive: 280, open: 220, fly: 520, count: 650,
 });
@@ -92,10 +92,35 @@ export function lets(dx, ms) {
   return wide >= FAR || (wide > 44 && ms > 0 && wide / ms > 0.55);
 }
 
-// A row gives way less and less beyond the point where it lets go.
-export function pull(dx, soft = 150) {
+// A row gives way less and less beyond the point where it lets go, without an edge one could feel.
+export function pull(dx, soft = 150, rest = 90) {
   const wide = Math.abs(dx);
-  return Math.sign(dx) * (wide <= soft ? wide : soft + (wide - soft) * 0.35);
+  return Math.sign(dx) * (wide <= soft ? wide : soft + rest * (1 - Math.exp((soft - wide) / rest)));
+}
+
+// How fast a finger was in the end, in pixels per ms, from its last places ({at, x}). One that rested before it let go
+// was not moving any more.
+export function speedOf(places, now) {
+  const late = places.filter(({ at }) => now - at <= 80);
+  const [first, last] = [late[0], late.at(-1)];
+  return late.length > 1 && last.at > first.at ? (last.x - first.x) / (last.at - first.at) : 0;
+}
+
+const FRAME = 1000 / 60;
+const PULLS = 0.018; // how strongly a row is pulled back to its place, per ms
+
+// The way of a row back to its place, one place per picture: it goes on with the speed of the finger, turns around and
+// slows down until it rests, without swinging over. Returns {places, ms}.
+export function settle(far, speed = 0) {
+  const side = Math.sign(far) || 1;
+  const wide = Math.abs(far);
+  const more = Math.min(1.2, Math.max(-PULLS * wide, speed * side)) + PULLS * wide;
+  const places = [wide];
+  while (places.at(-1) > 0.4 && places.length < 36) {
+    const ms = places.length * FRAME;
+    places.push((wide + more * ms) * Math.exp(-PULLS * ms));
+  }
+  return { places: [...places.map((place) => Math.round(place * side * 100) / 100), 0], ms: places.length * FRAME };
 }
 
 // --- Lists -----------------------------------------------------------------------------------------------------------
