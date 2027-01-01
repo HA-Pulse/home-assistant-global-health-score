@@ -23,7 +23,7 @@ All work below is part of v2.7.0 and described in detail in
 - **Exclusions you no longer need**: listed after 30 days without effect.
 - **A panel that feels good**: it moves, rows and pages can be pushed with a
   finger, and what is done gets its tick.
-- **One question in the setup, eight languages**.
+- **One question in the setup, nine languages**.
 - **One building block per check**: every check is its own folder, see
   [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 

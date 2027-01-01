@@ -16,6 +16,7 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 * **A finger on the history** shows the score and the time at every place of the line.
 * **At 100 points** Today lists what was checked.
 * **Ready for Home Assistant 2027.1.** The Marketplace then asks for a restart with a notice instead of repairs. Today shows it as one line, without points.
+* **HAGHS in Hungarian.** The panel, the card and all other texts. Thanks to @Gyuszko55 (#371).
 * **Friendlier French.** The check-up asks "volontairement" instead of "exprès". Thanks to @ji76, who tested the first beta in French.
 
 **Upgrade notes:** the score and the attributes are the same as in v2.7.0b1.

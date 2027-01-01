@@ -58,7 +58,8 @@ Every change per release, newest first. A short summary per release with upgrade
   disk or card. Everything else has a default and is in the settings: labels, patterns, an external database. The
   sensors for processor and memory only appear where they are needed. Existing setups stay as they are.
 - **HAGHS in your language.** The panel, the card and all other texts are now in Japanese and Portuguese as a whole
-  (previously the panel was English there), and new in French, Dutch, Spanish and Italian. If a word sounds wrong in
+  (previously the panel was English there), and new in French, Dutch, Spanish, Italian and, since v2.7.0b2,
+  Hungarian (thanks to @Gyuszko55, #371). If a word sounds wrong in
   your language, please open an issue. Since v2.7.0b2 the French check-up asks "volontairement" instead of "exprès",
   which sounded harsh; thanks to @ji76 for testing it.
 - **"Port 1" says which device it belongs to (#360).** When a device has only a number for a name or shares its name with
