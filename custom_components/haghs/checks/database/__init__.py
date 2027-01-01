@@ -142,17 +142,19 @@ class DatabaseCheck(Check[Database]):
             return Database(measured, limit)
         state = context.system.state(entity_id)
         unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state is not None else None
-        size = in_mb(context.system.number(entity_id), unit)
+        value = context.system.number(entity_id)
+        size = in_mb(value, unit)
         if math.isfinite(size) and size > 0:
             return Database(size, limit, True, SeenSize(entity_id, size, context.now))
         # No value right now: for a while its last one still holds, or the score would jump with every restart.
         last = context.memory.database_size
         if last is not None and last.holds(entity_id, context.now):
             return Database(last.size_mb, limit, True)
-        if state is None and context.system.entity(entity_id) is None:
-            # Deleted or renamed, and still chosen in the settings: nobody will ever answer, so the file does.
-            return Database(measured, limit)
-        return Database(0.0, limit, True)
+        if value > 0 and not size:
+            # It does say something, in a unit that is no size.
+            return Database(0.0, limit, True)
+        # Silent for longer, or deleted and still chosen in the settings: the file answers until the sensor does again.
+        return Database(measured, limit)
 
     def nothing(self, measured: Any) -> Database:
         return Database()

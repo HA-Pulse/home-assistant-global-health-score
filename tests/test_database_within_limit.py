@@ -1,5 +1,5 @@
 """The recorder bonus for a long history in a database within its limit, and a size sensor that is away (v2.7.0b3), in another
-unit or deleted (v2.7.0b4)."""
+unit, silent or deleted (v2.7.0b4)."""
 
 from __future__ import annotations
 
@@ -161,31 +161,37 @@ def _tile(coord: Any) -> str:
     return next(tile["detail"] for tile in snapshot.coverage(coord) if tile["check"] == "database")
 
 
-async def test_a_deleted_sensor_leaves_it_to_the_file(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, tmp_path
-) -> None:
-    """simon42 98592: a sensor deleted weeks ago was still chosen, and the size stayed 0 MB."""
-    freezer.move_to(pf.FROZEN)
+@pytest.fixture
+def sqlite_recorder(hass: HomeAssistant, tmp_path) -> None:
     file = tmp_path / "ha.db"
     file.write_bytes(b"x" * 2_000_000)
     _recorder(hass, db_url=f"sqlite:///{file}")
+
+
+@pytest.mark.parametrize("silent", ["deleted", "unavailable", "unknown", "0"])
+async def test_a_silent_sensor_leaves_it_to_the_file(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, sqlite_recorder, silent: str
+) -> None:
+    """simon42 98592: a sensor deleted weeks ago was still chosen, and the size stayed 0 MB."""
+    freezer.move_to(pf.FROZEN)
     registry = er.async_get(hass)
     registry.async_get_or_create("sensor", "sql", "size", suggested_object_id="mariadb_size")
     coord = make_coordinator(hass, options={"db_sensor": SENSOR})
-
-    # It exists and has no value: unknown, as for every sensor.
-    assert (await _cycle(hass, coord))[:2] == (0.0, 0)
     _say(hass, "1500")
     assert (await _cycle(hass, coord))[0] == 1500.0
-    assert _tile(coord) == "sensor"
+    assert (_tile(coord), _database_points(coord)) == ("sensor", -10)
 
-    # Deleted: for a day its last value holds, then the file counts.
-    registry.async_remove(SENSOR)
-    hass.states.async_remove(SENSOR)
+    if silent == "deleted":
+        registry.async_remove(SENSOR)
+        hass.states.async_remove(SENSOR)
+    else:
+        _say(hass, silent)
+    # For a day its last value holds, then the file counts.
+    freezer.tick(SIZE_HOLDS)
     assert (await _cycle(hass, coord))[0] == 1500.0
-    freezer.tick(SIZE_HOLDS + timedelta(seconds=1))
+    freezer.tick(timedelta(seconds=1))
     assert (await _cycle(hass, coord))[:2] == (1.9, 5)
-    assert _tile(coord) == "auto"
+    assert (_tile(coord), _database_points(coord)) == ("auto", 0)
 
     # Also while Home Assistant starts, or the bonus would vanish with every restart.
     hass.set_state(CoreState.starting)
@@ -193,9 +199,28 @@ async def test_a_deleted_sensor_leaves_it_to_the_file(
     assert again.ready is False
     assert (await _cycle(hass, again))[:2] == (1.9, 5)
 
+    # It is back: its value counts again at once.
+    _say(hass, "1500")
+    assert (await _cycle(hass, coord))[0] == 1500.0
+    assert _tile(coord) == "sensor"
 
-async def test_a_deleted_sensor_and_an_external_database_stay_unknown(hass: HomeAssistant) -> None:
+
+async def test_a_sensor_in_a_unit_that_is_no_size_is_not_silent(
+    hass: HomeAssistant, sqlite_recorder
+) -> None:
+    _say(hass, "42", "%")
+    coord = make_coordinator(hass, options={"db_sensor": SENSOR})
+    assert (await _cycle(hass, coord))[:2] == (0.0, 0)
+    assert _tile(coord) == "none"
+
+
+@pytest.mark.parametrize("state", [None, "unavailable"])
+async def test_a_silent_sensor_and_an_external_database_stay_unknown(
+    hass: HomeAssistant, state: str | None
+) -> None:
     _recorder(hass)
+    if state is not None:
+        _say(hass, state)
     coord = make_coordinator(hass, options={"db_sensor": SENSOR})
     assert (await _cycle(hass, coord))[:2] == (0.0, 0)
     assert _tile(coord) == "none"

@@ -13,7 +13,7 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 **Fixes**
 
 * **A sensor in GB or bytes is converted.** Previously the bare number counted as MB: 3.5 GB showed as 3.5 MB and never cost points, and a small database in bytes could cost 18 points of the total by mistake. Example: 3.5 GB among 300 entities (limit 1.75 GB) now costs 10 points of the application score, so 100 can become 94.
-* **A deleted sensor no longer hides the database.** If the chosen sensor no longer exists, HAGHS measures the SQLite file of Home Assistant itself. After you delete one, its last value still holds for up to 24 hours.
+* **A sensor without a value no longer hides the database.** If the chosen sensor has said nothing for 24 hours, or no longer exists, HAGHS measures the SQLite file of Home Assistant itself. The score can fall then too, with the same example. When the sensor is back, its value counts again. With MariaDB or PostgreSQL the size stays unknown.
 
 **Upgrade notes:** no new attributes or settings.
 

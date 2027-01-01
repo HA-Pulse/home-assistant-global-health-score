@@ -12,9 +12,10 @@ Every change per release, newest first. A short summary per release with upgrade
   showed as 3.5 MB and cost nothing; now the score can go from 100 to 94. The other way round, 500,000,000 bytes took the
   score from 100 to 82 by mistake; now they cost nothing. A number without a unit is MB as before, and a unit that is no
   size ("%") means unknown.
-- **A deleted database sensor no longer hides the database (since v2.7.0b4).** When the sensor chosen in the settings no
-  longer exists, HAGHS measures the SQLite file itself. Previously the size stayed unknown and never cost points. Example:
-  3.5 GB among 300 entities: the score can go from 100 to 94. The last value of the sensor still holds for up to 24 hours.
+- **A database sensor without a value no longer hides the database (since v2.7.0b4).** When the sensor chosen in the
+  settings has said nothing for 24 hours, or no longer exists, HAGHS measures the SQLite file of the recorder itself. When
+  the sensor is back, its value counts again. Previously the size stayed unknown and never cost points. Example: 3.5 GB
+  among 300 entities: the score can go from 100 to 94. With MariaDB or PostgreSQL the size stays unknown.
 - **The score can fall when HAGHS did not find your database before (since v2.7.0b3).** HAGHS now asks Home Assistant's
   recorder which SQLite file it writes to. Previously it only looked for `home-assistant_v2.db` in the config folder, so a
   database that `db_url` puts in another folder showed as "size not measured" and never cost points. Example: 3.4 GB among
