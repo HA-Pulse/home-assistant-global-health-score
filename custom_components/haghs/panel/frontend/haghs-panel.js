@@ -190,7 +190,7 @@ class HaghsPanel extends ShellBars {
 
   // A redraw because of new data, not of something the user did. It never closes a ⋯ menu under the finger: it waits
   // until the menu is closed (or a finger lets go, feel.js), at the latest until MENU_HOLD_MS. What the user does
-  // (_update, ctx.redraw) draws at once.
+  // draws at once (_update), or when a pushed row is back in its place (ctx.redraw).
   _dataUpdate(force = false) {
     if (this._feel?.held || this._root.querySelector?.(OPEN_MENU)) {
       this._menuSince ??= Date.now();

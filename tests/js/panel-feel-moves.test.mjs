@@ -125,6 +125,34 @@ test("a row caught on its way back goes on from there, to either side", async ()
   });
 });
 
+test("a finger that has only just come down keeps what it is on; its tap comes first", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await withPhone(async (phone) => {
+    const { swipes, rowOf, push } = setup(phone);
+    const draw = mock.fn();
+    push(rowOf(), [300], { up: false });
+    swipes.whenFree(draw);
+    assert.deepEqual([swipes.held, draw.mock.callCount()], [false, 0]);
+    push(rowOf(), [300]); // and up again: a tap
+    assert.equal(draw.mock.callCount(), 0);
+    t.mock.timers.tick(50);
+    assert.equal(draw.mock.callCount(), 1);
+  });
+});
+
+test("the end of a push that got lost blocks nothing: the next finger ends it", async () => {
+  await withPhone(async (phone) => {
+    const { swipes, rowOf, push } = setup(phone);
+    const [one, two, draw] = [rowOf(), rowOf(), mock.fn()];
+    push(one, [300, 280, 150], { up: false });
+    swipes.whenFree(draw);
+    push(two, [300, 280, 150]);
+    assert.deepEqual([one.run.mock.callCount(), two.run.mock.callCount()], [0, 1]); // nobody let the first one go
+    for (const item of phone.played) await item.end();
+    assert.deepEqual([draw.mock.callCount(), swipes.held, one.children.length], [1, false, 1]);
+  });
+});
+
 test("a page that changes meanwhile does not wait, and nothing is drawn twice", async () => {
   await withPhone(async (phone) => {
     const { swipes, rowOf, push } = setup(phone);

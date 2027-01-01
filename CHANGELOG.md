@@ -77,8 +77,9 @@ Every change per release, newest first. A short summary per release with upgrade
   `paused_entity_count` (entities that do not count because of it), for cards and automations.
 - **The panel moves.** What is tapped gives way, a page opens out of the tapped row and closes back into it, what is done
   gets a tick and folds away while its points go to the score, the check-up brings one question after the other. The look
-  of the pages stays as it was. Each movement takes 0.3 seconds or less and none holds up a tap. With "reduce motion" switched
-  on nothing moves, a slow device gets simpler movements.
+  of the pages stays as it was. Each movement takes 0.3 seconds or less, only a row a finger lets go, a done row and the
+  points take a little longer, and none holds up a tap. With "reduce motion" switched on nothing moves, a slow device
+  gets simpler movements.
 - **A finger on the history** shows the score and the time at every place of the line, and the line moves from one range
   to the next.
 - **A short vibration** when something is done, on phones and apps that support it. It follows **Vibrate** in the Home

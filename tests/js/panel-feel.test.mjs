@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { mock, test } from "node:test";
 
-import { checkFromRow, leavingCause, pauseCause, resetSessions, session } from "../../custom_components/haghs/panel/frontend/cause-view.js";
+import {
+  checkFromRow, leavingCause, pauseCause, pauseFromRow,
+  resetSessions, session,
+} from "../../custom_components/haghs/panel/frontend/cause-view.js";
 import { Feel } from "../../custom_components/haghs/panel/frontend/feel.js";
 import { Swipes, swipeable } from "../../custom_components/haghs/panel/frontend/feel-swipe.js";
 import { haptic, still } from "../../custom_components/haghs/panel/frontend/motion.js";
@@ -239,6 +242,36 @@ test("a pushed row pauses its cause as the answer does; a refusal says why at th
     assert.ok(session(ctx).flash.failed && session(ctx).flash.text);
     assert.equal(session(ctx).failed, null);
     assert.equal(pushable(rowOf(renderToday(ctx), `cause-${PLUG}`)), true);
+  });
+});
+
+test("rows pushed quickly one after the other are all done, one after the other; the same one only once", async () => {
+  await withPhone(async () => {
+    resetSessions();
+    const ctx = ctxOf();
+    const [a, b, c] = ctx.snapshot.causes.items;
+    let now = ctx.snapshot;
+    ctx.latest = () => now;
+    const open = [];
+    ctx.call = mock.fn((type, { cause }) => new Promise((resolve, reject) => { open.push({ cause, resolve, reject }); }));
+    ctx.refresh = mock.fn(async () => {
+      now = structuredClone(now);
+      now.rev += 1;
+      now.causes.items = now.causes.items.filter((item) => item.id !== open.at(-1).cause && item.id !== c.id);
+      now.causes.score += 2;
+      return null;
+    });
+    const running = [pauseFromRow(ctx, a, "A"), pauseFromRow(ctx, b, "B"), pauseFromRow(ctx, a, "A"), pauseFromRow(ctx, c, "C")];
+    assert.deepEqual(open.map(({ cause }) => cause), [a.id]);
+    open[0].resolve({ ok: true });
+    await settle();
+    assert.deepEqual(open.map(({ cause }) => cause), [a.id, b.id]);
+    open[1].resolve({ ok: true });
+    await Promise.all(running);
+    assert.equal(open.length, 2); // the third was gone by then
+    const { score } = ctx.snapshot.causes;
+    assert.ok(session(ctx).flash.text.includes(`${score + 2} to ${score + 4}`), session(ctx).flash.text);
+    assert.equal(session(ctx).turns.size, 0);
   });
 });
 

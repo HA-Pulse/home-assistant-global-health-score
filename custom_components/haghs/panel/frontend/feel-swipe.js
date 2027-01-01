@@ -81,14 +81,15 @@ export class Swipes {
     return Boolean(this._touch?.way || this._pushed || this._returning) || this._rows.size > 0;
   }
 
-  // Draws the page now, or as soon as nothing is held: a drawing takes the row away in the middle of its way.
+  // Draws the page now, or as soon as nothing is held: a drawing takes the row away in the middle of its way, or from
+  // under a finger that has only just come down.
   whenFree(draw) {
-    if (this.held) this._waiting = draw;
+    if (this.held || this._touch) this._waiting = draw;
     else draw();
   }
 
   _free() {
-    const draw = this.held ? null : this._waiting;
+    const draw = this.held || this._touch ? null : this._waiting;
     if (!draw) return;
     this._waiting = null;
     draw();
@@ -119,8 +120,10 @@ export class Swipes {
   }
 
   _down(event) {
-    if (this._touch?.way) return; // a second finger
-    this._touch = null;
+    if (this._touch) {
+      if (!event.isPrimary) return; // a second finger
+      this._up({ pointerId: this._touch.id, timeStamp: event.timeStamp }, false); // the end of the last one got lost
+    }
     if (event.pointerType === "mouse" || !event.isPrimary || atEdge(event.clientX, globalThis.innerWidth)) return;
     const path = event.composedPath();
     const inside = path.slice(0, path.indexOf(this._host)).filter((node) => node.nodeType === 1);
@@ -142,6 +145,7 @@ export class Swipes {
       if (way === null) return;
       if (way === "none") {
         this._touch = null;
+        this._free();
         return;
       }
       touch.way = way === "right" && touch.back ? "page" : way;
@@ -218,7 +222,10 @@ export class Swipes {
     const touch = this._touch;
     if (!touch || touch.id !== event.pointerId) return;
     this._touch = null;
-    if (!touch.way) return;
+    if (!touch.way) {
+      setTimeout(() => this._free(), 50); // after the click this was
+      return;
+    }
     this._blocked = performance.now();
     const go = ended && lets(touch.wide, event.timeStamp - touch.at);
     if (touch.way !== "page") this._rowBack(touch, go, speedOf(touch.trace, event.timeStamp));

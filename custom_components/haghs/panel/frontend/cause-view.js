@@ -37,7 +37,7 @@ const sessions = new Map();
 
 export function session(ctx) {
   const id = ctx.entry?.entry_id ?? "";
-  if (!sessions.has(id)) sessions.set(id, { flash: null, busy: null, failed: null, score: null });
+  if (!sessions.has(id)) sessions.set(id, { flash: null, busy: null, failed: null, score: null, turns: new Map() });
   return sessions.get(id);
 }
 
@@ -191,8 +191,27 @@ async function checkCause(ctx, cause) {
 
 export const canCheck = (ctx) => ctx.snapshot?.actions_enabled?.recalculate === true;
 
-export const pauseFromRow = (ctx, cause, name) => fromRow(ctx, cause, pauseCause(ctx, cause, name));
-export const checkFromRow = (ctx, cause) => fromRow(ctx, cause, checkCause(ctx, cause));
+export const pauseFromRow = (ctx, cause, name) => inTurn(ctx, cause, (now) => pauseCause(now, cause, name));
+export const checkFromRow = (ctx, cause) => inTurn(ctx, cause, (now) => checkCause(now, cause));
+
+// Rows pushed quickly one after the other are done one after the other, each with the result the one before left.
+async function inTurn(ctx, cause, run) {
+  const { turns } = session(ctx);
+  if (turns.has(cause.id)) return; // the same row twice
+  const before = [...turns.values()].at(-1);
+  const turn = (async () => {
+    if (!before) return fromRow(ctx, cause, run(ctx));
+    await before;
+    const now = { ...ctx, snapshot: ctx.latest?.() ?? ctx.snapshot };
+    return findCause(now.snapshot, cause.id) ? fromRow(now, cause, run(now)) : null; // else it is gone by now
+  })();
+  turns.set(cause.id, turn);
+  try {
+    await turn;
+  } finally {
+    turns.delete(cause.id);
+  }
+}
 
 // The row has no room to say why something did not work, so the note says it.
 async function fromRow(ctx, cause, running) {
