@@ -1,15 +1,22 @@
-"""Repairs that only say that Home Assistant needs a restart (v2.6.1).
+"""What only says that Home Assistant needs a restart: repairs (v2.6.1) and Home Assistant's own notice (v2.7).
 
 HACS and Home Assistant's Marketplace raise one repair for every integration they installed, updated or removed until
 Home Assistant restarts. For the person in front of the panel that is one thing to do, so the panel shows them as one
 cause. Which repair is one of them says its ID: both integrations choose the "restart now" fix by the same prefix.
+
+From Home Assistant 2027.1 on the Marketplace raises no repair any more. Home Assistant shows one notice in its settings
+instead, with everything that waits. It is no repair, so it costs no points: the panel only says so on Today.
 """
 
 from __future__ import annotations
 
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
+# Home Assistant 2026.11 and 2026.12 keep the notice, too, but show it nowhere.
+NOTICE_SINCE = (2027, 1)
 RESTART_REPAIR_DOMAINS = frozenset({"hacs", "marketplace"})
 RESTART_REPAIR_PREFIX = "restart_required"
 
@@ -36,3 +43,27 @@ def restart_name(issue: ir.IssueEntry) -> str:
     """What waits for the restart, as the repair names it ("Browser Mod")."""
     name = (issue.translation_placeholders or {}).get("name")
     return str(name or issue.issue_domain or issue.domain)
+
+
+def restart_notice(hass: HomeAssistant) -> list[str]:
+    """The integrations Home Assistant's own notice names, without those the panel has as something else already: a
+    restart repair, open or ignored, or an entry that did not unload. Empty too once an administrator put it off."""
+    if (MAJOR_VERSION, MINOR_VERSION) < NOTICE_SINCE:
+        return []
+    from homeassistant.helpers import system_state  # not in the oldest supported version
+
+    state = system_state.async_get(hass)
+    if state.home_assistant_restart_dismissed:
+        return []
+    known = {
+        name
+        for ignored in (False, True)
+        for issue in restart_repairs(hass, ignored=ignored)
+        for name in (issue.domain, issue.issue_domain)
+    }
+    known |= {
+        entry.domain
+        for entry in hass.config_entries.async_entries()
+        if entry.state is ConfigEntryState.FAILED_UNLOAD
+    }
+    return sorted(state.home_assistant_restart_sources - known)

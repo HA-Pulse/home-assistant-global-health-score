@@ -6,7 +6,7 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
-### [v2.7.0b2] - 2026-12-30 (beta)
+### [v2.7.0b2] - 2027-01-01 (beta)
 
 **Highlights**
 
@@ -15,9 +15,10 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 * **Back returns to the place where you were.** Previously every page started at its top.
 * **A finger on the history** shows the score and the time at every place of the line.
 * **At 100 points** Today lists what was checked.
+* **Ready for Home Assistant 2027.1.** The Marketplace then asks for a restart with a notice instead of repairs. Today shows it as one line, without points.
 * **Friendlier French.** The check-up asks "volontairement" instead of "exprès". Thanks to @ji76, who tested the first beta in French.
 
-**Upgrade notes:** the score, the detection and the attributes are the same as in v2.7.0b1.
+**Upgrade notes:** the score and the attributes are the same as in v2.7.0b1.
 
 ### [v2.7.0b1] - 2026-12-28 (beta)
 

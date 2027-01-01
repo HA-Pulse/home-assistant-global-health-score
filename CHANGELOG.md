@@ -3,7 +3,7 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.7.0 (betas v2.7.0b1 2026-12-28, v2.7.0b2 2026-12-30)
+## v2.7.0 (betas v2.7.0b1 2026-12-28, v2.7.0b2 2027-01-01)
 
 ### Behavior changes
 
@@ -38,6 +38,10 @@ Every change per release, newest first. A short summary per release with upgrade
   sideways did nothing. The edges of the screen stay with the phone's own Back gesture.
 - **At 100 points Today lists what was checked.** Previously it said only that all runs well. The list has only checks
   that ran in the last calculation.
+- **From Home Assistant 2027.1 on, a restart the Marketplace asks for costs no points, and Today still says it.** Home
+  Assistant then shows one notice in its settings instead of a repair per integration. HAGHS reads it: one line on
+  Today names what waits and leads to the settings, where the restart button is. Previously HAGHS saw only the repairs.
+  The repairs of HACS count as before, and so does everything on older versions of Home Assistant.
 
 ### New
 

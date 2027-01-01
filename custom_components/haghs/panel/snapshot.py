@@ -30,6 +30,7 @@ from .cause_facts import causes
 from .excluded import exclusions
 from .labels import area_id_of, device_area_id_of, shown_name
 from .removal import device_removable, entity_removable
+from .restarts import restart_notice
 from .update_check import update_check
 
 if TYPE_CHECKING:
@@ -372,6 +373,7 @@ def build_snapshot(
         "updates": updates(hass, coord),
         "update_check": update_check(hass, coord) if complete else None,
         "after_update": after_update(hass, coord, found, log),
+        "restart_notice": restart_notice(hass),
         "repairs": repairs(hass, coord),
         "devices": devices(hass, coord),
         "backup": backup(hass, coord),

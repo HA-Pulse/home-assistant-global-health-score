@@ -116,10 +116,23 @@ export function restartNames(cause, snapshot, texts, limit = 5) {
   const names = [...new Set(list(snapshot?.repairs?.items)
     .filter((item) => wanted.has(`${item.domain}/${item.issue_id}`))
     .map((item) => item.translation_placeholders?.name).filter((name) => typeof name === "string" && name))];
+  return waitsText(names, texts, limit);
+}
+
+function waitsText(names, texts, limit = 5) {
   if (!names.length) return null;
   const shown = names.slice(0, limit);
   if (names.length > limit) shown.push(format(texts, "panel_cause_list_more", { count: names.length - limit }));
   return format(texts, "panel_cause_waits_names", { names: shown.join(", ") });
+}
+
+// Home Assistant's own notice that it needs a restart (from 2027.1 on, no repair and no points): {title, sub}, or null
+// without one. A restart that is a cause already says it all.
+export function restartLine(snapshot, texts, titles = {}) {
+  const domains = list(snapshot?.restart_notice);
+  if (!domains.length || causeItems(snapshot).some((cause) => cause.kind === "restart")) return null;
+  const names = [...new Set(domains.map((domain) => integrationName(titles, domain)))];
+  return { title: format(texts, "panel_cause_restart"), sub: waitsText(names, texts) };
 }
 
 // Why it is one, as sentences.

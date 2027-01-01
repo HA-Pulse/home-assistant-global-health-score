@@ -20,7 +20,7 @@ from ..checks.backup import Backup, BackupCheck
 from ..checks.updates import core_update_entity
 from ..const import DOMAIN
 from ..system import System
-from .restarts import is_restart_repair
+from .restarts import is_restart_repair, restart_notice
 
 if TYPE_CHECKING:
     from ..coordinator import HaghsDataUpdateCoordinator
@@ -52,7 +52,7 @@ def update_check(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict
     )
     rows = [
         _backup(system.now, coord.cycle.last_backup, coord.cycle.found(BackupCheck), can_back_up),
-        _repairs(system, before, after),
+        _repairs(system, before, after, len(restart_notice(hass))),
         _custom(system, coord),
         _changes(hass, before, after),
     ]
@@ -95,9 +95,9 @@ def _backup(
     }
 
 
-def _repairs(system: System, before: Month, after: Month) -> dict[str, Any]:
+def _repairs(system: System, before: Month, after: Month, notice: int) -> dict[str, Any]:
     """An ignored repair costs no points, but what it warns of breaks all the same. One that names a version you already
-    have is an open repair like any other."""
+    have is an open repair like any other. ``notice``: what waits for a restart without a repair."""
     active = [issue for issue in system.issues if issue.active and issue.domain != DOMAIN]
     breaks = [
         issue
@@ -108,7 +108,7 @@ def _repairs(system: System, before: Month, after: Month) -> dict[str, Any]:
     restart = [issue for issue in others if is_restart_repair(issue.domain, issue.issue_id)]
     return {
         "check": "repairs",
-        "status": "stop" if breaks else "attention" if others else "ok",
+        "status": "stop" if breaks else "attention" if others or notice else "ok",
         "breaks": [
             {
                 "domain": issue.domain,
@@ -123,7 +123,7 @@ def _repairs(system: System, before: Month, after: Month) -> dict[str, Any]:
             for issue in breaks
         ],
         "open": len(others) - len(restart),
-        "restart": len(restart),
+        "restart": len(restart) + notice,
     }
 
 
