@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -278,12 +279,15 @@ class HaghsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _look_at(self, pillar: Pillar, context: Context) -> dict[str, Look]:
         looks = {}
+        told: dict[str, Any] = {}
+        context = replace(context, told=told)
         for check in self._of_pillar(pillar):
             found = check.look(context, self._measured.get(check.name))
             report = check.report(found, self.settings)
             # At once: a check that fails later must not cost what this one wants to keep.
             for name, value in report.remember.items():
                 self.memory.remember(name, value)
+            told.update(report.tells)
             looks[check.name] = Look(check, found, report)
         return looks
 

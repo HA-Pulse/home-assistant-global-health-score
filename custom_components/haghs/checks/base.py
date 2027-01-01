@@ -25,6 +25,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from ..const import IssueIds
+from ..database_size import SeenSize
 from ..memory import BackupSilence, SeenUpdate
 from ..missing import Grace
 from ..options import OptionSpec, Settings
@@ -78,12 +79,13 @@ class Attribute:
 @dataclass(frozen=True)
 class Advice:
     """One line of the recommendations: a text key with what to fill in. ``rank`` sorts the lines of all checks.
-    With ``count`` 1 the text ``<key>_one`` is used."""
+    With ``count`` 1 the text ``<key>_one`` is used. ``reasons`` are text keys, too: together they fill ``{reasons}``."""
 
     rank: int
     key: str
     count: int | None = None
     fill: Mapping[str, Any] = field(default_factory=dict)
+    reasons: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -128,6 +130,8 @@ class Report:
     repairs: Mapping[IssueIds, OwnRepair | None] = field(default_factory=dict)
     # What the memory is to keep (`Memory.remember`).
     remember: Mapping[str, Any] = field(default_factory=dict)
+    # What the checks after this one may know (`Context.told`), by a name of its own.
+    tells: Mapping[str, Any] = field(default_factory=dict)
 
 
 class Seen(Protocol):
@@ -138,6 +142,9 @@ class Seen(Protocol):
 
     @property
     def backup_silence(self) -> BackupSilence: ...
+
+    @property
+    def database_size(self) -> SeenSize | None: ...
 
 
 class Ignored(Protocol):
@@ -189,6 +196,8 @@ class Context:
     paused: Callable[[str, str], bool] = lambda _kind, _target: False
     # What the last result counted, by source.
     counted_before: Mapping[str, Collection[str]] = field(default_factory=dict)
+    # What the checks before this one said in this cycle (`Report.tells`). Without an entry nobody knows.
+    told: Mapping[str, Any] = field(default_factory=dict)
     # Run a part that costs nothing on its own: its failure is logged and gives the third argument instead.
     guarded: Callable[[str, Callable[[], Any], Any], Any] = _unguarded
 

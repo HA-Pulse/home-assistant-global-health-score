@@ -61,7 +61,11 @@ def test_every_coverage_reason_and_detail_has_its_words() -> None:
         for kind in ("both", "addon", "core", "external", "none")
     }
     details |= {"panel_coverage_detail_psi", "panel_coverage_detail_sensor"}
-    details |= {"panel_coverage_detail_db_sensor", "panel_coverage_detail_db_auto"}
+    details |= {
+        "panel_coverage_detail_db_sensor",
+        "panel_coverage_detail_db_auto",
+        "panel_db_size_none",
+    }
     _assert_texts(reasons | details)
     for kind in STORAGE_TYPES:
         assert re.search(rf'\b"?{re.escape(kind)}"?: "panel_coverage_detail_', _displays()), kind

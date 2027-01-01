@@ -6,7 +6,8 @@ One HAGHS entry has one `Memory`. It keeps
 * when each pending update was seen first (`UpdatesSeen`, the 7 days before an update counts, #26),
 * since when no backup was detected (`BackupSilence`, the 14 days before that costs points, #254),
 * for how many days each exclusion was not needed (`exclusion_days.ExclusionDays`, v2.7),
-* what was missing before an update, and what is since (`update_watch.UpdateWatch`, v2.7).
+* what was missing before an update, and what is since (`update_watch.UpdateWatch`, v2.7),
+* the last size the database sensor reported (`database_size.DatabaseSize`, v2.7).
 
 Checks only read it. What a check wants to be remembered it returns as ``Report.remember``, and the coordinator hands
 that to `Memory.remember` right after the check, so a failure later in the cycle does not lose it.
@@ -41,6 +42,7 @@ from .const import (
     entry_issue_id,
     entry_store_key,
 )
+from .database_size import DatabaseSize, SeenSize
 from .exclusion_days import ExclusionDays
 from .kept_file import KeptFile
 from .outages import Outages
@@ -293,6 +295,9 @@ class Memory:
         self.update_watch: UpdateWatch = kept.get("update_watch") or kept.setdefault(
             "update_watch", UpdateWatch(hass, entry_id)
         )
+        self.database: DatabaseSize = kept.get("database") or kept.setdefault(
+            "database", DatabaseSize(hass, entry_id)
+        )
         self._silence = BackupSilence()
 
     async def async_load(self) -> None:
@@ -300,6 +305,7 @@ class Memory:
         await self.backup.async_load()
         await self.exclusion_days.async_load()
         await self.update_watch.async_load()
+        await self.database.async_load()
 
     @property
     def updates_seen(self) -> Mapping[str, SeenUpdate]:
@@ -308,6 +314,10 @@ class Memory:
     @property
     def backup_silence(self) -> BackupSilence:
         return replace(self._silence, since=self.backup.since)
+
+    @property
+    def database_size(self) -> SeenSize | None:
+        return self.database.seen
 
     def remember(self, name: str, value: Any) -> None:
         """What a check returned to be remembered (``Report.remember``)."""
@@ -318,6 +328,8 @@ class Memory:
             if value.silent_from is None and value.confirmed_at is not None and value.since is None:
                 self.backup.forgive()
             self.backup.keep(value.since)
+        elif name == "database_size":
+            self.database.keep(value)
         else:
             raise ValueError(f"nothing remembers {name!r}")
 
@@ -335,6 +347,7 @@ async def async_forget_entry(hass: HomeAssistant, entry_id: str) -> None:
         memory.backup.store,
         memory.exclusion_days.store,
         memory.update_watch.store,
+        memory.database.store,
     ):
         try:
             await store.async_remove()

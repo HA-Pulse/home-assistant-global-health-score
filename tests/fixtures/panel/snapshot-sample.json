@@ -204,7 +204,7 @@
   },
   {
    "check": "database",
-   "detail": "auto",
+   "detail": "none",
    "reason_key": null,
    "status": "measured"
   },

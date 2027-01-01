@@ -525,8 +525,11 @@ ATTRIBUTES_DEV = {
 }
 
 
-# The one recommendation whose words changed since (v2.7).
-SAID_IN_26 = ("Entities: 1 entity does not answer.", "Hygiene: 1 zombie detected.")
+# The recommendations whose words changed since (v2.7): (now, then).
+SAID_IN_26 = (
+    ("Entities: 1 entity does not answer.", "Hygiene: 1 zombie detected."),
+    ("(recorder not found)", "(recorder keeps more than 10 days / no entity filter)"),
+)
 
 
 def _attributes_hash(hass: HomeAssistant) -> str:
@@ -535,7 +538,9 @@ def _attributes_hash(hass: HomeAssistant) -> str:
         for entity_id in sorted(hass.states.async_entity_ids("sensor"))
         if (state := hass.states.get(entity_id)) is not None
     }
-    said = json.dumps(found, sort_keys=True, default=str).replace(*SAID_IN_26)
+    said = json.dumps(found, sort_keys=True, default=str)
+    for now, then in SAID_IN_26:
+        said = said.replace(now, then)
     return hashlib.sha256(said.encode()).hexdigest()
 
 

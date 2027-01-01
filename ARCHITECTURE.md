@@ -20,7 +20,7 @@ The parts several checks share:
 
 - `missing.py`: when an entity counts as missing, and the grace periods.
 - `exclusions.py` and `pauses.py`: what the user does not want counted, for good or for a while.
-- `memory.py`: what outlasts a restart. Checks read it; what they want remembered is in their report. `kept_file.py` is one value in a file of its own, `exclusion_days.py` one that counts how long each exclusion was not needed, `update_watch.py` one that compares before and after an update.
+- `memory.py`: what outlasts a restart. Checks read it; what they want remembered is in their report. `kept_file.py` is one value in a file of its own, `exclusion_days.py` one that counts how long each exclusion was not needed, `update_watch.py` one that compares before and after an update, `database_size.py` the last size a database sensor reported.
 - `breaking_changes.py` with `breaking_changes.json`: the changes of Home Assistant that can break something, checked by hand and shipped with HAGHS. `tests/test_update_check.py` guards its form.
 - `options.py` and `options_schema.py`: how an option is written, and the forms built from all of them.
 - `recommendations.py` and `own_repairs.py`: the sentences and repairs, from what the checks advise.
@@ -29,11 +29,12 @@ The parts several checks share:
 
 A check is a folder in `checks/` and a line in the list `checks/__init__.py`. It declares its sources of points, options, attributes, flags, tiles and texts, so everything else can ask the list instead of knowing names. `checks/base.py` explains every field.
 
-Three rules keep checks independent. `tests/test_structure.py` enforces them:
+Four rules keep checks independent. `tests/test_structure.py` enforces them:
 
 - A check imports only `checks/base.py` and the shared parts. It knows neither the coordinator nor another check.
 - A check only reads. What it wants written, remembered or raised as a repair is in its report.
-- A rule that involves two checks belongs in `scoring.py`. Example: an integration that failed and its missing entities are one problem with one price.
+- What a later check needs from an earlier one is in `Report.tells` and reaches it as `Context.told`. Example: the recorder check asks whether the database is within its limit.
+- A rule that involves two checks' points belongs in `scoring.py`. Example: an integration that failed and its missing entities are one problem with one price.
 
 ## The panel
 

@@ -32,7 +32,7 @@ def context(settings: Settings | None = None, **system: Any) -> Context:
     return Context(
         system=found,
         settings=settings or {},
-        memory=SimpleNamespace(updates_seen={}, backup_silence=BackupSilence()),
+        memory=SimpleNamespace(updates_seen={}, backup_silence=BackupSilence(), database_size=None),
         grace=Grace(NOW - timedelta(days=1), 300, 3600, found.entity),
     )
 

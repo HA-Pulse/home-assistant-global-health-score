@@ -62,7 +62,7 @@
 | integrations | measured | - |
 | backup | measured | none |
 | updates | measured | - |
-| database | measured | auto |
+| database | measured | none |
 | repairs | measured | - |
 | stale | off | 24 |
 | dead_devices | measured | - |
@@ -336,7 +336,7 @@
   {
    "check": "database",
    "status": "measured",
-   "detail": "auto",
+   "detail": "none",
    "reason_key": null
   },
   {

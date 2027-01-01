@@ -33,7 +33,10 @@ UPDATES_1 = "Maintenance: 1 update pending."
 UPDATES_3 = "Maintenance: 3 updates pending."
 ZOMBIES_1 = "Entities: 1 entity does not answer. Check before deleting: unavailable is not the same as unused."
 POWER = "Power: Under-voltage detected: unstable power supply!"
-CONFIG_AUDIT_10 = "Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / no entity filter)."
+CONFIG_AUDIT_10 = (
+    "Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days and HAGHS does not know how large the "
+    "database is, a size sensor in MB in the HAGHS settings can tell; no entity filter)."
+)
 FALLBACK = (
     "Calculation: {pillars} failed or timed out; neutral fallback values are not measurements."
 )

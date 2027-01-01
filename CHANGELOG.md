@@ -3,10 +3,18 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.7.0 (betas v2.7.0b1 2026-12-28, v2.7.0b2 2027-01-01)
+## v2.7.0 (betas v2.7.0b1 2026-12-28, v2.7.0b2 2027-01-01, v2.7.0b3 2027-01-01)
 
 ### Behavior changes
 
+- **The score can fall when HAGHS did not find your database before (since v2.7.0b3).** HAGHS now asks Home Assistant's
+  recorder which SQLite file it writes to. Previously it only looked for `home-assistant_v2.db` in the config folder, so a
+  database that `db_url` puts in another folder showed as "size not measured" and never cost points. Example: 3.4 GB among
+  300 entities (limit 1.75 GB) now costs 10 points of the application score, 6 of the total; above 2.5 times the limit it
+  is 30 points, 18 of the total. HAGHS deletes nothing. A size sensor chosen in the settings still goes first.
+- **An old SQLite file next to another database no longer counts (since v2.7.0b3).** Previously a file left in the config
+  folder after a switch to MariaDB or PostgreSQL was still measured. Example: a forgotten file of 5 GB among 300 entities
+  took the score from 100 to 82; now it costs nothing.
 - **An entity counts whatever its name is.** Previously an entity with `integration_health` in its entity ID never
   counted as missing, a leftover from a sensor HAGHS no longer has. Example: `sensor.fronius_integration_health` of
   another integration that stays unavailable now counts like every other sensor.
@@ -23,6 +31,17 @@ Every change per release, newest first. A short summary per release with upgrade
 - **A device you ignore costs nothing after a restart either.** When its integration waits for it and you ignore every
   entity it has, the waiting integration does not count. Previously it cost up to 5 points of the application score.
   Example: an ignored printer that is off took the score from 100 to 97 after every restart; now it stays at 100.
+- **A long history earns its bonus when the database is not too large (since v2.7.0b3).** The 5 bonus points for the
+  recorder settings now also go to those who keep more than 10 days, as long as the measured database is within its limit
+  (1000 MB + 2.5 MB per entity). Previously only a retention of at most 10 days earned them. Example: 365 days in 1.2 GB
+  among 400 entities, with 10 points of deductions: the score went from 94 to 97. No score falls. A size nobody has
+  measured earns nothing: an external database needs a size sensor that reports in MB.
+- **A size sensor that is away for a moment no longer moves the score (since v2.7.0b3).** Its last value holds for up to
+  24 hours, also across a restart. Previously the points for a too large database vanished with the sensor and came back
+  with it.
+- **The database limit no longer shrinks while Home Assistant starts (since v2.7.0b3).** Entities without a state yet count
+  too. Previously a database within its limit could cost 10 points for some minutes after a restart. Example: 1.5 GB among
+  400 entities (limit 2 GB), of which 120 were there already.
 - **A backup in progress costs no points.** While Home Assistant writes a backup (and one minute after), waiting for the
   disk costs nothing: copying a large file keeps every disk busy, a healthy one too. Previously the score fell for as
   long as the backup ran. Example: tasks wait for the disk 27 % of the time during the nightly backup, the score went
@@ -37,7 +56,7 @@ Every change per release, newest first. A short summary per release with upgrade
   does what until you have used it. **A page can be pushed to the right to go back.** Previously a push
   sideways did nothing. The edges of the screen stay with the phone's own Back gesture.
 - **At 100 points Today lists what was checked.** Previously it said only that all runs well. The list has only checks
-  that ran in the last calculation.
+  that ran in the last calculation, and since v2.7.0b3 the database only when its size is known.
 - **From Home Assistant 2027.1 on, a restart the Marketplace asks for costs no points, and Today still says it.** Home
   Assistant then shows one notice in its settings instead of a repair per integration. HAGHS reads it: one line on
   Today names what waits and leads to the settings, where the restart button is. Previously HAGHS saw only the repairs.
@@ -93,6 +112,10 @@ Every change per release, newest first. A short summary per release with upgrade
 - The word "zombie" is left for the list of zombie entities itself. Everywhere else the texts say what is going on:
   "3 entities are missing", in the history "Missing: Kitchen tablet". The recommendation reads "Entities: 3 entities do
   not answer. ..." instead of "Hygiene: 3 zombies detected. ..."; its key `rec_zombies` and all attribute names stay.
+- The recommendation about the recorder bonus names only what is missing for you: no entity filter, a database above its
+  limit, a size nobody knows, or no recorder (since v2.7.0b3). Previously it always said "recorder keeps more than 10 days /
+  no entity filter". Its key `rec_config_audit` stays. A Lite card you once copied as YAML keeps its own old tip about 10 days;
+  the HAGHS card from the card picker does not have it.
 
 ### Fixed
 

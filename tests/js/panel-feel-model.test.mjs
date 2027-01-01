@@ -175,6 +175,12 @@ test("a full score says what was checked: only checks that ran, only numbers of 
   const none = structuredClone(snapshot);
   Object.assign(none.coverage.find((tile) => tile.check === "backup"), { status: "measured", detail: "none" });
   assert.ok(!provenRows(none, EN, "en").some((row) => row.id === "backup")); // no backup is nothing to tick off
+  const database = none.coverage.find((tile) => tile.check === "database");
+  const shows = (detail) => {
+    Object.assign(database, { status: "measured", detail });
+    return provenRows(none, EN, "en").some((row) => row.id === "database");
+  };
+  assert.deepEqual([shows("auto"), shows("sensor"), shows("none")], [true, true, false]); // nor is an unknown size
 });
 
 test("the rules draw nothing: they work without a page", () => {
