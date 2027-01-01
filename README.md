@@ -49,8 +49,8 @@ HAGHS's own page at `/haghs`, no card needed: one wall tablet that is off is one
 - **"It is off on purpose":** pauses a cause; it counts again by itself once it is back.
 - **History:** what moved the score, day by day.
 - **All:** every list and measured value, updates, the settings, a report for a forum or an AI assistant.
-- **Updates:** Before an update of Home Assistant, HAGHS shows what speaks against it. After the update it lists what was fine before and is missing since.
-- **Languages:** The panel, card and all texts are in English, German, French, Dutch, Spanish, Italian, Hungarian, Portuguese (Brazil) and Japanese.
+- **Updates:** What speaks against the next Home Assistant update, and what has been missing since the last one.
+- **Languages:** Panel, card and texts in English, German, French, Dutch, Spanish, Italian, Hungarian, Portuguese (Brazil) and Japanese.
 
 **Safety:** administrators only. Ignoring, disabling, deleting, installing and backing up need confirmation after a preview. Ignoring restart repairs is one tap; a pause changes nothing in Home Assistant. Only a delete, an installed update and a backup cannot be undone. Everything runs locally.
 
@@ -123,7 +123,7 @@ Measures waiting maintenance. Every missing point prints a recommendation line a
 | Watched entities | −5 each, at most −10, caps at 99 | Opt-in: entities labelled directly with a stale watch label that have not reported for longer than the stale threshold (default 24 h). |
 | Database | −10, or −30 | Above `1000 MB + 2.5 MB × entities`, or above 2.5 times that limit. |
 | Backup | −30 | Stale backup (scheduled backup older than 8 days, external backup sensor past its maximum age, or the add-on's `backups_stale` on), or no working backup seen for 14 days; 30 points once. |
-| Config audit | up to +10 | ≤ 10 days or database within limit (+5); entity filter (+5). |
+| Config audit | up to +10 | Recorder keeps at most 10 days, or longer with a measured database within its limit (+5); user-set entity filter (+5). |
 | Dead and empty devices | none | Informational: devices whose monitored entities are all unavailable, or that have no entity. |
 
 [All application rules →](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md#pillar-2-application-hygiene-60)
@@ -184,7 +184,7 @@ The most used attributes for dashboard cards, automations, and templates:
 | `pending_updates` | list | Names of pending updates, listed at once and counted after 7 days. |
 | `repair_count` | int | Number of open repair issues counted toward the score. |
 | `integration_unhealthy_count` | int | Number of config entries stuck in setup error, setup retry or failed unload. |
-| `db_size_mb` | float | Current database size in MB. |
+| `db_size_mb` | float | Database size in MB; 0 means unknown. |
 | `psi_available` | bool | `True` when PSI provides both CPU and memory data. |
 | `cpu_ram_source` | str/null | Where CPU and RAM come from: `psi`, `sensors`, `partial` or `none`. |
 | `stale_watch_count` | int | Number of overdue watched entities. |
