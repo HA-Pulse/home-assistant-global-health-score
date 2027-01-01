@@ -70,12 +70,14 @@ def test_zero_is_unknown_not_small(size, fits) -> None:
         (800, "Megabytes", 800),
         (3.5, "Go", 3500),
         # No size at all.
-        (42, "%", 0),
-        (42, "rows", 0),
+        (42, "%", None),
+        (42, "rows", None),
+        (0, "%", None),
     ],
 )
 def test_a_size_in_any_unit(value, unit, size) -> None:
-    assert in_mb(value, unit) == pytest.approx(size)
+    found = in_mb(value, unit)
+    assert found is None if size is None else found == pytest.approx(size)
 
 
 def _recorder(hass: HomeAssistant, **more: Any) -> None:
@@ -205,13 +207,15 @@ async def test_a_silent_sensor_leaves_it_to_the_file(
     assert _tile(coord) == "sensor"
 
 
-async def test_a_sensor_in_a_unit_that_is_no_size_is_not_silent(
+async def test_a_sensor_in_a_unit_that_is_no_size_stays_unknown(
     hass: HomeAssistant, sqlite_recorder
 ) -> None:
-    _say(hass, "42", "%")
+    """Also while it is away, or the score would jump with every restart."""
     coord = make_coordinator(hass, options={"db_sensor": SENSOR})
-    assert (await _cycle(hass, coord))[:2] == (0.0, 0)
-    assert _tile(coord) == "none"
+    for value in ("42", "unavailable", "unknown", "0", "42"):
+        _say(hass, value, "%")
+        assert (await _cycle(hass, coord))[:2] == (0.0, 0)
+        assert _tile(coord) == "none"
 
 
 @pytest.mark.parametrize("state", [None, "unavailable"])

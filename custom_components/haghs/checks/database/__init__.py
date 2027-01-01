@@ -43,13 +43,13 @@ DATA_UNITS = {
 }
 
 
-def in_mb(value: float, unit: str | None) -> float:
-    """What a sensor reports, in MB. Without a unit it is MB already; 0 (unknown) in a unit that is no size."""
+def in_mb(value: float, unit: str | None) -> float | None:
+    """What a sensor reports, in MB. Without a unit it is MB already; None in a unit that is no size."""
     if not unit:
         return value
     known = DATA_UNITS.get(str(unit).strip().lower())
     if known is None:
-        return 0.0
+        return None
     # The limit does not tell MB and MiB apart, so 1 GiB is 1024 and 1 GB is 1000.
     target = UnitOfInformation.MEBIBYTES if known.endswith("iB") else UnitOfInformation.MEGABYTES
     return InformationConverter.convert(value, known, target)
@@ -142,16 +142,15 @@ class DatabaseCheck(Check[Database]):
             return Database(measured, limit)
         state = context.system.state(entity_id)
         unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state is not None else None
-        value = context.system.number(entity_id)
-        size = in_mb(value, unit)
-        if math.isfinite(size) and size > 0:
+        size = in_mb(context.system.number(entity_id), unit)
+        if size is not None and math.isfinite(size) and size > 0:
             return Database(size, limit, True, SeenSize(entity_id, size, context.now))
         # No value right now: for a while its last one still holds, or the score would jump with every restart.
         last = context.memory.database_size
         if last is not None and last.holds(entity_id, context.now):
             return Database(last.size_mb, limit, True)
-        if value > 0 and not size:
-            # It does say something, in a unit that is no size.
+        if size is None:
+            # The wrong kind of sensor. Its unit stays while it is away, so the file does not come and go with it.
             return Database(0.0, limit, True)
         # Silent for longer, or deleted and still chosen in the settings: the file answers until the sensor does again.
         return Database(measured, limit)
