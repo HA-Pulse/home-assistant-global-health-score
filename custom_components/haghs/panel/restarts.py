@@ -10,10 +10,17 @@ instead, with everything that waits. It is no repair, so it costs no points: the
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
+
+from ..checks.integrations import IntegrationsCheck
+
+if TYPE_CHECKING:
+    from ..coordinator import HaghsDataUpdateCoordinator
 
 # Home Assistant 2026.11 and 2026.12 keep the notice, too, but show it nowhere.
 NOTICE_SINCE = (2027, 1)
@@ -45,15 +52,20 @@ def restart_name(issue: ir.IssueEntry) -> str:
     return str(name or issue.issue_domain or issue.domain)
 
 
-def restart_notice(hass: HomeAssistant) -> list[str]:
+def restart_notice(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> list[str]:
     """The integrations Home Assistant's own notice names, without those the panel has as something else already: a
-    restart repair, open or ignored, or an entry that did not unload. Empty too once an administrator put it off."""
+    restart repair, open or ignored, or a counted entry that did not unload. Empty too once an administrator put it
+    off, and without the helper (an optional line must not take the page with it)."""
     if (MAJOR_VERSION, MINOR_VERSION) < NOTICE_SINCE:
         return []
-    from homeassistant.helpers import system_state  # not in the oldest supported version
+    try:
+        from homeassistant.helpers import system_state  # not in the oldest supported version
 
-    state = system_state.async_get(hass)
-    if state.home_assistant_restart_dismissed:
+        state = system_state.async_get(hass)
+        if state.home_assistant_restart_dismissed:
+            return []
+        waiting = state.home_assistant_restart_sources
+    except (AttributeError, ImportError):
         return []
     known = {
         name
@@ -61,9 +73,8 @@ def restart_notice(hass: HomeAssistant) -> list[str]:
         for issue in restart_repairs(hass, ignored=ignored)
         for name in (issue.domain, issue.issue_domain)
     }
-    known |= {
-        entry.domain
-        for entry in hass.config_entries.async_entries()
-        if entry.state is ConfigEntryState.FAILED_UNLOAD
-    }
-    return sorted(state.home_assistant_restart_sources - known)
+    for failed in coord.cycle.found(IntegrationsCheck).failed:
+        entry = hass.config_entries.async_get_entry(failed.entry_id)
+        if entry is not None and entry.state is ConfigEntryState.FAILED_UNLOAD:
+            known.add(entry.domain)
+    return sorted(waiting - known)

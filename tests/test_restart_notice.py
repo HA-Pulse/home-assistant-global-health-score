@@ -7,11 +7,11 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.haghs.exclusions import IGNORED_ENTRIES
 from custom_components.haghs.panel import restarts
 from custom_components.haghs.panel.snapshot import build_snapshot
 from tests import panel_fixtures as pf
@@ -49,47 +49,67 @@ async def test_the_notice_is_in_the_snapshot_and_costs_nothing(
 
 
 async def test_put_off_in_home_assistant_is_put_off_here(hass: HomeAssistant, notice: Any) -> None:
+    coord = await pf._instance(hass, healthy=10)
     _ask(hass, notice, "browser_mod")
     notice.async_dismiss(hass)
-    assert restarts.restart_notice(hass) == []
+    assert restarts.restart_notice(hass, coord) == []
     _ask(
         hass, notice, "mushroom"
     )  # something new asks: Home Assistant shows the whole notice again
-    assert restarts.restart_notice(hass) == ["browser_mod", "mushroom"]
+    assert restarts.restart_notice(hass, coord) == ["browser_mod", "mushroom"]
 
 
 @pytest.mark.parametrize("ignored", [False, True])
 async def test_what_a_repair_says_is_not_said_twice(
     hass: HomeAssistant, notice: Any, ignored: bool
 ) -> None:
-    pf.restart_repair(hass, "restart_required_1", "Browser Mod")
+    coord = await pf._instance(hass, healthy=10)
+    ir.async_create_issue(
+        hass,
+        "hacs",
+        "restart_required_1",
+        is_fixable=True,
+        issue_domain="browser_mod",
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="restart_required",
+    )
     ir.async_ignore_issue(hass, "hacs", "restart_required_1", ignored)
-    _ask(hass, notice, "hacs")
-    assert restarts.restart_notice(hass) == []
+    _ask(hass, notice, "hacs", "browser_mod")
+    assert restarts.restart_notice(hass, coord) == []
     _ask(hass, notice, "mushroom")
-    assert restarts.restart_notice(hass) == ["mushroom"]
+    assert restarts.restart_notice(hass, coord) == ["mushroom"]
 
 
-async def test_an_entry_that_did_not_unload_has_its_own_cause(
-    hass: HomeAssistant, notice: Any
+@pytest.mark.parametrize(("excluded", "said"), [([], []), (["tablet_entry"], ["tablet"])])
+async def test_an_entry_that_did_not_unload_has_its_own_cause_only_when_it_counts(
+    hass: HomeAssistant, notice: Any, excluded: list[str], said: list[str]
 ) -> None:
-    MockConfigEntry(domain="tablet", state=ConfigEntryState.FAILED_UNLOAD).add_to_hass(hass)
+    coord = await pf._instance(hass, healthy=10, options={IGNORED_ENTRIES.key: excluded})
+    MockConfigEntry(
+        domain="tablet", entry_id="tablet_entry", state=ConfigEntryState.FAILED_UNLOAD
+    ).add_to_hass(hass)
     _ask(hass, notice, "tablet")
-    assert restarts.restart_notice(hass) == []
+    await pf.cycle(coord)
+    assert restarts.restart_notice(hass, coord) == said
 
 
 async def test_before_2027_1_nothing_is_said(hass: HomeAssistant, notice: Any) -> None:
     """Home Assistant kept the notice from 2026.11 on, but its settings did not show it yet."""
+    coord = await pf._instance(hass, healthy=10)
     _ask(hass, notice, "browser_mod")
     with (
         patch.object(restarts, "MAJOR_VERSION", 2026),
         patch.object(restarts, "MINOR_VERSION", 12),
     ):
-        assert restarts.restart_notice(hass) == []
+        assert restarts.restart_notice(hass, coord) == []
 
 
-async def test_the_oldest_version_has_no_helper(hass: HomeAssistant) -> None:
-    if (MAJOR_VERSION, MINOR_VERSION) >= restarts.NOTICE_SINCE:
-        pytest.skip("this version has the notice")
-    with patch.dict("sys.modules", {"homeassistant.helpers.system_state": None}):
-        assert restarts.restart_notice(hass) == []
+async def test_without_the_helper_the_page_still_works(hass: HomeAssistant) -> None:
+    coord = await pf._instance(hass, healthy=10)
+    with (
+        patch.object(restarts, "MAJOR_VERSION", 2027),
+        patch.object(restarts, "MINOR_VERSION", 1),
+        patch.dict("sys.modules", {"homeassistant.helpers.system_state": None}),
+        patch("homeassistant.helpers.system_state", None, create=True),
+    ):
+        assert restarts.restart_notice(hass, coord) == []

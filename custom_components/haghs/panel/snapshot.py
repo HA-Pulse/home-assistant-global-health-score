@@ -373,7 +373,7 @@ def build_snapshot(
         "updates": updates(hass, coord),
         "update_check": update_check(hass, coord) if complete else None,
         "after_update": after_update(hass, coord, found, log),
-        "restart_notice": restart_notice(hass),
+        "restart_notice": restart_notice(hass, coord),
         "repairs": repairs(hass, coord),
         "devices": devices(hass, coord),
         "backup": backup(hass, coord),

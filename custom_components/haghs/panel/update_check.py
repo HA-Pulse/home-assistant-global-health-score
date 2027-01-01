@@ -52,7 +52,7 @@ def update_check(hass: HomeAssistant, coord: HaghsDataUpdateCoordinator) -> dict
     )
     rows = [
         _backup(system.now, coord.cycle.last_backup, coord.cycle.found(BackupCheck), can_back_up),
-        _repairs(system, before, after, len(restart_notice(hass))),
+        _repairs(system, before, after, len(restart_notice(hass, coord))),
         _custom(system, coord),
         _changes(hass, before, after),
     ]

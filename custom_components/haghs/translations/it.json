@@ -924,7 +924,7 @@
     "panel_check_repairs_stop_other": "{count} avvisano di qualcosa che con questa versione non funziona più.",
     "panel_check_repairs_open_one": "1 è aperta.",
     "panel_check_repairs_open_other": "{count} sono aperte.",
-    "panel_check_repairs_restart": "Riavvia prima Home Assistant: un aggiornamento precedente lo sta aspettando.",
+    "panel_check_repairs_restart": "Riavvia prima Home Assistant: qualcosa lo sta ancora aspettando.",
     "panel_check_custom": "Integrazioni personalizzate",
     "panel_check_custom_ok": "Nessuna in uso.",
     "panel_check_custom_attention_one": "1 aggiornamento in attesa. Installalo prima.",
