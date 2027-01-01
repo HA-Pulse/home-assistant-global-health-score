@@ -23,6 +23,12 @@ Every change per release, newest first. A short summary per release with upgrade
 - **A device you ignore costs nothing after a restart either.** When its integration waits for it and you ignore every
   entity it has, the waiting integration does not count. Previously it cost up to 5 points of the application score.
   Example: an ignored printer that is off took the score from 100 to 97 after every restart; now it stays at 100.
+- **The database is measured where it really is (since v2.7.0b3).** HAGHS asks Home Assistant's recorder which SQLite file it
+  writes to. Previously it only looked for `home-assistant_v2.db` in the config folder: a database in another place showed
+  as "size not measured" and never cost points, and after a switch to MariaDB or PostgreSQL an old file left in the
+  config folder still counted. Examples: 3.4 GB in another folder among 300 entities (limit 1.75 GB) cost nothing and
+  now cost 10 points of the application score, 6 of the total; a forgotten file of 5 GB next to MariaDB cost 30 points
+  and now costs nothing. A size sensor chosen in the settings still goes first.
 - **A backup in progress costs no points.** While Home Assistant writes a backup (and one minute after), waiting for the
   disk costs nothing: copying a large file keeps every disk busy, a healthy one too. Previously the score fell for as
   long as the backup ran. Example: tasks wait for the disk 27 % of the time during the nightly backup, the score went

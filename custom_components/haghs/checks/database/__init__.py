@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.recorder import get_instance
 
 from ...const import CONF_DB_SENSOR
 from ...options import OptionSpec, Settings, sensor
@@ -23,6 +24,25 @@ LIMIT_BASE_MB = 1000
 LIMIT_PER_ENTITY_MB = 2.5
 # Above this many times the limit it costs the full price.
 FAR_OVER = 2.5
+
+
+def sqlite_file(hass: HomeAssistant) -> str | None:
+    """The SQLite file the recorder writes to, wherever it is (`db_url`); None with another database.
+
+    The address of another database holds its password: never log it.
+    """
+    try:
+        db_url = get_instance(hass).db_url
+    except KeyError:
+        return hass.config.path(DB_NAME)
+    # Comes with the recorder.
+    from sqlalchemy import make_url
+
+    url = make_url(db_url)
+    if url.get_backend_name() != "sqlite" or not url.database:
+        return None
+    # SQLite's own way to write a path ("file:/config/home-assistant_v2.db").
+    return url.database.removeprefix("file:")
 
 
 @dataclass(frozen=True)
@@ -53,11 +73,17 @@ class DatabaseCheck(Check[Database]):
         whose value counts instead."""
         if SENSOR.of(settings):
             return 0.0
-        path = hass.config.path(DB_NAME)
+        try:
+            path = sqlite_file(hass)
+        except Exception:
+            _LOGGER.debug("HAGHS: No database address from the recorder, size not measured")
+            return 0.0
+        if path is None:
+            return 0.0
         try:
             size: int = await hass.async_add_executor_job(os.path.getsize, path)
         except OSError:
-            _LOGGER.debug("HAGHS: No SQLite database at %s, assuming an external database", path)
+            _LOGGER.debug("HAGHS: No SQLite database at %s, size not measured", path)
             return 0.0
         return size / (1024 * 1024)
 
