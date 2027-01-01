@@ -3,10 +3,19 @@
 Every change per release, newest first. A short summary per release with upgrade notes:
 [docs/changelog.md](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/changelog.md).
 
-## v2.7.0 (betas v2.7.0b1 2026-12-28, v2.7.0b2 2027-01-01, v2.7.0b3 2027-01-01)
+## v2.7.0 (betas v2.7.0b1 2026-12-28, v2.7.0b2 2027-01-01, v2.7.0b3 2027-01-01, v2.7.0b4 2027-01-02)
 
 ### Behavior changes
 
+- **A database sensor counts in its own unit (since v2.7.0b4).** HAGHS converts GB, GiB, bytes and every other unit for data
+  to MB. Previously the bare number counted as MB. Example: a sensor that says 3.5 GB among 300 entities (limit 1.75 GB)
+  showed as 3.5 MB and cost nothing; now the score can go from 100 to 94. The other way round, 500,000,000 bytes took the
+  score from 100 to 82 by mistake; now they cost nothing. A number without a unit is MB as before, and a unit that is no
+  size ("%") means unknown.
+- **A database sensor without a value no longer hides the database (since v2.7.0b4).** When the sensor chosen in the
+  settings has said nothing for 24 hours, or no longer exists, HAGHS measures the SQLite file of the recorder itself. When
+  the sensor is back, its value counts again. Previously the size stayed unknown and never cost points. Example: 3.5 GB
+  among 300 entities: the score can go from 100 to 94. With MariaDB or PostgreSQL the size stays unknown.
 - **The score can fall when HAGHS did not find your database before (since v2.7.0b3).** HAGHS now asks Home Assistant's
   recorder which SQLite file it writes to. Previously it only looked for `home-assistant_v2.db` in the config folder, so a
   database that `db_url` puts in another folder showed as "size not measured" and never cost points. Example: 3.4 GB among
@@ -35,7 +44,7 @@ Every change per release, newest first. A short summary per release with upgrade
   recorder settings now also go to those who keep more than 10 days, as long as the measured database is within its limit
   (1000 MB + 2.5 MB per entity). Previously only a retention of at most 10 days earned them. Example: 365 days in 1.2 GB
   among 400 entities, with 10 points of deductions: the score went from 94 to 97. No score falls. A size nobody has
-  measured earns nothing: an external database needs a size sensor that reports in MB.
+  measured earns nothing: an external database needs a size sensor.
 - **A size sensor that is away for a moment no longer moves the score (since v2.7.0b3).** Its last value holds for up to
   24 hours, also across a restart. Previously the points for a too large database vanished with the sensor and came back
   with it.

@@ -1,4 +1,5 @@
-"""The recorder bonus for a long history in a database within its limit, and a size sensor that is away (v2.7.0b3)."""
+"""The recorder bonus for a long history in a database within its limit, and a size sensor that is away (v2.7.0b3), in another
+unit, silent or deleted (v2.7.0b4)."""
 
 from __future__ import annotations
 
@@ -12,11 +13,12 @@ from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
-from custom_components.haghs.checks.database import Database, DatabaseCheck
+from custom_components.haghs.checks.database import Database, DatabaseCheck, in_mb
 from custom_components.haghs.checks.recorder import Recorder, RecorderCheck
 from custom_components.haghs.const import DATA_KEPT, DOMAIN
 from custom_components.haghs.database_size import SIZE_HOLDS
 from custom_components.haghs.memory import async_forget_entry
+from custom_components.haghs.panel import snapshot
 from tests import panel_fixtures as pf
 from tests.factories import make_coordinator
 
@@ -41,17 +43,41 @@ def test_who_earns_the_bonus_for_the_history(keep_days, fits, bonus, reasons) ->
 
 
 @pytest.mark.parametrize(
-    ("size", "in_mb", "fits"),
+    ("size", "fits"), [(0.0, None), (0.1, True), (1000, True), (1000.1, False)]
+)
+def test_zero_is_unknown_not_small(size, fits) -> None:
+    assert Database(size, 1000).fits is fits
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "size"),
     [
-        (0.0, True, None),
-        (0.1, True, True),
-        (1000, True, True),
-        (1000.1, True, False),
-        (3.4, False, None),
+        (800, "MB", 800),
+        (800, "MiB", 800),
+        # A sensor of one's own without a unit: as before.
+        (800, None, 800),
+        (800, "", 800),
+        (3.5, "GB", 3500),
+        (3.5, "GiB", 3584),
+        (3.5, "gb", 3500),
+        (500_000_000, "B", 500),
+        (500_000, "kB", 500),
+        (500_000, "KB", 500),
+        (512_000, "KiB", 500),
+        (0.002, "TB", 2000),
+        (8000, "Mbit", 1000),
+        (500_000_000, "bytes", 500),
+        (800, "Megabytes", 800),
+        (3.5, "Go", 3500),
+        # No size at all.
+        (42, "%", None),
+        (42, "rows", None),
+        (0, "%", None),
     ],
 )
-def test_zero_is_unknown_not_small(size, in_mb, fits) -> None:
-    assert Database(size, 1000, in_mb).fits is fits
+def test_a_size_in_any_unit(value, unit, size) -> None:
+    found = in_mb(value, unit)
+    assert found is None if size is None else found == pytest.approx(size)
 
 
 def _recorder(hass: HomeAssistant, **more: Any) -> None:
@@ -101,12 +127,107 @@ async def test_a_long_history_within_the_limit_earns_it(
     assert LONG not in said
 
 
-async def test_a_sensor_in_gigabytes_is_no_proof(hass: HomeAssistant) -> None:
-    """3.4 GB is not 3.4 MB."""
+def _database_points(coord: Any) -> float:
+    return sum(
+        item["points"] for item in coord.data["score_deductions"] if item["source"] == "database"
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "size", "bonus", "points"),
+    [
+        # simon42 98592: showed as 3.5 MB.
+        ("3.5", "GB", 3500.0, 0, -30),
+        ("1.5", "GB", 1500.0, 0, -10),
+        ("0.8", "GB", 800.0, 5, 0),
+        # Cost 30 points by mistake.
+        ("500000000", "B", 500.0, 5, 0),
+        ("99", "%", 0.0, 0, 0),
+    ],
+)
+async def test_a_sensor_counts_in_its_own_unit(
+    hass: HomeAssistant, value: str, unit: str, size: float, bonus: int, points: int
+) -> None:
     _recorder(hass)
-    _say(hass, "3.4", "GB")
-    _size, bonus, _said = await _cycle(hass, make_coordinator(hass, options={"db_sensor": SENSOR}))
-    assert bonus == 0
+    _say(hass, value, unit)
+    coord = make_coordinator(hass, options={"db_sensor": SENSOR})
+    assert (await _cycle(hass, coord))[:2] == (size, bonus)
+    assert _database_points(coord) == points
+    # What holds while the sensor is away is in MB too.
+    _say(hass, "unavailable", unit)
+    assert (await _cycle(hass, coord))[:2] == (size, bonus)
+    assert _database_points(coord) == points
+
+
+def _tile(coord: Any) -> str:
+    return next(tile["detail"] for tile in snapshot.coverage(coord) if tile["check"] == "database")
+
+
+@pytest.fixture
+def sqlite_recorder(hass: HomeAssistant, tmp_path) -> None:
+    file = tmp_path / "ha.db"
+    file.write_bytes(b"x" * 2_000_000)
+    _recorder(hass, db_url=f"sqlite:///{file}")
+
+
+@pytest.mark.parametrize("silent", ["deleted", "unavailable", "unknown", "0"])
+async def test_a_silent_sensor_leaves_it_to_the_file(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, sqlite_recorder, silent: str
+) -> None:
+    """simon42 98592: a sensor deleted weeks ago was still chosen, and the size stayed 0 MB."""
+    freezer.move_to(pf.FROZEN)
+    registry = er.async_get(hass)
+    registry.async_get_or_create("sensor", "sql", "size", suggested_object_id="mariadb_size")
+    coord = make_coordinator(hass, options={"db_sensor": SENSOR})
+    _say(hass, "1500")
+    assert (await _cycle(hass, coord))[0] == 1500.0
+    assert (_tile(coord), _database_points(coord)) == ("sensor", -10)
+
+    if silent == "deleted":
+        registry.async_remove(SENSOR)
+        hass.states.async_remove(SENSOR)
+    else:
+        _say(hass, silent)
+    # For a day its last value holds, then the file counts.
+    freezer.tick(SIZE_HOLDS)
+    assert (await _cycle(hass, coord))[0] == 1500.0
+    freezer.tick(timedelta(seconds=1))
+    assert (await _cycle(hass, coord))[:2] == (1.9, 5)
+    assert (_tile(coord), _database_points(coord)) == ("auto", 0)
+
+    # Also while Home Assistant starts, or the bonus would vanish with every restart.
+    hass.set_state(CoreState.starting)
+    again = make_coordinator(hass, options={"db_sensor": SENSOR})
+    assert again.ready is False
+    assert (await _cycle(hass, again))[:2] == (1.9, 5)
+
+    # It is back: its value counts again at once.
+    _say(hass, "1500")
+    assert (await _cycle(hass, coord))[0] == 1500.0
+    assert _tile(coord) == "sensor"
+
+
+async def test_a_sensor_in_a_unit_that_is_no_size_stays_unknown(
+    hass: HomeAssistant, sqlite_recorder
+) -> None:
+    """Also while it is away, or the score would jump with every restart."""
+    coord = make_coordinator(hass, options={"db_sensor": SENSOR})
+    for value in ("42", "unavailable", "unknown", "0", "42"):
+        _say(hass, value, "%")
+        assert (await _cycle(hass, coord))[:2] == (0.0, 0)
+        assert _tile(coord) == "none"
+
+
+@pytest.mark.parametrize("state", [None, "unavailable"])
+async def test_a_silent_sensor_and_an_external_database_stay_unknown(
+    hass: HomeAssistant, state: str | None
+) -> None:
+    _recorder(hass)
+    if state is not None:
+        _say(hass, state)
+    coord = make_coordinator(hass, options={"db_sensor": SENSOR})
+    assert (await _cycle(hass, coord))[:2] == (0.0, 0)
+    assert _tile(coord) == "none"
 
 
 async def test_a_database_above_its_limit_says_so(hass: HomeAssistant) -> None:
