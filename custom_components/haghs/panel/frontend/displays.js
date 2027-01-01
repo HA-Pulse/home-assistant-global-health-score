@@ -48,7 +48,11 @@ const BACKUP_KEYS = {
   external: "panel_coverage_detail_backup_external",
   none: "panel_coverage_detail_backup_none",
 };
-const DATABASE_KEYS = { sensor: "panel_coverage_detail_db_sensor", auto: "panel_coverage_detail_db_auto" };
+const DATABASE_KEYS = {
+  sensor: "panel_coverage_detail_db_sensor",
+  auto: "panel_coverage_detail_db_auto",
+  none: "panel_db_size_none",
+};
 const DOT = { measured: "ok", not_measured: "no", off: "no", deferred: "no", failed: "fail" };
 
 export function checkLabel(texts, check) {
@@ -119,14 +123,15 @@ export function coverageModel(snapshot, texts) {
 const LOAD = ["cpu", "ram", "io", "disk"];
 
 // What the last calculation looked at, for the start page with a full score: [{id, label, detail}]. Only checks that
-// ran, with numbers of the snapshot; a check without a finding to show (no backup HAGHS can see) is left out.
+// ran, with numbers of the snapshot; a check without a finding to show (no backup HAGHS can see, a database of unknown
+// size) is left out.
 export function provenRows(snapshot, texts, locale) {
   const ran = new Map(coverageModel(snapshot, texts).tiles.filter((tile) => tile.status === "measured")
     .map((tile) => [tile.check, tile]));
   const rows = [];
   for (const id of ["zombies", "integrations", "repairs", "updates", "backup", "database"]) {
     const tile = ran.get(id);
-    if (!tile || (id === "backup" && noBackup(snapshot))) continue;
+    if (!tile || sawNothing(snapshot, id)) continue;
     if (id === "zombies") {
       rows.push({ id, label: format(texts, "panel_all_values"), detail: format(texts, "panel_details_checked", { entities: tile.detail }) });
     } else rows.push({ id, label: id === "updates" ? format(texts, "panel_updates_title") : tile.label, detail: id === "backup" ? tile.detail : null });
@@ -136,8 +141,8 @@ export function provenRows(snapshot, texts, locale) {
   return rows;
 }
 
-function noBackup(snapshot) {
-  return snapshot.coverage.find((tile) => tile.check === "backup").detail === "none";
+function sawNothing(snapshot, check) {
+  return snapshot.coverage.find((tile) => tile.check === check).detail === "none";
 }
 
 // --- Dates -------------------------------------------------------------------------------------------------------

@@ -1,4 +1,5 @@
-"""The recorder's settings: a bonus for keeping history no longer than needed and for leaving out what nobody looks at."""
+"""The recorder's settings: a bonus for a history that does not take too much space and for leaving out what nobody looks
+at."""
 
 from __future__ import annotations
 
@@ -30,13 +31,30 @@ class Recorder:
     available: bool = False
     # The other checks of the pillar ran, too: without them a bonus says nothing.
     counts: bool = True
+    # Whether the database is within its limit; None: nobody has measured it, which is no reason for a bonus.
+    fits: bool | None = None
+
+    @property
+    def lean(self) -> bool:
+        """Kept no longer than needed, or longer without taking too much space."""
+        return (self.keep_days is not None and self.keep_days <= GOOD_KEEP_DAYS) or bool(self.fits)
 
     @property
     def bonus(self) -> int:
         if not self.available or not self.counts:
             return 0
-        short = self.keep_days is not None and self.keep_days <= GOOD_KEEP_DAYS
-        return BONUS * (short + self.filtered)
+        return BONUS * (self.lean + self.filtered)
+
+    @property
+    def reasons(self) -> tuple[str, ...]:
+        """Why a part of the bonus is missing, as text keys."""
+        if not self.available:
+            return ("rec_config_audit_no_recorder",)
+        history = "unknown" if self.fits is None else "large"
+        return (
+            *(() if self.lean else (f"rec_config_audit_{history}",)),
+            *(() if self.filtered else ("rec_config_audit_filter",)),
+        )
 
 
 class RecorderCheck(Check[Recorder]):
@@ -50,10 +68,14 @@ class RecorderCheck(Check[Recorder]):
     flags = ("rec_config_audit",)
     texts: ClassVar = {
         # {missing} is 5 or 10 (two bonuses of 5 points), so the text has only the plural form.
-        "rec_config_audit": (
-            "Config-Audit: {missing} bonus points not earned "
-            "(recorder keeps more than 10 days / no entity filter)."
-        )
+        "rec_config_audit": "Config-Audit: {missing} bonus points not earned ({reasons}).",
+        "rec_config_audit_large": "recorder keeps more than 10 days and the database is above its limit",
+        "rec_config_audit_unknown": (
+            "recorder keeps more than 10 days and HAGHS does not know how large the database is, "
+            "a size sensor in MB in the HAGHS settings can tell"
+        ),
+        "rec_config_audit_filter": "no entity filter",
+        "rec_config_audit_no_recorder": "recorder not found",
     }
 
     async def async_measure(self, hass: HomeAssistant, settings: Settings) -> Recorder:
@@ -75,7 +97,7 @@ class RecorderCheck(Check[Recorder]):
             return Recorder()
 
     def look(self, context: Context, measured: Recorder) -> Recorder:
-        return measured
+        return replace(measured, fits=context.told.get("database_fits"))
 
     def nothing(self, measured: Any) -> Recorder:
         return replace(measured or Recorder(), counts=False)
@@ -89,6 +111,10 @@ class RecorderCheck(Check[Recorder]):
                 "config_audit_bonus": found.bonus,
             },
             flags={"rec_config_audit": missing > 0},
-            advice=(Advice(180, "rec_config_audit", fill={"missing": missing}),) if missing else (),
+            advice=(
+                Advice(180, "rec_config_audit", fill={"missing": missing}, reasons=found.reasons),
+            )
+            if missing
+            else (),
             terms=(Term("config_bonus", flat=-found.bonus),),
         )

@@ -195,16 +195,61 @@ async def test_external_db_sensor_reporting_zero_skips_the_penalty(hass) -> None
     assert await coord._async_get_db_size_mb() == 0.0
 
 
-async def test_local_sqlite_file_is_measured(hass, clean_local_db) -> None:
-    coord = make_coordinator(hass)
+async def test_without_a_recorder_an_old_file_does_not_count(hass, clean_local_db) -> None:
     _write_local_db(hass, 2_000_000)
-    size_mb = await coord._async_get_db_size_mb()
-    assert size_mb == 2_000_000 / (1024 * 1024)
+    assert await make_coordinator(hass)._async_get_db_size_mb() == 0.0
 
 
 async def test_missing_sqlite_file_returns_zero(hass, clean_local_db) -> None:
+    _recorder_writes_to(hass, f"sqlite:///{hass.config.path('home-assistant_v2.db')}")
     coord = make_coordinator(hass)
     assert await coord._async_get_db_size_mb() == 0.0
+
+
+def _recorder_writes_to(hass, db_url: str) -> None:
+    hass.data["recorder_instance"] = SimpleNamespace(
+        db_url=db_url, keep_days=10, entity_filter=None
+    )
+
+
+@pytest.mark.parametrize(
+    "address", ["sqlite:///{}", "sqlite:///{}?timeout=30", "sqlite:///file:{}?uri=true"]
+)
+async def test_a_sqlite_file_somewhere_else_is_measured(
+    hass, clean_local_db, tmp_path, address
+) -> None:
+    """simon42 98592: 3.4 GB in another folder showed as 0 MB and could never cost points."""
+    elsewhere = tmp_path / "history" / "ha.db"
+    elsewhere.parent.mkdir()
+    elsewhere.write_bytes(b"x" * 3_000_000)
+    _recorder_writes_to(hass, address.format(elsewhere))
+    assert await make_coordinator(hass)._async_get_db_size_mb() == 3_000_000 / (1024 * 1024)
+
+
+async def test_the_default_address_is_the_file_in_the_config_folder(hass, clean_local_db) -> None:
+    _write_local_db(hass, 2_000_000)
+    _recorder_writes_to(hass, f"sqlite:///{hass.config.path('home-assistant_v2.db')}")
+    assert await make_coordinator(hass)._async_get_db_size_mb() == 2_000_000 / (1024 * 1024)
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "mysql://ha:s3cret@core-mariadb/homeassistant?charset=utf8mb4",
+        "postgresql://ha:s3cret@192.168.1.2/homeassistant",
+        "s3cret, not an address",
+        None,
+    ],
+)
+async def test_with_another_database_an_old_sqlite_file_does_not_count(
+    hass, clean_local_db, caplog, address
+) -> None:
+    """The file is a leftover from before the switch. The address holds a password and stays out of the log."""
+    _write_local_db(hass, 2_000_000)
+    _recorder_writes_to(hass, address)
+    with caplog.at_level(logging.DEBUG):
+        assert await make_coordinator(hass)._async_get_db_size_mb() == 0.0
+    assert "s3cret" not in caplog.text
 
 
 # ----------------------------------------------------------------------------

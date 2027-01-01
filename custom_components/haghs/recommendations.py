@@ -75,6 +75,8 @@ class Texts:
         fill = dict(advice.fill)
         if advice.count is not None:
             fill["count"] = advice.count
+        if advice.reasons:
+            fill["reasons"] = "; ".join(map(self.text, advice.reasons))
         return advice.key, self.text(key).format(**fill)
 
     def lines(self, advice: Iterable[Advice], pillars: list[str]) -> list[tuple[str, str]]:

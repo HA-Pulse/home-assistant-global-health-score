@@ -18,6 +18,8 @@ All work below is part of v2.7.0 and described in detail in
   Assistant, and what has been missing since the last one.
 - **Which device a "Port 1" belongs to (#360)**: next to such a name HAGHS shows
   the device it belongs to, so you can tell the ports of several switches apart.
+- **The database, measured where it is**: also in another folder, and a long
+  history is fine while the database is within its limit.
 - **Devices that only report when used (#361)**: a new answer for remotes and
   printers, so they stop costing points for good.
 - **Exclusions you no longer need**: listed after 30 days without effect.
