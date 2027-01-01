@@ -6,6 +6,22 @@ A short summary per release. Every change in detail: [CHANGELOG.md](https://gith
 
 ## Changelog
 
+### [v2.7.0b3] - 2027-01-01 (beta)
+
+**The score can fall:** when HAGHS did not find your SQLite database until now, because `db_url` puts it in another folder than the config folder. HAGHS showed "size not measured" and never took points. Now it measures the file the recorder really writes to. Example: 3.4 GB among 300 entities (limit 1.75 GB) costs 10 points of the application score, so 100 can become 94. Above 2.5 times the limit it is 30 points, so 100 can become 82. HAGHS deletes nothing.
+
+**Highlights**
+
+* **The database is measured where it really is.** An old SQLite file left behind after a switch to MariaDB or PostgreSQL no longer counts; it could cost up to 18 points of the total by mistake.
+* **A long history is fine when the database is not too large.** The 5 bonus points for the recorder settings now also go to those who keep more than 10 days, while the measured database is within its limit. An external database needs a size sensor for that.
+* **A size sensor that is away for a moment no longer moves the score.** Its last value holds for up to 24 hours, also across a restart.
+* **The recommendation says only what applies to you.** Nobody is told to keep less history when the database is within its limit.
+
+**Upgrade notes:**
+- **Attributes:** none new, renamed or removed. `recommendation_keys` stay; the text of `rec_config_audit` is new.
+- **Stores:** an entry with a size sensor gets `haghs.database_size.<entry_id>`, removed with the entry.
+- **Copied Lite card (YAML):** it keeps its own old tip about 10 days. The HAGHS card from the card picker does not have it.
+
 ### [v2.7.0b2] - 2027-01-01 (beta)
 
 **Highlights**

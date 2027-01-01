@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
+from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, UnitOfInformation
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.recorder import get_instance
 
 from ...const import CONF_DB_SENSOR
+from ...database_size import SeenSize
 from ...options import OptionSpec, Settings, sensor
 from ...scoring import Term
 from ..base import Advice, Attribute, Check, Context, Report, Source, Tile
@@ -24,6 +27,8 @@ LIMIT_BASE_MB = 1000
 LIMIT_PER_ENTITY_MB = 2.5
 # Above this many times the limit it costs the full price.
 FAR_OVER = 2.5
+# A sensor is expected to report MB. In another unit its number says nothing about the limit.
+MB_UNITS = (None, UnitOfInformation.MEGABYTES, UnitOfInformation.MEBIBYTES)
 
 
 def sqlite_file(hass: HomeAssistant) -> str | None:
@@ -47,14 +52,25 @@ def sqlite_file(hass: HomeAssistant) -> str | None:
 
 @dataclass(frozen=True)
 class Database:
+    # 0: unknown, not small.
     size_mb: float = 0.0
     limit_mb: float = float(LIMIT_BASE_MB)
+    in_mb: bool = True
+    # What a sensor said just now.
+    seen: SeenSize | None = None
 
     @property
     def points(self) -> int:
         if self.size_mb <= self.limit_mb:
             return 0
         return 10 if self.size_mb <= self.limit_mb * FAR_OVER else 30
+
+    @property
+    def fits(self) -> bool | None:
+        """Whether it is within its limit; None while nobody has measured it."""
+        if self.size_mb <= 0 or not self.in_mb:
+            return None
+        return self.size_mb <= self.limit_mb
 
 
 class DatabaseCheck(Check[Database]):
@@ -88,11 +104,20 @@ class DatabaseCheck(Check[Database]):
         return size / (1024 * 1024)
 
     def look(self, context: Context, measured: float) -> Database:
-        # The sensor is expected to report MB; without a value above 0 the check costs nothing.
-        entity_id = SENSOR.of(context.settings)
-        size = max(0.0, context.system.number(entity_id)) if entity_id else measured
         limit = LIMIT_BASE_MB + len(context.system.states) * LIMIT_PER_ENTITY_MB
-        return Database(size, limit)
+        entity_id = SENSOR.of(context.settings)
+        if not entity_id:
+            return Database(measured, limit)
+        size = context.system.number(entity_id)
+        if math.isfinite(size) and size > 0:
+            state = context.system.state(entity_id)
+            in_mb = state is None or state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) in MB_UNITS
+            seen = SeenSize(entity_id, size, context.now) if in_mb else None
+            return Database(size, limit, in_mb, seen)
+        # No value right now: for a while its last one still holds, or the score would jump with every restart.
+        last = context.memory.database_size
+        held = last is not None and last.holds(entity_id, context.now)
+        return Database(last.size_mb if last is not None and held else 0.0, limit)
 
     def nothing(self, measured: Any) -> Database:
         return Database()
@@ -112,5 +137,7 @@ class DatabaseCheck(Check[Database]):
             if over
             else (),
             terms=(Term("database", flat=found.points),),
+            remember={"database_size": found.seen} if found.seen is not None else {},
+            tells={"database_fits": found.fits},
             tiles={"database": Tile("measured", "sensor" if SENSOR.of(settings) else "auto")},
         )

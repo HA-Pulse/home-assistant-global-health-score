@@ -14,6 +14,7 @@ CHECKS = PACKAGE / "checks"
 # What a check may use of the rest: the snapshot, the rules several parts share, and how options and points are written.
 SHARED = {
     "const",
+    "database_size",
     "device_names",
     "exclusions",
     "memory",

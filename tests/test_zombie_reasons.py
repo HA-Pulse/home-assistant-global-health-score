@@ -77,7 +77,7 @@ NEW_INTEGRATION_LINE = "Integrations: 2 integration entries failed to set up."
 REWORDED_LINES = {
     OLD_INTEGRATION_LINE: NEW_INTEGRATION_LINE,
     "🔧 Config-Audit: 10 bonus point(s) not earned (recorder keeps more than 10 days / no entity filter).": (
-        "Config-Audit: 10 bonus points not earned (recorder keeps more than 10 days / no entity filter)."
+        "Config-Audit: 10 bonus points not earned (recorder not found)."
     ),
     **{
         f"🧟 Hygiene: {count} zombie(s) detected. Check before deleting: unavailable is not the same as unused.": (
