@@ -22,7 +22,6 @@ _LOGGER = logging.getLogger(__name__)
 
 SENSOR = OptionSpec(CONF_DB_SENSOR, "measurement", sensor, order=60, nullable=True)
 
-DB_NAME = "home-assistant_v2.db"
 LIMIT_BASE_MB = 1000
 LIMIT_PER_ENTITY_MB = 2.5
 # Above this many times the limit it costs the full price.
@@ -32,14 +31,15 @@ MB_UNITS = (None, UnitOfInformation.MEGABYTES, UnitOfInformation.MEBIBYTES)
 
 
 def sqlite_file(hass: HomeAssistant) -> str | None:
-    """The SQLite file the recorder writes to, wherever it is (`db_url`); None with another database.
+    """The SQLite file the recorder writes to, wherever it is (`db_url`); None with another database or without a recorder:
+    then a file on the disk is only a leftover.
 
     The address of another database holds its password: never log it.
     """
     try:
         db_url = get_instance(hass).db_url
     except KeyError:
-        return hass.config.path(DB_NAME)
+        return None
     # Comes with the recorder.
     from sqlalchemy import make_url
 
@@ -73,6 +73,15 @@ class Database:
         return self.size_mb <= self.limit_mb
 
 
+def _entities(context: Context) -> int:
+    """How many entities there are. While Home Assistant starts most have no state yet; then those of the registry count
+    too, or every restart would make the limit too small for some minutes."""
+    found = {state.entity_id for state in context.system.states}
+    if not context.ready:
+        found.update(entry.entity_id for entry in context.system.entities if not entry.disabled_by)
+    return len(found)
+
+
 class DatabaseCheck(Check[Database]):
     name = "database"
     sources = (Source("database", fix="/config/system_health"),)
@@ -104,7 +113,7 @@ class DatabaseCheck(Check[Database]):
         return size / (1024 * 1024)
 
     def look(self, context: Context, measured: float) -> Database:
-        limit = LIMIT_BASE_MB + len(context.system.states) * LIMIT_PER_ENTITY_MB
+        limit = LIMIT_BASE_MB + _entities(context) * LIMIT_PER_ENTITY_MB
         entity_id = SENSOR.of(context.settings)
         if not entity_id:
             return Database(measured, limit)
@@ -124,6 +133,7 @@ class DatabaseCheck(Check[Database]):
 
     def report(self, found: Database, settings: Settings) -> Report:
         over = found.size_mb > found.limit_mb
+        how = "none" if found.size_mb <= 0 else "sensor" if SENSOR.of(settings) else "auto"
         return Report(
             attributes={"db_size_mb": round(found.size_mb, 1)},
             flags={"rec_db_over_limit": over},
@@ -139,5 +149,5 @@ class DatabaseCheck(Check[Database]):
             terms=(Term("database", flat=found.points),),
             remember={"database_size": found.seen} if found.seen is not None else {},
             tells={"database_fits": found.fits},
-            tiles={"database": Tile("measured", "sensor" if SENSOR.of(settings) else "auto")},
+            tiles={"database": Tile("measured", how)},
         )

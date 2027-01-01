@@ -16,7 +16,7 @@ from tests.factories import make_coordinator
 
 TEXT = (
     "Config-Audit: {missing} bonus points not earned (recorder keeps more than 10 days and HAGHS does not know how large "
-    "the database is, a size sensor in the HAGHS settings can tell)."
+    "the database is, a size sensor in MB in the HAGHS settings can tell)."
 )
 
 

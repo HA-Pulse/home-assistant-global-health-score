@@ -13,7 +13,7 @@
     "rec_backup_missing": "Backups: Fonte de backup em silêncio desde {date}; {points} pontos a partir de {due}. Configure backups automáticos no Home Assistant ou confirme nas opções do HAGHS os backups feitos em outro lugar (sensor de backup externo ou a opção para backups fora do Home Assistant).",
     "rec_config_audit": "Config-Audit: {missing} pontos de bônus não ganhos ({reasons}).",
     "rec_config_audit_large": "Recorder guarda mais de 10 dias e o banco de dados está acima do limite de tamanho",
-    "rec_config_audit_unknown": "Recorder guarda mais de 10 dias e o HAGHS não sabe o tamanho do banco de dados, um sensor de tamanho nas configurações do HAGHS pode informar",
+    "rec_config_audit_unknown": "Recorder guarda mais de 10 dias e o HAGHS não sabe o tamanho do banco de dados, um sensor de tamanho em MB nas configurações do HAGHS pode informar",
     "rec_config_audit_filter": "sem filtro de entidades",
     "rec_config_audit_no_recorder": "Recorder não encontrado",
     "rec_core_lag": "Legado: a versão do Home Assistant Core tem ≥ 3 meses.",

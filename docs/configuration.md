@@ -119,7 +119,7 @@ Credit: [@cryptomilk](https://github.com/cryptomilk) in [#82](https://github.com
 
 Open the HAGHS settings (the gear of the HAGHS entry, see [Options Flow](#3-options-flow-runtime-settings); in the panel the section Measurement) and select your new sensor in the **"Database size sensor (optional)"** field (in the panel **Size of an external database**).
 
-> **Note:** If left empty, HAGHS uses the built-in SQLite auto-detection. Since v2.7.0 that is the file the recorder writes to, also when `db_url` puts it in another folder. With an external database and no sensor the database part is neutral, and a leftover SQLite file from before the switch does not count. The sensor must report the value in **MB**, not bytes, not GB. With it a history longer than 10 days earns its [bonus points](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md) too, while the database is within its limit.
+> **Note:** If left empty, HAGHS uses the built-in SQLite auto-detection. Since v2.7.0 that is the file the recorder writes to, also when `db_url` puts it in another folder. With an external database and no sensor the database part is neutral, and a leftover SQLite file from before the switch does not count, nor does one without a running recorder. The sensor must report the value in **MB**, not bytes, not GB. With it a history longer than 10 days earns its [bonus points](https://github.com/HA-Pulse/home-assistant-global-health-score/blob/main/docs/scoring.md) too, while the database is within its limit.
 
 </details>
 

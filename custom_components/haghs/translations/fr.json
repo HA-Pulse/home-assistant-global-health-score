@@ -13,7 +13,7 @@
     "rec_backup_missing": "Sauvegardes : aucune nouvelle de la source de sauvegarde depuis le {date} ; {points} points à partir du {due}. Configurez les sauvegardes automatiques dans Home Assistant, ou confirmez dans les options de HAGHS que vos sauvegardes se font ailleurs (capteur de sauvegarde externe, ou interrupteur pour les sauvegardes hors de Home Assistant).",
     "rec_config_audit": "Contrôle de configuration : {missing} points de bonus non obtenus ({reasons}).",
     "rec_config_audit_large": "Recorder conserve plus de 10 jours et la base de données dépasse sa limite",
-    "rec_config_audit_unknown": "Recorder conserve plus de 10 jours et HAGHS ne connaît pas la taille de la base de données, un capteur de taille dans les réglages de HAGHS peut l’indiquer",
+    "rec_config_audit_unknown": "Recorder conserve plus de 10 jours et HAGHS ne connaît pas la taille de la base de données, un capteur de taille en Mo (MB) dans les réglages de HAGHS peut l’indiquer",
     "rec_config_audit_filter": "aucun filtre d’entités",
     "rec_config_audit_no_recorder": "Recorder introuvable",
     "rec_core_lag": "Ancienne version : Core a 3 mois ou plus.",

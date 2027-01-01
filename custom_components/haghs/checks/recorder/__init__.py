@@ -72,7 +72,7 @@ class RecorderCheck(Check[Recorder]):
         "rec_config_audit_large": "recorder keeps more than 10 days and the database is above its limit",
         "rec_config_audit_unknown": (
             "recorder keeps more than 10 days and HAGHS does not know how large the database is, "
-            "a size sensor in the HAGHS settings can tell"
+            "a size sensor in MB in the HAGHS settings can tell"
         ),
         "rec_config_audit_filter": "no entity filter",
         "rec_config_audit_no_recorder": "recorder not found",

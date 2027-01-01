@@ -13,7 +13,7 @@
     "rec_backup_missing": "Backup: nessuna notizia dalla fonte dei backup dal {date}; {points} punti dal {due}. Imposta i backup automatici in Home Assistant, oppure conferma nelle opzioni di HAGHS i backup fatti altrove (sensore di backup esterno, o interruttore per i backup fuori da Home Assistant).",
     "rec_config_audit": "Controllo configurazione: {missing} punti bonus non ottenuti ({reasons}).",
     "rec_config_audit_large": "il recorder conserva più di 10 giorni e il database supera il limite di dimensione",
-    "rec_config_audit_unknown": "il recorder conserva più di 10 giorni e HAGHS non conosce la dimensione del database, può indicarla un sensore nelle impostazioni di HAGHS",
+    "rec_config_audit_unknown": "il recorder conserva più di 10 giorni e HAGHS non conosce la dimensione del database, può indicarla un sensore in MB nelle impostazioni di HAGHS",
     "rec_config_audit_filter": "nessun filtro delle entità",
     "rec_config_audit_no_recorder": "recorder non trovato",
     "rec_core_lag": "Versione vecchia: il Core ha ≥3 mesi.",

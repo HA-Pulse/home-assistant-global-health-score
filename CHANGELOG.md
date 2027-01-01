@@ -39,6 +39,9 @@ Every change per release, newest first. A short summary per release with upgrade
 - **A size sensor that is away for a moment no longer moves the score (since v2.7.0b3).** Its last value holds for up to
   24 hours, also across a restart. Previously the points for a too large database vanished with the sensor and came back
   with it.
+- **The database limit no longer shrinks while Home Assistant starts (since v2.7.0b3).** Entities without a state yet count
+  too. Previously a database within its limit could cost 10 points for some minutes after a restart. Example: 1.5 GB among
+  400 entities (limit 2 GB), of which 120 were there already.
 - **A backup in progress costs no points.** While Home Assistant writes a backup (and one minute after), waiting for the
   disk costs nothing: copying a large file keeps every disk busy, a healthy one too. Previously the score fell for as
   long as the backup ran. Example: tasks wait for the disk 27 % of the time during the nightly backup, the score went
@@ -53,7 +56,7 @@ Every change per release, newest first. A short summary per release with upgrade
   does what until you have used it. **A page can be pushed to the right to go back.** Previously a push
   sideways did nothing. The edges of the screen stay with the phone's own Back gesture.
 - **At 100 points Today lists what was checked.** Previously it said only that all runs well. The list has only checks
-  that ran in the last calculation.
+  that ran in the last calculation, and since v2.7.0b3 the database only when its size is known.
 - **From Home Assistant 2027.1 on, a restart the Marketplace asks for costs no points, and Today still says it.** Home
   Assistant then shows one notice in its settings instead of a repair per integration. HAGHS reads it: one line on
   Today names what waits and leads to the settings, where the restart button is. Previously HAGHS saw only the repairs.

@@ -120,7 +120,7 @@ CPU_RAM_SOURCE_NONE = "none"
 # System Monitor's unique ids for processor and memory use (slugify(f"{key}_{argument}"), no argument).
 SYSTEM_MONITOR_UNIQUE_IDS = {"cpu_sensor": "processor_use", "ram_sensor": "memory_use_percent"}
 
-# Maximum config-audit bonus: 5 points each for a short retention and an entity filter.
+# Maximum config-audit bonus: 5 points each for a history that does not take too much space and an entity filter.
 CONFIG_AUDIT_MAX_BONUS = 10
 
 # Repairs pillar (#97). Open repair issues raised by any integration except

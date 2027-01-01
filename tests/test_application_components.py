@@ -195,14 +195,13 @@ async def test_external_db_sensor_reporting_zero_skips_the_penalty(hass) -> None
     assert await coord._async_get_db_size_mb() == 0.0
 
 
-async def test_local_sqlite_file_is_measured(hass, clean_local_db) -> None:
-    coord = make_coordinator(hass)
+async def test_without_a_recorder_an_old_file_does_not_count(hass, clean_local_db) -> None:
     _write_local_db(hass, 2_000_000)
-    size_mb = await coord._async_get_db_size_mb()
-    assert size_mb == 2_000_000 / (1024 * 1024)
+    assert await make_coordinator(hass)._async_get_db_size_mb() == 0.0
 
 
 async def test_missing_sqlite_file_returns_zero(hass, clean_local_db) -> None:
+    _recorder_writes_to(hass, f"sqlite:///{hass.config.path('home-assistant_v2.db')}")
     coord = make_coordinator(hass)
     assert await coord._async_get_db_size_mb() == 0.0
 

@@ -13,7 +13,7 @@
     "rec_backup_missing": "Back-ups: back-upbron stil sinds {date}; {points} punten vanaf {due}. Stel automatische back-ups in Home Assistant in, of bevestig in de HAGHS-opties dat je ergens anders back-ups maakt (externe back-upsensor, of de schakelaar voor back-ups buiten Home Assistant).",
     "rec_config_audit": "Configuratiecontrole: {missing} bonuspunten niet behaald ({reasons}).",
     "rec_config_audit_large": "recorder bewaart meer dan 10 dagen en de database is groter dan de limiet",
-    "rec_config_audit_unknown": "recorder bewaart meer dan 10 dagen en HAGHS weet niet hoe groot de database is, een groottesensor in de HAGHS-instellingen kan dat melden",
+    "rec_config_audit_unknown": "recorder bewaart meer dan 10 dagen en HAGHS weet niet hoe groot de database is, een groottesensor in MB in de HAGHS-instellingen kan dat melden",
     "rec_config_audit_filter": "geen entiteitenfilter",
     "rec_config_audit_no_recorder": "recorder niet gevonden",
     "rec_core_lag": "Verouderd: de Core-versie is ≥3 maanden oud.",

@@ -8,7 +8,8 @@ from typing import Any
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
 from custom_components.haghs.checks.database import Database, DatabaseCheck
@@ -242,3 +243,27 @@ def test_checks_say_it_by_name() -> None:
     assert told == {"database_fits": True}
     found = RecorderCheck().look(SimpleNamespace(told=told), Recorder(365, available=True))
     assert found.bonus == 5
+
+
+async def test_a_start_does_not_shrink_the_limit(hass: HomeAssistant) -> None:
+    """Most entities have no state while Home Assistant starts. The bonus and the points stay as they are."""
+    registry = er.async_get(hass)
+    for index in range(400):
+        registry.async_get_or_create("sensor", "demo", str(index))
+    for index in range(100):
+        registry.async_get_or_create(
+            "sensor", "demo", f"off_{index}", disabled_by=er.RegistryEntryDisabler.USER
+        )
+    _recorder(hass)
+    _say(hass, "1500")
+    hass.set_state(CoreState.starting)
+    coord = make_coordinator(hass, options={"db_sensor": SENSOR})
+    assert coord.ready is False
+    _size, bonus, said = await _cycle(hass, coord)
+    assert bonus == 5
+    assert not [item for item in coord.data["score_deductions"] if item["source"] == "database"]
+    assert LONG not in said
+    # Disabled entities never get a state, so they do not raise the limit either.
+    _say(hass, "2003")
+    _size, bonus, _said = await _cycle(hass, coord)
+    assert bonus == 0

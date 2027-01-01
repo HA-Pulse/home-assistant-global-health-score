@@ -116,7 +116,7 @@ Each `rec_*` flag adds its line to `recommendations` while it is set (`rec_backu
 | `rec_db_over_limit` | `Database: DB ({db_gb:.1f} GB) exceeds dynamic limit ({limit_gb:.1f} GB).` |
 | `rec_repairs` | `Repairs: {count} open repair issue detected.`<br>`Repairs: {count} open repair issues detected.` |
 | `rec_stale` | `Stale reporting: {count} watched entity has not reported for more than {hours} h; application penalty {penalty} points before the configuration bonus.`<br>`Stale reporting: {count} watched entities have not reported for more than {hours} h; application penalty {penalty} points before the configuration bonus.` |
-| `rec_config_audit` | `Config-Audit: {missing} bonus points not earned ({reasons}).`<br>`recorder keeps more than 10 days and the database is above its limit`<br>`recorder keeps more than 10 days and HAGHS does not know how large the database is, a size sensor in the HAGHS settings can tell`<br>`no entity filter`<br>`recorder not found` |
+| `rec_config_audit` | `Config-Audit: {missing} bonus points not earned ({reasons}).`<br>`recorder keeps more than 10 days and the database is above its limit`<br>`recorder keeps more than 10 days and HAGHS does not know how large the database is, a size sensor in MB in the HAGHS settings can tell`<br>`no entity filter`<br>`recorder not found` |
 | `rec_dead_devices` | `Devices: {count} device with all monitored entities unavailable past the grace period.`<br>`Devices: {count} devices with all monitored entities unavailable past the grace period.` |
 | `rec_empty_devices` | `Devices: {count} device without any entity.`<br>`Devices: {count} devices without any entity.` |
 | `rec_pillar_fallback` | `Calculation: {pillars} failed or timed out; neutral fallback values are not measurements.` |

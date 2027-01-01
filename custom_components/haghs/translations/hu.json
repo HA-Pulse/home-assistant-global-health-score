@@ -13,7 +13,7 @@
     "rec_backup_missing": "Biztonsági mentés: a mentési forrás {date} óta néma; {points} pont levonás ettől: {due}. Állíts be automatikus biztonsági mentést a Home Assistantban, vagy erősítsd meg a máshol készült mentéseket a HAGHS beállításaiban (külső mentési szenzor, vagy a Home Assistanton kívüli mentések kapcsolója).",
     "rec_config_audit": "Konfiguráció-ellenőrzés: {missing} bónuszpont nincs meg ({reasons}).",
     "rec_config_audit_large": "a rögzítő (recorder) több mint 10 napot őriz, és az adatbázis meghaladja a méretkorlátot",
-    "rec_config_audit_unknown": "a rögzítő (recorder) több mint 10 napot őriz, és a HAGHS nem ismeri az adatbázis méretét, ezt egy méretérzékelő adhatja meg a HAGHS beállításaiban",
+    "rec_config_audit_unknown": "a rögzítő (recorder) több mint 10 napot őriz, és a HAGHS nem ismeri az adatbázis méretét, ezt egy MB-ban mérő méretérzékelő adhatja meg a HAGHS beállításaiban",
     "rec_config_audit_filter": "nincs entitásszűrő",
     "rec_config_audit_no_recorder": "a rögzítő (recorder) nem található",
     "rec_core_lag": "Elavultság: a Core verzió legalább 3 hónapos.",
