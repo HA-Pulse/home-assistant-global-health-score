@@ -147,7 +147,7 @@ ATTRIBUTES: dict[str, tuple[str, str]] = {
     ),
     "db_size_mb": (
         "float",
-        "Current database size in MB (auto-detected for SQLite, or from external DB sensor if configured)",
+        "Current database size in MB, from the SQLite file or converted from the chosen size sensor; 0 means unknown",
     ),
     "psi_available": (
         "bool",

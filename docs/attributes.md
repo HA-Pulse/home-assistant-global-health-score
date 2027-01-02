@@ -40,7 +40,7 @@ HAGHS exposes the following attributes for use in dashboard cards, automations, 
 | `backup_external_age_hours` | int/null | Hours since `backup_external_last_success`, `null` without one; current only, excluded from recorder history |
 | `backup_external_max_age_hours` | int/null | Age above which the external backup counts as stale (the option's days times 24, default 192 hours); `null` without the option or while the selected sensor is no source (deleted, disabled by Home Assistant or its integration or with a device its integration disabled, hidden only by an active conditional label, or only restored) |
 | `pending_updates` | list | Names of pending updates (e.g., `["Home Assistant Core Update"]` with the Supervisor, on Home Assistant OS or Supervised). Listed immediately; only counted toward the score after HAGHS has seen that version pending for 7 days (also across restarts); current only, excluded from recorder history (`rec_updates_pending` stays in the history) |
-| `db_size_mb` | float | Current database size in MB (auto-detected for SQLite, or from external DB sensor if configured) |
+| `db_size_mb` | float | Current database size in MB, from the SQLite file or converted from the chosen size sensor; 0 means unknown |
 | `repair_count` | int | Number of open repair issues counted toward the score (own domain and dismissed issues excluded) |
 | `repairs` | list | `domain/issue_id` entries of the counted repair issues (capped at 50); current only, excluded from recorder history (`repair_count` stays in the history) |
 | `stale_candidate_count` | int | Complete passive count of overdue sensor and binary_sensor entities |
@@ -116,7 +116,7 @@ Each `rec_*` flag adds its line to `recommendations` while it is set (`rec_backu
 | `rec_db_over_limit` | `Database: DB ({db_gb:.1f} GB) exceeds dynamic limit ({limit_gb:.1f} GB).` |
 | `rec_repairs` | `Repairs: {count} open repair issue detected.`<br>`Repairs: {count} open repair issues detected.` |
 | `rec_stale` | `Stale reporting: {count} watched entity has not reported for more than {hours} h; application penalty {penalty} points before the configuration bonus.`<br>`Stale reporting: {count} watched entities have not reported for more than {hours} h; application penalty {penalty} points before the configuration bonus.` |
-| `rec_config_audit` | `Config-Audit: {missing} bonus points not earned ({reasons}).`<br>`recorder keeps more than 10 days and the database is above its limit`<br>`recorder keeps more than 10 days and HAGHS does not know how large the database is, a size sensor in MB in the HAGHS settings can tell`<br>`no entity filter`<br>`recorder not found` |
+| `rec_config_audit` | `Config-Audit: {missing} bonus points not earned ({reasons}).`<br>`recorder keeps more than 10 days and the database is above its limit`<br>`recorder keeps more than 10 days and HAGHS does not know how large the database is, a size sensor in the HAGHS settings can tell`<br>`no entity filter`<br>`recorder not found` |
 | `rec_dead_devices` | `Devices: {count} device with all monitored entities unavailable past the grace period.`<br>`Devices: {count} devices with all monitored entities unavailable past the grace period.` |
 | `rec_empty_devices` | `Devices: {count} device without any entity.`<br>`Devices: {count} devices without any entity.` |
 | `rec_pillar_fallback` | `Calculation: {pillars} failed or timed out; neutral fallback values are not measurements.` |
